@@ -4,8 +4,9 @@ Ferrocup does the work of google-java-format, Checkstyle and PMD. It must be an 
 implementation. These rules apply to people and to agents alike, and to every part of the
 repository, tests included.
 
-Ferrocup is meant to be offered under the MIT license or the Apache License 2.0, at the user's
-choice. The rules below follow from that.
+Ferrocup is offered under the MIT license ([LICENSE-MIT](../../LICENSE-MIT)) or the Apache License
+2.0 ([LICENSE-APACHE](../../LICENSE-APACHE)), at the user's choice. The rules below follow from
+that.
 
 ## The rules
 

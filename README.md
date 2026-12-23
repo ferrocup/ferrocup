@@ -13,7 +13,7 @@ Ferrocup has four parts. The lexer and the parser read Java source, and the form
 are the tools built on them.
 
 | Part      | What it does                                            |
-| --------- | ------------------------------------------------------- |
+|-----------|---------------------------------------------------------|
 | Lexer     | Splits Java source text into tokens                     |
 | Parser    | Turns the tokens into a syntax tree                     |
 | Formatter | Rewrites Java source in a consistent style              |
@@ -43,5 +43,7 @@ and to coding agents alike.
 
 ## License
 
-Ferrocup is meant to be offered under the MIT license or the Apache License 2.0, at your choice. The
-license files have not been added to the repository yet.
+Ferrocup is offered under either of these licenses, at your choice:
+
+- the MIT license ([LICENSE-MIT](LICENSE-MIT))
+- the Apache License 2.0 ([LICENSE-APACHE](LICENSE-APACHE))

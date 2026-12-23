@@ -16,6 +16,8 @@ conflict, they win in that order.
 
 ```
 README.md           what Ferrocup is, for people
+LICENSE-MIT         the MIT license
+LICENSE-APACHE      the Apache License 2.0
 AGENTS.md           these instructions
 CLAUDE.md           imports AGENTS.md and adds what only Claude Code needs
 docs/agents/        agent guidance: provenance, high-risk areas, verification
@@ -64,6 +66,7 @@ Stop and report, rather than trying another variation, when:
   stored or read, so that no license conflict or concern can arise.
 - Commit anything else fetched from another project. Code copied as the first rule allows is the
   only exception.
+- Edit the license files, `LICENSE-MIT` and `LICENSE-APACHE`. The human changes them.
 - Publish, yank or tag releases. Never force-push. Never push to `main`.
 - Read or print real credentials. That includes `~/.cargo/credentials*`, `.env` files and tokens in
   environment variables. Never log URLs that contain userinfo.
