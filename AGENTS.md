@@ -15,6 +15,7 @@ conflict, they win in that order.
 ## Repository map
 
 ```
+README.md           what Ferrocup is, for people
 AGENTS.md           these instructions
 CLAUDE.md           imports AGENTS.md and adds what only Claude Code needs
 docs/agents/        agent guidance: provenance, high-risk areas, verification
