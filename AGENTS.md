@@ -1,0 +1,138 @@
+# AGENTS.md: Ferrocup
+
+These are the main instructions for every coding agent working in this repository. Codex, Cursor,
+Copilot, Gemini, Claude Code and others read this file. `CLAUDE.md` imports it.
+
+The closest `AGENTS.md` to the file you are editing takes precedence. Keep this file short and put
+details in `docs/`.
+
+## What Ferrocup is
+
+Ferrocup is a toolchain for Java, written in Rust: one native binary, `ferr`, that formats and lints
+Java code. Its priorities are strictly ordered: correctness, user experience, performance. When they
+conflict, they win in that order.
+
+## Repository map
+
+```
+AGENTS.md           these instructions
+CLAUDE.md           imports AGENTS.md and adds what only Claude Code needs
+docs/agents/        agent guidance: provenance, high-risk areas, verification
+.agents/skills/     task playbooks any agent can follow (see "Skills" below)
+.claude/            Claude Code settings and hooks (other agents: ignore)
+.github/            the pull request template
+```
+
+Update this map in the change that adds, moves or removes something it lists.
+
+## Guidance arrives with what it governs
+
+This file and `docs/agents/` describe only what is in the repository, or what a plan in it records.
+A rule about a part of Ferrocup, such as a component, a command, a file or a check, is added in the
+change that plans or builds that part, and not before. If you are about to write a rule for
+something that doesn't exist yet, stop: it belongs in that later change.
+
+## High-risk changes
+
+Before you start, check whether the task makes a change listed in
+[docs/agents/high-risk-areas.md](docs/agents/high-risk-areas.md).
+
+If it does, say so in one line at the start of your work, and follow the extra requirements for the
+area. Before the change is called done it gets a second review, by the most capable model available
+or by the human, working from the diff and not from the author's summary.
+
+Stop and report, rather than trying another variation, when:
+
+- The same failure has survived two fix attempts.
+- The change turns out to touch a high-risk area you didn't expect.
+- Something starts failing that you did not mean to touch.
+- The plan doesn't settle a question about Java semantics, an upstream tool's behavior, or possible
+  design.
+
+## Guardrails
+
+### Never
+
+- Read, copy or translate source from another project, the web or a dependency, unless its license
+  is compatible with both the MIT license and the Apache License 2.0. That includes test files.
+  Otherwise run the tool instead: its output, command line and user documentation may be used. When
+  you do read or copy from a project, say so in a comment where it is used and in the description of
+  the change, and follow the requirements of the license the code is taken under.
+  [docs/agents/provenance.md](docs/agents/provenance.md) has the full rules.
+- Fetch the tests of a tool Ferrocup competes with, for any purpose. They are never downloaded,
+  stored or read, so that no license conflict or concern can arise.
+- Commit anything else fetched from another project. Code copied as the first rule allows is the
+  only exception.
+- Publish, yank or tag releases. Never force-push. Never push to `main`.
+- Read or print real credentials. That includes `~/.cargo/credentials*`, `.env` files and tokens in
+  environment variables. Never log URLs that contain userinfo.
+- Change a test's expectation just to make it pass, without explaining why the old expectation was
+  wrong.
+
+### Ask first (stop and get a human yes)
+
+- Adding a dependency, a new crate, or `unsafe` code.
+- Departing from a decision a plan or design document records. Change the document first.
+- Removing or loosening a rule in any `AGENTS.md`, in `CLAUDE.md` or in `docs/agents/`. Adding a
+  rule, or updating the map as things land, needs no ask.
+- Choosing a permanent public identifier, such as a package's name on a registry.
+
+### Always
+
+- Start from what is written down. Once a plan or design document covers an area, don't reopen the
+  decisions it records. If the work shows it is wrong, stop and say so, then change the document in
+  the same change as the code, with the human's agreement.
+- Keep each change small and about one thing. A change of more than ~400 lines of non-test code
+  should only be done when necessary.
+- Add a regression test that fails before the fix and passes after it.
+- Update docs in the same change as the behavior they describe, and the plan or design document a
+  change departs from.
+- When Java semantics are involved, cite the JLS, JVMS or JEP section in a comment rather than
+  quoting it at length. When the behavior of a tool whose source may not be read is involved, find
+  out by running the tool, and encode the answer in a test. Don't guess, and don't write expected
+  output from memory.
+
+## Pitfalls
+
+- **Unicode escapes in tool input.** A literal Java Unicode escape (a backslash, `u` and four hex
+  digits) written through an agent's edit or write tool, or a heredoc, can arrive as the decoded
+  character. The file is then wrong without breaking any build. Build the backslash in a script
+  (such as Python `chr(92) + "u007d"`), then grep the file to confirm it landed.
+
+## Definition of done
+
+1. The checks in [docs/agents/verification.md](docs/agents/verification.md) that cover the change
+   pass, and you list exactly which you ran and which you skipped.
+2. New behavior has tests. Bug fixes have a regression test.
+3. Docs are updated (see "Always").
+4. For high-risk changes, the second review was done and is noted in the PR.
+5. The PR description discloses AI assistance: exact model and version, and reasoning effort. If you
+   don't know the exact model or effort, say so; don't guess.
+
+## Skills
+
+Task playbooks live in `.agents/skills/<name>/SKILL.md`. When a task matches one, read the whole
+file before you start.
+
+| Skill                                          | Use it when                                                           |
+| ---------------------------------------------- | --------------------------------------------------------------------- |
+| [pr-writer](.agents/skills/pr-writer/SKILL.md) | Writing a PR title or description, or before opening or updating a PR |
+
+## Commits and PRs
+
+- **PR titles and commit subjects** are scoped Conventional Commits, `type(scope): subject`. The
+  subject states what changes, not the file. Example:
+  `docs(agents): say when a change needs a second review`.
+- **Every commit stands alone.** Each one does one thing and passes the checks that apply to it.
+  Nothing in it refers to something that only a later commit adds or documents. That covers a file,
+  a command or a check, and equally a part of Ferrocup: a component, a feature, a behavior or a
+  decision. Guidance, comments and messages count as much as links and code.
+- **Two things are exempt.** A plan, because it exists to describe what isn't built: it may name, as
+  plain text, something a later change will add, though a link still waits for the file. And the
+  permission rules and hooks in `.claude/`, because a guard is in place before what it guards: they
+  may name a file or command that doesn't exist yet.
+- History on `main` is linear: rebase, never merge.
+- Agents do not push or open PRs unless the human asks them to.
+- Write PRs with the pr-writer skill, and fill in
+  [the PR template](.github/pull_request_template.md) completely, including the risk areas and the
+  AI disclosure. A change in behavior shows before and after output captured by actually running it.
