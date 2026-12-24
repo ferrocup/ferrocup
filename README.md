@@ -5,7 +5,7 @@ that formats and lints Java code. Ferrocup is intended for use both from the com
 IDE.
 
 > **Status: early development.** Nothing can be installed or run yet. This page describes what is
-> being built, not what exists today.
+> being built, not what exists today. [The roadmap](docs/roadmap.md) gives the order it is built in.
 
 ## What is being built
 
@@ -13,7 +13,7 @@ Ferrocup has four parts. The lexer and the parser read Java source, and the form
 are the tools built on them.
 
 | Part      | What it does                                            |
-|-----------|---------------------------------------------------------|
+| --------- | ------------------------------------------------------- |
 | Lexer     | Splits Java source text into tokens                     |
 | Parser    | Turns the tokens into a syntax tree                     |
 | Formatter | Rewrites Java source in a consistent style              |

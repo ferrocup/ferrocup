@@ -13,4 +13,4 @@ area, and are not repeated here.
 
 ## Areas
 
-No area is listed yet. The change that plans or builds a part of Ferrocup adds its area here.
+No area is listed yet. The change that designs or builds a part of Ferrocup adds its area here.

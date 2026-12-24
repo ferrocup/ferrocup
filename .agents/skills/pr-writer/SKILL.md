@@ -66,7 +66,8 @@ command, several runs. State the command.
 checks you skipped and why.
 
 **Provenance:** name any other project's source you read or copied from, with the file and its
-license, as `docs/agents/provenance.md` requires. Write "None" if there is none.
+license, as `docs/agents/provenance.md` requires. The source of a test case reduced from fetched
+test input is the exception: it is not named. Write "None" if there is none.
 
 **AI disclosure:** the exact model name and version, and the reasoning effort. If you don't know the
 exact model or effort, say so; don't guess. For a change in a high-risk area, say who did the second

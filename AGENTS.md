@@ -15,25 +15,52 @@ conflict, they win in that order.
 ## Repository map
 
 ```
-README.md           what Ferrocup is, for people
-LICENSE-MIT         the MIT license
-LICENSE-APACHE      the Apache License 2.0
-AGENTS.md           these instructions
-CLAUDE.md           imports AGENTS.md and adds what only Claude Code needs
-docs/agents/        agent guidance: provenance, high-risk areas, verification
-.agents/skills/     task playbooks any agent can follow (see "Skills" below)
-.claude/            Claude Code settings and hooks (other agents: ignore)
-.github/            the pull request template
+README.md             what Ferrocup is, for people
+LICENSE-MIT           the MIT license
+LICENSE-APACHE        the Apache License 2.0
+AGENTS.md             these instructions
+CLAUDE.md             imports AGENTS.md and adds what only Claude Code needs
+docs/product.md       what Ferrocup promises, and to whom
+docs/architecture.md  the planned crates and the rules between them
+docs/roadmap.md       the milestones, in order
+docs/agents/          agent guidance: provenance, high-risk areas, verification
+.agents/skills/       task playbooks any agent can follow (see "Skills" below)
+.claude/              Claude Code settings and hooks (other agents: ignore)
+.github/              the pull request template
 ```
 
 Update this map in the change that adds, moves or removes something it lists.
 
+## Plans and designs
+
+The plan documents say what Ferrocup will be: the product document, the architecture document, the
+design documents and the roadmap. Read the ones that cover your task before you start.
+
+- **[The product document](docs/product.md)** says what Ferrocup promises, and to whom.
+- **[The architecture document](docs/architecture.md)** names the crates and the rules that hold
+  across them.
+- **A design document,** `docs/design/<component>.md`, is lasting. It is written, and approved by
+  the human, before the code that depends on it. It says what the component is for, its decisions
+  and the reason for each, how it is checked and against what, what was consulted, and its open
+  questions. It holds no work orders, branch names or progress notes. A component is a part of
+  Ferrocup whose decisions are approved together: usually one crate, sometimes a command, a check
+  against an outside tool, a style or a process. Every crate in the architecture document's table is
+  covered by a design document, its own or one it shares, unless the roadmap says why it needs none.
+- **[The roadmap](docs/roadmap.md)** lists the milestones in order, and what each must decide, build
+  and show. The change that closes a milestone marks it done there.
+
+Two rules cover all of them:
+
+- **If two disagree, the earlier in the list above is right** and the other changes.
+- **An open question lives in the document that owns it,** and names the milestone that decides it.
+  When it is answered, the answer is written in and the question is deleted.
+
 ## Guidance arrives with what it governs
 
-This file and `docs/agents/` describe only what is in the repository, or what a plan in it records.
-A rule about a part of Ferrocup, such as a component, a command, a file or a check, is added in the
-change that plans or builds that part, and not before. If you are about to write a rule for
-something that doesn't exist yet, stop: it belongs in that later change.
+This file and `docs/agents/` describe only what is in the repository, or what a plan document in it
+records. A rule about a part of Ferrocup, such as a component, a command, a file or a check, is
+added in the change that designs or builds that part, and not before. If you are about to write a
+rule for something that doesn't exist yet, stop: it belongs in that later change.
 
 ## High-risk changes
 
@@ -58,14 +85,21 @@ Stop and report, rather than trying another variation, when:
 
 - Read, copy or translate source from another project, the web or a dependency, unless its license
   is compatible with both the MIT license and the Apache License 2.0. That includes test files.
-  Otherwise run the tool instead: its output, command line and user documentation may be used. When
-  you do read or copy from a project, say so in a comment where it is used and in the description of
-  the change, and follow the requirements of the license the code is taken under.
+  Reading has one exception: source of a project that is not related to lexing, parsing, formatting
+  or linting may be read where its license allows that, though nothing of it is copied or translated
+  unless its license is compatible with both. The source of a tool that Ferrocup competes with, or
+  is checked against, is never read, whatever its license. Otherwise run the tool instead: its
+  output, command line and user documentation may be used. When you do read or copy from a project,
+  say so in a comment where it is used and in the description of the change, and follow the
+  requirements of the license the code is taken under. A test reduced from fetched test input is the
+  exception: neither the test nor the description of the change names where it came from.
   [docs/agents/provenance.md](docs/agents/provenance.md) has the full rules.
 - Fetch the tests of a tool Ferrocup competes with, for any purpose. They are never downloaded,
   stored or read, so that no license conflict or concern can arise.
-- Commit anything else fetched from another project. Code copied as the first rule allows is the
-  only exception.
+- Commit content fetched from another project, unless its license allows it. The requirements of
+  that license are followed, and they must still let Ferrocup be offered under the MIT license or
+  the Apache License 2.0, at the user's choice. Code fetched as test input is never committed,
+  whatever its license.
 - Edit the license files, `LICENSE-MIT` and `LICENSE-APACHE`. The human changes them.
 - Publish, yank or tag releases. Never force-push. Never push to `main`.
 - Read or print real credentials. That includes `~/.cargo/credentials*`, `.env` files and tokens in
@@ -131,10 +165,10 @@ file before you start.
   Nothing in it refers to something that only a later commit adds or documents. That covers a file,
   a command or a check, and equally a part of Ferrocup: a component, a feature, a behavior or a
   decision. Guidance, comments and messages count as much as links and code.
-- **Two things are exempt.** A plan, because it exists to describe what isn't built: it may name, as
-  plain text, something a later change will add, though a link still waits for the file. And the
-  permission rules and hooks in `.claude/`, because a guard is in place before what it guards: they
-  may name a file or command that doesn't exist yet.
+- **Two things are exempt.** A plan document, because it exists to describe what isn't built: it may
+  name, as plain text, something a later change will add, though a link still waits for the file.
+  And the permission rules and hooks in `.claude/`, because a guard is in place before what it
+  guards: they may name a file or command that doesn't exist yet.
 - History on `main` is linear: rebase, never merge.
 - Agents do not push or open PRs unless the human asks them to.
 - Write PRs with the pr-writer skill, and fill in
