@@ -1,10 +1,15 @@
 //! Positions in a file's text, and what is worked out from them.
 //!
 //! Every part of Ferrocup points into a file the same way: by a byte offset into the text as it was
-//! read, or by a range of two of them. This crate knows nothing of Java, of paths or of files.
+//! read, or by a range of two of them. A file's bytes become a [`SourceText`] in one place, which
+//! refuses what Ferrocup does not read. This crate knows nothing of Java, of paths or of files.
 //!
 //! The design document is `docs/design/text.md`.
 
+mod lines;
 mod range;
+mod source;
 
+pub use lines::{LineColumn, LineIndex};
 pub use range::{Offset, TextRange};
+pub use source::{SourceText, TextError};
