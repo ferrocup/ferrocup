@@ -24,6 +24,8 @@ Cargo.toml            the workspace: its version, its lints
 rust-toolchain.toml   the pinned Rust toolchain
 clippy.toml           the settings of Clippy's lints
 rustfmt.toml          the settings of rustfmt
+justfile              the checks, each a recipe; `just` alone runs the default ones
+deny.toml             what is checked of the dependencies
 crates/               the crates, one folder for each
 docs/product.md       what Ferrocup promises, and to whom
 docs/architecture.md  the planned crates and the rules between them
@@ -71,7 +73,8 @@ rule for something that doesn't exist yet, stop: it belongs in that later change
 ## Rust code
 
 Before you write Rust or run Cargo, read [docs/agents/rust.md](docs/agents/rust.md). It says how a
-crate is set up, how an exception to a lint is written, and which commands to run.
+crate is set up, how an exception to a lint is written, and which commands to run. `just` runs every
+default check.
 
 ## High-risk changes
 
@@ -124,6 +127,7 @@ Stop and report, rather than trying another variation, when:
 - Adding a dependency, a new crate, or `unsafe` code.
 - Moving the Rust toolchain, or loosening a lint for the whole workspace, in the root `Cargo.toml`
   or in `clippy.toml`.
+- Allowing a license or a source in `deny.toml`, or ignoring an advisory there.
 - Departing from a decision a plan or design document records. Change the document first.
 - Removing or loosening a rule in any `AGENTS.md`, in `CLAUDE.md` or in `docs/agents/`. Adding a
   rule, or updating the map as things land, needs no ask.

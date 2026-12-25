@@ -45,17 +45,16 @@ lints can't say.
 
 ## Commands
 
-Run these from the root of the repository. `CARGO_BUILD_WARNINGS=deny` makes every warning an error.
+The checks are recipes in the `justfile`, which make every warning an error. `just` runs all of the
+default ones, and `just --list` lists each recipe. They need `just` 1.36.0 and `cargo-deny` 0.22.3,
+and a POSIX shell, which on Windows is Git Bash.
 
-| To                     | Run                                                                               |
-| ---------------------- | --------------------------------------------------------------------------------- |
-| Format                 | `cargo fmt --all`                                                                 |
-| Check the format       | `cargo fmt --all --check`                                                         |
-| Lint, and check types  | `CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --locked`       |
-| Test                   | `CARGO_BUILD_WARNINGS=deny cargo test --workspace --locked`                       |
-| Build the docs         | `CARGO_BUILD_WARNINGS=deny cargo doc --workspace --no-deps --locked`              |
-| Work on one crate only | The same commands, with `--package <crate>` in place of `--workspace` and `--all` |
+For one crate, call Cargo:
+
+| To                    | Run                                                                               |
+| --------------------- | --------------------------------------------------------------------------------- |
+| Lint, and check types | `CARGO_BUILD_WARNINGS=deny cargo clippy --package <crate> --all-targets --locked` |
+| Test                  | `CARGO_BUILD_WARNINGS=deny cargo test --package <crate> --locked`                 |
 
 - **Run one Cargo command at a time.** They share the `target/` folder, and wait for each other.
-- **A test run that ran no tests has not passed.** If a filter matched nothing, it is wrong.
 - **Leave out `--locked` only in a change that means to change `Cargo.lock`,** and read its diff.
