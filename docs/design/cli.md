@@ -97,6 +97,15 @@ its own help and its own errors.
 What `lexopt` makes of each unusual argument is learned by running it, and each answer is kept as a
 test.
 
+Proposed; not yet approved by the maintainer:
+
+- Only the first mistake is reported, reading from the left. So `ferr --fast --` is told of
+  `--fast`, and not of the `--`.
+- An option is shown in a message as it was typed, without a value given to it. `--=x`, which
+  `lexopt` reads as an option with no name, is shown whole, because `--` alone means something else.
+- Short options that share one dash are one argument each. So `-hx` is an argument after `-h`, and
+  its message names `-x`.
+
 **Why:** each of these can be loosened later. A short form for `--version`, an option before the
 command, or a second argument after `--help` could each be given a meaning one day, and none could
 if it were quietly accepted now.
@@ -389,9 +398,11 @@ neither in the other's. A test that runs on one platform only is asked for befor
   [the roadmap](../roadmap.md) and [AGENTS.md](../../AGENTS.md).
 - The documentation of Rust's standard library, for `std::env::args_os`, `std::process::ExitCode`,
   `std::panic::catch_unwind`, `std::panic::set_hook` and `std::backtrace::Backtrace`.
+- `lexopt` 0.3.2, whose README was read, and which was run on each unusual argument that the tests
+  of `ferrocup_cli` hold. Its source was not read.
 
-Nothing was run for this document. A statement above about what `lexopt`, the standard library or a
-platform does is either from that documentation, or is marked as still to be confirmed by a test.
+A statement above about what the standard library or a platform does is from that documentation, or
+was found by running it where the text says so, or is marked as still to be confirmed by a test.
 
 ## Open questions
 

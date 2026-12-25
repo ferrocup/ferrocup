@@ -31,6 +31,21 @@ The change that designs or builds a part of Ferrocup adds its area here.
   a check that was added or changed fails when it should. Say in the PR what no run on GitHub has
   tried.
 
+### Public contracts
+
+- **Covers:** what a person or a script relies on when it runs `ferr`: its commands and options, the
+  exit codes, the line that `ferr --version` prints, the words and the shape of every message, the
+  help, and which stream each thing is written to. The code is `ferrocup_cli` and the text form in
+  `ferrocup_diagnostics`. [The product document](../product.md#exit-codes) has the exit codes,
+  [the design document for the command-line frame](../design/cli.md) the rest, and
+  [the one for diagnostics](../design/diagnostics.md) the text form.
+- **Why:** once Ferrocup is released, a change to any of these can break a script that nobody here
+  can see. Something refused now can be allowed later, and the reverse is not true.
+- **A change must:** follow the words, the codes and the streams that those documents record, or
+  change the document first. Refuse what no document gives a meaning. Hold what is printed in a
+  snapshot that runs the built `ferr`, the same on every platform, with the exit code and both
+  streams. Say in the PR what changes for a script that works today.
+
 ### The check of a download
 
 - **Covers:** the check of a downloaded or installed `ferr`, the public keys a checker carries, what

@@ -1,0 +1,24 @@
+[package]
+name = "ferrocup_cli"
+description = "The `ferr` binary: its arguments, its output and its exit codes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ferr"
+path = "src/main.rs"
+
+[dependencies]
+ferrocup_diagnostics.workspace = true
+lexopt.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -63,6 +63,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrocup_cli"
+version = "0.0.1"
+dependencies = [
+ "expect-test",
+ "ferrocup_diagnostics",
+ "lexopt",
+ "proptest",
+]
+
+[[package]]
 name = "ferrocup_diagnostics"
 version = "0.0.1"
 dependencies = [
@@ -94,6 +104,12 @@ dependencies = [
  "r-efi",
  "rand_core",
 ]
+
+[[package]]
+name = "lexopt"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "803ec87c9cfb29b9d2633f20cba1f488db3fd53f2158b1024cbefb47ba05d413"
 
 [[package]]
 name = "libc"

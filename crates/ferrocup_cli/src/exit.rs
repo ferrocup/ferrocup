@@ -1,0 +1,79 @@
+//! How a run ends: the exit codes.
+
+use std::process::ExitCode;
+
+/// How a run of `ferr` ended, which `main` returns as the exit code of the process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Exit(u8);
+
+impl Exit {
+    /// The run did what it was asked.
+    pub const SUCCESS: Self = Self(0);
+
+    /// The number of the exit code.
+    pub const fn number(self) -> u8 {
+        self.0
+    }
+}
+
+impl From<Exit> for ExitCode {
+    fn from(exit: Exit) -> Self {
+        Self::from(exit.0)
+    }
+}
+
+/// Declares the exit codes of a command, or of the frame, as one enum with the number of each. Every
+/// such enum is made here, so that none can leave a code out of its test.
+macro_rules! exit_codes {
+    (
+        $(#[$about_enum:meta])*
+        $name:ident, tested by $test:ident {
+            $($(#[$about_code:meta])* $code:ident = $number:literal,)+
+        }
+    ) => {
+        $(#[$about_enum])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub(crate) enum $name {
+            $($(#[$about_code])* $code = $number,)+
+        }
+
+        impl From<$name> for Exit {
+            fn from(exit: $name) -> Self {
+                Self(exit as u8)
+            }
+        }
+
+        #[cfg(test)]
+        #[test]
+        fn $test() {
+            tests::check_numbers(&[$($number),+]);
+        }
+    };
+}
+
+exit_codes! {
+    /// The exit codes of a run that names no command, besides success. The table in
+    /// `docs/product.md`, "Exit codes", gives the number of each.
+    FrameExit, tested by the_exit_codes_of_the_frame_are_numbered_from_1 {
+        /// The arguments can't be used.
+        ArgumentsRefused = 1,
+        /// The help or the version could not be written.
+        OutputNotWritten = 2,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The numbers go from 1 up, so none is 0, which means success, and none is used twice. None is
+    /// 101 or more: 101 means that Ferrocup itself failed, from every command.
+    pub(super) fn check_numbers(numbers: &[u8]) {
+        assert!(numbers.iter().copied().eq((1..101).take(numbers.len())));
+    }
+
+    #[test]
+    fn success_is_0() {
+        assert_eq!(Exit::SUCCESS.number(), 0);
+    }
+}

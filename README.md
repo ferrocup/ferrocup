@@ -4,8 +4,9 @@ Ferrocup is a toolchain for Java, written in Rust. It is being built as one nati
 that formats and lints Java code. Ferrocup is intended for use both from the command line and in an
 IDE.
 
-> **Status: early development.** Nothing can be installed or run yet. This page describes what is
-> being built, not what exists today. [The roadmap](docs/roadmap.md) gives the order it is built in.
+> **Status: early development.** Nothing can be installed yet, and `ferr` built from this repository
+> prints its help and its version and does nothing else. This page describes what is being built,
+> not what exists today. [The roadmap](docs/roadmap.md) gives the order it is built in.
 
 ## What is being built
 
