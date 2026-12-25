@@ -30,6 +30,9 @@ ferrocup_workspace = { path = "crates/ferrocup_workspace" }
 
 # Snapshot tests.
 expect-test = "1.5.1"
+# The types of the Language Server Protocol's messages. Its other features are for types of a URI,
+# which is kept as the editor wrote it.
+gen-lsp-types = { version = "0.11.0", default-features = false }
 # Matches a path against patterns. Its default feature logs, which nothing here reads.
 globset = { version = "0.4.22", default-features = false }
 # Splits the arguments of `ferr` into options and values.
@@ -40,6 +43,10 @@ proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # Finds the line that sets `ferrocup-version`, with the expression that other readers copy. Its other
 # features are tables of Unicode, which the expression needs none of, and speed.
 regex = { version = "1.13.2", default-features = false, features = ["std"] }
+# What the types of the Language Server Protocol are read and written through.
+serde = { version = "1.0.230", default-features = false, features = ["std"] }
+# Reads and writes the JSON of the Language Server Protocol.
+serde_json = "1.0.157"
 # Reads TOML. Only its parser is used, which gives the place of every key and value.
 toml = { version = "1.2.3", default-features = false, features = ["parse"] }
 # The width of a character in a terminal. Its default feature is for a second set of widths, for East

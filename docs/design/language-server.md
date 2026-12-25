@@ -662,7 +662,11 @@ the server stops by itself when the editor is stopped without a shutdown.
 - The crates.io metadata and the documentation of `gen-lsp-types` 0.11.0, and the metadata of what
   it depends on, for the row on it in "The options for the message types". For comparison,
   `lsp-types` 0.97.0: the MIT license, last released in June 2024, with `bitflags`, `fluent-uri` and
-  `serde_repr` beyond `serde` and `serde_json`. No source was read and nothing was built.
+  `serde_repr` beyond `serde` and `serde_json`. No source was read and nothing was built for that
+  comparison.
+- The source of `gen-lsp-types` 0.11.0, under the MIT license, for the types it declares, when the
+  server's messages were written. Its functions that build a whole message panic when a value cannot
+  be written, so the server builds each message itself.
 - No tool was run for this document. What VS Code does to a document's text and to an edit is taken
   from the run that the design document for the VS Code extension records.
 
