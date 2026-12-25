@@ -3,8 +3,8 @@
 
 use ferrocup_java_lexer::{ContextualKeyword, TokenKind};
 
-/// The kind of a token in a syntax tree: first the kinds that the lexer gives, in its order,
-/// and then one for each contextual keyword.
+/// The kind of a token or of a node in a syntax tree: first the kinds of token that the lexer
+/// gives, in its order, then one for each contextual keyword, and then the kinds of node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u16)]
 pub enum SyntaxKind {
@@ -406,6 +406,23 @@ pub enum SyntaxKind {
 
     /// `_` (JLS 3.9). It is an ordinary name in Java 8, and a keyword from Java 9.
     Underscore,
+
+    /// The whole file (JLS 7.3). It is the root of every tree and of nothing else, and the one node that
+    /// holds the end of the file.
+    CompilationUnit,
+
+    /// `package a.b;` (JLS 7.4).
+    PackageDecl,
+
+    /// `import a.b.C;`, `import a.b.*;`, `import static a.b.C.d;`, `import static a.b.C.*;` and
+    /// `import module a.b;` (JLS 7.5).
+    ImportDecl,
+
+    /// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
+    Name,
+
+    /// Tokens that the parser could not place, and nodes that were finished before the mistake.
+    Error,
 }
 
 impl SyntaxKind {
@@ -544,10 +561,18 @@ impl SyntaxKind {
         Self::WithKw,
         Self::YieldKw,
         Self::Underscore,
+        Self::CompilationUnit,
+        Self::PackageDecl,
+        Self::ImportDecl,
+        Self::Name,
+        Self::Error,
     ];
 
     /// The first kind of a contextual keyword. Every kind that the lexer gives is before it.
     pub(crate) const FIRST_CONTEXTUAL: Self = Self::ExportsKw;
+
+    /// The first kind of a node. Every kind of a token is before it.
+    pub(crate) const FIRST_NODE: Self = Self::CompilationUnit;
 
     /// The kind of a token as the lexer gave it.
     pub const fn from_token_kind(kind: TokenKind) -> Self {
@@ -832,5 +857,30 @@ impl SyntaxKind {
                 | Self::DocComment
                 | Self::ErrorToken
         )
+    }
+
+    /// Whether the rule of this kind of node names the other kind, of a node or of a token that
+    /// is not skipped. A node with no rule may hold any.
+    pub(crate) const fn may_hold(self, child: Self) -> bool {
+        match self {
+            Self::CompilationUnit => matches!(
+                child,
+                Self::PackageDecl | Self::ImportDecl | Self::Semi | Self::Eof
+            ),
+            Self::PackageDecl => matches!(child, Self::PackageKw | Self::Name | Self::Semi),
+            Self::ImportDecl => matches!(
+                child,
+                Self::ImportKw
+                    | Self::StaticKw
+                    | Self::ModuleKw
+                    | Self::Name
+                    | Self::Dot
+                    | Self::Star
+                    | Self::Semi
+            ),
+            Self::Name => matches!(child, Self::Identifier | Self::Dot),
+            Self::Error => true,
+            _ => false,
+        }
     }
 }

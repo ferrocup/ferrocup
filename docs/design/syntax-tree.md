@@ -153,7 +153,7 @@ The builder checks each of these before it gives a tree out, and a reader may re
 4. **Ranges nest.** A node's tokens are one run, inside its parent's run. Siblings are in file order
    and do not overlap. No node is empty.
 5. **A node starts and ends on a token the grammar reads.** Only the root is exempt. See the next
-   decision.
+   decision. No node starts or ends between the three tokens of a `non-sealed`.
 6. **A token's kind is the lexer's,** or the kind of a contextual keyword on an identifier that
    spells that keyword, or the kind of `non-sealed` on each of its three tokens. An identifier
    spells a keyword as the design document for the lexer says a name spells a word: by its text for
@@ -162,8 +162,10 @@ The builder checks each of these before it gives a tree out, and a reader may re
    with no byte between them.
 7. **The error flag reaches the root.** A node whose subtree holds an error has the flag set, and so
    has each node above it.
-8. **Each child is of a kind its parent's rule names.** The grammar description says which kinds a
-   node may hold, and a node holds no other, apart from skipped tokens and `Error` nodes.
+8. **Each child is of a kind its parent's rule names,** a node or a token. The grammar description
+   says which kinds a node may hold, and a node holds no other, apart from skipped tokens and
+   `Error` nodes. An `Error` node has no rule, and holds any but a `CompilationUnit` and the end of
+   the file.
 
 **Why:** these are what make property 1 true by construction and what let a reader skip its own
 checks. The eighth is the link between the description and the trees the parser really makes: a
@@ -326,6 +328,11 @@ skipped tokens puts the rule in one place, and means the parser cannot place one
 | `UnfinishedNodes`  | `finish` was called with nodes still open                                                             |
 | `NotOneRoot`       | The outermost level is not one `CompilationUnit`                                                      |
 | `UnexpectedChild`  | A node holds a child of a kind its rule in the grammar description does not name                      |
+
+Three edges are proposed here, and not yet approved by the maintainer. An `Error` node that takes
+the end of the file is an `UnexpectedChild`, because only the root's rule names that token. So is a
+compilation unit inside any other node. And a node that is opened or closed between the tokens of a
+`non-sealed` is a `WrongTokenKind`.
 
 The builder keeps the first error and ignores every later call, so the parser needs no error
 handling at each call. Each check is constant work per token or per node, so the builder's work
@@ -558,7 +565,9 @@ property 2. All of these are default tests unless they say otherwise.
   from the outside: that joining the tokens' texts gives the text, that each handle operation agrees
   with the arrays (a node's children are the nodes whose parent it is, a token's node holds it,
   walking up from any node reaches the root), and each invariant above again, written apart from the
-  builder. The parser's fuzz target calls it on every tree.
+  builder. A tree does not keep what the lexer gave, so whether each token still has the lexer's
+  kind is a comparison of its own, with a second run of the lexer. The parser's fuzz target makes
+  both checks on every tree.
 - **Property tests.** `proptest` makes lists of tokens and sequences of builder calls, right and
   wrong. Each run ends in a `BuildError` or in a tree that passes the fuller check and gives the
   text back.

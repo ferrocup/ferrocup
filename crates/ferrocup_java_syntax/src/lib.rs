@@ -1,7 +1,18 @@
-//! The kinds of token that a Java syntax tree is made of.
+//! The syntax tree of a Java file: every byte of its text, cut into tokens, with the nodes that
+//! group them.
 //!
-//! They are generated from the grammar description, `java.grammar` in this crate.
+//! A [`SyntaxTree`] is made by a [`TreeBuilder`] and by nothing else, and never changes. The builder
+//! refuses a wrong tree, so a reader can rely on what a tree promises: the tokens cover the text,
+//! the nodes are in pre-order and nest, and a node other than the root starts and ends on a token
+//! that the grammar reads. A reader holds a [`SyntaxNode`] or a [`SyntaxToken`], which is the tree
+//! and an index. Nothing here recurses, however deep a tree is.
+//!
+//! The kinds are generated from the grammar description, `java.grammar` in this crate. The design
+//! document is `docs/design/syntax-tree.md`.
 
+mod builder;
+mod check;
+mod cursor;
 mod generated {
     #[expect(
         clippy::too_many_lines,
@@ -9,12 +20,24 @@ mod generated {
     )]
     pub(crate) mod kinds;
 }
+mod kind;
+mod printed;
+mod token_set;
+mod tree;
 
+pub use builder::{BuildError, TreeBuilder};
+pub use check::{BrokenTree, check};
+pub use cursor::{
+    Ancestors, Children, ChildrenWithTokens, Descendants, SyntaxElement, SyntaxNode, SyntaxToken,
+    Tokens, Walk, WalkEvent,
+};
 pub use generated::kinds::SyntaxKind;
+pub use token_set::TokenSet;
+pub use tree::{NodeId, SyntaxTree, TokenId};
 
-impl SyntaxKind {
-    /// Whether this is the kind of a contextual keyword, which the lexer gives as an identifier.
-    pub fn is_contextual_keyword(self) -> bool {
-        self >= Self::FIRST_CONTEXTUAL
-    }
-}
+/// The size of the stack, in bytes, of every thread that runs code which recurses over nested Java:
+/// the parser, and a reader of a tree that recurses.
+///
+/// This is not the final number. It is set, together with the limit on nesting, once what the parser
+/// uses is measured.
+pub const STACK_SIZE: usize = 64 * 1024 * 1024;

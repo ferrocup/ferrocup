@@ -1,6 +1,6 @@
 [package]
 name = "ferrocup_java_syntax"
-description = "The kinds of token of Java's syntax tree"
+description = "The syntax tree of a Java file"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,12 @@ publish.workspace = true
 
 [dependencies]
 ferrocup_java_lexer.workspace = true
+ferrocup_java_version.workspace = true
+ferrocup_text.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+proptest.workspace = true
 
 [lints]
 workspace = true

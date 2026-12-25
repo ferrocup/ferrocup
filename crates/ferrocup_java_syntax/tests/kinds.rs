@@ -1,10 +1,10 @@
-//! The kinds of token of the syntax tree, compared with the lexer's.
+//! The kinds of the syntax tree, those of its tokens compared with the lexer's.
 
 use ferrocup_java_lexer::{ContextualKeyword, TokenKind};
 use ferrocup_java_syntax::SyntaxKind;
 
 #[test]
-fn the_kinds_are_the_lexers_and_then_the_contextual_keywords() {
+fn the_kinds_of_token_are_the_lexers_and_then_the_contextual_keywords() {
     let tokens = TokenKind::ALL
         .iter()
         .map(|&kind| (SyntaxKind::from_token_kind(kind), format!("{kind:?}")));
@@ -15,9 +15,21 @@ fn the_kinds_are_the_lexers_and_then_the_contextual_keywords() {
     let expected: Vec<_> = tokens.chain(keywords).collect();
     let kinds: Vec<_> = SyntaxKind::ALL
         .iter()
+        .filter(|kind| kind.is_token())
         .map(|&kind| (kind, format!("{kind:?}")))
         .collect();
     assert_eq!(kinds, expected);
+}
+
+#[test]
+fn the_kinds_of_node_follow_the_kinds_of_token() {
+    let is_node: Vec<_> = SyntaxKind::ALL.iter().map(|kind| kind.is_node()).collect();
+    assert!(is_node.is_sorted());
+    for &kind in SyntaxKind::ALL {
+        assert_ne!(kind.is_node(), kind.is_token(), "{kind:?}");
+    }
+    assert!(SyntaxKind::CompilationUnit.is_node());
+    assert!(!SyntaxKind::Error.is_contextual_keyword());
 }
 
 #[test]

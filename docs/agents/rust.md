@@ -47,9 +47,9 @@ same checks on it.
 
 - **A generated file is in a `src/generated/` folder,** is committed, and names what it is made from
   in its first lines. Never edit one: change what it is made from, and run `just generate`.
-- **The kinds of token,** in `ferrocup_java_lexer` and `ferrocup_java_syntax`, are made from
-  `crates/ferrocup_java_syntax/java.grammar` by the tool in `tools/stable/grammar`. The top of that
-  file describes its format.
+- **The kinds of token,** in `ferrocup_java_lexer` and `ferrocup_java_syntax`, and the kinds of
+  node, in `ferrocup_java_syntax`, are made from `crates/ferrocup_java_syntax/java.grammar` by the
+  tool in `tools/stable/grammar`. The top of that file describes its format.
 - **The table of the characters of a name,** in `ferrocup_java_lexer`, is made by the tool in
   `tools/stable/unicode` from its `versions.txt` and Unicode's data files, which are committed
   beside it. For a new Unicode version, run the tool there with `--download <version>`, the only

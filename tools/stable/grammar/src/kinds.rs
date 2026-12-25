@@ -1,10 +1,11 @@
-//! Writes the kinds of token as Rust: the lexer's, and the syntax tree's.
+//! Writes the kinds of token and of node as Rust: the lexer's, and the syntax tree's.
 //!
 //! The text is not laid out here. rustfmt does that afterwards.
 
 use std::fmt::{self, Write as _};
 
 use crate::description::{Description, is_word};
+use crate::rule::Rule;
 
 /// The first lines of each generated file.
 const HEADER: &str = "\
@@ -136,14 +137,15 @@ pub(crate) fn syntax_kinds(description: &Description) -> Result<String, fmt::Err
             .contextual
             .iter()
             .map(|c| (&c.name, Some(c.spelling.as_str()), &c.docs));
-        tokens.chain(keywords)
+        let nodes = description.nodes.iter().map(|n| (&n.name, None, &n.docs));
+        tokens.chain(keywords).chain(nodes)
     };
 
     out.push_str(
         "use ferrocup_java_lexer::{ContextualKeyword, TokenKind};
 
-        /// The kind of a token in a syntax tree: first the kinds that the lexer gives, in its order,
-        /// and then one for each contextual keyword.
+        /// The kind of a token or of a node in a syntax tree: first the kinds of token that the lexer
+        /// gives, in its order, then one for each contextual keyword, and then the kinds of node.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         #[repr(u16)]
         pub enum SyntaxKind {",
@@ -161,6 +163,14 @@ pub(crate) fn syntax_kinds(description: &Description) -> Result<String, fmt::Err
             out,
             "/// The first kind of a contextual keyword. Every kind that the lexer gives is before it.
             pub(crate) const FIRST_CONTEXTUAL: Self = Self::{};\n",
+            first.name
+        )?;
+    }
+    if let Some(first) = description.nodes.first() {
+        writeln!(
+            out,
+            "/// The first kind of a node. Every kind of a token is before it.
+            pub(crate) const FIRST_NODE: Self = Self::{};\n",
             first.name
         )?;
     }
@@ -217,8 +227,102 @@ pub(crate) fn syntax_kinds(description: &Description) -> Result<String, fmt::Err
     } else {
         write!(out, "matches!(self, {})", skipped.join(" | "))?;
     }
-    out.push_str("} }\n");
+    out.push_str("}\n\n");
+    may_hold(&mut out, description)?;
+    out.push_str("}\n");
+    token_sets(&mut out, description)?;
     Ok(out)
+}
+
+/// Writes a constant for each named set, in a module of their own.
+fn token_sets(out: &mut String, description: &Description) -> fmt::Result {
+    if description.sets.is_empty() {
+        return Ok(());
+    }
+    out.push_str(
+        "
+        /// The sets of kinds of token that the description names.
+        pub mod token_sets {
+        use super::SyntaxKind;
+        use crate::TokenSet;
+        ",
+    );
+    for set in &description.sets {
+        let kinds: Vec<_> = set
+            .kinds
+            .iter()
+            .map(|kind| format!("SyntaxKind::{kind}"))
+            .collect();
+        out.push('\n');
+        for line in &set.docs {
+            writeln!(out, "/// {line}")?;
+        }
+        writeln!(
+            out,
+            "pub const {}: TokenSet = TokenSet::new(&[{}]);",
+            constant_name(&set.name),
+            kinds.join(", ")
+        )?;
+    }
+    out.push_str("}\n");
+    Ok(())
+}
+
+/// Writes the function that says which kinds a node may hold.
+fn may_hold(out: &mut String, description: &Description) -> fmt::Result {
+    out.push_str(
+        "/// Whether the rule of this kind of node names the other kind, of a node or of a token that
+        /// is not skipped. A node with no rule may hold any.
+        pub(crate) const fn may_hold(self, child: Self) -> bool {
+            match self {",
+    );
+    // Nodes that hold the same kinds share a line.
+    let mut lines: Vec<(String, Vec<String>)> = Vec::new();
+    for node in &description.nodes {
+        let holds = match &node.rule {
+            None => "true".to_owned(),
+            Some(rule) => match held(description, rule).as_slice() {
+                [] => continue,
+                held => format!("matches!(child, {})", held.join(" | ")),
+            },
+        };
+        let name = format!("Self::{}", node.name);
+        match lines.iter_mut().find(|(line, _)| *line == holds) {
+            Some((_, nodes)) => nodes.push(name),
+            None => lines.push((holds, vec![name])),
+        }
+    }
+    for (holds, nodes) in lines {
+        writeln!(out, "{} => {holds},", nodes.join(" | "))?;
+    }
+    out.push_str("_ => false, } }\n");
+    Ok(())
+}
+
+/// The kinds that a rule names, each once.
+fn held(description: &Description, rule: &Rule) -> Vec<String> {
+    let mut held = Vec::new();
+    for element in rule.elements() {
+        for kind in description.kinds(&element.name) {
+            let kind = format!("Self::{kind}");
+            if !held.contains(&kind) {
+                held.push(kind);
+            }
+        }
+    }
+    held
+}
+
+/// A name such as `AssignmentOperator` as a constant's, `ASSIGNMENT_OPERATOR`.
+fn constant_name(name: &str) -> String {
+    let mut constant = String::new();
+    for (index, character) in name.chars().enumerate() {
+        if index > 0 && character.is_ascii_uppercase() {
+            constant.push('_');
+        }
+        constant.push(character.to_ascii_uppercase());
+    }
+    constant
 }
 
 /// Writes one variant of an enum, with its documentation.

@@ -1,4 +1,5 @@
-// The grammar description: every kind of token a Java file can hold.
+// The grammar description: every kind of token a Java file can hold, and every kind of node of its
+// syntax tree, with what the node holds.
 //
 // The generator in tools/stable/grammar reads this file, and writes the kinds into this crate and
 // into ferrocup_java_lexer. After a change here, run `just generate`. Never edit what it writes.
@@ -13,11 +14,21 @@
 // - `contextual Name 'word'` declares the kind of a contextual keyword: a word that is a keyword
 //   only in some places. The lexer gives such a word as an `Identifier`. These come after every
 //   `token`.
+// - `tokens Name = 'spelling' | OtherName` names a set of kinds of token.
+// - `node Name = rule` declares a kind of node and what it holds. `node Name` alone declares one
+//   that may hold any node.
+// - `enum Name = OneNode | Another` names a choice between kinds of node, or other choices. It is no
+//   kind of its own.
+//
+// A rule is written with a quoted spelling for a token, a name for a kind, a set or a choice, a
+// `label:` before one of them to name its role, `( )` to group, `|` between alternatives, `?` after
+// what may be missing, and `*` or `+` after what may repeat. It says which children a node has, and
+// in what order, when the file is correct. It is not the parser, which may leave any child out.
 //
 // A name starts with an upper-case letter. A keyword's name ends in `Kw`, apart from `Underscore`.
 // `//` starts a comment. A line that starts with `///` documents the item after it, and is copied
 // into the generated code. An item ends where the next item or its documentation starts. The order
-// of the items is the order of the kinds.
+// of the items is the order of the kinds: those of the lexer, the contextual keywords, the nodes.
 //
 // "JLS" is the Java Language Specification. The section numbers are those of the editions for Java
 // 15 and later. docs/design/lexer.md, "What was consulted", says how the older editions differ.
@@ -314,3 +325,33 @@ contextual WithKw 'with'
 contextual YieldKw 'yield'
 /// `_` (JLS 3.9). It is an ordinary name in Java 8, and a keyword from Java 9.
 contextual Underscore '_'
+
+// The kinds of node.
+//
+// docs/design/syntax-tree.md, "The shape of a node follows a few rules", has the rules by which each
+// shape is chosen. What they do not settle is decided here. What is said of javac's tree was seen by
+// running javac 11 and 27:
+//
+// 1. A qualified name is one node, however many parts it has. Its parts and its dots are its tokens.
+//    `Name` is used where a name is all that syntax allows, as after `package`. javac's tree has a
+//    `MEMBER_SELECT` around everything before each dot, and an `IDENTIFIER` for the first part.
+// 2. The `.` and the `*` at the end of `import a.b.*;` are tokens of the import, and not of the name,
+//    because `*` names nothing. javac's tree has one more `MEMBER_SELECT` there, around both.
+// 3. A `;` that stands alone between declarations is a token of the node around it.
+
+/// The whole file (JLS 7.3). It is the root of every tree and of nothing else, and the one node that
+/// holds the end of the file.
+node CompilationUnit = PackageDecl? (ImportDecl | ';')* Eof
+
+/// `package a.b;` (JLS 7.4).
+node PackageDecl = 'package' Name ';'
+
+/// `import a.b.C;`, `import a.b.*;`, `import static a.b.C.d;`, `import static a.b.C.*;` and
+/// `import module a.b;` (JLS 7.5).
+node ImportDecl = 'import' ('static' | 'module')? Name ('.' '*')? ';'
+
+/// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
+node Name = part:Identifier ('.' part:Identifier)*
+
+/// Tokens that the parser could not place, and nodes that were finished before the mistake.
+node Error
