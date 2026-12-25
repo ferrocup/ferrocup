@@ -4,8 +4,8 @@
 //! test beside the code.
 
 use ferrocup_text::{
-    ColumnUnit, LineColumn, LineIndex, Offset, PositionError, SourceText, TextEdit, TextError,
-    TextRange, apply_edits,
+    ColumnUnit, LineColumn, LineIndex, Offset, PositionError, PrintedKind, SourceText, TextEdit,
+    TextError, TextRange, apply_edits, printed_form,
 };
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -322,6 +322,48 @@ proptest! {
             && let Some(undone) = undo(&text, &edits)
         {
             prop_assert_eq!(apply_edits(&applied, &undone), Ok(text));
+        }
+    }
+
+    #[test]
+    fn the_printed_form_covers_the_text_and_holds_no_character_to_replace(text in text()) {
+        for kind in [PrintedKind::SourceLine, PrintedKind::OtherText] {
+            let mut rest = text.as_str();
+            for printed in printed_form(&text, kind) {
+                let (source, after) = rest.split_at(printed.source_len);
+                rest = after;
+                prop_assert_eq!(source.chars().count(), 1);
+                let hidden = |character: char| {
+                    character.is_control()
+                        || "\u{61C}\u{200B}\u{200E}\u{200F}\u{2028}\u{2029}\u{FEFF}".contains(character)
+                        || ('\u{202A}'..='\u{202E}').contains(&character)
+                        || ('\u{2066}'..='\u{2069}').contains(&character)
+                };
+                prop_assert!(!printed.text.contains(hidden), "{:?}", printed);
+                if printed.text != source {
+                    prop_assert!(source.contains(hidden));
+                    prop_assert_eq!(printed.cells, printed.text.len());
+                }
+            }
+            prop_assert_eq!(rest, "");
+        }
+    }
+
+    #[test]
+    fn a_cell_column_is_the_sum_of_the_cells_before_it(text in text()) {
+        prop_assume!(!text.starts_with('\u{FEFF}'));
+        let source = SourceText::from_string(text.clone()).unwrap();
+        for line in 0..=source.lines().last_line() {
+            let range = source.line_range(line).unwrap();
+            let (mut at, mut cells) = (range.start().to_usize(), 0);
+            let shown = text.get(range.to_usize()).unwrap();
+            for printed in printed_form(shown, PrintedKind::SourceLine) {
+                prop_assert_eq!(source.cell_column(Offset::from_usize(at).unwrap()), Ok(cells));
+                at += printed.source_len;
+                cells += u64::try_from(printed.cells).unwrap();
+            }
+            prop_assert_eq!(at, range.end().to_usize());
+            prop_assert_eq!(source.cell_column(range.end()), Ok(cells));
         }
     }
 }

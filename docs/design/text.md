@@ -268,7 +268,7 @@ sum. The marker is then too far right by the difference. That is accepted: what 
 such a sequence differs from one terminal to the next, and no table would be right for all of them.
 
 `unicode-width` gives no width for a control character. Every control character is either a tab or
-is replaced, so rule 3 never meets one. With version 0.2.2 and the default features off, the crate
+is replaced, so rule 3 never meets one. With version 0.2.3 and the default features off, the crate
 gives a width for every other character: see "What was consulted". A test over every `char` keeps
 that true for the version Ferrocup pins. If a later version gives no width for some other character,
 that test fails, and the answer is decided then; the function does not guess.
@@ -373,9 +373,9 @@ length with a constant, and is tested through a function that takes the length.
   feed, a line feed and a lone carriage return: javac counted each as one line. A third compiled,
   and the line numbers in its class file, as `javap` printed them, counted the same way. Both JDKs
   agreed.
-- `unicode-width` 0.2.2, run with its default features off over every `char`: it gave no width for
-  exactly the 65 control characters, and a width of 0, 1, 2 or 3 for every other. The crate was run
-  and not read.
+- `unicode-width` 0.2.2 and 0.2.3, run with their default features off over every `char`: both gave
+  no width for exactly the 65 control characters, and a width of 0, 1, 2 or 3 for every other. The
+  crate was run and not read.
 
 ## Open questions
 

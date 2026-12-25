@@ -431,9 +431,9 @@ Every check below is a default test.
 - [The product document](../product.md), [the architecture document](../architecture.md) and
   [the roadmap](../roadmap.md).
 - Unicode Standard Annex 9, section 2, for the directional formatting characters.
-- `unicode-width` 0.2.2, run with its default features off: it gave U+2026, the `…` used for a cut,
-  a width of 1, and each of the two characters of the example above a width of 2. The crate was run
-  and not read.
+- `unicode-width` 0.2.2 and 0.2.3, run with their default features off: both gave U+2026, the `…`
+  used for a cut, a width of 1, and each of the two characters of the example above a width of 2.
+  The crate was run and not read.
 
 ## Open questions
 

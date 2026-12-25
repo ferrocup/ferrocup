@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use crate::{ColumnUnit, LineColumn, LineIndex, Offset, PositionError, TextRange};
+use crate::{
+    ColumnUnit, LineColumn, LineIndex, Offset, PositionError, PrintedKind, TextRange, printed_form,
+};
 
 /// The character that a byte-order mark is once its bytes are decoded.
 const BYTE_ORDER_MARK: char = '\u{FEFF}';
@@ -127,6 +129,24 @@ impl SourceText {
     pub fn offset(&self, at: LineColumn, unit: ColumnUnit) -> Result<Offset, PositionError> {
         self.lines.offset(&self.text, at, unit)
     }
+
+    /// The column of an offset in display cells, from 0: how many cells the characters before it on
+    /// its line take in the [printed form](printed_form) of that line.
+    ///
+    /// # Errors
+    ///
+    /// Refuses what [`line_column`](Self::line_column) refuses.
+    pub fn cell_column(&self, at: Offset) -> Result<u64, PositionError> {
+        let place = self.line_column(at, ColumnUnit::Utf8)?;
+        let line = self.line_range(place.line)?;
+        let before = self.text.get(line.start().to_usize()..at.to_usize());
+        Ok(
+            printed_form(before.unwrap_or_default(), PrintedKind::SourceLine)
+                // The replacements of a very long line can take more cells than a `u32` counts.
+                .map(|character| character.cells as u64)
+                .sum(),
+        )
+    }
 }
 
 /// Refuses a text of `len` bytes when a `u32` cannot count them.
@@ -237,5 +257,32 @@ mod tests {
         let error = SourceText::from_bytes(b"ab\xF0\x9F".to_vec()).unwrap_err();
         assert_eq!(error, invalid(2, 0, 2));
         assert_eq!(error.to_string(), "the byte at offset 2 is not valid UTF-8");
+    }
+
+    #[test]
+    fn a_cell_column_counts_the_line_as_it_is_printed() {
+        let text = "x\n\t\"日\u{202E}e\u{301}\";\r\n";
+        let source = SourceText::from_string(text.to_owned()).unwrap();
+        let cells = |at| source.cell_column(Offset::new(at));
+        // The tab, the quotation mark, the wide character, the replacement, `e` and its accent.
+        let places = [
+            (0, 0),
+            (1, 1),
+            (2, 0),
+            (3, 4),
+            (4, 5),
+            (7, 7),
+            (10, 15),
+            (11, 16),
+            (13, 16),
+            (14, 17),
+            (15, 18),
+            (17, 0),
+        ];
+        for (at, expected) in places {
+            assert_eq!(cells(at), Ok(expected), "offset {at}");
+        }
+        let offset = Offset::new(16);
+        assert_eq!(cells(16), Err(PositionError::InsideALineEnding { offset }));
     }
 }
