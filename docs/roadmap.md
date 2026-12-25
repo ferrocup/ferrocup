@@ -33,19 +33,23 @@ Each has three parts:
   adds the tool. A number that must be measured is set by the change that measures it, and until
   then the code uses a value marked as not final. The list here names the main questions. Others are
   found as the milestone is worked, and each is answered in the same way.
-- **Builds:** what it adds.
+- **Builds:** what it adds. A crate's design document is written at the start of the milestone that
+  builds the crate, and approved before the crate's code. So the crates of milestones 7 and 8 have
+  no design document yet.
 - **Done when:** what must be true for it to be called done.
 
 ## 1. Groundwork
 
 **Decides first**
 
-- What replaces a character that can't be shown as it is, in a line of source that is printed.
-- The exit codes of `ferr` when no command runs.
+- Nothing is left to decide here. What replaces a character that can't be shown as it is, in a line
+  of source that is printed, is answered in
+  [the design document for diagnostics](design/diagnostics.md).
 
 **Builds**
 
-- The Cargo workspace, pinned to the latest stable Rust toolchain, with a strict lint policy.
+- The Cargo workspace, pinned to the latest stable Rust toolchain, with a strict lint policy. Its
+  version starts at 0.0.1.
 - One command that runs every default check, run with `just`. `cargo-deny` checks dependencies and
   their licenses.
 - CI on GitHub Actions that runs that command on Linux, macOS and Windows, and a custom action that
@@ -70,9 +74,12 @@ Each has three parts:
 **Decides first**
 
 - The limit on nesting depth and the size of the stack, after measuring what they cost.
-- How a comment is classified as leading, trailing or dangling, and which comment is a declaration's
-  documentation comment.
-- What runs the benchmarks, and on which inputs.
+- Which projects join the corpus after the first.
+
+How a comment is classified as leading, trailing or dangling, and which comment is a declaration's
+documentation comment, is answered in
+[the design document for where a comment belongs](design/comments.md). The inputs of the benchmarks
+are answered in [the design document for the benchmarks](design/benchmarks.md).
 
 **Builds**
 
@@ -80,6 +87,9 @@ Each has three parts:
   tokens of their own.
 - The tree, and a builder that refuses a tree that doesn't cover every byte of the file.
 - The parser, with error recovery, and an error that names the version a newer construct needs.
+- The note that says how many syntax errors of one file are not shown, in the text form of a
+  diagnostic, since the parser is the first thing that can report thousands of problems for one
+  file.
 - Comment classification, and the parsers for the inside of documentation comments. Both parsers are
   Ferrocup's own, the one for Markdown comments included. The one for traditional comments starts
   from the JDK's specification of documentation comments. The one for Markdown comments starts from
@@ -87,58 +97,80 @@ Each has three parts:
 - The comparison of both documentation comment parsers with the JDK, which is run on the same
   comments.
 - The comparison with javac: on hand-written inputs, on a corpus, and on corpus files broken one
-  token at a time. It runs at Java 8, 11, 17, 21 and 25, and at the newest release, now 27. The
+  token at a time. It runs at Java 8, 11, 17, 21 and 25, and at the newest release, now 27, and at
+  each version it runs that version's own javac, on a pinned JDK of that version. A hand-written
+  input may also be compared at other versions, where a reading changes between two of these. The
   corpus starts as the latest release of Apache Commons Lang, pinned, and is likely to grow.
+- The two workspaces under `tools/`, each made with its first member.
+- The generator of the tree's typed views, the tool that makes the identifier tables from Unicode's
+  data files, and the tool that fetches the corpus.
+- The check of each identifier table against a JDK of every Java version from 8 to the newest. In CI
+  the JDKs come from the `actions/setup-java` action: the Eclipse Temurin build, then Azul Zulu,
+  then Amazon Corretto, whichever first has the version.
 - Fuzzing for the lexer, the parser and the documentation comment parsers.
-- Benchmarks for lexing and parsing.
+- Benchmarks for lexing, for parsing, and for the parsing of documentation comments, run by a
+  harness of Ferrocup's own. Memory is measured with time.
 
 **Done when**
 
 - Properties 1 to 3 of [the architecture document](architecture.md#how-correctness-is-shown) hold on
   the corpus at every version compared, and each difference from javac is written down.
-- The documentation comment parsers are compared with the JDK on the corpus, and each difference is
-  written down.
+- The documentation comment parsers are compared with the JDK on the corpus, and on hand-written
+  comments for a form the corpus lacks, and each difference is written down.
 - Each fuzz target runs for 3 minutes without a finding.
-- The speed of lexing and parsing is measured and written down.
+- The speed of lexing, of parsing and of the parsing of documentation comments, and the memory each
+  uses, are measured and written down.
 
 ## 3. Configuration and files
 
 **Decides first**
 
-- The keys of `ferrocup.toml` that this milestone already knows about. Each later milestone adds its
-  own: milestone 4 the keys of the `formatter` table, milestone 7 the keys of the `linter` table,
-  and milestone 8 the keys for a project.
-- What is done when a write to a file stops part way.
-- The exit codes of `ferr config`.
+- The code that an editor shows for each problem of a `ferrocup.toml`. The form of a code is decided
+  in [the design document for the configuration](design/config.md), and the list of them is not.
+
+What is done when a write to a file stops part way is answered in
+[the design document for the workspace](design/workspace.md).
 
 **Builds**
 
 - `ferrocup_config`: reads the text, reports every problem with its position, and works out the
-  settings for a path.
+  settings for a path. TOML is read with the `toml` crate, its parser alone, and a path is matched
+  against a pattern with the `globset` crate. The keys of this milestone are `ferrocup-version`,
+  `java-version`, `include` and `exclude`. Each later milestone adds its own: milestone 4 the keys
+  of the `formatter` table, which [the product document](product.md#the-formatter) lists, milestone
+  7 the keys of the `linter` table, and milestone 8 the keys for a project.
 - `ferrocup_workspace`: finds Java files, skips the ones that `.gitignore` files ignore as
   [the product document](product.md#files) describes, reads them, writes them, and runs work in
-  parallel. Each file's result is passed on as soon as it is ready.
+  parallel. Each file's result is passed on as soon as it is ready. It also takes a stop flag from a
+  command, and starts no write once the flag is set. Milestone 4 sets the flag when an interrupt is
+  caught.
+- The tool that records what Git ignores for a set of cases written for Ferrocup, so that the
+  matching of `.gitignore` patterns is tested against Git's own answers with no Git in the default
+  tests.
 - `ferr config`, which prints the settings for a path in TOML, with each default marked by a
   comment, and says whether the path is left out and whether a `.gitignore` file or the
   configuration leaves it out.
+- Fuzzing for the text of a configuration file and for the text of a `.gitignore` file.
 
 **Done when**
 
 - `ferr config` answers for any path in a project, on all three platforms.
-- A configuration with several mistakes reports all of them at once.
+- Each fuzz target runs for 3 minutes without a finding.
+- A configuration with several mistakes reports all of them at once. Two mistakes are the
+  exceptions, and each is reported alone: one in the TOML itself, because no key can be checked
+  until the text can be read, and a `ferrocup-version` that names another version than the `ferr`
+  that reads it.
 
 ## 4. Formatter
 
 **Decides first**
 
-- Every departure from the style of google-java-format.
-- What each option of the formatter is called, its values and its default. The options are the keys
-  of the `formatter` table of `ferrocup.toml`.
-- Each rewrite beyond layout, and why it is safe.
-- The unit a line's length is counted in.
-- The comments that turn formatting off for a region.
-- How expected outputs are produced, and how they are compared with the reference tool.
-- The exit codes of `ferr fmt`.
+- Every departure from the style of google-java-format that is not yet in the table of
+  [the design document for the formatter's style](design/format-style.md).
+
+Each rewrite beyond layout, and why it is safe, is answered in that design document. How expected
+outputs are produced, and how they are compared with the reference tool, is answered in
+[the design document for the formatter](design/formatter.md).
 
 **Builds**
 
@@ -147,13 +179,24 @@ Each has three parts:
 - The formatter's options, which [the product document](product.md#the-formatter) lists.
 - The ordering of imports and the removal of unused ones.
 - The reordering of modifiers, and the reflow of long strings.
+- The removal of tokens that add nothing, and the move of a text block's content.
+- Four of the six rewrites that the guide asks for and the reference tool does not make: the order
+  of a module's directives, braces, the uppercase `L`, and the order of block tags.
 - Comments that turn formatting off for a region.
 - The reflow of documentation comments.
 - Minimal edits, and formatting of a range.
-- The checks of properties 4 and 5. The check of property 5 is written apart from the formatter.
+- The checks of properties 4 and 5. The check of property 5 is a crate of its own,
+  `ferrocup_java_format_check`, which the formatter does not depend on.
 - `ferrocup_engine`, and `ferr fmt`, which formats files in place, checks without writing, reads
   standard input and formats a range.
-- A benchmark for formatting.
+- The limit on the syntax errors shown for one file, which `ferrocup_engine` applies.
+- The catching of an interrupt, with the `ctrlc` crate, so that `ferr fmt` finishes the file it is
+  writing and starts no other.
+- A test of the built `ferr` on deeply nested input, which shows that the threads it starts have the
+  large stack.
+- The tool that fetches the reference formatter and checks its hash, with the `sha2` crate.
+- Fuzzing for the formatter and for `ferrocup_engine`.
+- A benchmark for formatting, and one that times `ferr fmt` itself. Memory is measured.
 
 **Done when**
 
@@ -163,51 +206,73 @@ Each has three parts:
 - The comparison with the reference tool is measured, and every remaining difference is a listed
   departure.
 - `ferr fmt` formats a project in place, and can report unformatted files without writing.
-- The speed of formatting is measured and written down.
+- Each fuzz target runs for 3 minutes without a finding.
+- The speed of formatting, and the memory it uses, are measured and written down.
 
 ## 5. Editor
 
 **Decides first**
 
-- Which messages of the editor protocol the language server needs beyond the requests listed below.
-- How problems in `ferrocup.toml` reach the editor.
-- How the server says that a Java file was not understood, if it says so at all.
-- The exit codes of `ferr lsp` beyond 0 and 1.
+- Nothing is left to decide here. Which messages of the editor protocol the language server needs
+  beyond the requests listed below is answered in
+  [the design document for the language server](design/language-server.md).
 
 **Builds**
 
 - `ferr lsp`, over standard input and output: the opening exchange and the shutdown, open documents
   kept in step with the editor as they are opened, changed and closed, formatting of a file and of a
-  range, and problems in `ferrocup.toml`. The server never writes a file.
-- The VS Code extension.
+  range, and the problems of an open `ferrocup.toml`. The server never writes a file. The types of
+  the protocol's messages come from the `gen-lsp-types` crate, pinned to one version, and its JSON
+  is read and written with `serde` and `serde_json`.
+- The VS Code extension, written in TypeScript, checked with the TypeScript compiler and bundled
+  with Rolldown. It is built on the language client library that VS Code's makers publish, with the
+  type packages for VS Code's interface and for the runtime.
+- Fuzzing for the language server: its framing, and whole sessions.
+- A test of the built `ferr lsp` on deeply nested input, which shows that its workers have the large
+  stack.
+- A benchmark for the language server.
 
 **Done when**
 
-- Formatting a file in VS Code gives the same bytes as `ferr fmt`, which is the editor half of
-  property 6.
+- The language server's edits for a text give the bytes of `ferr fmt` for the same text, and
+  formatting a file in VS Code saves those bytes when the file is UTF-8 with no byte-order mark and
+  the configured line ending is LF or CRLF. That is the editor half of property 6.
+- Each fuzz target runs for 3 minutes without a finding.
+- The speed of the language server is measured and written down.
 
 ## 6. First release
 
 **Decides first**
 
-- How versions are numbered, and what stays the same between them.
-- The exit codes of `ferr licenses` when it does not succeed.
+- Nothing is left to decide here. How versions are numbered, and what stays the same between them
+  before 1.0.0, is answered in [the design document for a release](design/release.md).
 
 **Builds**
 
 - The eight release builds of [the product document](product.md#releases), and the job that runs all
   of them and compares the runs.
-- The tool that signs a release, the attestation of each build, and the check of a download in the
-  VS Code extension, as [the product document](product.md#how-a-download-is-checked) describes them.
-- The last step of the release job, which publishes the builds and the VS Code extension where
-  [the product document](product.md#where-a-release-is-published) says.
-- The notices for the licenses of what Ferrocup is built from, and `ferr licenses`, which prints
-  them with the licenses Ferrocup is offered under.
+- The tool that signs a release, with the `p384` crate, the tool that checks and packs one, the
+  attestation of each build, and the check of a download in the VS Code extension, as
+  [the product document](product.md#how-a-download-is-checked) describes them.
+- The last two stages of the release job. One publishes the builds, and the next sends the VS Code
+  extension to its registries, each where
+  [the product document](product.md#where-a-release-is-published) says. It publishes with each
+  registry's own tool, `@vscode/vsce` and `ovsx`, each pinned to one version.
+- The checks that refuse a build that needs too much. They read a glibc build with the runner's own
+  `readelf`, a macOS build with the runner's own `nm` and `codesign`, and a Windows build with
+  `llvm-readobj`, from the `llvm-tools` component of the pinned toolchain. Archives are made and
+  opened with the runner's own `tar`, `zip` and `unzip`.
+- The release notes, and the checks that `ferr` never uses the network. One of them runs `ferr`
+  under `strace` on Linux.
+- A dry run of the release job, which goes through every stage that publishes nothing.
+- The tool that lists the notices for the licenses of what Ferrocup is built from, the notices, and
+  `ferr licenses`, which prints them with the licenses Ferrocup is offered under.
 - The user guide. Its examples are run as tests.
 
 **Done when**
 
 - All twelve runs of the release builds give the same results.
+- A dry run of the release job passes, and the maintainer has published the first release.
 - A person who has only the guide can install Ferrocup and format a project.
 
 ## 7. Linter
@@ -216,17 +281,18 @@ Each has three parts:
 
 - How rules are named, their levels, and which are on by default, with the keys of the `linter`
   table of `ferrocup.toml` that set them.
-- How a finding is suppressed in source.
 - The shape of the JSON output.
 - The exit codes of `ferr lint`.
 - The first rules.
+- How the language server tells an extension the state of each document, such as why a file was not
+  formatted or linted.
 
 **Builds**
 
 - `ferrocup_java_lint`: one walk of the tree per file, suppressions, and safe fixes.
 - Fixing in rounds, in `ferrocup_engine`: lint, apply, parse and lint again until no fix is left,
-  for up to ten rounds. A round that leaves a syntax error is dropped, and the last text that parsed
-  is kept.
+  for up to ten rounds. A round that leaves a syntax error, or a text of more bytes than a `u32` can
+  count, is dropped, and the last text that parsed is kept.
 - `ferrocup_java_rules`: the first rules, which need only the syntax of one file.
 - `ferr lint`, with an option that asks for fixes, and findings and fixes in the editor, which the
   language server gives in answer to requests for diagnostics and for code actions. A fix is applied
@@ -272,6 +338,13 @@ files.
 
 - Integrations with build tools. Each writes a project's model file, so the rules that need names
   and types can be used once milestone 8 is done and one integration exists. Their check of a
-  download runs on Java 8 with nothing added.
+  download runs on Java 8 with nothing added. Each reads the version of Ferrocup that the project's
+  `ferrocup.toml` names, as an editor's extension does, so that every person and CI run the same
+  one.
+- What 1.0.0 promises, above all for the formatter's output. It is decided before the first release
+  whose first number is 1.
+- The other two rewrites that the guide asks for: a special escape in place of an octal or a Unicode
+  one in a literal, and one variable in a declaration with no C-style arrays. Each is built once its
+  key, and whether it is on by default, is decided.
 - A plugin for IntelliJ.
 - The rest of the rule catalog.
