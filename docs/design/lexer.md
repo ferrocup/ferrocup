@@ -412,6 +412,11 @@ reports the range. The value of a character, a string or a text block is not nee
 reject a file. It is worked out in this crate, beside the values of numbers, when the first reader
 needs it.
 
+The javac of JDK 8 refuses some decimal floating-point numbers as too large by their exponent alone:
+`0.000000000000000000001e326`, whose value is 1e305, is one. That of each JDK from 9 to 27 accepts
+them and gives the right value, and Ferrocup does at every version. This is a difference from javac.
+_(Proposed; not yet approved by the maintainer.)_
+
 **Why:** the range of a number is part of what javac's parser rejects, so property 3 needs it in
 this milestone. The functions sit here because they read a token's text by the lexer's own rules.
 

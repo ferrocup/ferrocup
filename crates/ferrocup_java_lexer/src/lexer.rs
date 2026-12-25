@@ -54,6 +54,16 @@ pub fn lex(text: &SourceText, version: JavaVersion) -> Lexed {
     Lexed { tokens, errors }
 }
 
+/// The kind of the number that a whole text is, or `None` when it is no number or a wrong one.
+pub(crate) fn number_token(text: &str) -> Option<TokenKind> {
+    let mut lexer = Lexer::new(text, JavaVersion::NEWEST);
+    let Start::Number = lexer.start() else {
+        return None;
+    };
+    let kind = lexer.number();
+    (lexer.errors.is_empty() && lexer.cursor.peek().is_none()).then_some(kind)
+}
+
 /// The state of one run over a text.
 pub(crate) struct Lexer<'a> {
     text: &'a str,
