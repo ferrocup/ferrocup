@@ -6,10 +6,11 @@ use ferrocup_java_lexer::units;
 use ferrocup_java_syntax::ast::{
     Annotation, AnnotationArgument, AnnotationArguments, Arguments, Block, ClassBody,
     ClassTypePart, CompilationUnit, DefaultValue, Dimension, ElementValue, EnumBody, EnumConstant,
-    ExtendsClause, FieldDecl, ImplementsClause, ImportDecl, Member, MethodDecl, Modifiers, Name,
-    PackageDecl, Parameter, Parameters, PermitsClause, PrimitiveType, RecordComponent, RecordDecl,
-    RecordHeader, ThrowsClause, Type, TypeArgument, TypeArguments, TypeBound, TypeDecl,
-    TypeParameter, TypeParameters, TypedNode as _, VariableArity, VariableInitializer, Wildcard,
+    ExtendsClause, FieldDecl, ImplementsClause, ImportDecl, Member, MethodDecl, Modifiers,
+    ModuleDecl, Name, PackageDecl, Parameter, Parameters, PermitsClause, PrimitiveType,
+    RecordComponent, RecordDecl, RecordHeader, ThrowsClause, Type, TypeArgument, TypeArguments,
+    TypeBound, TypeDecl, TypeParameter, TypeParameters, TypedNode as _, VariableArity,
+    VariableInitializer, Wildcard,
 };
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
@@ -120,10 +121,15 @@ impl Writer<'_> {
             let mut nodes = elements.iter().filter(|element| !is_semicolon(element));
             nodes.next_back().or(elements.last())
         };
+        let has_module = unit.module_decls().next().is_some();
         let file = &mut self.records[0];
         if let (Some(first), Some(last)) = (elements.first(), last) {
             file.start = Some(javac_range(self.text, first.range(), self.version).0);
             file.end = Some(javac_range(self.text, last.range(), self.version).1);
+            if has_module && self.version <= JavaVersion::JAVA_25 {
+                // It ends with its module.
+                file.end = Some(end_of_file(unit.syntax().tree()));
+            }
         } else {
             // A file with nothing in it starts at its end, and ends at its start.
             file.start = Some(end_of_file(unit.syntax().tree()));
@@ -137,6 +143,8 @@ impl Writer<'_> {
         for (index, element) in elements.iter().enumerate().skip(first) {
             if let Some(import) = element.node().and_then(ImportDecl::cast) {
                 self.import(import);
+            } else if let Some(module) = element.node().and_then(ModuleDecl::cast) {
+                self.module(module);
             } else if let Some(declaration) = element.node().and_then(TypeDecl::cast) {
                 self.declaration(declaration);
                 is_after_declaration = true;
@@ -830,7 +838,7 @@ impl Writer<'_> {
         });
     }
 
-    fn annotation(&mut self, annotation: Annotation<'_>) {
+    pub(crate) fn annotation(&mut self, annotation: Annotation<'_>) {
         self.annotation_as("ANNOTATION", annotation);
     }
 
@@ -875,7 +883,7 @@ impl Writer<'_> {
     }
 
     /// Writes `a.b.c` as `a.b` inside it and `a` inside that.
-    fn name(&mut self, name: Name<'_>) {
+    pub(crate) fn name(&mut self, name: Name<'_>) {
         let depth = self.depth;
         let parts: Vec<_> = name.parts().collect();
         let start = name.syntax().range().start();
@@ -909,12 +917,13 @@ struct Header<'t> {
 }
 
 fn is_declaration(element: &SyntaxElement<'_>) -> bool {
-    element.node().and_then(TypeDecl::cast).is_some()
+    let node = element.node();
+    node.and_then(TypeDecl::cast).is_some() || node.and_then(ModuleDecl::cast).is_some()
 }
 
 /// Where javac has the end of a file. From JDK 16 on a Ctrl-Z that ends the file is no part of it,
 /// unless it is in a comment.
-fn end_of_file(tree: &SyntaxTree) -> u32 {
+pub(crate) fn end_of_file(tree: &SyntaxTree) -> u32 {
     let text = tree.text();
     let end = tree.root().last_token().range();
     let ctrl_z = tree
@@ -923,8 +932,11 @@ fn end_of_file(tree: &SyntaxTree) -> u32 {
         .filter(|token| token.kind() == SyntaxKind::Whitespace)
         .and_then(|token| units(text, token.range())?.last())
         .filter(|unit| unit.is('\u{1A}'));
+    // JDK 9 to 15 leave it out where a module ends.
+    let mut nodes = tree.root().children();
+    let has_module = nodes.any(|node| node.kind() == SyntaxKind::ModuleDecl);
     let range = match ctrl_z {
-        Some(unit) if tree.version() >= JavaVersion::JAVA_16 => unit.range,
+        Some(unit) if has_module || tree.version() >= JavaVersion::JAVA_16 => unit.range,
         _ => end,
     };
     javac_range(text, range, tree.version()).0

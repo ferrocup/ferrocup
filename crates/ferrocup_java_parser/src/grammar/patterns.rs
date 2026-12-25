@@ -3,7 +3,7 @@
 use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
 
 use super::annotations::annotations_end;
-use super::declarations::{MODIFIERS, modifiers};
+use super::declarations::{MODIFIERS, modifiers, modifiers_end};
 use super::members::unnamed_variable;
 use super::types::{at_type, restricted_type_name, scan_type, type_, unchecked_type};
 use super::{Items, bracketed, name_part};
@@ -166,21 +166,6 @@ fn record_pattern(parser: &mut Parser, place: Place) {
 fn is_record(parser: &Parser) -> bool {
     scan_type(parser, modifiers_end(parser, 0))
         .is_some_and(|end| parser.nth_at(end, SyntaxKind::LParen))
-}
-
-/// Which token comes after the modifiers that start at one.
-fn modifiers_end(parser: &Parser, first: usize) -> usize {
-    let mut end = first;
-    loop {
-        let after = annotations_end(parser, end);
-        if after > end {
-            end = after;
-        } else if parser.nth_at_set(end, MODIFIERS) {
-            end += 1;
-        } else {
-            return end;
-        }
-    }
 }
 
 /// Whether a modifier that is no annotation is among some tokens, which are modifiers.

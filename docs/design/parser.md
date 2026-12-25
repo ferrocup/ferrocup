@@ -449,8 +449,12 @@ modifier that a class may have, an annotation, `class`, `interface` or `enum`, a
 `sealed @B record A() {}` is none from Java 17.
 
 The parser does not look at the file's name. A module declaration (section 7.7) is read in any file,
-as javac's parser reads it. An ordinary compilation unit, a modular one and a compact source file
-(section 7.3) are told apart by what the file holds.
+as javac's parser reads it. As the first declaration of a file, anything that starts with `module`
+or `open`, after any annotations and modifiers, is one to javac's parser, at every version from 9,
+so `module a;` is an error and no field. Later in a file only `module a {`, with `open` before it or
+not, is read as one. It has to be the only declaration of its file, with no `;` before or after it
+(`ModuleNotAlone`). An ordinary compilation unit, a modular one and a compact source file (section
+7.3) are told apart by what the file holds.
 
 **Why:** one shape for each construct means the typed views, the formatter and the rules have one
 thing to read. The alternative is a grammar for each version. It gives a Java 11 file with a record

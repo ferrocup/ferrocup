@@ -18,6 +18,7 @@
 mod answers;
 mod differences;
 mod expressions;
+mod modules;
 mod statements;
 mod tokens;
 mod trees;

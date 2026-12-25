@@ -1,0 +1,1 @@
+module a { requires b;

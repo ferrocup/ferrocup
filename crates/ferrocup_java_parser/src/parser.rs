@@ -409,7 +409,7 @@ impl Parser {
     }
 
     /// Reports that the next token has no place.
-    fn unexpected(&mut self, expected: Expected) {
+    pub(crate) fn unexpected(&mut self, expected: Expected) {
         self.report(
             self.range(),
             SyntaxErrorKind::Expected {

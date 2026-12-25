@@ -83,6 +83,8 @@ pub enum Expected {
     Resource,
     /// A constant of an enum.
     EnumConstant,
+    /// A directive of a module (JLS 7.7).
+    Directive,
     /// In a record pattern (JLS 14.30.1).
     Pattern,
     /// A declaration.
@@ -116,6 +118,10 @@ pub enum Rule {
     TypeArgumentsBeforeEquals,
     /// Annotations stand before an index (JLS 15.10.3).
     AnnotatedIndex,
+    /// A declaration of a module is not the only one of its file, or a `;` comes before it (JLS 7.3).
+    ModuleNotAlone,
+    /// A declaration of a module has a modifier (JLS 7.7).
+    ModifierOfModule,
     /// A pattern has a modifier other than `final` (JLS 14.30.1).
     ModifierOfPattern,
     /// A record pattern has a modifier, or its type an annotation (JLS 14.30.1).
@@ -258,6 +264,7 @@ impl fmt::Display for Expected {
             Self::Resource => f.write_str("a resource"),
             Self::EnumConstant => f.write_str("a constant of the enum"),
             Self::Pattern => f.write_str("a pattern"),
+            Self::Directive => f.write_str("a directive of the module"),
             Self::Declaration => f.write_str("a declaration"),
             Self::Other => f.write_str("something else"),
         }
@@ -304,6 +311,8 @@ impl fmt::Display for Rule {
                 "a call of a method named `yield` needs something before it, as in `this.yield()`"
             }
             Self::TypeArgumentsBeforeEquals => "a `>=` cannot end type arguments",
+            Self::ModuleNotAlone => "a module declaration must be the only declaration of its file",
+            Self::ModifierOfModule => "a module has no modifier but `open`",
             Self::ModifierOfPattern => "a pattern has no modifier but `final`",
             Self::ModifierOfRecordPattern => "a record pattern has no modifiers and no annotations",
             Self::GuardWithoutPattern => "only a pattern can have a `when` after it",
@@ -444,6 +453,10 @@ mod tests {
                 "expected a constant of the enum",
             ),
             (expected(Expected::Pattern, None), "expected a pattern"),
+            (
+                expected(Expected::Directive, None),
+                "expected a directive of the module",
+            ),
         ] {
             assert_eq!(kind.to_string(), words);
         }
@@ -476,6 +489,14 @@ mod tests {
             (
                 Rule::ModifierOfInitializer,
                 "an initializer has no modifier but `static`",
+            ),
+            (
+                Rule::ModuleNotAlone,
+                "a module declaration must be the only declaration of its file",
+            ),
+            (
+                Rule::ModifierOfModule,
+                "a module has no modifier but `open`",
             ),
             (
                 Rule::ModifierOfParameter,

@@ -418,6 +418,33 @@ pub enum SyntaxKind {
     /// `import module a.b;` (JLS 7.5).
     ImportDecl,
 
+    /// `open module a.b { requires c; }` (JLS 7.7). It is the only declaration of its file.
+    ModuleDecl,
+
+    /// What is between the braces of a module (JLS 7.7).
+    ModuleBody,
+
+    /// `requires transitive static a.b;` (JLS 7.7.1).
+    RequiresDirective,
+
+    /// `exports a.b to c, d;` (JLS 7.7.2).
+    ExportsDirective,
+
+    /// `opens a.b to c, d;` (JLS 7.7.2).
+    OpensDirective,
+
+    /// `to a, b`, the modules that see a package (JLS 7.7.2).
+    ToClause,
+
+    /// `uses a.B;` (JLS 7.7.3).
+    UsesDirective,
+
+    /// `provides a.B with c.D, e.F;` (JLS 7.7.4).
+    ProvidesDirective,
+
+    /// `with a.B, c.D`, the classes that provide a service (JLS 7.7.4).
+    WithClause,
+
     /// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
     Name,
 
@@ -911,6 +938,15 @@ impl SyntaxKind {
         Self::CompilationUnit,
         Self::PackageDecl,
         Self::ImportDecl,
+        Self::ModuleDecl,
+        Self::ModuleBody,
+        Self::RequiresDirective,
+        Self::ExportsDirective,
+        Self::OpensDirective,
+        Self::ToClause,
+        Self::UsesDirective,
+        Self::ProvidesDirective,
+        Self::WithClause,
         Self::Name,
         Self::Modifiers,
         Self::ClassDecl,
@@ -1327,6 +1363,7 @@ impl SyntaxKind {
                 Self::PackageDecl
                     | Self::ImportDecl
                     | Self::Semi
+                    | Self::ModuleDecl
                     | Self::ClassDecl
                     | Self::InterfaceDecl
                     | Self::EnumDecl
@@ -1348,6 +1385,39 @@ impl SyntaxKind {
                     | Self::Star
                     | Self::Semi
             ),
+            Self::ModuleDecl => matches!(
+                child,
+                Self::Modifiers | Self::OpenKw | Self::ModuleKw | Self::Name | Self::ModuleBody
+            ),
+            Self::ModuleBody => matches!(
+                child,
+                Self::LBrace
+                    | Self::RequiresDirective
+                    | Self::ExportsDirective
+                    | Self::OpensDirective
+                    | Self::UsesDirective
+                    | Self::ProvidesDirective
+                    | Self::RBrace
+            ),
+            Self::RequiresDirective => matches!(
+                child,
+                Self::RequiresKw | Self::TransitiveKw | Self::StaticKw | Self::Name | Self::Semi
+            ),
+            Self::ExportsDirective => matches!(
+                child,
+                Self::ExportsKw | Self::Name | Self::ToClause | Self::Semi
+            ),
+            Self::OpensDirective => matches!(
+                child,
+                Self::OpensKw | Self::Name | Self::ToClause | Self::Semi
+            ),
+            Self::ToClause => matches!(child, Self::ToKw | Self::Name | Self::Comma),
+            Self::UsesDirective => matches!(child, Self::UsesKw | Self::Name | Self::Semi),
+            Self::ProvidesDirective => matches!(
+                child,
+                Self::ProvidesKw | Self::Name | Self::WithClause | Self::Semi
+            ),
+            Self::WithClause => matches!(child, Self::WithKw | Self::Name | Self::Comma),
             Self::Name => matches!(child, Self::Identifier | Self::Underscore | Self::Dot),
             Self::Modifiers => matches!(
                 child,
@@ -2957,6 +3027,10 @@ impl SyntaxKind {
 pub mod token_sets {
     use super::SyntaxKind;
     use crate::TokenSet;
+
+    /// What can stand before the name of a module that is needed (JLS 7.7.1).
+    pub const REQUIRES_MODIFIER: TokenSet =
+        TokenSet::new(&[SyntaxKind::TransitiveKw, SyntaxKind::StaticKw]);
 
     /// A word of a name. A `_` that is no name (JLS 3.9) stands here where a file is wrong.
     pub const NAME_PART: TokenSet =

@@ -375,7 +375,7 @@ contextual Underscore '_'
 
 /// The whole file (JLS 7.3). It is the root of every tree and of nothing else, and the one node that
 /// holds the end of the file.
-node CompilationUnit = PackageDecl? (ImportDecl | ';')* (TypeDecl | ';')* Eof
+node CompilationUnit = PackageDecl? (ImportDecl | ';')* (ModuleDecl | TypeDecl | ';')* Eof
 
 /// `package a.b;`, with any annotations before it (JLS 7.4).
 node PackageDecl = Annotation* 'package' Name ';'
@@ -383,6 +383,40 @@ node PackageDecl = Annotation* 'package' Name ';'
 /// `import a.b.C;`, `import a.b.*;`, `import static a.b.C.d;`, `import static a.b.C.*;` and
 /// `import module a.b;` (JLS 7.5).
 node ImportDecl = 'import' (static_kw:'static' | module_kw:'module')? Name ('.' star:'*')? ';'
+
+/// `open module a.b { requires c; }` (JLS 7.7). It is the only declaration of its file.
+node ModuleDecl = Modifiers? open_kw:'open'? 'module' Name ModuleBody
+
+/// What is between the braces of a module (JLS 7.7).
+node ModuleBody = '{' ModuleDirective* '}'
+
+/// What a module says about itself (JLS 7.7).
+enum ModuleDirective =
+    RequiresDirective | ExportsDirective | OpensDirective | UsesDirective | ProvidesDirective
+
+/// `requires transitive static a.b;` (JLS 7.7.1).
+node RequiresDirective = 'requires' modifiers:RequiresModifier* Name ';'
+
+/// What can stand before the name of a module that is needed (JLS 7.7.1).
+tokens RequiresModifier = 'transitive' | 'static'
+
+/// `exports a.b to c, d;` (JLS 7.7.2).
+node ExportsDirective = 'exports' Name ToClause? ';'
+
+/// `opens a.b to c, d;` (JLS 7.7.2).
+node OpensDirective = 'opens' Name ToClause? ';'
+
+/// `to a, b`, the modules that see a package (JLS 7.7.2).
+node ToClause = 'to' Name (',' Name)*
+
+/// `uses a.B;` (JLS 7.7.3).
+node UsesDirective = 'uses' Name ';'
+
+/// `provides a.B with c.D, e.F;` (JLS 7.7.4).
+node ProvidesDirective = 'provides' Name WithClause ';'
+
+/// `with a.B, c.D`, the classes that provide a service (JLS 7.7.4).
+node WithClause = 'with' Name (',' Name)*
 
 /// A word of a name. A `_` that is no name (JLS 3.9) stands here where a file is wrong.
 tokens NamePart = Identifier | '_'

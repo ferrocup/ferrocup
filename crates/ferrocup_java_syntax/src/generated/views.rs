@@ -11,7 +11,7 @@ use crate::{SyntaxKind, SyntaxNode};
 /// holds the end of the file.
 ///
 /// ```text
-/// CompilationUnit = PackageDecl? (ImportDecl | ';')* (TypeDecl | ';')* Eof
+/// CompilationUnit = PackageDecl? (ImportDecl | ';')* (ModuleDecl | TypeDecl | ';')* Eof
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CompilationUnit<'t>(SyntaxNode<'t>);
@@ -38,6 +38,11 @@ impl<'t> CompilationUnit<'t> {
 
     /// Each [`ImportDecl`] of the role `import_decls`.
     pub fn import_decls(self) -> TypedNodes<'t, ImportDecl<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// Each [`ModuleDecl`] of the role `module_decls`.
+    pub fn module_decls(self) -> TypedNodes<'t, ModuleDecl<'t>> {
         ast::nodes(self.0, None, &[])
     }
 
@@ -141,6 +146,308 @@ impl<'t> ImportDecl<'t> {
             &[],
         )
         .next()
+    }
+}
+
+/// `open module a.b { requires c; }` (JLS 7.7). It is the only declaration of its file.
+///
+/// ```text
+/// ModuleDecl = Modifiers? open_kw:'open'? 'module' Name ModuleBody
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ModuleDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ModuleDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ModuleDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ModuleDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `open_kw`: `open`.
+    pub fn open_kw(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(
+            self.0,
+            const { TokenSet::new(&[SyntaxKind::OpenKw]) },
+            None,
+            &[],
+        )
+        .next()
+    }
+
+    /// The [`Name`] of the role `name`.
+    pub fn name(self) -> Option<Name<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ModuleBody`] of the role `module_body`.
+    pub fn module_body(self) -> Option<ModuleBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// What is between the braces of a module (JLS 7.7).
+///
+/// ```text
+/// ModuleBody = '{' ModuleDirective* '}'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ModuleBody<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ModuleBody<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ModuleBody
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ModuleBody<'t> {
+    /// Each [`ModuleDirective`] of the role `module_directives`.
+    pub fn module_directives(self) -> TypedNodes<'t, ModuleDirective<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `requires transitive static a.b;` (JLS 7.7.1).
+///
+/// ```text
+/// RequiresDirective = 'requires' modifiers:RequiresModifier* Name ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RequiresDirective<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for RequiresDirective<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::RequiresDirective
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> RequiresDirective<'t> {
+    /// Each token of the role `modifiers`: `transitive`, `static`.
+    pub fn modifiers(self) -> TypedTokens<'t> {
+        ast::tokens(self.0, token_sets::REQUIRES_MODIFIER, None, &[])
+    }
+
+    /// The [`Name`] of the role `name`.
+    pub fn name(self) -> Option<Name<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `exports a.b to c, d;` (JLS 7.7.2).
+///
+/// ```text
+/// ExportsDirective = 'exports' Name ToClause? ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ExportsDirective<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ExportsDirective<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ExportsDirective
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ExportsDirective<'t> {
+    /// The [`Name`] of the role `name`.
+    pub fn name(self) -> Option<Name<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ToClause`] of the role `to_clause`.
+    pub fn to_clause(self) -> Option<ToClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `opens a.b to c, d;` (JLS 7.7.2).
+///
+/// ```text
+/// OpensDirective = 'opens' Name ToClause? ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct OpensDirective<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for OpensDirective<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::OpensDirective
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> OpensDirective<'t> {
+    /// The [`Name`] of the role `name`.
+    pub fn name(self) -> Option<Name<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ToClause`] of the role `to_clause`.
+    pub fn to_clause(self) -> Option<ToClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `to a, b`, the modules that see a package (JLS 7.7.2).
+///
+/// ```text
+/// ToClause = 'to' Name (',' Name)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ToClause<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ToClause<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ToClause
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ToClause<'t> {
+    /// Each [`Name`] of the role `names`.
+    pub fn names(self) -> TypedNodes<'t, Name<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `uses a.B;` (JLS 7.7.3).
+///
+/// ```text
+/// UsesDirective = 'uses' Name ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UsesDirective<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for UsesDirective<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::UsesDirective
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> UsesDirective<'t> {
+    /// The [`Name`] of the role `name`.
+    pub fn name(self) -> Option<Name<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `provides a.B with c.D, e.F;` (JLS 7.7.4).
+///
+/// ```text
+/// ProvidesDirective = 'provides' Name WithClause ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ProvidesDirective<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ProvidesDirective<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ProvidesDirective
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ProvidesDirective<'t> {
+    /// The [`Name`] of the role `name`.
+    pub fn name(self) -> Option<Name<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`WithClause`] of the role `with_clause`.
+    pub fn with_clause(self) -> Option<WithClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `with a.B, c.D`, the classes that provide a service (JLS 7.7.4).
+///
+/// ```text
+/// WithClause = 'with' Name (',' Name)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WithClause<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for WithClause<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::WithClause
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> WithClause<'t> {
+    /// Each [`Name`] of the role `names`.
+    pub fn names(self) -> TypedNodes<'t, Name<'t>> {
+        ast::nodes(self.0, None, &[])
     }
 }
 
@@ -4108,6 +4415,53 @@ impl<'t> TypedNode<'t> for Error<'t> {
 
     fn syntax(self) -> SyntaxNode<'t> {
         self.0
+    }
+}
+
+/// What a module says about itself (JLS 7.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModuleDirective<'t> {
+    /// [`RequiresDirective`]
+    RequiresDirective(RequiresDirective<'t>),
+    /// [`ExportsDirective`]
+    ExportsDirective(ExportsDirective<'t>),
+    /// [`OpensDirective`]
+    OpensDirective(OpensDirective<'t>),
+    /// [`UsesDirective`]
+    UsesDirective(UsesDirective<'t>),
+    /// [`ProvidesDirective`]
+    ProvidesDirective(ProvidesDirective<'t>),
+}
+
+impl<'t> TypedNode<'t> for ModuleDirective<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::RequiresDirective
+                | SyntaxKind::ExportsDirective
+                | SyntaxKind::OpensDirective
+                | SyntaxKind::UsesDirective
+                | SyntaxKind::ProvidesDirective
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        RequiresDirective::cast(node)
+            .map(Self::RequiresDirective)
+            .or_else(|| ExportsDirective::cast(node).map(Self::ExportsDirective))
+            .or_else(|| OpensDirective::cast(node).map(Self::OpensDirective))
+            .or_else(|| UsesDirective::cast(node).map(Self::UsesDirective))
+            .or_else(|| ProvidesDirective::cast(node).map(Self::ProvidesDirective))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::RequiresDirective(view) => view.syntax(),
+            Self::ExportsDirective(view) => view.syntax(),
+            Self::OpensDirective(view) => view.syntax(),
+            Self::UsesDirective(view) => view.syntax(),
+            Self::ProvidesDirective(view) => view.syntax(),
+        }
     }
 }
 

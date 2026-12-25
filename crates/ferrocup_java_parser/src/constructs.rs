@@ -13,6 +13,8 @@ pub enum Construct {
     TextBlock,
     /// The escape sequence of a space, a backslash and an `s` (JLS 3.10.7, JEP 378).
     SpaceEscape,
+    /// A declaration of a module (JLS 7.7).
+    ModuleDeclaration,
     /// A `private` method in an interface (JLS 9.4, JEP 213).
     PrivateInterfaceMethod,
     /// A resource of `try` that names a variable (JLS 14.20.3, JEP 213).
@@ -60,6 +62,7 @@ impl Construct {
     pub const ALL: &[Self] = &[
         Self::TextBlock,
         Self::SpaceEscape,
+        Self::ModuleDeclaration,
         Self::PrivateInterfaceMethod,
         Self::ResourceThatIsAVariable,
         Self::InferredAnonymousClass,
@@ -85,7 +88,8 @@ impl Construct {
     pub const fn first_version(self) -> JavaVersion {
         match self {
             Self::TextBlock | Self::SpaceEscape => JavaVersion::JAVA_15,
-            Self::PrivateInterfaceMethod
+            Self::ModuleDeclaration
+            | Self::PrivateInterfaceMethod
             | Self::ResourceThatIsAVariable
             | Self::InferredAnonymousClass => JavaVersion::JAVA_9,
             Self::VarLambdaParameter => JavaVersion::JAVA_11,
@@ -139,6 +143,7 @@ impl fmt::Display for Construct {
         match self {
             Self::TextBlock => NewerToken::TextBlock.fmt(f),
             Self::SpaceEscape => NewerToken::SpaceEscape.fmt(f),
+            Self::ModuleDeclaration => f.write_str("a module declaration"),
             Self::PrivateInterfaceMethod => f.write_str("a private method of an interface"),
             Self::StaticMemberOfInnerClass => f.write_str("a static member of an inner class"),
             Self::Record => f.write_str("a record"),

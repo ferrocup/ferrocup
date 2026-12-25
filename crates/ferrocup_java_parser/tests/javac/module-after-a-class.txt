@@ -1,0 +1,72 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error module-after-a-class.java
+E - 19 12 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 LBRACE
+T 23 24 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error module-after-a-class.java
+E - 19 12 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 LBRACE
+T 23 24 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error module-after-a-class.java
+E - 19 12 compiler.err.expected4
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 LBRACE
+T 23 24 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error module-after-a-class.java
+E 12 19 12 compiler.err.expected4
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 LBRACE
+T 23 24 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error module-after-a-class.java
+E 12 19 12 compiler.err.class.method.or.field.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 LBRACE
+T 23 24 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error module-after-a-class.java
+E 12 19 12 compiler.err.class.method.or.field.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 LBRACE
+T 23 24 RBRACE

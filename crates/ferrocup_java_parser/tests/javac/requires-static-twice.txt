@@ -1,0 +1,79 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error requires-static-twice.java
+E - 7 0 compiler.err.expected3
+E - 37 37 compiler.err.expected3
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 11 19 IDENTIFIER
+T 20 26 STATIC
+T 27 33 STATIC
+T 34 35 IDENTIFIER
+T 35 36 SEMI
+T 37 38 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error requires-static-twice.java
+E 27 27 27 compiler.err.repeated.modifier
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 11 19 IDENTIFIER
+T 20 26 STATIC
+T 27 33 STATIC
+T 34 35 IDENTIFIER
+T 35 36 SEMI
+T 37 38 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error requires-static-twice.java
+E 27 27 27 compiler.err.repeated.modifier
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 11 19 IDENTIFIER
+T 20 26 STATIC
+T 27 33 STATIC
+T 34 35 IDENTIFIER
+T 35 36 SEMI
+T 37 38 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error requires-static-twice.java
+E 27 27 27 compiler.err.repeated.modifier
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 11 19 IDENTIFIER
+T 20 26 STATIC
+T 27 33 STATIC
+T 34 35 IDENTIFIER
+T 35 36 SEMI
+T 37 38 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error requires-static-twice.java
+E 27 27 27 compiler.err.repeated.modifier
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 11 19 IDENTIFIER
+T 20 26 STATIC
+T 27 33 STATIC
+T 34 35 IDENTIFIER
+T 35 36 SEMI
+T 37 38 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error requires-static-twice.java
+E 27 27 27 compiler.err.repeated.modifier
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 11 19 IDENTIFIER
+T 20 26 STATIC
+T 27 33 STATIC
+T 34 35 IDENTIFIER
+T 35 36 SEMI
+T 37 38 RBRACE

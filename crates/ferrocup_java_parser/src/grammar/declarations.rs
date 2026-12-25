@@ -7,6 +7,7 @@ use ferrocup_text::TextRange;
 use super::annotations::{annotations, annotations_end, at_annotation};
 use super::expressions::arguments;
 use super::members::{Body, BodyKind, at_receiver, members, no_static_in_inner_class, receiver};
+use super::modules::{at_whole_module, module};
 use super::types::{at_type, dimensions, type_, type_name, type_parameters};
 use super::{Items, bracketed, list, lone_comma, name, name_part};
 use crate::Construct;
@@ -56,6 +57,21 @@ pub(crate) struct Modifiers {
 /// Whether a declaration of a type starts at the next token, or a modifier.
 pub(crate) fn at_declaration(parser: &Parser) -> bool {
     parser.at_set(DECLARATION_START) || at_sealed(parser) || at_record(parser, Place::File)
+}
+
+/// Which token comes after the modifiers that start at one.
+pub(crate) fn modifiers_end(parser: &Parser, first: usize) -> usize {
+    let mut end = first;
+    loop {
+        let after = annotations_end(parser, end);
+        if after > end {
+            end = after;
+        } else if parser.nth_at_set(end, MODIFIERS) {
+            end += 1;
+        } else {
+            return end;
+        }
+    }
 }
 
 /// Where a declaration of a type is.
@@ -204,13 +220,20 @@ pub(crate) fn modifiers_node(parser: &mut Parser) -> (Modifiers, Option<Finished
 }
 
 /// A declaration of a type with its modifiers (JLS 7.6). [`at_declaration`] says yes.
-pub(crate) fn declaration(parser: &mut Parser) {
+pub(crate) fn declaration(parser: &mut Parser, is_module: bool) {
     let is_first = parser.position() == 0;
     let start = parser.range();
     let node = parser.start();
     let modifiers = modifiers(parser);
     if at_type_declaration(parser, Place::File) {
         type_declaration(parser, node, modifiers, Place::File);
+        return;
+    }
+    if is_module || at_whole_module(parser) {
+        if !is_module && modifiers.count == 0 {
+            parser.invalid(parser.range(), Rule::ModuleNotAlone);
+        }
+        module(parser, node, modifiers, start);
         return;
     }
     if is_first && modifiers.starts_with_annotation && parser.at(SyntaxKind::Eof) {

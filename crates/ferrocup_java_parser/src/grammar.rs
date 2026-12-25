@@ -6,6 +6,7 @@ mod declarations;
 mod expressions;
 mod lambdas;
 mod members;
+mod modules;
 mod patterns;
 mod statements;
 mod types;
@@ -18,6 +19,7 @@ use crate::errors::{Expected, Rule};
 use crate::parser::Parser;
 use annotations::{annotations, annotations_end};
 use declarations::{DECLARATION_START, at_declaration, declaration};
+use modules::{at_first_module, at_whole_module};
 
 /// What can start an item of a file.
 const ITEM_START: TokenSet = DECLARATION_START
@@ -31,8 +33,14 @@ pub(crate) fn compilation_unit(parser: &mut Parser) {
         package_declaration(parser);
     }
     let mut has_declaration = false;
+    let mut has_semicolon = false;
+    let mut has_module = false;
     let mut progress = Parser::progress();
     while progress.goes_on(parser) {
+        if has_module && !parser.at(SyntaxKind::Eof) {
+            parser.invalid(parser.range(), Rule::ModuleNotAlone);
+            has_module = false;
+        }
         if parser.at(SyntaxKind::ImportKw) {
             if has_declaration {
                 parser.invalid(parser.range(), Rule::ImportAfterDeclaration);
@@ -40,8 +48,16 @@ pub(crate) fn compilation_unit(parser: &mut Parser) {
             import_declaration(parser);
         } else if parser.at(SyntaxKind::Semi) {
             semicolons(parser);
-        } else if at_declaration(parser) {
-            declaration(parser);
+            has_semicolon = true;
+        } else if !has_declaration && at_first_module(parser) {
+            if has_semicolon {
+                parser.invalid(parser.range(), Rule::ModuleNotAlone);
+            }
+            declaration(parser, true);
+            has_declaration = true;
+            has_module = true;
+        } else if at_declaration(parser) || at_whole_module(parser) {
+            declaration(parser, false);
             has_declaration = true;
         } else {
             parser.skip_until(ITEM_START, Expected::Declaration);
