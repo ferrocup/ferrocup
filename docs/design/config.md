@@ -142,13 +142,17 @@ The problems of milestone 3:
 | `formatter` or `linter` that is not a table                                 | The value                |
 | An entry of a pattern list that is not a string                             | The entry                |
 | A pattern that can never match, or that is blank or a comment               | The entry                |
-| A pattern that holds a line break                                           | The entry                |
+| A pattern that holds a line break or a zero byte                            | The entry                |
 
 Each is an error, and no warning exists yet. A message says what is wrong and names the key. The
 help after it shows a line that would be right, or says what to do with a key that is not known. A
 mistake in the TOML has the parser's words and no help. A blank pattern or a comment is an error
 here, though a `.gitignore` file allows both: in a list of strings it does nothing, so it is a
 mistake.
+
+The patterns that are reported as ones that can never match are those that the reading of a line
+finds, as "How a line becomes a pattern that `globset` can match" says. The message gives the
+reason.
 
 Each problem also has a code, which an editor shows beside the message. The maintainer decided its
 form: a short name in lower case with its words joined by hyphens, that says what is wrong. People
@@ -315,15 +319,15 @@ would follow from the text and a second input, which is more than the architectu
 ### One matcher for the lists and for `.gitignore` text
 
 One type, `PatternList`, holds the lines of one `.gitignore` file, or the entries of one list of
-`ferrocup.toml`, ready to match. A line of a `.gitignore` file that can never match is left out, as
-Git leaves it out. The patterns of a list are relative to the folder it was written in, and the
-folder is given when a path is matched, not when the list is read. So one `.gitignore` file is read
-once however many files lie below it.
+`ferrocup.toml`, ready to match. A line of a `.gitignore` file that can never match is left out of
+the matching, as Git leaves it out. The patterns of a list are relative to the folder it was written
+in, and the folder is given when a path is matched, not when the list is read. So one `.gitignore`
+file is read once however many files lie below it.
 
 A `.gitignore` file is bytes, not checked text, because Git reads it as bytes. Bytes that are not
 UTF-8 become U+FFFD, a byte-order mark at the start is dropped, lines end at a line feed, and one
-carriage return before the line feed is dropped. Git 2.54.0 drops the mark and the carriage return
-too.
+carriage return before the line feed is dropped. A zero byte ends a line's pattern. Git 2.54.0 does
+the same with the mark, the carriage return and the zero byte.
 
 ### How a line becomes a pattern that `globset` can match
 
@@ -338,25 +342,31 @@ A line is read in this order. The words are those of the pattern format in Git's
 `.gitignore`.
 
 1. An empty line, and a line that starts with `#`, is no pattern.
-2. Trailing spaces are dropped, unless a backslash comes before one.
+2. Trailing spaces are dropped, unless a backslash comes before one. A trailing tab is kept.
 3. A `!` at the start makes the pattern a negation, and is dropped.
 4. A `/` at the end makes the pattern match folders only, and is dropped.
 5. A `/` anywhere in what is left, the start included, ties the pattern to the folder of its file. A
-   `/` at the start is then dropped. With nothing left, the line is no pattern.
+   `/` at the start is then dropped. With nothing left, as in a line that is only `/`, the line is
+   no pattern. A `/` that is left at the start or the end, or beside another `/`, has a name beside
+   it that is empty. No path has one, so the line can never match. The same holds for a name that is
+   `.` or `..`: Git does not read `./src` as `src`.
 6. What is left is read one character at a time:
 
-| In the line                 | What the glob must mean                                |
-| --------------------------- | ------------------------------------------------------ |
-| A backslash and a character | That character, as itself                              |
-| A backslash at the end      | The line can never match                               |
-| `**/` at the start          | Any number of folders, or none                         |
-| `/**/` in the middle        | One `/`, or any number of folders between two          |
-| `/**` at the end            | Everything inside, at any depth                        |
-| Any other run of `*`        | Any characters but `/`                                 |
-| `?`                         | One character but `/`                                  |
-| `[` up to its `]`           | One character of the set, read as described below      |
-| `[` with no `]`             | The line can never match                               |
-| Any other character         | Itself, escaped when `globset` would read it as syntax |
+| In the line                                                    | What the glob must mean                                |
+| -------------------------------------------------------------- | ------------------------------------------------------ |
+| A backslash and a character                                    | That character, as itself                              |
+| A backslash at the end                                         | The line can never match                               |
+| `**/` at the start                                             | Any number of folders, or none                         |
+| `/**/` in the middle                                           | One `/`, or any number of folders between two          |
+| `/**` at the end                                               | Everything inside, at any depth                        |
+| `**` in one of those places, before a `/` that has a backslash | One folder or more, and never none                     |
+| Any other run of `*`                                           | Any characters but `/`                                 |
+| `?`                                                            | One byte but `/`                                       |
+| `[` up to its `]`                                              | One byte of the set, read as described below           |
+| `[` with no `]`                                                | The line can never match                               |
+| Any other character                                            | Itself, escaped when `globset` would read it as syntax |
+
+A run of three stars or more means what `**` means.
 
 7. A pattern that is not tied to its folder is given a leading part that matches any number of
    folders, so it matches at any depth.
@@ -366,14 +376,26 @@ range, a backslash makes the next character ordinary, and `[:alpha:]` and the ot
 name sets of ASCII characters. It is then written again as a set that `globset` reads the same way.
 A name that is no class makes the line one that can never match.
 
+- **A `/` in brackets matches nothing.** It still ties the pattern to its folder, as step 5 says. A
+  set that holds nothing else makes the line one that can never match, and a negated set does not
+  match a `/` either.
+- **Git matches a set, and a `?`, against one byte.** A character outside ASCII is more than one
+  byte, so `[é]` alone does not match `é`, and `??` does. `globset` does the same. A range is a
+  range of bytes too: from the last byte of its first character to the first byte of its last one.
+- **A range whose end is below its start** holds its first character alone, when its end is in
+  ASCII.
+
 All the globs of one list are built into one `globset` set, with three options: `/` is matched only
 by a `/` in the glob, a backslash escapes, and case counts. The answer for a path is the last line
 that matches it. A line for folders only is passed over when the path is a file.
 
-What is to be confirmed in the change that adds the matcher: `globset`'s exact syntax and options,
-from its documentation; and by running Git, with the answers kept as tests: a trailing tab, a line
-that is only `/`, a `/` inside a bracket expression, and a set that holds a character of more than
-one byte.
+When the globs of a list are too large together for one set, they are built into several, and the
+last set that has an answer gives it. A glob that is too large by itself can never match. `globset`
+0.4.22 takes a pattern of 100,000 sets in brackets and refuses one of 150,000.
+
+All of this was found by running Git 2.54.0, and the answers are kept as tests. The matcher and Git
+also gave the same answer, and named the same line, for more than 700,000 paths under `.gitignore`
+files that were both made at random.
 
 ### Where Ferrocup differs from Git on purpose
 
@@ -383,6 +405,11 @@ one byte.
 - **A file Git tracks is skipped too** when a pattern matches it. Git applies the patterns only to
   files it does not track. Which files are tracked is written inside `.git`, which Ferrocup never
   reads.
+
+- **Bytes that are not UTF-8 are compared as U+FFFD,** in a line and in a path alike. Git compares
+  the bytes. So a line with such a byte also matches a name that differs only in which byte it is,
+  and a `?` stands for one byte of the three of U+FFFD. The text of a `ferrocup.toml` cannot name
+  such a file otherwise than with a `*`.
 
 ### What a list leaves out
 
@@ -516,13 +543,14 @@ settings that the design document for the workspace gives.
 - Git 2.54.0 (Apple Git-157), run with `check-ignore --no-index -v` and `status --ignored` on small
   cases: a byte-order mark, a carriage return before a line feed, trailing spaces, an escaped
   trailing space, an unclosed `[`, a trailing backslash, `**` alone, a negation under an ignored
-  folder, a folder matched by `*.java`, and a pattern that differs from a name only in case.
+  folder, a folder matched by `*.java`, and a pattern that differs from a name only in case. Then
+  with `check-ignore --no-index -v` and `ls-files` on the recorded cases, and with `check-ignore` on
+  cases made at random.
+- The `globset` crate, version 0.4.22 (Unlicense or MIT): its documentation, and the part of its
+  source that turns a glob into a regular expression and that limits its size.
 - The TOML specification, version 1.0.0, for what a key and an integer are.
 - The `toml` crate, version 1.2.3 (MIT or Apache-2.0): its documentation, the source of its parser's
   public types, and what it answers in the tests of this crate.
-
-The `globset` crate was not run or read for this document. What this document needs of it is marked
-above as to be confirmed.
 
 ## Open questions
 

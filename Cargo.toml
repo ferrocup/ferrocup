@@ -24,6 +24,8 @@ ferrocup_text = { path = "crates/ferrocup_text" }
 
 # Snapshot tests.
 expect-test = "1.5.1"
+# Matches a path against patterns. Its default feature logs, which nothing here reads.
+globset = { version = "0.4.22", default-features = false }
 # Splits the arguments of `ferr` into options and values.
 lexopt = "0.3.2"
 # Property tests. Its other features are for running a case in a process of its own, for a time limit

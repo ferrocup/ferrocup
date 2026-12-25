@@ -6,6 +6,7 @@ use ferrocup_text::TextRange;
 
 use crate::FERROCUP_VERSION;
 use crate::keys::Key;
+use crate::line::PatternFault;
 
 /// One thing that is wrong with a `ferrocup.toml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +51,15 @@ pub enum ProblemKind {
         found: &'static str,
         /// Text that would be right in a file.
         example: String,
+    },
+    /// An entry of a list of patterns matches nothing.
+    InvalidPattern {
+        /// The key of the list.
+        key: &'static str,
+        /// The entry.
+        written: String,
+        /// Why it matches nothing.
+        fault: PatternFault,
     },
     /// The Java version is older than the oldest that Ferrocup reads.
     JavaVersionTooOld {
@@ -120,6 +130,7 @@ impl Problem {
             ProblemKind::MissingKey { .. } => "missing-key",
             ProblemKind::UnknownKey { .. } => "unknown-key",
             ProblemKind::WrongType { .. } => "wrong-type",
+            ProblemKind::InvalidPattern { .. } => "invalid-pattern",
             ProblemKind::JavaVersionTooOld { .. } | ProblemKind::JavaVersionTooNew { .. } => {
                 "unsupported-java-version"
             }
@@ -170,6 +181,21 @@ impl Problem {
                 let entry = if *is_entry { "an entry of " } else { "" };
                 format!("{entry}`{key}` must be {expected}, and this is {found}")
             }
+            ProblemKind::InvalidPattern {
+                key,
+                fault: PatternFault::Blank,
+                ..
+            } => format!("an entry of `{key}` is blank, so it matches nothing"),
+            ProblemKind::InvalidPattern {
+                key,
+                written,
+                fault: PatternFault::LineBreak,
+            } => format!("the entry `{written}` of `{key}` holds a line break"),
+            ProblemKind::InvalidPattern {
+                key,
+                written,
+                fault,
+            } => format!("the entry `{written}` of `{key}` can never match: {fault}"),
             ProblemKind::JavaVersionTooOld { written } => format!(
                 "`java-version` is `{written}`, and Java {} is the oldest version that Ferrocup reads",
                 JavaVersion::OLDEST
@@ -223,6 +249,7 @@ impl Problem {
                 }
             },
             ProblemKind::WrongType { example, .. } => format!("write it as in `{example}`"),
+            ProblemKind::InvalidPattern { fault, .. } => help_for(fault).to_owned(),
             ProblemKind::JavaVersionTooOld { .. } => {
                 format!(
                     "the versions are {} to {}, such as `java-version = 17`",
@@ -245,5 +272,34 @@ impl Problem {
                 format!("make {version_line} the first line of the file")
             }
         })
+    }
+}
+
+/// What the person can do about an entry that matches nothing.
+fn help_for(fault: &PatternFault) -> &'static str {
+    match fault {
+        PatternFault::Blank => "remove it",
+        PatternFault::Comment => {
+            "for a name that starts with `#`, write a backslash first, as in `'\\#name'`"
+        }
+        PatternFault::LineBreak => "write each pattern as an entry of its own",
+        PatternFault::NoName => "write a name, as in `/build/`",
+        PatternFault::EmptyName => "write one `/` between two names",
+        PatternFault::DotName => {
+            "leave the `.` out, as in `/src/generated/`: a pattern starts at the folder of this file"
+        }
+        PatternFault::ZeroByte => "remove the zero byte",
+        PatternFault::TrailingBackslash => {
+            "a separator is `/`, as in `src/generated/`, and `'\\\\'` is a backslash in a name"
+        }
+        PatternFault::UnclosedBracket => {
+            "close the set, as in `[ab]`, or write `'\\['` for a bracket in a name"
+        }
+        PatternFault::UnknownClass(_) => {
+            "the classes are `alnum`, `alpha`, `blank`, `cntrl`, `digit`, `graph`, `lower`, \
+             `print`, `punct`, `space`, `upper` and `xdigit`"
+        }
+        PatternFault::SlashInBrackets => "write the `/` without brackets",
+        PatternFault::TooLarge => "write it as several patterns",
     }
 }

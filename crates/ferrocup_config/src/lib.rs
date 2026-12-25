@@ -1,7 +1,10 @@
-//! Reads the text of a `ferrocup.toml`.
+//! Reads the text of a `ferrocup.toml`, and matches a path against patterns.
 //!
 //! [`read`] turns the text into [`Settings`], and each value keeps the place it was written. When
 //! the text has mistakes, it gives every one of them as a [`Problem`] instead.
+//!
+//! A [`PatternList`] holds the patterns of one list of a `ferrocup.toml` or of one `.gitignore` file,
+//! and [`find_match`] says which of them matches a path.
 //!
 //! This crate is given text and returns values. It reads no file, no environment variable and no
 //! clock, so what a file says depends on its text alone.
@@ -10,12 +13,18 @@
 
 mod closest;
 mod keys;
+mod line;
+mod patterns;
 mod problem;
 mod read;
 mod settings;
+mod text_path;
 mod version_line;
 
+pub use line::PatternFault;
+pub use patterns::{Entry, Match, PatternList, find_match};
 pub use problem::{KeyAdvice, Problem, ProblemKind};
 pub use read::{ConfigFile, read};
-pub use settings::{Entry, Origin, Setting, Settings};
+pub use settings::{Origin, Setting, Settings};
+pub use text_path::{Kind, TextPath};
 pub use version_line::{FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION};

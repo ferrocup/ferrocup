@@ -46,6 +46,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "gitignore"
+path = "fuzz_targets/gitignore.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "lex"
 path = "fuzz_targets/lex.rs"
 test = false

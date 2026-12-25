@@ -64,15 +64,19 @@ The change that designs or builds a part of Ferrocup adds its area here.
 
 - **Covers:** what a `ferrocup.toml` means: its keys, the values each takes, its defaults, the form
   of the line that sets `ferrocup-version` and the expression that finds it, and the code of each
-  problem. [The design document for the configuration](../design/config.md) describes them.
+  problem. Also what a pattern matches, in its lists and in a `.gitignore` file alike.
+  [The design document for the configuration](../design/config.md) describes them.
 - **Why:** a key is a contract with every project that sets it. A key that changes its meaning
   breaks a project without a word: a file is left out, or read as another Java version, and the
-  result still looks right. An editor's extension and a build tool hold copies of the expression.
+  result still looks right. A pattern that matches other files than Git's does the same. An editor's
+  extension and a build tool hold copies of the expression.
 - **A change must:** change the design document first when a key, a value, a default or the
   expression changes, with the maintainer's yes. Keep what an accepted file means: a text that was
   read before is read the same way, or is reported as an error that says what to do. Report a
   mistake, and never pass over it. Keep each code as it is once it is released. Keep the settings a
-  function of the text alone. Run the fuzz target for the text of the file.
+  function of the text alone. Match a path as Git does, but for the differences that the design
+  document lists: record Git's answer for each new case with `just record-git-ignore`, and never
+  write one by hand. Run the fuzz targets `config` and `gitignore`.
 
 ### The check of a download
 

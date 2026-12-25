@@ -11,8 +11,9 @@ use toml::de::{DeInteger, DeTable, DeValue};
 
 use crate::closest::closest;
 use crate::keys::{DefaultValue, Key, Table};
+use crate::patterns::{Entry, PatternList};
 use crate::problem::{KeyAdvice, Problem, ProblemKind};
-use crate::settings::{Entry, Origin, Setting, Settings};
+use crate::settings::{Origin, Setting, Settings};
 use crate::version_line::{FERROCUP_VERSION, first_line_of_the_form, is_exact};
 
 /// A `ferrocup.toml` that was read.
@@ -39,9 +40,6 @@ impl ConfigFile {
 /// Every problem is found in one reading, but for two that are reported alone. A mistake in the TOML
 /// leaves no key to check. A file that names another version of Ferrocup than
 /// [the running one](crate::FERROCUP_VERSION) may have keys that this version does not know.
-///
-/// An entry of `include` or `exclude` may be any string. What it matches, and whether it can match at
-/// all, is not looked at.
 pub fn read(text: &SourceText) -> ConfigFile {
     let mut reader = Reader {
         source: text,
@@ -76,8 +74,8 @@ struct Reader<'t> {
 #[derive(Default)]
 struct Values {
     java_version: Option<Setting<JavaVersion>>,
-    include: Option<Setting<Vec<Entry>>>,
-    exclude: Option<Setting<Vec<Entry>>>,
+    include: Option<Setting<PatternList>>,
+    exclude: Option<Setting<PatternList>>,
     ferrocup_version: Option<Setting<String>>,
 }
 
@@ -94,19 +92,20 @@ impl Values {
 }
 
 /// The default of a key whose value is a list of patterns.
-fn default_list(key: Key) -> Setting<Vec<Entry>> {
+fn default_list(key: Key) -> Setting<PatternList> {
     let patterns = match key.definition().default {
         DefaultValue::Patterns(patterns) => patterns,
         DefaultValue::Required => &[],
     };
+    let entries = patterns
+        .iter()
+        .map(|pattern| Entry {
+            text: (*pattern).to_owned(),
+            range: None,
+        })
+        .collect();
     Setting {
-        value: patterns
-            .iter()
-            .map(|pattern| Entry {
-                text: (*pattern).to_owned(),
-                range: None,
-            })
-            .collect(),
+        value: PatternList::from_entries(entries).0,
         origin: Origin::Default,
     }
 }
@@ -254,7 +253,7 @@ impl Reader<'_> {
         version
     }
 
-    fn list(&mut self, key: Key, value: &Value<'_>) -> Option<Vec<Entry>> {
+    fn list(&mut self, key: Key, value: &Value<'_>) -> Option<PatternList> {
         let DeValue::Array(array) = value.get_ref() else {
             self.wrong_type(key, false, "a list of strings", value);
             return None;
@@ -270,7 +269,20 @@ impl Reader<'_> {
                 self.wrong_type(key, true, "a string", item);
             }
         }
-        Some(entries)
+        let (list, faults) = PatternList::from_entries(entries);
+        for (index, fault) in faults {
+            if let Some(entry) = list.entries().get(index) {
+                self.problems.push(Problem {
+                    kind: ProblemKind::InvalidPattern {
+                        key: key.definition().name,
+                        written: entry.text.clone(),
+                        fault,
+                    },
+                    range: entry.range,
+                });
+            }
+        }
+        Some(list)
     }
 
     fn ferrocup_version(&mut self, name: &Name<'_>, value: &Value<'_>) -> Option<String> {

@@ -16,8 +16,8 @@
 )]
 
 use ferrocup_config::{
-    ConfigFile, Entry, FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION, Origin, Problem, Setting,
-    Settings, read,
+    ConfigFile, FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION, Origin, PatternList, Problem,
+    Setting, Settings, read,
 };
 use ferrocup_diagnostics::{Diagnostic, Severity, Subject, to_text};
 use ferrocup_text::{SourceText, TextRange};
@@ -44,6 +44,8 @@ const LINES: &[&str] = &[
     "exclude = [1, \"\", \"#\", \"[\", \"\\\\\", \"a\\nb\"]",
     "exclude = \"gen/\"",
     "exclude = [\"\"\"",
+    "exclude = [\"\"\"\\",
+    "ferrocup-version = \"9.9.9\" # \\",
     "\"\"\"]",
     "include = ['''",
     "''']",
@@ -93,9 +95,9 @@ fn check_origin<T>(setting: &Setting<T>, text: &str) {
     }
 }
 
-fn check_list(list: &Setting<Vec<Entry>>, text: &str) {
+fn check_list(list: &Setting<PatternList>, text: &str) {
     check_origin(list, text);
-    for entry in list.value() {
+    for entry in list.value().entries() {
         assert_eq!(entry.range().is_none(), list.origin() == Origin::Default);
         if let Some(range) = entry.range() {
             check_range(range, text);

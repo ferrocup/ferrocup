@@ -408,13 +408,19 @@ fn a_version_of_ferrocup_that_another_reader_does_not_find() {
         "java-version = 17\n\"ferrocup-version\" = \"VERSION\"\nexclude = [\"\"\"\n\
          ferrocup-version = \"999.0.0\"\n\"\"\"]\n",
         &expect![[r#"
-            misplaced-ferrocup-version
+            misplaced-ferrocup-version, invalid-pattern
 
             ferrocup.toml:2:1: error: `ferrocup-version` is not written in the one form that every tool can read
               |
             2 | "ferrocup-version" = "VERSION"
               | ^^^^^^^^^^^^^^^^^^
               = help: write it on a line of its own, as `ferrocup-version = "VERSION"`
+
+            ferrocup.toml:3:12: error: the entry `ferrocup-version = "999.0.0"<U+000A>` of `exclude` holds a line break
+              |
+            3 | exclude = ["""
+              |            ^^^
+              = help: write each pattern as an entry of its own
         "#]],
     );
 }
@@ -425,7 +431,13 @@ fn a_version_of_ferrocup_after_a_line_that_another_reader_takes_for_it() {
         "java-version = 17\nexclude = [\"\"\"\nferrocup-version = \"999.0.0\"\n\"\"\"]\n\
          ferrocup-version = \"VERSION\"\n",
         &expect![[r#"
-            misplaced-ferrocup-version
+            invalid-pattern, misplaced-ferrocup-version
+
+            ferrocup.toml:2:12: error: the entry `ferrocup-version = "999.0.0"<U+000A>` of `exclude` holds a line break
+              |
+            2 | exclude = ["""
+              |            ^^^
+              = help: write each pattern as an entry of its own
 
             ferrocup.toml:5:1: error: an editor's extension or a build tool reads line 3 in place of this `ferrocup-version`
               |
@@ -538,38 +550,50 @@ fn a_wrong_version_of_ferrocup_after_a_line_that_another_reader_takes_for_it() {
         (
             "\"0.3\"",
             expect![[r#"
-        misplaced-ferrocup-version, invalid-ferrocup-version
+                invalid-pattern, misplaced-ferrocup-version, invalid-ferrocup-version
 
-        ferrocup.toml:5:1: error: an editor's extension or a build tool reads line 3 in place of this `ferrocup-version`
-          |
-        5 | ferrocup-version = "0.3"
-          | ^^^^^^^^^^^^^^^^
-          = help: make `ferrocup-version = "VERSION"` the first line of the file
+                ferrocup.toml:2:12: error: the entry `ferrocup-version = "999.0.0"<U+000A>` of `exclude` holds a line break
+                  |
+                2 | exclude = ["""
+                  |            ^^^
+                  = help: write each pattern as an entry of its own
 
-        ferrocup.toml:5:20: error: `ferrocup-version` must be one exact version, and `0.3` is not one
-          |
-        5 | ferrocup-version = "0.3"
-          |                    ^^^^^
-          = help: write it as in `ferrocup-version = "VERSION"`
-    "#]],
+                ferrocup.toml:5:1: error: an editor's extension or a build tool reads line 3 in place of this `ferrocup-version`
+                  |
+                5 | ferrocup-version = "0.3"
+                  | ^^^^^^^^^^^^^^^^
+                  = help: make `ferrocup-version = "VERSION"` the first line of the file
+
+                ferrocup.toml:5:20: error: `ferrocup-version` must be one exact version, and `0.3` is not one
+                  |
+                5 | ferrocup-version = "0.3"
+                  |                    ^^^^^
+                  = help: write it as in `ferrocup-version = "VERSION"`
+            "#]],
         ),
         (
             "3",
             expect![[r#"
-        misplaced-ferrocup-version, wrong-type
+                invalid-pattern, misplaced-ferrocup-version, wrong-type
 
-        ferrocup.toml:5:1: error: an editor's extension or a build tool reads line 3 in place of this `ferrocup-version`
-          |
-        5 | ferrocup-version = 3
-          | ^^^^^^^^^^^^^^^^
-          = help: make `ferrocup-version = "VERSION"` the first line of the file
+                ferrocup.toml:2:12: error: the entry `ferrocup-version = "999.0.0"<U+000A>` of `exclude` holds a line break
+                  |
+                2 | exclude = ["""
+                  |            ^^^
+                  = help: write each pattern as an entry of its own
 
-        ferrocup.toml:5:20: error: `ferrocup-version` must be a string, and this is a whole number
-          |
-        5 | ferrocup-version = 3
-          |                    ^
-          = help: write it as in `ferrocup-version = "VERSION"`
-    "#]],
+                ferrocup.toml:5:1: error: an editor's extension or a build tool reads line 3 in place of this `ferrocup-version`
+                  |
+                5 | ferrocup-version = 3
+                  | ^^^^^^^^^^^^^^^^
+                  = help: make `ferrocup-version = "VERSION"` the first line of the file
+
+                ferrocup.toml:5:20: error: `ferrocup-version` must be a string, and this is a whole number
+                  |
+                5 | ferrocup-version = 3
+                  |                    ^
+                  = help: write it as in `ferrocup-version = "VERSION"`
+            "#]],
         ),
     ] {
         check(
@@ -640,6 +664,137 @@ fn a_table_in_place_of_a_value() {
             4 | [[exclude]]
               | ^^^^^^^^^^^
               = help: write it as in `exclude = ["src/generated/"]`
+        "#]],
+    );
+}
+
+#[test]
+fn a_pattern_that_matches_nothing() {
+    check_with_required(
+        r##"include = ["", "  ", "#a", "!", "/"]
+exclude = ['a//b', 'src\', '[ab', '[[:letter:]]', '[/]', "a\nb", "c\r"]
+"##,
+        &expect![[r##"
+            invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern
+
+            ferrocup.toml:3:12: error: an entry of `include` is blank, so it matches nothing
+              |
+            3 | include = ["", "  ", "#a", "!", "/"]
+              |            ^^
+              = help: remove it
+
+            ferrocup.toml:3:16: error: an entry of `include` is blank, so it matches nothing
+              |
+            3 | include = ["", "  ", "#a", "!", "/"]
+              |                ^^^^
+              = help: remove it
+
+            ferrocup.toml:3:22: error: the entry `#a` of `include` can never match: it starts with `#`, which makes it a comment
+              |
+            3 | include = ["", "  ", "#a", "!", "/"]
+              |                      ^^^^
+              = help: for a name that starts with `#`, write a backslash first, as in `'\#name'`
+
+            ferrocup.toml:3:28: error: the entry `!` of `include` can never match: it names nothing
+              |
+            3 | include = ["", "  ", "#a", "!", "/"]
+              |                            ^^^
+              = help: write a name, as in `/build/`
+
+            ferrocup.toml:3:33: error: the entry `/` of `include` can never match: it names nothing
+              |
+            3 | include = ["", "  ", "#a", "!", "/"]
+              |                                 ^^^
+              = help: write a name, as in `/build/`
+
+            ferrocup.toml:4:12: error: the entry `a//b` of `exclude` can never match: it has a `/` with no name beside it
+              |
+            4 | exclude = ['a//b', 'src\', '[ab', '[[:letter:]]', '[/]', "a\nb", "c\r"]
+              |            ^^^^^^
+              = help: write one `/` between two names
+
+            ferrocup.toml:4:20: error: the entry `src\` of `exclude` can never match: its last name ends with a backslash
+              |
+            4 | exclude = ['a//b', 'src\', '[ab', '[[:letter:]]', '[/]', "a\nb", "c\r"]
+              |                    ^^^^^^
+              = help: a separator is `/`, as in `src/generated/`, and `'\\'` is a backslash in a name
+
+            ferrocup.toml:4:28: error: the entry `[ab` of `exclude` can never match: it has a `[` that no `]` closes
+              |
+            4 | exclude = ['a//b', 'src\', '[ab', '[[:letter:]]', '[/]', "a\nb", "c\r"]
+              |                            ^^^^^
+              = help: close the set, as in `[ab]`, or write `'\['` for a bracket in a name
+
+            ferrocup.toml:4:35: error: the entry `[[:letter:]]` of `exclude` can never match: `[:letter:]` is not a class of characters
+              |
+            4 | exclude = ['a//b', 'src\', '[ab', '[[:letter:]]', '[/]', "a\nb", "c\r"]
+              |                                   ^^^^^^^^^^^^^^
+              = help: the classes are `alnum`, `alpha`, `blank`, `cntrl`, `digit`, `graph`, `lower`, `print`, `punct`, `space`, `upper` and `xdigit`
+
+            ferrocup.toml:4:51: error: the entry `[/]` of `exclude` can never match: `[/]` matches nothing, not even a `/`
+              |
+            4 | exclude = ['a//b', 'src\', '[ab', '[[:letter:]]', '[/]', "a\nb", "c\r"]
+              |                                                   ^^^^^
+              = help: write the `/` without brackets
+
+            ferrocup.toml:4:58: error: the entry `a<U+000A>b` of `exclude` holds a line break
+              |
+            4 | exclude = ['a//b', 'src\', '[ab', '[[:letter:]]', '[/]', "a\nb", "c\r"]
+              |                                                          ^^^^^^
+              = help: write each pattern as an entry of its own
+
+            ferrocup.toml:4:66: error: the entry `c<U+000D>` of `exclude` holds a line break
+              |
+            4 | exclude = ['a//b', 'src\', '[ab', '[[:letter:]]', '[/]', "a\nb", "c\r"]
+              |                                                                  ^^^^^
+              = help: write each pattern as an entry of its own
+        "##]],
+    );
+}
+
+#[test]
+fn a_pattern_that_a_person_may_take_for_right() {
+    check_with_required(
+        r##"exclude = ['./src/gen/', '../a', 'src\/', '[]', 'a[b\]', "a\u0000"]
+"##,
+        &expect![[r#"
+            invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern, invalid-pattern
+
+            ferrocup.toml:3:12: error: the entry `./src/gen/` of `exclude` can never match: it has a name that is `.` or `..`
+              |
+            3 | exclude = ['./src/gen/', '../a', 'src\/', '[]', 'a[b\]', "a\u0000"]
+              |            ^^^^^^^^^^^^
+              = help: leave the `.` out, as in `/src/generated/`: a pattern starts at the folder of this file
+
+            ferrocup.toml:3:26: error: the entry `../a` of `exclude` can never match: it has a name that is `.` or `..`
+              |
+            3 | exclude = ['./src/gen/', '../a', 'src\/', '[]', 'a[b\]', "a\u0000"]
+              |                          ^^^^^^
+              = help: leave the `.` out, as in `/src/generated/`: a pattern starts at the folder of this file
+
+            ferrocup.toml:3:34: error: the entry `src\/` of `exclude` can never match: its last name ends with a backslash
+              |
+            3 | exclude = ['./src/gen/', '../a', 'src\/', '[]', 'a[b\]', "a\u0000"]
+              |                                  ^^^^^^^
+              = help: a separator is `/`, as in `src/generated/`, and `'\\'` is a backslash in a name
+
+            ferrocup.toml:3:43: error: the entry `[]` of `exclude` can never match: it has a `[` that no `]` closes
+              |
+            3 | exclude = ['./src/gen/', '../a', 'src\/', '[]', 'a[b\]', "a\u0000"]
+              |                                           ^^^^
+              = help: close the set, as in `[ab]`, or write `'\['` for a bracket in a name
+
+            ferrocup.toml:3:49: error: the entry `a[b\]` of `exclude` can never match: it has a `[` that no `]` closes
+              |
+            3 | exclude = ['./src/gen/', '../a', 'src\/', '[]', 'a[b\]', "a\u0000"]
+              |                                                 ^^^^^^^
+              = help: close the set, as in `[ab]`, or write `'\['` for a bracket in a name
+
+            ferrocup.toml:3:58: error: the entry `a<U+0000>` of `exclude` can never match: it holds a zero byte
+              |
+            3 | exclude = ['./src/gen/', '../a', 'src\/', '[]', 'a[b\]', "a\u0000"]
+              |                                                          ^^^^^^^^^
+              = help: remove the zero byte
         "#]],
     );
 }

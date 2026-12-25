@@ -3,7 +3,9 @@
 use std::fmt::Write as _;
 
 /// The signs that stand for a character that is hard to see or that an editor may drop.
-const SIGNS: [(char, &str); 5] = [
+const SIGNS: [(char, &str); 7] = [
+    ('\u{2426}', "\u{80}"),
+    ('\u{2400}', "\0"),
     ('\u{2420}', " "),
     ('\u{2409}', "\t"),
     ('\u{240D}', "\r"),
@@ -204,7 +206,7 @@ git 2.54.0
 
 === one
 --- .gitignore
-a␠␠
+a␠␠␀
 
 \\#b␍
 --- c/.gitignore
@@ -229,7 +231,7 @@ kept a
     fn a_sign_stands_for_its_character() {
         let cases = read(TEXT).unwrap().cases;
         let texts: Vec<_> = cases[0].gitignores.iter().map(Gitignore::text).collect();
-        assert_eq!(texts, ["a  \n\n\\#b\r\n", "\u{FEFF}d"]);
+        assert_eq!(texts, ["a  \0\n\n\\#b\r\n", "\u{FEFF}d"]);
         let paths: Vec<_> = cases[0].paths.iter().map(Asked::path).collect();
         assert_eq!(paths, ["c/d", "a b", "e/"]);
         assert_eq!(cases[1].gitignores[0].text(), "");

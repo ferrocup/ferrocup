@@ -11,7 +11,8 @@
 # the line that ignore the path, counted from 1.
 #
 # These signs stand for what is hard to see: `␠` for a space, `␉` for a tab, `␍` for a carriage
-# return and `␗` for a byte-order mark. A `␃` at the end of a text says that it has no line feed there.
+# return, `␗` for a byte-order mark, `␀` for a zero byte and `␦` for U+0080. A `␃` at the end of a
+# text says that it has no line feed there.
 #
 # Two paths of one case never differ in case alone, so a file system that ignores case can hold them.
 # Windows cannot hold some of them, so the tool runs on macOS or Linux.
@@ -501,6 +502,25 @@ kept a
 kept b/
 kept b/c
 
+=== two slashes in a row
+--- .gitignore
+**//
+a//b
+//c
+d//
+**//e
+\/f
+g\//h
++++
+kept a/b
+kept b
+kept c
+kept d/
+kept e
+kept x/e
+kept f
+kept g/h
+
 === a slash in brackets
 --- .gitignore
 a[/]b
@@ -555,6 +575,76 @@ kept hÿ
 ignored .gitignore:9 i🙂
 ignored .gitignore:10 jé
 kept ja
+
+=== a range that starts at the end of a range
+--- .gitignore
+a[a-c-e]
+b[é-日-ÿ][é-日-ÿ]
+c[é-日ÿ][é-日ÿ]
+d[0-é-[]
++++
+ignored .gitignore:1 a-
+kept ad
+kept bâ
+kept câ
+ignored .gitignore:2 b¿
+ignored .gitignore:3 c¿
+kept d-
+ignored .gitignore:4 dz
+
+=== a range from a character to itself, and one up to U+0080
+--- .gitignore
+a[é-é][é-é]
+b[!é-é][!é-é]
+c[a-␦][a-␦]
+d[a-a]
+e*[a-␦]
++++
+ignored .gitignore:1 aé
+ignored .gitignore:1 aê
+ignored .gitignore:1 aÿ
+kept bê
+kept bé
+kept cé
+kept ch
+ignored .gitignore:3 cha
+ignored .gitignore:4 da
+ignored .gitignore:5 eé
+kept eB
+
+=== a zero byte ends a line
+--- .gitignore
+a␀b
+␀c
+d␠␀
+e/␀f
+!g␀
+h[␀]
++++
+ignored .gitignore:1 a
+kept b
+kept c
+ignored .gitignore:3 d
+ignored .gitignore:4 e/
+kept h
+
+=== a name that is a dot or two
+--- .gitignore
+./a
+../b
+c/./d
+c/../e
+.
+..
+/./f
+[.]/g
++++
+kept a
+kept b
+kept c/d
+kept e
+kept f
+kept x/a
 
 === a question mark is one byte
 --- .gitignore

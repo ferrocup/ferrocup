@@ -20,8 +20,11 @@ fn with_required(text: &str) -> Option<Settings> {
     ))
 }
 
-fn texts(list: &[ferrocup_config::Entry]) -> Vec<&str> {
-    list.iter().map(ferrocup_config::Entry::text).collect()
+fn texts(list: &ferrocup_config::PatternList) -> Vec<&str> {
+    list.entries()
+        .iter()
+        .map(ferrocup_config::Entry::text)
+        .collect()
 }
 
 #[test]
@@ -53,6 +56,7 @@ ferrocup-version = \"VERSION\" # the one we use
     assert_eq!(places(include.origin()), ("include", whole));
     let entries: Vec<_> = include
         .value()
+        .entries()
         .iter()
         .map(|entry| at(entry.range().unwrap()))
         .collect();
@@ -75,16 +79,16 @@ ferrocup-version = \"VERSION\" # the one we use
 fn a_key_that_is_not_set_has_its_default() {
     let settings = with_required("").unwrap();
     assert_eq!(texts(settings.include().value()), ["*.java"]);
-    assert_eq!(settings.include().value()[0].range(), None);
+    assert_eq!(settings.include().value().entries()[0].range(), None);
     assert_eq!(settings.include().origin(), Origin::Default);
-    assert_eq!(settings.exclude().value(), &[]);
+    assert_eq!(settings.exclude().value().entries(), []);
     assert_eq!(settings.exclude().origin(), Origin::Default);
 }
 
 #[test]
 fn an_empty_list_is_not_the_default() {
     let settings = with_required("include = []\n").unwrap();
-    assert_eq!(settings.include().value(), &[]);
+    assert_eq!(settings.include().value().entries(), []);
     assert_ne!(settings.include().origin(), Origin::Default);
 }
 
@@ -152,8 +156,9 @@ fn the_key_is_refused_where_the_expression_does_not_find_it() {
     ] {
         assert_eq!(settings(&text), None, "{text:?}");
     }
-    // A line of the form after the key does no harm.
-    let after = with_required("exclude = ['''\nferrocup-version = \"9.9.9\"\n''']\n");
+    // A line of the form after the key does no harm. A backslash at the end of a line takes the line
+    // break out of the string, which would be a mistake.
+    let after = with_required("exclude = [\"\"\"\\\nferrocup-version = \"9.9.9\" # \\\n\"\"\"]\n");
     assert_eq!(after.unwrap().ferrocup_version().value(), FERROCUP_VERSION);
 }
 
@@ -168,6 +173,8 @@ fn line() -> impl Strategy<Value = &'static str> {
         "java-version = 17",
         "include = [\"*.java\"]",
         "exclude = [\"\"\"",
+        "exclude = [\"\"\"\\",
+        "ferrocup-version = \"9.9.9\" # \\",
         "\"\"\"]",
         "include = ['''",
         "''']",
