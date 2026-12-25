@@ -3,6 +3,9 @@
 //! The new text goes into the same file, over the old one. A new file that is renamed over the old
 //! one would replace a symbolic link with a file, break hard links, and could lose the file's owner
 //! and permissions.
+//!
+//! So no moment exists at which the old file is swapped for the new one. The steps are in the order
+//! that keeps the old bytes whole for as long as possible, and a write that fails is undone.
 
 use std::io::{self, Read, SeekFrom};
 use std::sync::PoisonError;
@@ -31,10 +34,12 @@ pub enum WriteError {
     /// it. Nothing was written, and whoever runs Ferrocup again gets a result for what the file holds
     /// now.
     ChangedSinceRead,
-    /// The file could not be opened, checked or written. It is as it was.
+    /// The file could not be opened, checked or written. It is as it was: a write that stopped part
+    /// way was undone.
     Failed(WriteFailure),
-    /// The write stopped part way. The file may hold a part of the new text and a part of the old
-    /// one, and has to be restored from another copy.
+    /// The write stopped part way, for this reason, and the old text could not be put back. The file
+    /// may hold a part of the new text and a part of the old one, and has to be restored from another
+    /// copy.
     Damaged(WriteFailure),
 }
 
@@ -109,11 +114,7 @@ impl Workspace {
             Held::After => return Ok(Written::Unchanged),
             Held::Other => return Err(WriteError::ChangedSinceRead),
         }
-        // Nothing can fail between this and the first byte that changes.
-        file.seek(SeekFrom::Start(0))
-            .map_err(|error| WriteError::Failed(write_failure(&error)))?;
-        replace(&mut file, before, after)
-            .map_err(|error| WriteError::Damaged(write_failure(&error)))?;
+        replace(&mut file, before, after)?;
         Ok(Written::Changed)
     }
 }
@@ -154,13 +155,45 @@ fn held(file: &mut impl Opened, before: &[u8], after: &[u8]) -> Result<Held, Wri
     })
 }
 
-/// Puts `after` in the place of `before`, which `file` holds. The next byte to write is its first.
-fn replace(file: &mut impl Opened, before: &[u8], after: &[u8]) -> io::Result<()> {
-    file.write_all(after)?;
-    if after.len() < before.len() {
-        file.set_len(length(after))?;
+/// Puts `after` in the place of `before`, which `file` holds, or leaves `before` there.
+fn replace(file: &mut impl Opened, before: &[u8], after: &[u8]) -> Result<(), WriteError> {
+    let (over, longer) = after.split_at(before.len().min(after.len()));
+    // A full disk is the likeliest reason to stop, and it nearly always stops this step. No old byte is touched yet,
+    // so to undo it is to cut off what was added.
+    if !longer.is_empty()
+        && let Err(error) = write_at(file, length(before), longer)
+    {
+        return Err(undone(&error, &file.set_len(length(before))));
     }
-    Ok(())
+    let shorter = after.len() < before.len();
+    let written = write_at(file, 0, over).and_then(|()| {
+        if shorter {
+            file.set_len(length(after))?;
+        }
+        Ok(())
+    });
+    written.map_err(|error| {
+        // The length goes first: cutting off what was added can free the room that a disk needs to
+        // write the old bytes, where it never writes over a byte in its place. Each is tried even when
+        // the other fails, so that as little as possible is wrong.
+        let len = file.set_len(length(before));
+        let bytes = write_at(file, 0, before);
+        undone(&error, &len.and(bytes))
+    })
+}
+
+/// The error for a write that stopped with `error`, where `undo` says whether the old text is back.
+fn undone(error: &io::Error, undo: &io::Result<()>) -> WriteError {
+    let failure = write_failure(error);
+    match undo {
+        Ok(()) => WriteError::Failed(failure),
+        Err(_) => WriteError::Damaged(failure),
+    }
+}
+
+fn write_at(file: &mut impl Opened, start: u64, bytes: &[u8]) -> io::Result<()> {
+    file.seek(SeekFrom::Start(start))?;
+    file.write_all(bytes)
 }
 
 fn length(bytes: &[u8]) -> u64 {
@@ -173,32 +206,52 @@ mod tests {
 
     use super::*;
 
-    /// A file in memory, on a disk that takes only so many bytes more.
+    /// A file in memory. Each byte that is written, each read, each change of the place in the file and
+    /// each change of its length is one step, and the steps in `fail_at` fail.
     struct Fails<'a> {
         file: Cursor<&'a mut Vec<u8>>,
-        room: usize,
+        fail_at: Vec<usize>,
+        step: usize,
+        /// How many steps have failed.
+        failed: &'a mut usize,
+    }
+
+    impl Fails<'_> {
+        fn step(&mut self) -> io::Result<()> {
+            let fails = self.fail_at.contains(&self.step);
+            self.step += 1;
+            if fails {
+                *self.failed += 1;
+                // The first failure is the reason, whatever happens after it.
+                return Err(if *self.failed == 1 {
+                    io::ErrorKind::StorageFull.into()
+                } else {
+                    io::ErrorKind::PermissionDenied.into()
+                });
+            }
+            Ok(())
+        }
     }
 
     impl Read for Fails<'_> {
         fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            self.step()?;
             self.file.read(buffer)
         }
     }
 
     impl Seek for Fails<'_> {
         fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+            self.step()?;
             self.file.seek(to)
         }
     }
 
     impl Write for Fails<'_> {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            if self.room == 0 {
-                return Err(io::ErrorKind::StorageFull.into());
-            }
-            let written = self.file.write(&bytes[..self.room.min(bytes.len())])?;
-            self.room -= written;
-            Ok(written)
+            // One byte at a time, so that a failure can come after each.
+            self.step()?;
+            self.file.write(&bytes[..1])
         }
 
         fn flush(&mut self) -> io::Result<()> {
@@ -212,22 +265,130 @@ mod tests {
         }
 
         fn set_len(&mut self, len: u64) -> io::Result<()> {
+            self.step()?;
             self.file.get_mut().resize(usize::try_from(len).unwrap(), 0);
             Ok(())
         }
     }
 
+    /// Texts that share no byte at any place, so that each byte says which text it is of.
+    const TEXTS: [(&str, &str); 6] = [
+        ("abcdef", "uvwxyz"),
+        ("abc", "uvwxyz"),
+        ("abcdef", "xyz"),
+        ("", "xyz"),
+        ("abc", ""),
+        ("a", "xy"),
+    ];
+
+    /// More steps than any write of the texts takes, with its undoing.
+    const STEPS: usize = 40;
+
+    /// Writes with failures at these steps. It gives the result, what the file then holds, and how many
+    /// steps failed.
+    fn write(
+        before: &str,
+        after: &str,
+        fail_at: Vec<usize>,
+    ) -> (Result<Written, WriteError>, String, usize) {
+        let mut held = before.as_bytes().to_vec();
+        let mut failed = 0;
+        let file = Fails {
+            file: Cursor::new(&mut held),
+            fail_at,
+            step: 0,
+            failed: &mut failed,
+        };
+        let before = SourceText::from_string(before.to_owned()).unwrap();
+        let result = Workspace::new(None).write_opened(&before, after, || Ok(file));
+        (result, String::from_utf8(held).unwrap(), failed)
+    }
+
     #[test]
-    fn a_write_that_stops_part_way_says_that_the_file_may_be_damaged() {
-        let before = SourceText::from_string("old text".to_owned()).unwrap();
-        for room in 0..3 {
-            let mut held = before.as_str().as_bytes().to_vec();
-            let file = Fails {
-                file: Cursor::new(&mut held),
-                room,
-            };
-            let result = Workspace::new(None).write_opened(&before, "new", || Ok(file));
-            assert_eq!(result, Err(WriteError::Damaged(WriteFailure::NoSpace)));
+    fn a_write_that_fails_at_any_step_leaves_the_old_text() {
+        for (before, after) in TEXTS {
+            for step in 0..STEPS {
+                let (result, held, failed) = write(before, after, vec![step]);
+                if failed == 0 {
+                    assert_eq!((result, held.as_str()), (Ok(Written::Changed), after));
+                    assert!(step > after.len(), "a write takes a step for each byte");
+                } else {
+                    let error = WriteError::Failed(WriteFailure::NoSpace);
+                    assert_eq!((result, held.as_str()), (Err(error), before), "{step}");
+                }
+            }
+            assert_eq!(write(before, after, vec![STEPS]).2, 0);
         }
+    }
+
+    #[test]
+    fn an_undoing_that_fails_too_is_the_one_error_that_reports_damage() {
+        let mut damaged = 0;
+        for (before, after) in TEXTS {
+            for first in 0..STEPS {
+                let and_another = (first + 1..STEPS).map(|second| vec![first, second]);
+                let and_all_after = (first..STEPS).collect();
+                for fail_at in and_another.chain([and_all_after]) {
+                    let (result, held, failed) = write(before, after, fail_at.clone());
+                    match result {
+                        Ok(_) => assert_eq!((held.as_str(), failed), (after, 0)),
+                        Err(WriteError::Failed(WriteFailure::NoSpace)) => {
+                            assert_eq!(held, before, "{fail_at:?}");
+                        }
+                        Err(WriteError::Damaged(WriteFailure::NoSpace)) => {
+                            assert!(failed > 1);
+                            damaged += usize::from(held != before);
+                        }
+                        Err(error) => panic!("{error:?}"),
+                    }
+                }
+            }
+        }
+        assert!(damaged > 0);
+    }
+
+    #[test]
+    fn a_disk_that_is_full_stops_a_write_before_any_old_byte_changes() {
+        // The steps of the check are over when the file is first written, and from the first failure on
+        // everything fails, so nothing is put back.
+        let (before, after) = ("abc", "uvwxyz");
+        let mut stopped_before_an_old_byte = 0;
+        for first in 0..STEPS {
+            let (_, held, _) = write(before, after, (first..STEPS).collect());
+            if held.starts_with(before) && held.len() > before.len() {
+                stopped_before_an_old_byte += 1;
+            } else if !held.starts_with(before) {
+                assert!(held.ends_with("xyz"), "{held}");
+            }
+        }
+        assert!(stopped_before_an_old_byte > 0);
+    }
+
+    #[test]
+    fn a_file_is_not_cut_off_before_the_new_text_is_in_it() {
+        let (before, after) = ("abcdef", "xyz");
+        for first in 0..STEPS {
+            let (_, held, _) = write(before, after, (first..STEPS).collect());
+            assert!(held == after || held.len() == before.len(), "{held}");
+        }
+    }
+
+    #[test]
+    fn each_half_of_the_undoing_is_done_when_the_other_fails() {
+        let (before, after) = ("abc", "uvwxyz");
+        let (mut only_the_length, mut only_the_bytes) = (0, 0);
+        for first in 0..STEPS {
+            for second in first + 1..STEPS {
+                let (result, held, _) = write(before, after, vec![first, second]);
+                if result == Err(WriteError::Damaged(WriteFailure::NoSpace)) {
+                    let has_length = held.len() == before.len();
+                    let has_bytes = held.starts_with(before);
+                    assert!(has_length || has_bytes, "{held}");
+                    only_the_length += usize::from(!has_bytes);
+                    only_the_bytes += usize::from(!has_length);
+                }
+            }
+        }
+        assert!(only_the_length > 0 && only_the_bytes > 0);
     }
 }

@@ -376,12 +376,14 @@ steps is chosen to leave the old bytes whole for as long as possible, and a fail
 
 - **The part that makes the file longer is written first.** When the new text is longer than the
   old, the bytes past the old length are written before any old byte is touched. A full disk is the
-  likeliest reason for a write to stop, and it stops this step. The length is then set back, and the
-  file is as it was.
+  likeliest reason for a write to stop, and it nearly always stops this step. The length is then set
+  back, and the file is as it was.
 - **Then the old bytes are written over,** from the start, and the length is set when the new text
   is shorter.
-- **A failure from then on puts the old text back** through the same handle: the old bytes from the
-  start, and the old length. The result is an error for that file whose kind says that it could not
+- **A failure from then on puts the old text back** through the same handle: the old length, and
+  then the old bytes from the start. The length goes first, because cutting off what was added can
+  free the room for the bytes on a disk that never writes over a byte in its place. Each is tried
+  even when the other fails. The result is an error for that file whose kind says that it could not
   be written and is as it was.
 - **When putting it back fails too,** the error has a kind of its own: the file may now hold part of
   the old text and part of the new. The message made from it names the file and says to restore it
