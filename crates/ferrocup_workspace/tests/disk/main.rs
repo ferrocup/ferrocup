@@ -8,6 +8,7 @@
 
 mod case;
 mod gitignore;
+mod platform;
 mod read;
 mod settings;
 mod temp;
