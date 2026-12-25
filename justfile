@@ -65,7 +65,7 @@ check-tools workspace:
 # Run one fuzz target, which needs cargo-fuzz, for 30 seconds or the number given
 fuzz target seconds="30":
     cd tools/nightly && cargo metadata --locked --format-version 1 > /dev/null
-    cd tools/nightly && cargo fuzz run --fuzz-dir fuzz {{ target }} -- -max_total_time={{ seconds }}
+    cd tools/nightly && cargo fuzz run --fuzz-dir fuzz --debug-assertions {{ target }} -- -max_total_time={{ seconds }}
 
 # Write the generated code again, after a change to what it is made from
 generate:

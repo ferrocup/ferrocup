@@ -14,7 +14,13 @@ repository = "https://github.com/nrayburn-tech/ferrocup"
 publish = false
 
 [workspace.dependencies]
+# Ferrocup's own crates.
+ferrocup_java_lexer = { path = "../../crates/ferrocup_java_lexer" }
 ferrocup_java_version = { path = "../../crates/ferrocup_java_version" }
+ferrocup_text = { path = "../../crates/ferrocup_text" }
+
+# What cargo-fuzz runs a target with.
+libfuzzer-sys = "0.4.13"
 
 # A copy of the lints of the root Cargo.toml, where the reasons are. Cargo cannot share them between
 # workspaces, so the two change together.
@@ -22,6 +28,11 @@ ferrocup_java_version = { path = "../../crates/ferrocup_java_version" }
 missing_docs = "warn"
 unreachable_pub = "warn"
 unsafe_code = "deny"
+
+# The one lint that the root does not have. A fuzz target has `test` off, so `cargo test` does not
+# build it, and would call what only a target uses unused.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

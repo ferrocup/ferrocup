@@ -1,0 +1,26 @@
+# What cargo-deny checks of the crates that the workspace for nightly Rust depends on. It is the
+# root deny.toml, with one exception.
+
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
+unused-allowed-license = "allow"
+private = { ignore = true }
+# libfuzzer-sys also names the NCSA license, for the copy of LLVM's libFuzzer in it. That license is
+# as permissive as the MIT license, and the crate is only built into a fuzz target, which never
+# ships. The exception is for this crate alone, so that the license cannot reach what does ship.
+exceptions = [{ crate = "libfuzzer-sys", allow = ["NCSA"] }]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"

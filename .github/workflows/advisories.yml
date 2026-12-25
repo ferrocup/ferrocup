@@ -11,6 +11,7 @@ on:
       - deny.toml
       - justfile
       - tools/*/Cargo.lock
+      - tools/*/deny.toml
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:

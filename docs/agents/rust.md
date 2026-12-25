@@ -32,8 +32,11 @@ same checks on it.
   `rust-version` in `tools/nightly/Cargo.toml` moves with the root one.
 - **A workspace has a `Cargo.toml` and a `Cargo.lock` of its own.** The rules above hold in it, with
   its own `Cargo.toml` in place of the root one. Its lints are a copy of the root's, because Cargo
-  can't share them: change both together. Clippy finds the root `clippy.toml` by itself, and so does
-  cargo-deny the root `deny.toml`.
+  can't share them: change both together. Clippy finds the root `clippy.toml` by itself, and
+  cargo-deny finds the root `deny.toml` unless the workspace has one.
+- **`tools/nightly` departs from the root in two places,** each with its reason beside it: its
+  `deny.toml` allows one more license, for the crate that runs a fuzz target alone, and its lints
+  leave out the one for unused dependencies. Change the rest of both together.
 - **A package is in a folder named for what it does,** and is named `ferrocup_tool_` and that name.
 - **A fuzz target is `tools/nightly/fuzz/fuzz_targets/<name>.rs`,** with a `[[bin]]` of that name in
   the package's `Cargo.toml`. What targets share is in the package's `src/lib.rs`. An input that

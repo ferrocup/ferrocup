@@ -227,8 +227,29 @@ file, that wording gives eight of the nine rows. For `E B A` it has the last bac
 escape, which would leave three backslashes and `u0041`. The javac of JDK 8 and of JDK 11 read two
 backslashes and `A` there, as the later wording has it. So at Java 8 and 11 Ferrocup follows javac
 and not the older wording, as the architecture document decides where the two differ. It is written
-down as a difference from the wording of section 3.3 in those two editions. A case beyond this table
-where javac surprises is brought to the maintainer and becomes a listed difference or a rule here.
+down as a difference from the wording of section 3.3 in those two editions.
+
+Three cases beyond the table are differences from javac. In each, some versions of javac count the
+run in another way, and Ferrocup reads it as the table and the later wording have it, at every
+version. Every text of up to four pieces, from a list of ten such as `B`, `E`, an escape and a
+surrogate, was read by the javac of each JDK from 8 to 27, inside a string and inside a comment.
+Outside the three cases, each javac accepted and refused the same texts as Ferrocup, and gave each
+string the same value.
+
+| Backslashes written in the file, right after           | The javac that differs                        | How it counts them            |
+| ------------------------------------------------------ | --------------------------------------------- | ----------------------------- |
+| A high surrogate written as an escape, with no partner | JDK 16 to 27                                  | It leaves out the first       |
+| A `*` in a `/*` comment, that of its opening included  | JDK 8 to 15                                   | It leaves out the first       |
+| A backslash written as an escape                       | JDK 8 to 15 in a comment, and JDK 16 anywhere | It leaves out the escaped one |
+
+In the third case those versions of javac do what the older wording says, so there Ferrocup departs
+from both. Following them would take one rule for comments and another for strings, at some versions
+only, for a text that is hardly ever written.
+
+_(Proposed; not yet approved by the maintainer: the three differences.)_
+
+A case beyond these where javac surprises is brought to the maintainer and becomes a listed
+difference or a rule here.
 
 ### A malformed escape is reported once, and then read as written
 
@@ -544,8 +565,9 @@ input picks the Java version and one of two ways to read the rest:
 The target lexes the text and calls the crate's check of a result: the tokens cover the text, each
 boundary is between two characters and not inside an escape, the errors are in order and inside the
 text, and every `ErrorToken` has an error. The target is built with debug assertions on, so the fast
-paths are compared at the same time. How `cargo-fuzz` is told to build that way is an open question
-below.
+paths are compared at the same time. `cargo-fuzz` builds a target that way unless it is told not to,
+and its option `--debug-assertions`, which `just fuzz` gives, says so. A `debug_assert!` that fails
+was seen to stop a run.
 
 **Why:** random bytes rarely form an escaped quote inside a text block. The fragments reach those
 states in seconds. One target with two ways of reading keeps one set of times to run, as the
@@ -595,6 +617,10 @@ backslash and the digits, as the pitfall in [AGENTS.md](../../AGENTS.md#pitfalls
   `--release 8` as well for keywords, names and Ctrl-Z, and on JDK 8 for those three. Whether
   javac's parser alone rejects a file was asked through its public compiler interface, by parsing
   without the later steps.
+- **The javac of each JDK from 8 to 27,** each as itself, for the texts of four pieces that "Which
+  backslash starts an escape" speaks of. The builds were Temurin 8.0.514, 11.0.32, 17.0.21.1,
+  18.0.2.1, 19.0.2, 20.0.2, 21.0.13.1, 22.0.2, 23.0.2, 24.0.2, 25.0.5.1, 26.0.2.1 and 27.0.1.1, and
+  Zulu 9.0.7.1, 10.3.5.0, 12.3.11.0, 13.54.17.0, 14.29.23.0, 15.46.17.0 and 16.32.15.0.
 - The published documentation of `java.lang.Character` for each Java version from 8 to 27, for the
   Unicode version it names and the code points it takes from a later one.
 - **`java.lang.Character`, run on JDK 8, 11, 17, 21, 25, 26 and 27,** for the rules of the three
@@ -604,6 +630,4 @@ No source of javac or of the JDK was read.
 
 ## Open questions
 
-| Question                                                                    | Decided in               | Recommendation                                                                                                                   |
-| --------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| How is `cargo-fuzz` told to build the fuzz target with debug assertions on? | Milestone 2, Java syntax | Find out by running it when the target is added. If it cannot be told, the target compares the fast paths with the cursor itself |
+None.
