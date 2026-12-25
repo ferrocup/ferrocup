@@ -86,7 +86,7 @@ The crate depends on `ferrocup_text`, `ferrocup_java_lexer`, `ferrocup_java_synt
 `ferrocup_java_doc` and `ferrocup_config`. It needs these things of them:
 
 - **From `ferrocup_java_lexer`:** the reading of Unicode escapes, to find where a line ends in text
-  that is copied.
+  that is copied. Proposed; not yet approved by the maintainer: that the crate depends on the lexer.
 - **From `ferrocup_java_syntax`:** the generated typed views; whitespace, line terminators and
   comments as tokens; where each comment belongs, and which comment is a declaration's documentation
   comment; whether the tree carries the mark of a syntax error; and the Java version the tree was
@@ -272,15 +272,17 @@ The printer keeps three rules of its own, whatever the layout rules asked for:
   between them. The test is a small table of characters. Where it cannot tell, as beside a Unicode
   escape, it errs toward the space. Two `>` are not in it: the lexer gives each as a token of its
   own, and two that stand apart in Java only end two lists of type arguments. A space there would
-  come from the spacing of the input, and no rule could take it away. Two pieces of whitespace
-  written as escapes get a line break between them, if they were apart in the file.
+  come from the spacing of the input, and no rule could take it away. Proposed; not yet approved by
+  the maintainer: that two `>` are left out. Two pieces of whitespace written as escapes get a line
+  break between them, if they were apart in the file.
 - **Two line terminators never become one.** A carriage return and the line feed after it are one
   terminator, also when either is a Unicode escape (section 3.4 of the Java Language Specification).
   Where the printer would write a line feed right after an escaped carriage return, or an escaped
   line feed right after a carriage return, it writes a space between them. That holds inside copied
   text too, where the space ends or starts a line of a comment or of a text block. In a text block
   it is on a line that is otherwise blank, so the value stays the same (section 3.10.6). Without the
-  space, the escape would be half of a line ending the next time, and be replaced with it.
+  space, the escape would be half of a line ending the next time, and be replaced with it. Proposed;
+  not yet approved by the maintainer.
 
 **Why these three:** they are the second guard. A line break or a space between two tokens cannot
 change a program, while leaving one out can. Such a mistake would pass the count above, because
@@ -367,6 +369,7 @@ on, and its last line sets the column after it.
 - **A Ctrl-Z that ends the file is layout,** also when it is written as an escape. It is ignored
   when it is the last character of a file and is an error anywhere else (section 3.5 of the Java
   Language Specification), and the line ending that the printer writes would come after it.
+  Proposed; not yet approved by the maintainer.
 - **A line terminator that is half escape and half bytes is layout.** The lexer calls such a token
   written out, so it is a line break like any other. Where the printer writes a line break there, it
   writes the line ending the options name, and the escaped half goes with the rest of the token. The
@@ -613,7 +616,8 @@ holds its dependencies too, so it runs with `java -jar` alone.
 - **Nothing is downloaded unless a person asks for it.** `just fetch-reference` does that, and no
   default check does. The two recipes of the comparison, below, do it first.
 - **The hash is checked before the file is written,** and again each time the tool is asked to fetch
-  or to run the file. A file with another hash is never written, and one that is found is removed.
+  or to run the file. A file with another hash is never written and never run, and the next fetch
+  removes it.
 - **The file is kept in the build folder of that workspace,** which Git ignores.
 - **The pin moves in a change of its own.** The new hash is read from the release page, and never
   worked out from a file that was fetched.
@@ -630,7 +634,8 @@ file is not what it gives. `just record-reference` writes the reference files.
 - **The options that a JVM takes from the environment are left out,** so that a run depends on
   nothing but the input, the tool and the JDK.
 - **At most five runs may change a text.** One that the tool still changes after that is an error of
-  the comparison, and so is one where the tool refuses its own output.
+  the comparison, and so is one where the tool refuses its own output. The number is proposed; not
+  yet approved by the maintainer.
 - **An input that the tool refuses has no reference file.** The comparison names each, and fails
   when the tool takes such an input after all.
 - **A run that fails without naming an input,** or in which the JVM fails, is never taken for a
