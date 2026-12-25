@@ -190,3 +190,33 @@ javac-answers input="" versions="":
         ' "$out/answers-$version"
         echo "Java $version: $(wc -l < "$list" | tr -d ' ') inputs"
     done < tools/jdks.txt
+
+# Check the table of identifier characters against the JDK of every version, which needs JDKs
+identifiers:
+    #!/bin/sh
+    set -eu
+    out=$PWD/target/identifiers
+    mkdir -p "$out"
+    # An earlier run's answers would stand in for a JDK that is not run.
+    rm -f "$out"/*.txt "$out/result"
+    while read -r version build; do
+        case $version in "" | "#"*) continue ;; esac
+        eval "jdk=\${JAVA_HOME_${version}_X64:-\${JAVA_HOME_${version}_ARM64:-}}"
+        if [ -z "$jdk" ]; then
+            echo "set JAVA_HOME_${version}_X64 or JAVA_HOME_${version}_ARM64 to a JDK $version" >&2
+            exit 1
+        fi
+        mkdir -p "$out/classes-$version"
+        "$jdk/bin/javac" -d "$out/classes-$version" tools/stable/unicode/IdentifierCharacters.java
+        "$jdk/bin/java" -cp "$out/classes-$version" IdentifierCharacters > "$out/$version.txt"
+        if [ "$(head -n 1 "$out/$version.txt")" != "J $build" ]; then
+            head -n 1 "$out/$version.txt" >&2
+            echo "is not the JDK $version of tools/jdks.txt, which is: $build" >&2
+            exit 1
+        fi
+    done < tools/jdks.txt
+    test=identifiers::tests::the_table_is_what_the_jdk_of_each_version_says
+    FERROCUP_IDENTIFIERS="$out" cargo test --locked --package ferrocup_java_lexer --lib \
+        -- --ignored --exact --nocapture "$test" > "$out/result" || { cat "$out/result"; exit 1; }
+    # A test that was renamed would compare nothing, and pass.
+    grep "code points agree" "$out/result"

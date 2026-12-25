@@ -191,4 +191,55 @@ mod tests {
         assert_eq!(changes('\u{1885}'), [(8, Start), (11, Part)]);
         assert_eq!(changes('\u{19B0}'), [(8, Part), (9, Start)]);
     }
+
+    /// `just identifiers` runs the JDKs, whose answers `IdentifierCharacters.java` prints.
+    #[test]
+    #[ignore = "needs what the JDK of every version says: run `just identifiers`"]
+    #[expect(
+        clippy::disallowed_methods,
+        clippy::print_stdout,
+        reason = "the check reads what the JDKs printed, and says how much it compared"
+    )]
+    fn the_table_is_what_the_jdk_of_each_version_says() {
+        let folder = std::env::var("FERROCUP_IDENTIFIERS").expect("the folder of the answers");
+        for version in JavaVersion::all() {
+            let file = std::path::Path::new(&folder).join(format!("{version}.txt"));
+            let answers = std::fs::read_to_string(file).expect("the answers of a version");
+            let mut lines = answers.lines();
+            assert!(lines.next().expect("the JDK").starts_with("J "));
+            assert_eq!(lines.next(), Some(format!("V {version}").as_str()));
+            let mut next = 0;
+            for line in lines {
+                let [first, last, answer] = line.split(' ').collect::<Vec<_>>()[..] else {
+                    panic!("no run of characters: {line}")
+                };
+                let [first, last] =
+                    [first, last].map(|number| u32::from_str_radix(number, 16).expect(line));
+                assert_eq!(first, next, "Java {version}: {line}");
+                // The three digits are: may start a name, may be in one, is ignorable in one.
+                let expected = match answer.as_bytes() {
+                    [b'1', b'1', b'0'] => CharacterClass::Start,
+                    [b'0', b'1', b'1'] => CharacterClass::Ignorable,
+                    [b'0', b'1', b'0'] => CharacterClass::Part,
+                    [b'0', b'0', b'0'] => CharacterClass::None,
+                    _ => panic!("the answers of a JDK do not go together: {line}"),
+                };
+                for code_point in first..=last {
+                    let Some(character) = char::from_u32(code_point) else {
+                        // A surrogate is no character, and the lexer has no class for it.
+                        assert_eq!(expected, CharacterClass::None, "{line}");
+                        continue;
+                    };
+                    assert_eq!(
+                        class(character, version),
+                        expected,
+                        "U+{code_point:04X} at Java {version}"
+                    );
+                }
+                next = last + 1;
+            }
+            assert_eq!(next, u32::from(char::MAX) + 1, "Java {version}");
+            println!("Java {version}: {next} code points agree");
+        }
+    }
 }

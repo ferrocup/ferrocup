@@ -4,11 +4,16 @@
 # A check refuses any other build.
 8 1.8.0_514-b01 Temurin
 9 9.0.7.1+1 Azul Systems, Inc.
+10 10.0.2+13 Azul Systems, Inc.
 11 11.0.32+9 Eclipse Adoptium
+12 12.0.2+3 Azul Systems, Inc.
+13 13.0.14+5-MTS Azul Systems, Inc.
 14 14.0.2+12 Azul Systems, Inc.
 15 15.0.10+5-MTS Azul Systems, Inc.
 16 16.0.2+7 Eclipse Foundation
 17 17.0.21.1+2 Eclipse Adoptium
+18 18.0.2.1+1 Eclipse Adoptium
+19 19.0.2+7 Eclipse Adoptium
 20 20.0.2+9 Eclipse Adoptium
 21 21.0.13.1+2-LTS Eclipse Adoptium
 22 22.0.2+9 Eclipse Adoptium

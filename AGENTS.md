@@ -33,7 +33,7 @@ crates/               the crates, one folder for each
 tools/stable/         the workspace for stable Rust, which holds the tools that write generated code
 tools/nightly/        the workspace for nightly Rust, which holds what the fuzz targets are built in
 tools/javac/          the Java program that prints what a JDK's javac reads from a file
-tools/jdks.txt        the build of the JDK that answers for each Java version
+tools/jdks.txt        the build of the JDK that answers for each Java version in a check
 docs/product.md       what Ferrocup promises, and to whom
 docs/architecture.md  the planned crates and the rules between them
 docs/design/          the design documents, one for each component
