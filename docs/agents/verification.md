@@ -3,7 +3,7 @@
 Pick checks based on what the diff touches. Don't re-run everything after every small edit.
 
 Before a change is called done, run `just` once. It runs every default check, and it needs no
-network once Cargo has fetched the dependencies.
+network once `just setup` has run and Cargo has fetched the dependencies.
 
 Add a row here in the change that adds a new kind of check. A check that needs nothing but the
 repository and its tools joins the recipe `check` in the `justfile` too.
@@ -18,6 +18,8 @@ repository and its tools joins the recipe `check` in the `justfile` too.
 | `rust-toolchain.toml`, `clippy.toml`, or the lints | `just`                                                                                                                                                                                    |
 | The `justfile`                                     | Each recipe you changed, once so that it passes and once so that it must fail                                                                                                             |
 | A workflow or an action in `.github/`              | `actionlint` and `zizmor .github`, where they are installed, and `just test-title` for the check of a title. Only a run on GitHub shows that a workflow works, so say when there was none |
+| `package.json` or `pnpm-workspace.yaml`            | `pnpm install`, then read the diff of `pnpm-lock.yaml`, then `just`. A new version of `oxfmt` is a change of its own, with the files it formats differently                               |
+| Markdown, JSON, YAML or TOML                       | `just format`, then read the result back                                                                                                                                                  |
 | Markdown                                           | Read the result back, and check that every relative link and anchor you added or moved resolves                                                                                           |
 | A hook in `.claude/hooks/`                         | `bash -n` on the script, then pipe it a sample tool call as JSON and read what it prints                                                                                                  |
 | `.claude/settings.json`                            | Parse it as JSON, and read the permission lists back                                                                                                                                      |

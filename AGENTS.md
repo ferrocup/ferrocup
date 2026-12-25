@@ -26,6 +26,9 @@ clippy.toml           the settings of Clippy's lints
 rustfmt.toml          the settings of rustfmt
 justfile              the checks, each a recipe; `just` alone runs the default ones
 deny.toml             what is checked of the dependencies
+.oxfmtrc.json         the settings of oxfmt, which formats Markdown, JSON, YAML and TOML
+package.json          the npm tools the checks use, installed by `just setup`
+pnpm-workspace.yaml   how pnpm installs them
 crates/               the crates, one folder for each
 docs/product.md       what Ferrocup promises, and to whom
 docs/architecture.md  the planned crates and the rules between them
@@ -74,7 +77,7 @@ rule for something that doesn't exist yet, stop: it belongs in that later change
 
 Before you write Rust or run Cargo, read [docs/agents/rust.md](docs/agents/rust.md). It says how a
 crate is set up, how an exception to a lint is written, and which commands to run. `just` runs every
-default check.
+default check, and `just format` formats Rust, Markdown, JSON, YAML and TOML.
 
 ## High-risk changes
 
@@ -115,7 +118,7 @@ Stop and report, rather than trying another variation, when:
   the Apache License 2.0, at the user's choice. Code fetched as test input is never committed,
   whatever its license.
 - Edit the license files, `LICENSE-MIT` and `LICENSE-APACHE`. The human changes them.
-- Edit `Cargo.lock` by hand. Cargo writes it.
+- Edit `Cargo.lock` or `pnpm-lock.yaml` by hand. Cargo and pnpm write them.
 - Publish, yank or tag releases. Never force-push. Never push to `main`.
 - Read or print real credentials. That includes `~/.cargo/credentials*`, `.env` files and tokens in
   environment variables. Never log URLs that contain userinfo.
@@ -128,6 +131,7 @@ Stop and report, rather than trying another variation, when:
 - Moving the Rust toolchain, or loosening a lint for the whole workspace, in the root `Cargo.toml`
   or in `clippy.toml`.
 - Allowing a license or a source in `deny.toml`, or ignoring an advisory there.
+- Loosening a setting of `pnpm-workspace.yaml`, such as letting a package run a build script.
 - Departing from a decision a plan or design document records. Change the document first.
 - Removing or loosening a rule in any `AGENTS.md`, in `CLAUDE.md` or in `docs/agents/`. Adding a
   rule, or updating the map as things land, needs no ask.

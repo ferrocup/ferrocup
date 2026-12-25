@@ -1,0 +1,19 @@
+# How pnpm installs the packages of this repository.
+
+# A version is installed only once it is a day old, so that the registry has had time to take a bad
+# one down.
+minimumReleaseAge: 1440
+# An install fails when a package's proof of where it was built is weaker than that of its earlier
+# versions.
+trustPolicy: no-downgrade
+# Only a package named in a package.json here may come from outside the registry.
+blockExoticSubdeps: true
+# A package's own build scripts never run. An install fails when a package has one that is not
+# listed here.
+strictDepBuilds: true
+allowBuilds: {}
+# An install fails on a version of Node that package.json does not allow.
+engineStrict: true
+# A command fails when what is installed is not what pnpm-lock.yaml says. Without this it would install
+# first, and could change the lock file.
+verifyDepsBeforeRun: error

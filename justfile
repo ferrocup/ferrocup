@@ -7,13 +7,19 @@ export CARGO_BUILD_WARNINGS := "deny"
 # Run every default check
 check: check-format lint test docs dependencies test-title
 
-# Format every file
+# Install what the checks need from npm, as pnpm-lock.yaml has it
+setup:
+    pnpm install --frozen-lockfile
+
+# Format Rust with rustfmt, and Markdown, JSON, YAML and TOML with oxfmt
 format:
     cargo fmt --all
+    pnpm exec oxfmt --disable-nested-config
 
 # Check the format, and change nothing
 check-format:
     cargo fmt --all --check
+    pnpm exec oxfmt --disable-nested-config --check
 
 # Check types, and run Clippy
 lint:
