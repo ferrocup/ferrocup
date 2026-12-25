@@ -14,6 +14,7 @@ mod lambdas;
 mod members;
 mod modules;
 mod patterns;
+mod recovery;
 mod statements;
 mod type_declarations;
 
@@ -416,13 +417,13 @@ fn what_is_no_declaration() {
                   Identifier@37..38 "d"
                 Semi@38..39 ";"
               Whitespace@39..40 " "
-              Error!@40..51
+              Error!@40..52
                 Plus@40..41 "+"
                 Whitespace@41..42 " "
                 PackageKw@42..49 "package"
                 Whitespace@49..50 " "
                 Identifier@50..51 "e"
-              Semi@51..52 ";"
+                Semi@51..52 ";"
               Eof@52..52 ""
             12..13: expected a declaration, found `)`
             28..34: an import cannot come after a declaration
@@ -721,15 +722,15 @@ fn an_annotation_that_lacks_something() {
         &expect![[r#"
             @ package a;
               Error(Modifiers(Annotation(@)))
-              Error(package a)
+              Error(package a ;)
               1..1: expected a name
             @1 package a;
               Error(Modifiers(Annotation(@)))
-              Error(1 package a)
+              Error(1 package a ;)
               1..1: expected a name
             @A. package a;
               Error(Modifiers(Annotation(@ Name(A .))))
-              Error(package a)
+              Error(package a ;)
               3..3: expected a name
             @A( package a;
               Error(Modifiers(Annotation(@ Name(A) AnnotationArguments(( Error(package a)))))
@@ -808,21 +809,21 @@ fn an_annotation_that_is_not_before_a_package() {
               2..2: expected a declaration
             @A; package a;
               Error(Modifiers(Annotation(@ Name(A))))
-              Error(package a)
+              Error(package a ;)
               2..2: expected a declaration
               4..11: expected a declaration, found `package`
             import a.B; @A package a;
               ImportDecl(import Name(a . B) ;)
               Error(Modifiers(Annotation(@ Name(A))))
-              Error(package a)
+              Error(package a ;)
               14..14: expected a declaration
             @A public package a;
               Error(Modifiers(Annotation(@ Name(A)) public))
-              Error(package a)
+              Error(package a ;)
               9..9: expected a declaration
             @A<B> package a;
               Error(Modifiers(Annotation(@ Name(A))) TypeParameters(< TypeParameter(B) >))
-              Error(package a)
+              Error(package a ;)
               5..5: expected a type
         "#]],
     );

@@ -7,21 +7,21 @@ use ferrocup_text::TextRange;
 use super::annotations::at_annotation;
 use super::declarations::{
     MODIFIERS, Modifiers, Place, at_local_declaration, at_type_declaration, modifiers,
-    modifiers_node, type_declaration,
+    modifiers_end, modifiers_node, type_declaration,
 };
 use super::expressions::{at_expression, expression};
 use super::members::{
     Names, at_receiver, declarators, receiver, unnamed_brackets, unnamed_variable,
 };
-use super::name_part;
 use super::patterns::{at_pattern, ends_pattern, switch_pattern};
 use super::types::{
     at_type, dimensions, named_type, restricted_before_annotated_bracket, restricted_type_name,
     scan_type, type_,
 };
+use super::{MEMBER_ONLY, name_part};
 use crate::Construct;
 use crate::errors::{Expected, Rule};
-use crate::parser::{Label, Marker, Parser};
+use crate::parser::{Braces, Label, Marker, ModifierRun, Parser};
 use crate::tokens::Commas;
 
 /// The modifiers that a declaration in a block may start with. Those of a member are none, though
@@ -59,8 +59,10 @@ const LABEL: TokenSet = TokenSet::new(&[SyntaxKind::CaseKw, SyntaxKind::DefaultK
 /// `{ a; }` (JLS 14.2). A `{` is next.
 pub(crate) fn block(parser: &mut Parser) {
     let node = parser.start();
-    parser.bump_any();
-    statements(parser, List::Block);
+    parser.in_braces(Braces::Block, |parser| {
+        parser.bump_any();
+        statements(parser, List::Block);
+    });
     parser.expect(SyntaxKind::RBrace);
     node.finish(parser, SyntaxKind::Block);
 }
@@ -68,8 +70,10 @@ pub(crate) fn block(parser: &mut Parser) {
 /// The block of a constructor (JLS 8.8.7). A `{` is next.
 pub(crate) fn constructor_body(parser: &mut Parser) {
     let node = parser.start();
-    parser.bump_any();
-    statements(parser, List::Constructor);
+    parser.in_braces(Braces::Block, |parser| {
+        parser.bump_any();
+        statements(parser, List::Constructor);
+    });
     parser.expect(SyntaxKind::RBrace);
     node.finish(parser, SyntaxKind::Block);
 }
@@ -96,13 +100,12 @@ fn need_block(parser: &mut Parser) {
 /// Statements up to a `}`, or in a `switch` up to its next label, as children of the node that is
 /// open.
 fn statements(parser: &mut Parser, list: List) {
-    let is_in_switch = list == List::Switch;
     let mut count = 0;
     // Whether the call of a constructor was seen.
     let mut is_called = false;
     let mut progress = Parser::progress();
     while !parser.at(SyntaxKind::RBrace) && progress.goes_on(parser) {
-        if is_in_switch && parser.at_set(LABEL) {
+        if (parser.has_labels() && parser.at_set(LABEL)) || at_member_after_lost_brace(parser) {
             break;
         }
         if at_statement(parser) {
@@ -115,19 +118,73 @@ fn statements(parser: &mut Parser, list: List) {
             }
             count += 1;
         } else {
-            let end = STATEMENT_START.with(SyntaxKind::RBrace);
-            let end = if is_in_switch {
-                end.with(SyntaxKind::CaseKw).with(SyntaxKind::DefaultKw)
-            } else {
-                end
-            };
-            parser.skip_until(end, Expected::Statement);
-            if parser.at(SyntaxKind::Semi) {
-                // It ends what was skipped, and is no statement.
-                parser.error_node(|parser| parser.bump(SyntaxKind::Semi));
+            let mut end = STATEMENT_START.with(SyntaxKind::RBrace);
+            if parser.has_labels() {
+                end = end.union(LABEL);
             }
+            if parser.is_left_open() {
+                end = end.union(MEMBER_ONLY);
+            }
+            parser.skip_item(end, Expected::Statement);
         }
     }
+}
+
+/// Whether a member is next in a block that a lost `}` left open, so that the block ends there: something
+/// with a modifier that nothing in a block has, or a method with a body.
+fn at_member_after_lost_brace(parser: &mut Parser) -> bool {
+    if !parser.is_left_open() {
+        return false;
+    }
+    let run = parser.modifier_run(modifier_run);
+    let has_member_only = run
+        .member_only
+        .is_some_and(|place| place >= parser.position());
+    has_member_only || run.has_method
+}
+
+fn modifier_run(parser: &Parser) -> ModifierRun {
+    let first = parser.position();
+    let end = modifiers_end(parser, 0);
+    let mut member_only = None;
+    let mut ahead = 0;
+    while ahead < end {
+        if parser.nth_at_set(ahead, MEMBER_ONLY) {
+            member_only = Some(first + ahead);
+        }
+        // Arguments of an annotation may hold a class with modifiers.
+        ahead = parser.closer(ahead).unwrap_or(ahead) + 1;
+    }
+    ModifierRun {
+        first,
+        end: first + end,
+        member_only,
+        has_method: at_method(parser, end),
+    }
+}
+
+/// Whether a method starts at a token, which has a body or a `throws`. A record in a block looks like one.
+fn at_method(parser: &Parser, first: usize) -> bool {
+    let type_ = if parser.nth_at(first, SyntaxKind::Lt) {
+        parser.closer(first).map_or(first, |closer| closer + 1)
+    } else {
+        first
+    };
+    if parser.nth_at(type_, SyntaxKind::RecordKw) {
+        return false;
+    }
+    let name = if parser.nth_at(type_, SyntaxKind::VoidKw) {
+        Some(type_ + 1)
+    } else {
+        scan_type(parser, type_)
+    };
+    name.filter(|&name| parser.nth_at(name, SyntaxKind::Identifier))
+        .filter(|&name| parser.nth_at(name + 1, SyntaxKind::LParen))
+        .and_then(|name| parser.closer(name + 1))
+        .is_some_and(|closer| {
+            parser.nth_at(closer + 1, SyntaxKind::LBrace)
+                || parser.nth_at(closer + 1, SyntaxKind::ThrowsKw)
+        })
 }
 
 fn at_statement(parser: &Parser) -> bool {
@@ -377,16 +434,30 @@ fn at_comparison(parser: &Parser) -> bool {
     parser.nth_at(ahead, SyntaxKind::Identifier) && parser.nth_at(ahead + 1, SyntaxKind::Lt)
 }
 
+/// What a function reads, in parentheses. They may be missing.
+fn in_parentheses(parser: &mut Parser, read: impl FnOnce(&mut Parser)) {
+    if !parser.at(SyntaxKind::LParen) {
+        parser.missing(Expected::Token(SyntaxKind::LParen));
+        read(parser);
+        // One that closes brackets around this is not its own.
+        if !parser.at_end_around() {
+            parser.expect(SyntaxKind::RParen);
+        }
+        return;
+    }
+    parser.in_brackets(|parser, end| {
+        parser.bump(SyntaxKind::LParen);
+        read(parser);
+        if let Some(end) = end {
+            parser.skip_to(end, Expected::Token(SyntaxKind::RParen));
+        }
+        parser.expect(SyntaxKind::RParen);
+    });
+}
+
 /// `(a)` after a keyword, as children of the node that is open.
 fn condition(parser: &mut Parser) {
-    let end = parser.closer(0).map(|tokens| parser.position() + tokens);
-    let end = end.filter(|_| parser.at(SyntaxKind::LParen));
-    parser.expect(SyntaxKind::LParen);
-    need_expression(parser);
-    if let Some(end) = end {
-        parser.skip_to(end, Expected::Token(SyntaxKind::RParen));
-    }
-    parser.expect(SyntaxKind::RParen);
+    in_parentheses(parser, need_expression);
 }
 
 fn need_expression(parser: &mut Parser) {
@@ -449,15 +520,23 @@ pub(crate) fn switch_parts(parser: &mut Parser, has_value: bool) {
 /// The labels of a `switch` and what each leads to (JLS 14.11.1). A `{` is next.
 fn switch_block(parser: &mut Parser, has_value: bool) {
     let node = parser.start();
-    parser.bump(SyntaxKind::LBrace);
-    let mut progress = Parser::progress();
-    while !parser.at(SyntaxKind::RBrace) && progress.goes_on(parser) {
-        if parser.at_set(LABEL) {
-            switch_case(parser, has_value);
-        } else {
-            parser.skip_until(LABEL.with(SyntaxKind::RBrace), Expected::SwitchLabel);
+    parser.in_braces(Braces::Switch, |parser| {
+        parser.bump(SyntaxKind::LBrace);
+        let mut progress = Parser::progress();
+        while !parser.at(SyntaxKind::RBrace) && progress.goes_on(parser) {
+            if parser.at_set(LABEL) {
+                switch_case(parser, has_value);
+            } else if at_member_after_lost_brace(parser) {
+                break;
+            } else {
+                let mut end = LABEL.with(SyntaxKind::RBrace);
+                if parser.is_left_open() {
+                    end = end.union(MEMBER_ONLY);
+                }
+                parser.skip_item(end, Expected::SwitchLabel);
+            }
         }
-    }
+    });
     parser.expect(SyntaxKind::RBrace);
     node.finish(parser, SyntaxKind::SwitchBlock);
 }
@@ -583,9 +662,14 @@ fn do_statement(parser: &mut Parser) {
 fn for_statement(parser: &mut Parser) {
     let node = parser.start();
     parser.bump(SyntaxKind::ForKw);
-    let end = parser.closer(0).map(|tokens| parser.position() + tokens);
-    let end = end.filter(|_| parser.at(SyntaxKind::LParen));
-    parser.expect(SyntaxKind::LParen);
+    let mut kind = SyntaxKind::ForStmt;
+    in_parentheses(parser, |parser| kind = for_header(parser));
+    body(parser);
+    node.finish(parser, kind);
+}
+
+/// `int a = 0; b; c` or `A b : c`, as children of the node that is open. Gives which statement it is.
+fn for_header(parser: &mut Parser) -> SyntaxKind {
     let mut kind = SyntaxKind::ForStmt;
     if at_header_variable(parser) {
         let variables = header_variables(parser, Header::For);
@@ -608,12 +692,7 @@ fn for_statement(parser: &mut Parser) {
             expressions(parser);
         }
     }
-    if let Some(end) = end {
-        parser.skip_to(end, Expected::Token(SyntaxKind::RParen));
-    }
-    parser.expect(SyntaxKind::RParen);
-    body(parser);
-    node.finish(parser, kind);
+    kind
 }
 
 /// `a(), b()` in a `for` (JLS 14.14.1).
@@ -749,24 +828,20 @@ fn try_statement(parser: &mut Parser) {
 /// `(A b = c; d)` after a `try` (JLS 14.20.3). A `(` is next.
 fn resources(parser: &mut Parser) {
     let node = parser.start();
-    let end = parser.closer(0).map(|tokens| parser.position() + tokens);
-    parser.bump(SyntaxKind::LParen);
-    loop {
-        // javac 8 takes `void` there, and later ones do not.
-        let is_void = parser.version() == JavaVersion::JAVA_8 && parser.at(SyntaxKind::VoidKw);
-        if is_void || at_header_variable(parser) {
-            header_variables(parser, Header::Try);
-        } else {
-            resource_that_is_there(parser);
+    in_parentheses(parser, |parser| {
+        loop {
+            // javac 8 takes `void` there, and later ones do not.
+            let is_void = parser.version() == JavaVersion::JAVA_8 && parser.at(SyntaxKind::VoidKw);
+            if is_void || at_header_variable(parser) {
+                header_variables(parser, Header::Try);
+            } else {
+                resource_that_is_there(parser);
+            }
+            if !parser.eat(SyntaxKind::Semi) || parser.at(SyntaxKind::RParen) {
+                break;
+            }
         }
-        if !parser.eat(SyntaxKind::Semi) || parser.at(SyntaxKind::RParen) {
-            break;
-        }
-    }
-    if let Some(end) = end {
-        parser.skip_to(end, Expected::Token(SyntaxKind::RParen));
-    }
-    parser.expect(SyntaxKind::RParen);
+    });
     node.finish(parser, SyntaxKind::Resources);
 }
 
@@ -787,17 +862,16 @@ fn resource_that_is_there(parser: &mut Parser) {
 fn catch_clause(parser: &mut Parser) {
     let node = parser.start();
     parser.bump(SyntaxKind::CatchKw);
-    let end = parser.closer(0).map(|tokens| parser.position() + tokens);
-    if parser.expect(SyntaxKind::LParen) {
-        if at_type(parser) || parser.at_set(MODIFIERS) {
-            catch_parameter(parser);
-        } else {
-            parser.missing(Expected::Type);
-        }
-        if let Some(end) = end {
-            parser.skip_to(end, Expected::Token(SyntaxKind::RParen));
-        }
-        parser.expect(SyntaxKind::RParen);
+    if parser.at(SyntaxKind::LParen) {
+        in_parentheses(parser, |parser| {
+            if at_type(parser) || parser.at_set(MODIFIERS) {
+                catch_parameter(parser);
+            } else {
+                parser.missing(Expected::Type);
+            }
+        });
+    } else {
+        parser.missing(Expected::Token(SyntaxKind::LParen));
     }
     need_block(parser);
     node.finish(parser, SyntaxKind::CatchClause);

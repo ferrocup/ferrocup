@@ -297,7 +297,7 @@ fn a_body_that_is_wrong() {
               ClassDecl(class A ClassBody({ Error(+) }))
               10..11: expected a declaration, found `+`
             class A { + class B {} ) ; class C {} }
-              ClassDecl(class A ClassBody({ Error(+) ClassDecl(class B ClassBody({ })) Error()) ; ClassDecl(class C ClassBody({ })) }))
+              ClassDecl(class A ClassBody({ Error(+) ClassDecl(class B ClassBody({ })) Error() ;) ClassDecl(class C ClassBody({ })) }))
               10..11: expected a declaration, found `+`
               23..24: expected a declaration, found `)`
             class A { public }
@@ -329,11 +329,12 @@ fn a_body_that_is_wrong() {
               EnumDecl(enum A EnumBody({ EnumConstant(Modifiers(Annotation(@ Name(B)))) }))
               11..11: expected a name
             enum A { public B }
-              EnumDecl(enum A EnumBody({ Error(public B) }))
-              9..15: expected a constant of the enum, found `public`
+              EnumDecl(enum A EnumBody({ FieldDecl(Modifiers(public) ClassType(ClassTypePart(B))) }))
+              8..8: expected `;`
+              17..17: expected a name
             enum A { class B {} }
-              EnumDecl(enum A EnumBody({ Error(class B { }) }))
-              9..14: expected a constant of the enum, found `class`
+              EnumDecl(enum A EnumBody({ ClassDecl(class B ClassBody({ })) }))
+              8..8: expected `;`
             enum A { B(1,) }
               EnumDecl(enum A EnumBody({ EnumConstant(B Arguments(( LiteralExpr(1) , ))) }))
               13..13: expected an expression
@@ -369,7 +370,7 @@ fn a_file_with_a_declaration_out_of_place() {
               11..17: an import cannot come after a declaration
             class A {} package b;
               ClassDecl(class A ClassBody({ }))
-              Error(package b)
+              Error(package b ;)
               11..18: expected a declaration, found `package`
             @A import b.C;
               Error(Modifiers(Annotation(@ Name(A))))

@@ -5,7 +5,7 @@ use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
 use super::annotations::{annotations, annotations_end, at_annotation};
-use super::{Items, list, name_part};
+use super::{Items, list, list_end, name_part};
 use crate::errors::{Expected, Rule};
 use crate::parser::{Finished, Parser};
 
@@ -291,6 +291,7 @@ pub(crate) fn type_name(parser: &mut Parser) {
 /// `<T, U extends A & B>` (JLS 8.1.2). A `<` is next.
 pub(crate) fn type_parameters(parser: &mut Parser) {
     let node = parser.start();
+    let stop = list_end(parser);
     parser.bump_any();
     if parser.at(SyntaxKind::Gt) {
         parser.missing(Expected::Name);
@@ -298,6 +299,7 @@ pub(crate) fn type_parameters(parser: &mut Parser) {
     list(
         parser,
         SyntaxKind::Gt,
+        stop,
         &Items {
             starts: |parser| parser.at(SyntaxKind::Identifier) || at_annotation(parser, 0),
             item: &type_parameter,
@@ -445,6 +447,7 @@ pub(crate) fn created_primitive(parser: &mut Parser) {
 /// `<A, B>` (JLS 4.5.1). A `<` is next.
 pub(crate) fn type_arguments(parser: &mut Parser) {
     let node = parser.start();
+    let stop = list_end(parser);
     parser.bump(SyntaxKind::Lt);
     if parser.at(SyntaxKind::Gt) {
         parser.missing(Expected::Type);
@@ -452,6 +455,7 @@ pub(crate) fn type_arguments(parser: &mut Parser) {
     list(
         parser,
         SyntaxKind::Gt,
+        stop,
         &Items {
             starts: |parser| at_type(parser) || parser.at(SyntaxKind::Question),
             item: &type_argument,

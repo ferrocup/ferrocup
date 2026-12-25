@@ -616,9 +616,11 @@ pub enum SyntaxErrorKind {
 - **Something unexpected** is reported at that token.
 - **`Invalid`** is for what the grammar can read but javac's parser still rejects, such as a
   modifier written twice, which javac 27.0.1.1's parser rejects. Each rule names the section of the
-  specification it comes from. Some are found while reading, and the rest by a pass over the
-  finished tree, which is a loop and not a recursion. A tree is never changed after it is built, so
-  an error found by that pass is in `errors` and leaves no mark on the tree.
+  specification it comes from. All are found while reading. A rule that only the finished tree shows
+  would be found by a pass over it, which is a loop and not a recursion, and as a tree is never
+  changed after it is built, its error would be in `errors` and leave no mark on the tree. No rule
+  needs that pass yet, so it arrives with the first that does. _(Proposed; not yet approved by the
+  maintainer.)_
 - **One mistake gets one error.** After an error, nothing more is reported until a token has been
   read in the ordinary way. At a token the lexer has already reported, the parser adds nothing.
 - **Only errors are reported.** javac's parser also warns, for example about `yield` as a name
@@ -634,16 +636,25 @@ the place can be the one that reads best.
 
 Most of Java's grammar is lists: members, statements, arguments, parameters, labels, imports. A list
 knows its closer, what can start an item, and a set of tokens that the constructs around it are
-waiting for.
+waiting for. A list in brackets that nothing closes waits for more: a `{`, a `throws`, a keyword
+that only a statement or a label starts with and a modifier that only a member has end it too, as in
+`if (a(b { c(); }`.
 
 - **A token that can start no item, and is in that set or closes a bracket around the list,** ends
   the list. The missing closer is reported, and the construct around the list goes on from there.
 - **Any other token that can start no item** goes into an error node, with the tokens after it, up
   to one that can start an item or is in the set. One error is reported, at the first. A bracketed
   group in the run is skipped whole, through the table of closers, so a stray `(` does not swallow
-  the rest of the file.
+  the rest of the file. Where the items are declarations, directives, statements or labels, a `;`
+  ends the run and is in the error node, and so does a group in braces, as an item most often starts
+  after either.
 - **A token that can start a member and never a statement,** such as an access modifier, ends a
-  block that was left open, so that the members after a lost `}` are still read as members.
+  block that was left open, so that the members after a lost `}` are still read as members. A method
+  with a body or a `throws` does so as well. A block may have been left open when the table of
+  closers has nothing for one of the braces around the place. Where each has its closer, as in
+  `{ public int a; }`, the token is skipped as any other is, because to end the block there would
+  leave a `}` too many. _(The method and the condition are proposed; not yet approved by the
+  maintainer.)_
 - **Every loop reads a token or ends.** A loop that did neither is a bug. A debug assertion catches
   it, and in a release build the loop puts the token in an error node and goes on, so a bug in
   recovery costs a spare error and never a hang.
@@ -766,6 +777,7 @@ The parser carries properties 1, 2 and 3 of
 | Each version-dependent reading, on both sides of its version                                                                                                                                                                                      | Expected trees                                                                                                                                               | Default test |
 | Property tests: for any text, and for any run of pieces of Java, `parse` gives `Ok`, the tree's text is the input, no node is deeper than the limit, and the errors are in order and inside the text                                              | The input                                                                                                                                                    | Default test |
 | Linear work: for each hard place above, an input of 2,000 repeats and one of 4,000, where the second must cost less than two and a half times the looks of the first. One family repeats a lookahead that fails, such as `a<]`                    | The counter                                                                                                                                                  | Default test |
+| Recovery loses no method: a class with each closing bracket in it taken away in turn still has all its methods, and an error                                                                                                                      | The class                                                                                                                                                    | Default test |
 | The limit: each construct that nests, at the deepest level the grammar may reach with no error and one level deeper with exactly one, and chains of 100,000, all on a thread with exactly `STACK_SIZE`, in the debug build that default tests use | Expected errors                                                                                                                                              | Default test |
 | The comparison with javac on hand-written inputs, at each version their recorded answers hold                                                                                                                                                     | javac's recorded answers. The design document for the comparison                                                                                             | Default test |
 | The comparison with javac itself: that the recorded answers are what it gives, then the corpus, and corpus files broken one token at a time, at each compared version                                                                             | javac, run. The design document for the comparison                                                                                                           | Asked for    |

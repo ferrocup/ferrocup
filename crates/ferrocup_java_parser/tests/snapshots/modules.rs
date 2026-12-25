@@ -103,12 +103,12 @@ fn a_module_that_is_wrong() {
           CompilationUnit(ModuleDecl(ModuleKw:module Name(a) ModuleBody({ ProvidesDirective(ProvidesKw:provides Name(b) ;) })))
           21..21: expected `with`
         module a { ; int b; class C { ; } requires d; }
-          CompilationUnit(ModuleDecl(ModuleKw:module Name(a) ModuleBody({ Error(;) Error(int b) Error(;) Error(class C { ; } requires d) Error(;) })))
+          CompilationUnit(ModuleDecl(ModuleKw:module Name(a) ModuleBody({ Error(;) Error(int b ;) Error(class C { ; }) RequiresDirective(RequiresKw:requires Name(d) ;) })))
           11..12: expected a directive of the module, found `;`
           13..16: expected a directive of the module, found `int`
           20..25: expected a directive of the module, found `class`
         module a { b; uses c }
-          CompilationUnit(ModuleDecl(ModuleKw:module Name(a) ModuleBody({ Error(b) Error(;) UsesDirective(UsesKw:uses Name(c)) })))
+          CompilationUnit(ModuleDecl(ModuleKw:module Name(a) ModuleBody({ Error(b ;) UsesDirective(UsesKw:uses Name(c)) })))
           11..12: expected a directive of the module, found a name
           20..20: expected `;`
         module a._ { requires _; }
@@ -170,10 +170,10 @@ fn a_field_or_a_method_outside_a_class_that_is_wrong() {
           CompilationUnit(ClassDecl(class A ClassBody({ })) MethodDecl(A Parameters(( )) Block({ })))
           12..13: a method needs a return type, and a constructor has the name of its class
         a();
-          CompilationUnit(Error(a ( )) ;)
+          CompilationUnit(Error(a ( ) ;))
           0..1: expected a declaration, found a name
         a = b;
-          CompilationUnit(Error(a = b) ;)
+          CompilationUnit(Error(a = b ;))
           0..1: expected a declaration, found a name
         int a
           CompilationUnit(FieldDecl(PrimitiveType(int) VariableDeclarator(a)))

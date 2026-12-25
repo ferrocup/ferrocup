@@ -314,6 +314,20 @@ const STATEMENTS: &Repeated = &[
     ("class A { {", "yield", "} }"),
     ("class A { {", "do", "} }"),
     ("class A { {", "public int a;", "} }"),
+    ("class A { {", "public int a;", ""),
+    ("class A { {", "@B", ""),
+    ("class A { {", "@B(c)", "d; }"),
+    ("class A { {", "synchronized", ""),
+    ("class A { {", "synchronized default", ""),
+    ("class A { {", "a.", "b; }"),
+    ("class A { {", "a b(c);", ""),
+    ("class A { {", "a b(c) {", ""),
+    ("class A { {", "void a() {", ""),
+    ("class A { {", "switch (a) { case b: {", ""),
+    ("class A { {", "a(b -> {", ") } }"),
+    ("class A { {", "a(b;", "} }"),
+    ("class A { {", "a[b;", "} }"),
+    ("class A { {", ")", "} }"),
 ];
 
 const EXPRESSIONS: &Repeated = &[
@@ -461,4 +475,18 @@ fn twice_the_code_takes_twice_the_looks() {
     for thread in started.collect::<Vec<_>>() {
         thread.join().unwrap();
     }
+}
+
+/// Each block that a lost `}` left open asks whether a member is next, and all of them get one answer.
+#[test]
+fn open_blocks_look_at_the_member_after_them_once() {
+    let text = format!(
+        "class A {{ {}{}public int a;",
+        "{ ".repeat(900),
+        "@B ".repeat(2_000)
+    );
+    let thread = thread::Builder::new().stack_size(STACK_SIZE);
+    let thread = thread.spawn(move || looks(&text));
+    let looks = thread.unwrap().join().unwrap();
+    assert!(looks < 200_000, "{looks}");
 }

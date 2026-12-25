@@ -7,7 +7,7 @@ use super::declarations::{Modifiers, modifiers_end};
 use super::name;
 use crate::Construct;
 use crate::errors::{Expected, Rule};
-use crate::parser::{Marker, Parser};
+use crate::parser::{Braces, Marker, Parser};
 
 /// What ends a directive that is wrong.
 const DIRECTIVE_END: TokenSet = TokenSet::new(&[SyntaxKind::Semi, SyntaxKind::RBrace]);
@@ -55,8 +55,10 @@ pub(crate) fn module(parser: &mut Parser, node: Marker, modifiers: Modifiers, st
     );
     if parser.at(SyntaxKind::LBrace) {
         let body = parser.start();
-        parser.bump(SyntaxKind::LBrace);
-        directives(parser);
+        parser.in_braces(Braces::Declarations, |parser| {
+            parser.bump(SyntaxKind::LBrace);
+            directives(parser);
+        });
         parser.expect(SyntaxKind::RBrace);
         body.finish(parser, SyntaxKind::ModuleBody);
     } else {
@@ -82,14 +84,7 @@ fn directives(parser: &mut Parser) {
             Some(SyntaxKind::UsesKw) => SyntaxKind::UsesDirective,
             Some(SyntaxKind::ProvidesKw) => SyntaxKind::ProvidesDirective,
             _ => {
-                let is_skipped = !parser.at(SyntaxKind::Semi);
-                parser.skip_until(DIRECTIVE_END, Expected::Directive);
-                if parser.at(SyntaxKind::Semi) {
-                    if !is_skipped {
-                        parser.unexpected(Expected::Directive);
-                    }
-                    parser.error_node(|parser| parser.bump(SyntaxKind::Semi));
-                }
+                parser.skip_item(DIRECTIVE_END, Expected::Directive);
                 continue;
             }
         };

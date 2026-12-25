@@ -353,6 +353,7 @@ fn mistakes_in_what_is_created() {
             b.new int[1]
               ChainExpr(NameExpr(b) NewStep(. NewExpr(new)))
               23..23: expected a type
+              28..28: expected `]`
             b.new C[1]
               ChainExpr(NameExpr(b) NewStep(. NewExpr(new ClassType(ClassTypePart(C)))) IndexStep([ LiteralExpr(1) ]))
               25..25: expected `(`

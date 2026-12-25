@@ -47,6 +47,21 @@ pub(crate) struct Parser {
     is_stopped: bool,
     /// Whether a label of a `switch` is being read.
     label: Label,
+    /// What the constructs around the innermost open one wait for.
+    around: Around,
+    /// The last run of modifiers that was looked at in a block that a lost `}` left open.
+    run: ModifierRun,
+}
+
+/// What the constructs around a list are waiting for, which ends the list.
+#[derive(Clone, Copy, Default)]
+struct Around {
+    /// Where the innermost brackets end that are open in an expression or a header, if something closes them.
+    end: Option<usize>,
+    /// Whether a `switch` waits for its next label.
+    has_labels: bool,
+    /// Whether nothing closes one of the braces that are open.
+    is_left_open: bool,
 }
 
 /// Whether a label of a `switch` is being read, where a `->` ends it.
@@ -58,6 +73,31 @@ pub(crate) enum Label {
     Outside,
     /// Something of the label's own expression is open, such as parentheses.
     Inside,
+}
+
+/// A run of modifiers, which may be empty. More than one block may ask about the same one, and more than one
+/// statement may start in it, so it is looked at once.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ModifierRun {
+    /// How many tokens are before it.
+    pub(crate) first: usize,
+    /// How many are before what comes after it.
+    pub(crate) end: usize,
+    /// Where its last modifier is that only a member has.
+    pub(crate) member_only: Option<usize>,
+    /// Whether a method comes after it.
+    pub(crate) has_method: bool,
+}
+
+/// What is in braces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Braces {
+    /// Statements.
+    Block,
+    /// The labels of a `switch` and what each leads to.
+    Switch,
+    /// Members, or the directives of a module.
+    Declarations,
 }
 
 /// What the grammar gives: the events, and the errors with the lexer's among them, in order.
@@ -106,6 +146,8 @@ impl Parser {
             recovering: false,
             is_stopped: false,
             label: Label::None,
+            around: Around::default(),
+            run: ModifierRun::default(),
         }
     }
 
@@ -450,25 +492,119 @@ impl Parser {
         }
     }
 
-    /// Puts tokens that have no place into an error node, up to one of a set or the end of the file.
-    /// A group in brackets goes in whole. The first token is reported. Does nothing when it is one of
-    /// the set.
-    pub(crate) fn skip_until(&mut self, set: TokenSet, expected: Expected) {
-        let is_at_end = |parser: &Self| {
-            // An annotation after a `.` is of a type and starts nothing. To stop at each would make a look at
-            // a long type begin again at each.
-            let is_in_type = parser.at(SyntaxKind::At) && parser.is_after(SyntaxKind::Dot);
-            set.with(SyntaxKind::Eof).contains(parser.tokens.kind(0)) && !is_in_type
+    // What recovery needs to know of what is around a list.
+
+    /// Reads what is in the parentheses or brackets that are next, with them. The function gets where they
+    /// end, if something closes them, and each list in them ends there.
+    pub(crate) fn in_brackets<T>(&mut self, read: impl FnOnce(&mut Self, Option<usize>) -> T) -> T {
+        let before = self.around;
+        let end = self.closer(0).map(|tokens| self.position() + tokens);
+        self.around.end = end.or(before.end);
+        // The arguments of an annotation are inside a run of modifiers, and are no part of it.
+        let run = self.run;
+        let is_in_run = (run.first..run.end).contains(&self.position());
+        if is_in_run {
+            self.run = ModifierRun::default();
+        }
+        let result = read(self, end);
+        if is_in_run {
+            self.run = run;
+        }
+        self.around = before;
+        result
+    }
+
+    /// Reads a body in the braces that are next, with them.
+    pub(crate) fn in_braces<T>(&mut self, body: Braces, read: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.around;
+        self.around.is_left_open |= self.closer(0).is_none();
+        self.around.has_labels = match body {
+            Braces::Block => before.has_labels,
+            Braces::Switch => true,
+            Braces::Declarations => false,
         };
-        if is_at_end(self) {
+        let result = read(self);
+        self.around = before;
+        result
+    }
+
+    /// The run of modifiers that was found for a place which this one is in, or what a function finds.
+    pub(crate) fn modifier_run(&mut self, find: impl FnOnce(&Self) -> ModifierRun) -> ModifierRun {
+        let is_known = (self.run.first..=self.run.end).contains(&self.position());
+        if !is_known || self.run.end == 0 {
+            self.run = find(self);
+        }
+        self.run
+    }
+
+    /// Whether a `switch` around this place waits for its next label.
+    pub(crate) fn has_labels(&self) -> bool {
+        self.around.has_labels
+    }
+
+    /// Whether nothing closes one of the braces around this place, so that a `}` was lost.
+    pub(crate) fn is_left_open(&self) -> bool {
+        self.around.is_left_open
+    }
+
+    /// Whether the next token closes the innermost brackets that [`Parser::in_brackets`] is reading.
+    pub(crate) fn at_end_around(&self) -> bool {
+        self.around.end == Some(self.position())
+    }
+
+    /// Puts what is no item of a list into an error node: the next token, and those after it up to one of a
+    /// set, which can start an item or ends the list. A `;` ends what is skipped, and so does a group in
+    /// braces, and each goes in with it. Any other group in brackets goes in whole. The first token is
+    /// reported.
+    pub(crate) fn skip_item(&mut self, set: TokenSet, expected: Expected) {
+        if self.at(SyntaxKind::Eof) || self.at_end_around() {
             return;
         }
         self.unexpected(expected);
         self.error_node(|parser| {
-            while !is_at_end(parser) {
-                for _ in 0..parser.tokens.group() {
-                    parser.read(parser.tokens.kind(0));
+            loop {
+                if parser.at(SyntaxKind::Semi) {
+                    // What comes after it is another mistake.
+                    parser.bump(SyntaxKind::Semi);
+                    break;
                 }
+                let is_braced = parser.at(SyntaxKind::LBrace);
+                parser.read_group();
+                if is_braced || (!parser.at(SyntaxKind::Semi) && parser.at_end_of_skipped(set)) {
+                    break;
+                }
+            }
+        });
+    }
+
+    /// Reads the next token, with all up to what closes it if it is a bracket.
+    fn read_group(&mut self) {
+        for _ in 0..self.tokens.group() {
+            self.read(self.tokens.kind(0));
+        }
+    }
+
+    /// Whether what is skipped ends before the next token: at one of a set, at what closes the brackets
+    /// around it, and at the end of the file.
+    fn at_end_of_skipped(&self, set: TokenSet) -> bool {
+        // An annotation after a `.` is of a type and starts nothing. To stop at each would make a look at a
+        // long type begin again at each.
+        let is_in_type = self.at(SyntaxKind::At) && self.is_after(SyntaxKind::Dot);
+        (set.with(SyntaxKind::Eof).contains(self.tokens.kind(0)) && !is_in_type)
+            || self.at_end_around()
+    }
+
+    /// Puts tokens that have no place into an error node, up to one of a set, to what closes the brackets
+    /// around them, or to the end of the file. A group in brackets goes in whole. The first token is
+    /// reported. Does nothing when it is one of the set.
+    pub(crate) fn skip_until(&mut self, set: TokenSet, expected: Expected) {
+        if self.at_end_of_skipped(set) {
+            return;
+        }
+        self.unexpected(expected);
+        self.error_node(|parser| {
+            while !parser.at_end_of_skipped(set) {
+                parser.read_group();
             }
         });
     }
@@ -583,7 +719,7 @@ impl Progress {
     /// A round that read nothing is a mistake in the grammar. A debug assertion finds it. In a release
     /// build the next token goes into an error node, so that the parser never hangs.
     pub(crate) fn goes_on(&mut self, parser: &mut Parser) -> bool {
-        if parser.at(SyntaxKind::Eof) {
+        if parser.at(SyntaxKind::Eof) || parser.at_end_around() {
             return false;
         }
         let has_read = self.position != Some(parser.tokens.position());

@@ -458,10 +458,7 @@ fn postfix(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
                 parser.invalid(parser.range(), Rule::AnnotatedIndex);
                 parser.error_node(annotations);
             }
-            parser.bump(SyntaxKind::LBracket);
-            let index = parser.inside(assignment);
-            need(parser, index.as_ref());
-            parser.expect(SyntaxKind::RBracket);
+            in_square_brackets(parser);
             node.finish(parser, SyntaxKind::IndexStep);
             (is, before) = (Expression::default(), Before::Other);
         } else if parser.at(SyntaxKind::ColonColon) {
@@ -647,14 +644,15 @@ fn primary(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
         SyntaxKind::Identifier => return Some(name_or_call(parser)),
         SyntaxKind::LParen => {
             let node = parser.start();
-            let end = parser.closer(0).map(|tokens| parser.position() + tokens);
-            parser.bump(SyntaxKind::LParen);
-            let inside = parser.inside(assignment);
-            need(parser, inside.as_ref());
-            if let Some(end) = end {
-                parser.skip_to(end, Expected::Token(SyntaxKind::RParen));
-            }
-            parser.expect(SyntaxKind::RParen);
+            parser.in_brackets(|parser, end| {
+                parser.bump(SyntaxKind::LParen);
+                let inside = parser.inside(assignment);
+                need(parser, inside.as_ref());
+                if let Some(end) = end {
+                    parser.skip_to(end, Expected::Token(SyntaxKind::RParen));
+                }
+                parser.expect(SyntaxKind::RParen);
+            });
             return Some(Operand::new(node.finish(parser, SyntaxKind::ParenExpr)));
         }
         SyntaxKind::ThisKw if !parser.nth_at(1, SyntaxKind::LParen) => {
@@ -837,6 +835,19 @@ fn at_array_after_arguments(parser: &Parser) -> bool {
     })
 }
 
+/// `[a]`, as children of the node that is open. A `[` is next.
+fn in_square_brackets(parser: &mut Parser) {
+    parser.in_brackets(|parser, end| {
+        parser.bump(SyntaxKind::LBracket);
+        let inside = parser.inside(assignment);
+        need(parser, inside.as_ref());
+        if let Some(end) = end {
+            parser.skip_to(end, Expected::Token(SyntaxKind::RBracket));
+        }
+        parser.expect(SyntaxKind::RBracket);
+    });
+}
+
 /// `[1][]` or `[] {a}` after the type of the elements of a new array (JLS 15.10.1), as children of the
 /// node that is open.
 fn array_creation(parser: &mut Parser) {
@@ -852,10 +863,7 @@ fn array_creation(parser: &mut Parser) {
         }
         let node = parser.start();
         annotations(parser);
-        parser.bump(SyntaxKind::LBracket);
-        let length = assignment(parser);
-        need(parser, length.as_ref());
-        parser.expect(SyntaxKind::RBracket);
+        in_square_brackets(parser);
         node.finish(parser, SyntaxKind::DimensionExpr);
         has_length = true;
     }

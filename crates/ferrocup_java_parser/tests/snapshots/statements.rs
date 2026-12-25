@@ -141,7 +141,7 @@ fn what_has_no_place_in_a_block() {
               23..24: this expression cannot be a statement
               28..29: this expression cannot be a statement
             class A { { else ; if (a) } } }
-              ClassDecl(class A ClassBody({ Initializer(Block({ Error(else) Error(;) IfStmt(IfClause(if ( NameExpr(a) ))) })) }))
+              ClassDecl(class A ClassBody({ Initializer(Block({ Error(else ;) IfStmt(IfClause(if ( NameExpr(a) ))) })) }))
               Error(})
               12..16: expected a statement, found `else`
               25..25: expected a statement
@@ -152,10 +152,10 @@ fn what_has_no_place_in_a_block() {
               16..16: expected `)`
               26..26: expected an expression
             class A { { public int a; int b; } }
-              ClassDecl(class A ClassBody({ Initializer(Block({ Error(public int a) Error(;) LocalVariableStmt(LocalVariableDecl(PrimitiveType(int) VariableDeclarator(b)) ;) })) }))
+              ClassDecl(class A ClassBody({ Initializer(Block({ Error(public int a ;) LocalVariableStmt(LocalVariableDecl(PrimitiveType(int) VariableDeclarator(b)) ;) })) }))
               12..18: expected a statement, found `public`
             class A { { case 1: a b; } }
-              ClassDecl(class A ClassBody({ Initializer(Block({ Error(case 1 : a b) Error(;) })) }))
+              ClassDecl(class A ClassBody({ Initializer(Block({ Error(case 1 : a b ;) })) }))
               12..16: expected a statement, found `case`
             class A { { int a = 1 int b } }
               ClassDecl(class A ClassBody({ Initializer(Block({ LocalVariableStmt(LocalVariableDecl(PrimitiveType(int) VariableDeclarator(a = LiteralExpr(1)))) LocalVariableStmt(LocalVariableDecl(PrimitiveType(int) VariableDeclarator(b))) })) }))
@@ -174,7 +174,7 @@ fn what_has_no_place_in_a_block() {
               29..29: expected `;`
               30..31: this expression cannot be a statement
             class A { { import a; a b; } }
-              ClassDecl(class A ClassBody({ Initializer(Block({ Error(import a) Error(;) LocalVariableStmt(LocalVariableDecl(ClassType(ClassTypePart(a)) VariableDeclarator(b)) ;) })) }))
+              ClassDecl(class A ClassBody({ Initializer(Block({ Error(import a ;) LocalVariableStmt(LocalVariableDecl(ClassType(ClassTypePart(a)) VariableDeclarator(b)) ;) })) }))
               12..18: expected a statement, found `import`
         "#]],
     );

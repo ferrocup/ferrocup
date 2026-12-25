@@ -242,6 +242,7 @@ fn a_method_reference_that_is_wrong() {
             B<void>::c
               BinaryExpr(NameExpr(B) <)
               20..20: expected an expression
+              24..24: expected a name
             B<C>.@D E::f
               BinaryExpr(NameExpr(B) < NameExpr(C) >)
               22..22: expected an expression
@@ -278,6 +279,7 @@ fn a_method_reference_that_is_wrong() {
               20..21: expected an expression, found `@`
             void::b
               17..17: expected a value for the variable
+              22..22: expected a name
             b++::c
               ChainExpr(NameExpr(b) PostfixStep(++))
               21..21: expected `;`

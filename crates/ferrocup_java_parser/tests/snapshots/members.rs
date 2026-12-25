@@ -89,11 +89,11 @@ fn a_member_that_lacks_something() {
               ClassDecl(class A ClassBody({ MethodDecl(VoidType(void) a Parameters(( ))) }))
               18..18: expected a body or `;`
             class A { void a() int b; }
-              ClassDecl(class A ClassBody({ MethodDecl(VoidType(void) a Parameters(( )) Error(int b) ;) }))
+              ClassDecl(class A ClassBody({ MethodDecl(VoidType(void) a Parameters(( ))) FieldDecl(PrimitiveType(int) VariableDeclarator(b) ;) }))
               18..18: expected a body or `;`
             class A { void a( {} }
-              ClassDecl(class A ClassBody({ MethodDecl(VoidType(void) a Parameters(( Error({ }))) }))
-              18..19: expected a type, found `{`
+              ClassDecl(class A ClassBody({ MethodDecl(VoidType(void) a Parameters(() Block({ })) }))
+              17..17: expected `)`
             class A { void a(int) {} }
               ClassDecl(class A ClassBody({ MethodDecl(VoidType(void) a Parameters(( Parameter(PrimitiveType(int)) )) Block({ })) }))
               20..20: expected a name
@@ -161,7 +161,7 @@ fn a_member_that_has_too_much() {
               11..11: expected a name
               20..20: expected a name
             class A { + int a; }
-              ClassDecl(class A ClassBody({ Error(+ int a) ; }))
+              ClassDecl(class A ClassBody({ Error(+) FieldDecl(PrimitiveType(int) VariableDeclarator(a) ;) }))
               10..11: expected a declaration, found `+`
         "#]],
     );

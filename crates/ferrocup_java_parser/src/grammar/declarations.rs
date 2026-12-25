@@ -7,15 +7,15 @@ use ferrocup_text::TextRange;
 use super::annotations::{annotations, annotations_end, at_annotation};
 use super::expressions::arguments;
 use super::members::{
-    Body, BodyKind, at_member_of_file, at_receiver, field_or_method, members,
+    Body, BodyKind, MEMBER_END, at_member_of_file, at_receiver, field_or_method, members,
     no_static_in_inner_class, receiver,
 };
 use super::modules::{at_first_module, at_whole_module, module};
 use super::types::{at_type, dimensions, type_, type_name, type_parameters};
-use super::{Before, File, Items, bracketed, list, lone_comma, name, name_part};
+use super::{Before, File, Items, LIST_END, bracketed, list, lone_comma, name, name_part};
 use crate::Construct;
 use crate::errors::{Expected, Rule};
-use crate::parser::{Finished, Marker, Parser};
+use crate::parser::{Braces, Finished, Marker, Parser};
 
 /// The words that are modifiers wherever they stand.
 pub(crate) const MODIFIERS: TokenSet = TokenSet::new(&[
@@ -488,8 +488,10 @@ pub(crate) fn variable_arity(parser: &mut Parser, is_void: bool) -> bool {
 /// `{ A }` (JLS 8.1.7 and 9.1.5). A `{` is next.
 pub(crate) fn class_body(parser: &mut Parser, body: &Body) {
     let node = parser.start();
-    parser.bump_any();
-    members(parser, body);
+    parser.in_braces(Braces::Declarations, |parser| {
+        parser.bump_any();
+        members(parser, body);
+    });
     parser.expect(SyntaxKind::RBrace);
     node.finish(parser, SyntaxKind::ClassBody);
 }
@@ -497,21 +499,28 @@ pub(crate) fn class_body(parser: &mut Parser, body: &Body) {
 /// `{ A, B; class C {} }` (JLS 8.9.1). A `{` is next.
 fn enum_body(parser: &mut Parser, body: &Body) {
     let node = parser.start();
-    parser.bump_any();
-    lone_comma(parser, Expected::EnumConstant);
-    list(
-        parser,
-        SyntaxKind::RBrace,
-        &Items {
-            starts: at_enum_constant,
-            item: &enum_constant,
-            expected: Expected::EnumConstant,
-            may_end_in_comma: true,
-        },
-    );
-    if parser.eat(SyntaxKind::Semi) {
-        members(parser, body);
-    }
+    parser.in_braces(Braces::Declarations, |parser| {
+        parser.bump_any();
+        lone_comma(parser, Expected::EnumConstant);
+        list(
+            parser,
+            SyntaxKind::RBrace,
+            LIST_END.union(MEMBER_END),
+            &Items {
+                starts: at_enum_constant,
+                item: &enum_constant,
+                expected: Expected::EnumConstant,
+                may_end_in_comma: true,
+            },
+        );
+        if parser.eat(SyntaxKind::Semi) {
+            members(parser, body);
+        } else if parser.at_set(MEMBER_END) && !parser.at(SyntaxKind::RBrace) {
+            // Members come after a `;` (JLS 8.9).
+            parser.missing(Expected::Token(SyntaxKind::Semi));
+            members(parser, body);
+        }
+    });
     parser.expect(SyntaxKind::RBrace);
     node.finish(parser, SyntaxKind::EnumBody);
 }

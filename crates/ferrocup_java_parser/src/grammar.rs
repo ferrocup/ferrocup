@@ -11,7 +11,7 @@ mod patterns;
 mod statements;
 mod types;
 
-use ferrocup_java_syntax::{SyntaxKind, TokenSet};
+use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
 use ferrocup_java_version::JavaVersion;
 
 use crate::Construct;
@@ -24,6 +24,8 @@ use modules::{at_first_module, at_whole_module};
 
 /// What can start an item of a file.
 const ITEM_START: TokenSet = DECLARATION_START
+    .union(token_sets::PRIMITIVE_TYPE_KEYWORD)
+    .with(SyntaxKind::VoidKw)
     .with(SyntaxKind::ImportKw)
     .with(SyntaxKind::Semi);
 
@@ -84,9 +86,7 @@ pub(crate) fn compilation_unit(parser: &mut Parser) {
         {
             declaration(parser, &mut file);
         } else {
-            parser.skip_until(ITEM_START, Expected::Declaration);
-            // It ends what was skipped, and does not stand alone.
-            parser.eat(SyntaxKind::Semi);
+            parser.skip_item(ITEM_START, Expected::Declaration);
         }
     }
     parser.bump(SyntaxKind::Eof);
@@ -206,21 +206,67 @@ const LIST_END: TokenSet = TokenSet::new(&[
     SyntaxKind::RBrace,
 ]);
 
+/// The same for a list that nothing closes. It also ends at what the constructs around it have next: the
+/// body of a declaration or of a statement, another statement, or another member.
+const OPEN_LIST_END: TokenSet = LIST_END
+    .union(MEMBER_ONLY)
+    .with(SyntaxKind::LBrace)
+    .with(SyntaxKind::ThrowsKw)
+    .with(SyntaxKind::ImplementsKw)
+    .with(SyntaxKind::CaseKw)
+    .with(SyntaxKind::AssertKw)
+    .with(SyntaxKind::BreakKw)
+    .with(SyntaxKind::CatchKw)
+    .with(SyntaxKind::ContinueKw)
+    .with(SyntaxKind::DefaultKw)
+    .with(SyntaxKind::DoKw)
+    .with(SyntaxKind::ElseKw)
+    .with(SyntaxKind::FinallyKw)
+    .with(SyntaxKind::ForKw)
+    .with(SyntaxKind::IfKw)
+    .with(SyntaxKind::ReturnKw)
+    .with(SyntaxKind::SynchronizedKw)
+    .with(SyntaxKind::ThrowKw)
+    .with(SyntaxKind::TryKw)
+    .with(SyntaxKind::WhileKw);
+
+/// What a list never passes over, when what opens it is next.
+fn list_end(parser: &Parser) -> TokenSet {
+    if parser.closer(0).is_some() {
+        LIST_END
+    } else {
+        OPEN_LIST_END
+    }
+}
+
+/// Modifiers that a member can have, and nothing in a block.
+const MEMBER_ONLY: TokenSet = TokenSet::new(&[
+    SyntaxKind::PublicKw,
+    SyntaxKind::ProtectedKw,
+    SyntaxKind::PrivateKw,
+    SyntaxKind::StaticKw,
+    SyntaxKind::TransientKw,
+    SyntaxKind::VolatileKw,
+    SyntaxKind::NativeKw,
+]);
+
 /// Items with commas between them in brackets, the first of which is next. There may be no item.
 ///
 /// It ends at the bracket that the table of closers has, whatever is before that, because the grammar
 /// looks past brackets through that table.
 fn bracketed(parser: &mut Parser, closer: SyntaxKind, items: &Items<'_>) {
-    let end = parser.closer(0).map(|tokens| parser.position() + tokens);
-    parser.bump_any();
-    if items.may_end_in_comma {
-        lone_comma(parser, items.expected);
-    }
-    list(parser, closer, items);
-    if let Some(end) = end {
-        parser.skip_to(end, Expected::Token(closer));
-    }
-    parser.expect(closer);
+    let stop = list_end(parser);
+    parser.in_brackets(|parser, end| {
+        parser.bump_any();
+        if items.may_end_in_comma {
+            lone_comma(parser, items.expected);
+        }
+        list(parser, closer, stop, items);
+        if let Some(end) = end {
+            parser.skip_to(end, Expected::Token(closer));
+        }
+        parser.expect(closer);
+    });
 }
 
 /// A `,` alone where a list of constants or of values would be, which may be there (JLS 8.9.1, 9.7.1
@@ -235,10 +281,10 @@ fn lone_comma(parser: &mut Parser, expected: Expected) {
     }
 }
 
-/// Items with commas between them, up to a closing token, which is left to be read. There may be
-/// none.
-fn list(parser: &mut Parser, closer: SyntaxKind, items: &Items<'_>) {
-    let mut end = LIST_END.with(closer);
+/// Items with commas between them, up to a closing token, which is left to be read, or to another token
+/// that nothing passes over. There may be none.
+fn list(parser: &mut Parser, closer: SyntaxKind, stop: TokenSet, items: &Items<'_>) {
+    let mut end = stop.with(closer);
     let mut closers = TokenSet::new(&[]).with(closer);
     if closer == SyntaxKind::Gt {
         // What reads the list says that this cannot end it.

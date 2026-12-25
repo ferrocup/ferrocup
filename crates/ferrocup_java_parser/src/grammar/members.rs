@@ -1,7 +1,7 @@
 //! The members of classes and interfaces (JLS 8.2 and 9.2): fields, methods, constructors and
 //! initializers. A member that is a declaration of a type is in `declarations`.
 
-use ferrocup_java_syntax::{SyntaxKind, TokenSet};
+use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
 use ferrocup_text::TextRange;
 
 use super::annotations::{annotations, at_element_value, element_value};
@@ -49,7 +49,9 @@ impl BodyKind {
 }
 
 /// The tokens that can start a member and nothing inside one, and those that end one.
-const MEMBER_END: TokenSet = DECLARATION_START
+pub(crate) const MEMBER_END: TokenSet = DECLARATION_START
+    .union(token_sets::PRIMITIVE_TYPE_KEYWORD)
+    .with(SyntaxKind::VoidKw)
     .with(SyntaxKind::Semi)
     .with(SyntaxKind::RBrace);
 
@@ -60,9 +62,7 @@ pub(crate) fn members(parser: &mut Parser, body: &Body) {
         if at_member(parser) {
             member(parser, body);
         } else if !parser.eat(SyntaxKind::Semi) {
-            parser.skip_until(MEMBER_END, Expected::Declaration);
-            // It ends what was skipped, and does not stand alone.
-            parser.eat(SyntaxKind::Semi);
+            parser.skip_item(MEMBER_END, Expected::Declaration);
         }
     }
 }
