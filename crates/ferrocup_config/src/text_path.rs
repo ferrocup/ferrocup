@@ -10,6 +10,9 @@ use std::fmt;
 pub struct TextPath(String);
 
 impl TextPath {
+    /// The path with no names: the folder that every other path is relative to.
+    pub const TOP: Self = Self(String::new());
+
     /// The path with this text, or `None` when a name in it is empty, `.` or `..`.
     pub fn new(text: impl Into<String>) -> Option<Self> {
         let text = text.into();

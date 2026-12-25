@@ -460,6 +460,11 @@ pub struct PathFacts<'a> {
 }
 ```
 
+- **`GitignoreHit` holds** the folder of the `.gitignore` file, the number of the line, counted from
+  1, and the line as written. **`ConfigurationHit` is** the entry of `exclude`, with its place in
+  the `ferrocup.toml`, or `include`.
+- **`gitignores` goes from the highest folder down,** and holds only the files that apply to the
+  path. One in a folder above the path's root would be matched too, and so must not be passed.
 - **`PathFacts` is defined here, once.** `ferrocup_workspace` fills it in for a path, and
   `ferrocup_engine` decides from it. Both depend on this crate, so neither defines the type and the
   engine needs nothing of the workspace's. `NoSettings` says why a path has no settings: no
@@ -469,8 +474,10 @@ pub struct PathFacts<'a> {
   the ranges of the problems are places in that text and not in the Java file's.
 - **A path with no settings is still matched.** `left_out` is then given no settings. The
   `.gitignore` files are matched as they always are. The default of `include` is asked in place of
-  the file's own. It needs no folder, because it matches at any depth. Nothing is excluded. So
-  whether a path is ignored, and whether it is a Java file at all, never waits for a `Settings`
+  the file's own, of the last name of the path alone. It needs no folder then, and a folder above
+  the path that is named like a Java file has no say. Without that rule the answer would depend on
+  the base folder of the paths. Proposed; not yet approved by the maintainer. Nothing is excluded.
+  So whether a path is ignored, and whether it is a Java file at all, never waits for a `Settings`
   value. This holds both where no `ferrocup.toml` applies and where the one that applies has an
   error.
 - **The answers are used in one order,** which the design document for the engine gives: a path that

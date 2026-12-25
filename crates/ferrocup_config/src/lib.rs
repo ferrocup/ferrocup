@@ -4,7 +4,8 @@
 //! the text has mistakes, it gives every one of them as a [`Problem`] instead.
 //!
 //! A [`PatternList`] holds the patterns of one list of a `ferrocup.toml` or of one `.gitignore` file,
-//! and [`find_match`] says which of them matches a path.
+//! and [`find_match`] says which of them matches a path. [`left_out`](left_out()) says from them what
+//! leaves a path out.
 //!
 //! This crate is given text and returns values. It reads no file, no environment variable and no
 //! clock, so what a file says depends on its text alone.
@@ -13,6 +14,7 @@
 
 mod closest;
 mod keys;
+mod left_out;
 mod line;
 mod patterns;
 mod problem;
@@ -21,6 +23,7 @@ mod settings;
 mod text_path;
 mod version_line;
 
+pub use left_out::{ConfigurationHit, GitignoreHit, LeftOut, left_out};
 pub use line::PatternFault;
 pub use patterns::{Entry, Match, PatternList, find_match};
 pub use problem::{KeyAdvice, Problem, ProblemKind};

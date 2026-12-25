@@ -92,7 +92,7 @@ impl Values {
 }
 
 /// The default of a key whose value is a list of patterns.
-fn default_list(key: Key) -> Setting<PatternList> {
+pub(crate) fn default_list(key: Key) -> Setting<PatternList> {
     let patterns = match key.definition().default {
         DefaultValue::Patterns(patterns) => patterns,
         DefaultValue::Required => &[],
