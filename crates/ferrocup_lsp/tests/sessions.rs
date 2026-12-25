@@ -159,3 +159,98 @@ fn a_message_that_cannot_be_written_ends_the_server() {
     assert_eq!(stopped, Stopped::StreamBroken);
     assert_eq!(said, ["a message to the editor could not be written"]);
 }
+
+#[test]
+fn a_message_that_cannot_be_understood_is_answered_with_a_null_id() {
+    check(
+        &[
+            "not JSON",
+            "[]",
+            r#"[{"id":1,"method":"initialize"}]"#,
+            r#"{"id":null,"method":"initialize"}"#,
+            r#"{"id":1}"#,
+            INITIALIZE,
+            "",
+            SHUTDOWN,
+            "{",
+            EXIT,
+        ],
+        &expect![[r#"
+            <- {"error":{"code":-32700,"message":"the message is not JSON"},"id":null,"jsonrpc":"2.0"}
+            <- {"error":{"code":-32600,"message":"the message is not a request, a notification or a response"},"id":null,"jsonrpc":"2.0"}
+            <- {"error":{"code":-32600,"message":"the message is not a request, a notification or a response"},"id":null,"jsonrpc":"2.0"}
+            <- {"error":{"code":-32600,"message":"the message is not a request, a notification or a response"},"id":null,"jsonrpc":"2.0"}
+            <- {"error":{"code":-32600,"message":"the message is not a request, a notification or a response"},"id":null,"jsonrpc":"2.0"}
+            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"experimental":{"protocolVersion":1},"positionEncoding":"utf-16"},"serverInfo":{"name":"ferrocup","version":"…"}}}
+            <- {"error":{"code":-32700,"message":"the message is not JSON"},"id":null,"jsonrpc":"2.0"}
+            <- {"id":2,"jsonrpc":"2.0","result":null}
+            <- {"error":{"code":-32700,"message":"the message is not JSON"},"id":null,"jsonrpc":"2.0"}
+            AfterShutdown
+        "#]],
+    );
+}
+
+#[test]
+fn before_initialize_a_request_is_refused_and_a_notice_is_dropped() {
+    check(
+        &[
+            SHUTDOWN,
+            r#"{"id":"x","method":"textDocument/formatting","params":{}}"#,
+            r#"{"method":"textDocument/didOpen","params":{}}"#,
+            r#"{"method":"unknown"}"#,
+            r#"{"id":1,"result":null}"#,
+            EXIT,
+        ],
+        &expect![[r#"
+            <- {"error":{"code":-32002,"message":"the server has not been initialized"},"id":2,"jsonrpc":"2.0"}
+            <- {"error":{"code":-32002,"message":"the server has not been initialized"},"id":"x","jsonrpc":"2.0"}
+            WithoutShutdown
+        "#]],
+    );
+}
+
+#[test]
+fn a_second_initialize_and_an_unknown_request_are_refused() {
+    check(
+        &[
+            INITIALIZE,
+            INITIALIZE,
+            r#"{"id":3,"method":"textDocument/hover","params":{}}"#,
+            r#"{"id":4,"method":"$/unknown"}"#,
+            r#"{"method":"$/setTrace","params":{"value":"off"}}"#,
+            r#"{"method":"unknown"}"#,
+            r#"{"id":5,"error":{"code":1,"message":"no"}}"#,
+            EXIT,
+        ],
+        &expect![[r#"
+            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"experimental":{"protocolVersion":1},"positionEncoding":"utf-16"},"serverInfo":{"name":"ferrocup","version":"…"}}}
+            <- {"error":{"code":-32600,"message":"the server is initialized already"},"id":1,"jsonrpc":"2.0"}
+            <- {"error":{"code":-32601,"message":"the server does not answer `textDocument/hover`"},"id":3,"jsonrpc":"2.0"}
+            <- {"error":{"code":-32601,"message":"the server does not answer `$/unknown`"},"id":4,"jsonrpc":"2.0"}
+            WithoutShutdown
+        "#]],
+    );
+}
+
+#[test]
+fn after_shutdown_only_exit_is_acted_on() {
+    check(
+        &[
+            INITIALIZE,
+            SHUTDOWN,
+            r#"{"id":3,"method":"shutdown"}"#,
+            r#"{"id":4,"method":"initialize"}"#,
+            r#"{"id":5,"method":"unknown"}"#,
+            r#"{"method":"unknown"}"#,
+            EXIT,
+        ],
+        &expect![[r#"
+            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"experimental":{"protocolVersion":1},"positionEncoding":"utf-16"},"serverInfo":{"name":"ferrocup","version":"…"}}}
+            <- {"id":2,"jsonrpc":"2.0","result":null}
+            <- {"error":{"code":-32600,"message":"the server is shutting down"},"id":3,"jsonrpc":"2.0"}
+            <- {"error":{"code":-32600,"message":"the server is shutting down"},"id":4,"jsonrpc":"2.0"}
+            <- {"error":{"code":-32600,"message":"the server is shutting down"},"id":5,"jsonrpc":"2.0"}
+            AfterShutdown
+        "#]],
+    );
+}

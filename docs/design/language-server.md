@@ -174,6 +174,10 @@ those fields and for what it writes.
 | A request whose id is still being answered                              | Answers `InvalidRequest`                                                |
 | An answer from the editor to `client/registerCapability`, with an error | One line in the log                                                     |
 
+A message is a request or a notice when its method is a string, and an answer when it has an id and
+a result or an error. The id of a request is a string or a whole number, as the specification says.
+A request with another id is no request, and is answered with a null id.
+
 A body that is not JSON may have been a change to a document. The server cannot know which, so it
 lets go of all of them, as "Keeping open documents in step" describes.
 

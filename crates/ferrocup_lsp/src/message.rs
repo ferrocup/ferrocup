@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 
 /// A message from the editor.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Incoming {
+pub(crate) enum Incoming {
     /// It asks for an answer.
     Request {
         /// What the answer is sent under.
@@ -40,7 +40,7 @@ pub enum Incoming {
 
 /// Why the body of a message was not understood.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MessageError {
+pub(crate) enum MessageError {
     /// It is not JSON in UTF-8.
     NotJson,
     /// It is JSON, but no request, no notice and no answer.
@@ -63,7 +63,7 @@ impl std::error::Error for MessageError {}
 // The protocol allows no other id. A fraction is refused, because it could come back as another
 // one: a number that is not whole is held as a binary fraction.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct RequestId(Value);
+pub(crate) struct RequestId(Value);
 
 impl RequestId {
     fn new(value: Value) -> Option<Self> {
@@ -74,13 +74,13 @@ impl RequestId {
 
 /// The parameters of a message, from which each field the server uses is taken by its name.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Params(Value);
+pub(crate) struct Params(Value);
 
 /// A field that is missing, or that is not what the protocol says it is.
 ///
 /// It names the field and never holds what was there, which may be the text of a document.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FieldError {
+pub(crate) struct FieldError {
     path: String,
 }
 
@@ -93,25 +93,13 @@ impl fmt::Display for FieldError {
 impl std::error::Error for FieldError {}
 
 impl Params {
-    /// The parameters that `value` holds.
-    pub fn new(value: Value) -> Self {
-        Self(value)
-    }
-
-    /// Whether there is a field at `path`, whatever its value, null included.
-    pub fn has(&self, path: &[&str]) -> bool {
-        path.iter()
-            .try_fold(&self.0, |value, name| value.get(name))
-            .is_some()
-    }
-
     /// Takes the field at `path` out: the first name is one of the parameters, and each name after
     /// it is a field of the one before.
     ///
     /// # Errors
     ///
     /// Refuses a field that is missing or that is no `T`.
-    pub fn take<T: DeserializeOwned>(&mut self, path: &[&str]) -> Result<T, FieldError> {
+    pub(crate) fn take<T: DeserializeOwned>(&mut self, path: &[&str]) -> Result<T, FieldError> {
         path.iter()
             .try_fold(&mut self.0, |value, name| value.get_mut(name))
             .and_then(|value| serde_json::from_value(value.take()).ok())
@@ -126,7 +114,7 @@ impl Params {
 /// # Errors
 ///
 /// Refuses a body that is not JSON, and one that is no message.
-pub fn read(body: &[u8]) -> Result<Incoming, MessageError> {
+pub(crate) fn read(body: &[u8]) -> Result<Incoming, MessageError> {
     let value = serde_json::from_slice(body).map_err(|_| MessageError::NotJson)?;
     let Value::Object(mut fields) = value else {
         return Err(MessageError::NotAMessage);
@@ -155,7 +143,7 @@ fn params(fields: &mut Map<String, Value>) -> Params {
 }
 
 /// The body of the message that answers the request `id` with `result`.
-pub fn answer(id: &RequestId, result: &impl Serialize) -> Vec<u8> {
+pub(crate) fn answer(id: &RequestId, result: &impl Serialize) -> Vec<u8> {
     match serde_json::to_value(result) {
         Ok(result) => body(&json!({ "jsonrpc": "2.0", "id": id.0, "result": result })),
         // None of the types that the server answers with can fail to be written.
@@ -169,7 +157,7 @@ pub fn answer(id: &RequestId, result: &impl Serialize) -> Vec<u8> {
 
 /// The body of the message that answers the request `id` with an error. Without an id, it is about
 /// a message whose id could not be read.
-pub fn error(id: Option<&RequestId>, code: ErrorCodes, message: &str) -> Vec<u8> {
+pub(crate) fn error(id: Option<&RequestId>, code: ErrorCodes, message: &str) -> Vec<u8> {
     let id = id.map_or(&Value::Null, |id| &id.0);
     let code = i32::from(code);
     body(&json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }))
@@ -196,7 +184,7 @@ mod tests {
 
     #[test]
     fn a_request_has_an_id_and_a_notice_has_none() {
-        let params = || Params::new(json!({ "a": 1 }));
+        let params = || Params(json!({ "a": 1 }));
         for id in [json!(1), json!(-7), json!("one"), json!(u64::MAX)] {
             assert_eq!(
                 read_json(&json!({ "id": id, "method": "m", "params": { "a": 1 }, "x": [] })),
@@ -270,7 +258,7 @@ mod tests {
 
     #[test]
     fn a_field_is_taken_by_its_path() {
-        let mut params = Params::new(json!({
+        let mut params = Params(json!({
             "textDocument": { "uri": "file:///A.java", "version": "odd" },
             "range": { "start": { "line": 1, "character": 2 }, "end": { "line": 3, "character": 4 } },
             "nothing": null,
@@ -284,14 +272,11 @@ mod tests {
             Ok(Range::new(Position::new(1, 2), Position::new(3, 4)))
         );
         assert_eq!(params.take::<Option<i32>>(&["nothing"]), Ok(None));
-        assert!(params.has(&["nothing"]));
-        assert!(!params.has(&["textDocument", "text"]));
-        assert!(!params.has(&["nothing", "more"]));
     }
 
     #[test]
     fn a_field_that_cannot_be_read_is_named_and_its_value_is_not() {
-        let mut params = Params::new(json!({ "textDocument": { "version": "odd" } }));
+        let mut params = Params(json!({ "textDocument": { "version": "odd" } }));
         let error = params
             .take::<i32>(&["textDocument", "version"])
             .unwrap_err();
@@ -301,7 +286,7 @@ mod tests {
         );
         assert!(params.take::<String>(&["textDocument", "uri"]).is_err());
         assert!(Params::default().take::<String>(&["uri"]).is_err());
-        assert!(Params::new(json!([1])).take::<i32>(&["0"]).is_err());
+        assert!(Params(json!([1])).take::<i32>(&["0"]).is_err());
     }
 
     #[test]

@@ -2,7 +2,8 @@
 //! for every run:
 //!
 //! - what it writes is JSON in frames;
-//! - each answer is for a request that was sent, and no request is answered twice;
+//! - each request is answered once, unless the server stopped first, and nothing else is answered
+//!   but a message that is not understood;
 //! - it stops as the messages say it must.
 //!
 //! The first byte of an input says how the rest is read. An odd one makes it the stream itself. An
@@ -19,7 +20,8 @@ use ferrocup_lsp::{Stopped, read_message, serve, write_message};
 use libfuzzer_sys::fuzz_target;
 use serde_json::Value;
 
-/// The messages that a byte picks from. `ID` stands for an id that no other request has.
+/// The messages that a byte picks from. `ID` stands for an id that no other message has. The last
+/// ones cannot be understood.
 const MESSAGES: &[&str] = &[
     r#"{"id":ID,"method":"initialize"}"#,
     r#"{"id":ID,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-8"]}}}}"#,
@@ -34,38 +36,41 @@ const MESSAGES: &[&str] = &[
     "not JSON",
 ];
 
+/// How many of the messages, at the end of the list, cannot be understood.
+const NOT_UNDERSTOOD: usize = 3;
+
 /// What the messages of a session must bring about.
 struct Session {
     stream: Vec<u8>,
-    /// How many requests there are. Their ids are the numbers below it.
-    requests: usize,
+    /// The ids of the answers, in order. An answer to what is not understood has none.
+    answers: Vec<Option<u64>>,
     stopped: Stopped,
 }
 
 /// The session that the bytes of an input pick.
 fn session(picks: &[u8]) -> Option<Session> {
     let mut stream = Vec::new();
-    let mut requests = 0;
+    let mut answers = Vec::new();
     let (mut is_open, mut is_shut_down, mut has_ended) = (false, false, false);
-    for &pick in picks {
-        let message = MESSAGES.get(usize::from(pick) % MESSAGES.len())?;
-        write_message(
-            &mut stream,
-            message.replace("ID", &requests.to_string()).as_bytes(),
-        )
-        .ok()?;
-        if message.contains("ID") {
-            requests += 1;
+    for (id, &pick) in (0_u64..).zip(picks) {
+        let pick = usize::from(pick) % MESSAGES.len();
+        let message = MESSAGES.get(pick)?.replace("ID", &id.to_string());
+        write_message(&mut stream, message.as_bytes()).ok()?;
+        has_ended |= message.contains("exit");
+        if has_ended {
+            continue;
         }
-        if !has_ended && message.contains("ID") {
+        if pick >= MESSAGES.len() - NOT_UNDERSTOOD {
+            answers.push(None);
+        } else if message.contains("id") && message.contains("method") {
+            answers.push(Some(id));
             is_shut_down |= is_open && message.contains("shutdown");
             is_open |= message.contains("initialize");
         }
-        has_ended |= message.contains("exit");
     }
     Some(Session {
         stream,
-        requests,
+        answers,
         stopped: if is_shut_down {
             Stopped::AfterShutdown
         } else {
@@ -108,16 +113,9 @@ fuzz_target!(|data: &[u8]| {
     };
     let (messages, stopped) = run(session.stream);
     assert_eq!(stopped, session.stopped);
-    let mut answered = vec![false; session.requests];
-    for message in &messages {
-        let id = message.get("id").and_then(Value::as_u64);
-        let answer = id
-            .and_then(|id| usize::try_from(id).ok())
-            .and_then(|id| answered.get_mut(id));
-        assert!(answer.is_some(), "an answer is for a request that was sent");
-        if let Some(answer) = answer {
-            assert!(!*answer, "a request is answered once");
-            *answer = true;
-        }
-    }
+    let answers: Vec<Option<u64>> = messages
+        .iter()
+        .map(|message| message.get("id").and_then(Value::as_u64))
+        .collect();
+    assert_eq!(answers, session.answers);
 });

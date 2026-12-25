@@ -7,11 +7,13 @@ use std::sync::mpsc;
 use std::thread;
 
 use ferrocup_diagnostics::Diagnostic;
-use gen_lsp_types::{InitializeResult, PositionEncodingKind, ServerCapabilities, ServerInfo};
+use gen_lsp_types::{
+    ErrorCodes, InitializeResult, PositionEncodingKind, ServerCapabilities, ServerInfo,
+};
 use serde_json::{Value, json};
 
 use crate::framing::{FrameError, read_message, write_message};
-use crate::message::{self, Incoming, Params, RequestId};
+use crate::message::{self, Incoming, MessageError, Params, RequestId};
 
 /// The version of the server's own protocol, which it reports in its answer to `initialize`.
 ///
@@ -139,13 +141,20 @@ impl<W: Write> Server<W> {
     /// Handles one message.
     fn message(&mut self, body: &[u8]) -> io::Result<Next> {
         match message::read(body) {
-            Ok(Incoming::Request { id, method, params }) => {
-                self.request(&id, &method, params)?;
-                Ok(Next::Continue(()))
+            Ok(Incoming::Request { id, method, params }) => self.request(&id, &method, params)?,
+            Ok(Incoming::Notice { method, .. }) if method == "exit" => return Ok(Next::Break(())),
+            // The protocol has a notice dropped that the server does not know, and any but `exit`
+            // before `initialize` and after `shutdown`.
+            Ok(Incoming::Notice { .. } | Incoming::Answer) => {}
+            Err(error) => {
+                let code = match error {
+                    MessageError::NotJson => ErrorCodes::ParseError,
+                    MessageError::NotAMessage => ErrorCodes::InvalidRequest,
+                };
+                self.refuse(None, code, &error.to_string())?;
             }
-            Ok(Incoming::Notice { method, .. }) if method == "exit" => Ok(Next::Break(())),
-            _ => Ok(Next::Continue(())),
         }
+        Ok(Next::Continue(()))
     }
 
     fn request(&mut self, id: &RequestId, method: &str, params: Params) -> io::Result<()> {
@@ -154,12 +163,41 @@ impl<W: Write> Server<W> {
                 self.stage = Stage::Running;
                 self.send(&message::answer(id, &initialize(params)))
             }
+            (Stage::Starting, _) => self.refuse(
+                Some(id),
+                ErrorCodes::ServerNotInitialized,
+                "the server has not been initialized",
+            ),
+            (Stage::Running, "initialize") => self.refuse(
+                Some(id),
+                ErrorCodes::InvalidRequest,
+                "the server is initialized already",
+            ),
             (Stage::Running, "shutdown") => {
                 self.stage = Stage::ShutDown;
                 self.send(&message::answer(id, &Value::Null))
             }
-            _ => Ok(()),
+            (Stage::Running, _) => self.refuse(
+                Some(id),
+                ErrorCodes::MethodNotFound,
+                &format!("the server does not answer `{method}`"),
+            ),
+            (Stage::ShutDown, _) => self.refuse(
+                Some(id),
+                ErrorCodes::InvalidRequest,
+                "the server is shutting down",
+            ),
         }
+    }
+
+    /// Answers a request with an error, or a message whose id could not be read.
+    fn refuse(
+        &mut self,
+        id: Option<&RequestId>,
+        code: ErrorCodes,
+        message: &str,
+    ) -> io::Result<()> {
+        self.send(&message::error(id, code, message))
     }
 
     fn send(&mut self, body: &[u8]) -> io::Result<()> {
