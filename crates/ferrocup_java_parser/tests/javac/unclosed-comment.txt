@@ -1,0 +1,66 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error unclosed-comment.java
+E 12 12 12 compiler.err.unclosed.comment
+E - 17 17 compiler.err.premature.eof
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 12 17 ERROR
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error unclosed-comment.java
+E 12 12 12 compiler.err.unclosed.comment
+E - 17 17 compiler.err.premature.eof
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 12 17 ERROR
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error unclosed-comment.java
+E 12 12 12 compiler.err.unclosed.comment
+E - 17 17 compiler.err.premature.eof
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 12 17 ERROR
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error unclosed-comment.java
+E 12 12 12 compiler.err.unclosed.comment
+E 17 17 17 compiler.err.premature.eof
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 12 17 ERROR
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error unclosed-comment.java
+E 12 12 12 compiler.err.unclosed.comment
+E 17 17 17 compiler.err.premature.eof
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 12 17 ERROR
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error unclosed-comment.java
+E 12 12 12 compiler.err.unclosed.comment
+E 17 17 17 compiler.err.premature.eof
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 12 17 ERROR

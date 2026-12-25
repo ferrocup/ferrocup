@@ -1,0 +1,81 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok underscore-in-an-import.java
+T 0 6 IMPORT
+T 7 8 UNDERSCORE
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 DOT
+T 11 12 IDENTIFIER
+T 12 13 SEMI
+N 0 0 13 COMPILATION_UNIT
+N 1 0 13 IMPORT
+N 2 7 12 MEMBER_SELECT
+N 3 7 10 MEMBER_SELECT
+N 4 7 8 IDENTIFIER
+J 9.0.7.1+1 Azul Systems, Inc.
+V 9
+F error underscore-in-an-import.java
+E 7 7 7 compiler.err.underscore.as.identifier
+T 0 6 IMPORT
+T 7 8 UNDERSCORE
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 DOT
+T 11 12 IDENTIFIER
+T 12 13 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error underscore-in-an-import.java
+E 7 7 7 compiler.err.underscore.as.identifier
+T 0 6 IMPORT
+T 7 8 UNDERSCORE
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 DOT
+T 11 12 IDENTIFIER
+T 12 13 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error underscore-in-an-import.java
+E 7 7 7 compiler.err.underscore.as.identifier
+T 0 6 IMPORT
+T 7 8 UNDERSCORE
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 DOT
+T 11 12 IDENTIFIER
+T 12 13 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error underscore-in-an-import.java
+E 7 7 7 compiler.err.underscore.as.identifier
+T 0 6 IMPORT
+T 7 8 UNDERSCORE
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 DOT
+T 11 12 IDENTIFIER
+T 12 13 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error underscore-in-an-import.java
+E 7 7 7 compiler.err.use.of.underscore.not.allowed.non.variable
+T 0 6 IMPORT
+T 7 8 UNDERSCORE
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 DOT
+T 11 12 IDENTIFIER
+T 12 13 SEMI
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error underscore-in-an-import.java
+E 7 7 7 compiler.err.use.of.underscore.not.allowed.non.variable
+T 0 6 IMPORT
+T 7 8 UNDERSCORE
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 DOT
+T 11 12 IDENTIFIER
+T 12 13 SEMI

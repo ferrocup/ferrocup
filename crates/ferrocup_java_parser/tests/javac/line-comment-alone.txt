@@ -1,0 +1,30 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok line-comment-alone.java
+C - - LINE
+N 0 9 0 COMPILATION_UNIT
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok line-comment-alone.java
+C - - LINE
+N 0 9 0 COMPILATION_UNIT
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok line-comment-alone.java
+C - - LINE
+N 0 9 0 COMPILATION_UNIT
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok line-comment-alone.java
+C - - LINE
+N 0 9 0 COMPILATION_UNIT
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok line-comment-alone.java
+C 0 4 LINE
+N 0 9 0 COMPILATION_UNIT
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok line-comment-alone.java
+C 0 4 LINE
+N 0 9 0 COMPILATION_UNIT

@@ -60,7 +60,7 @@ own. This one says only how they are compared with javac.
 | Ferrocup at a Java version does what the javac of that version does, and not what a newer javac does when `--release`, `--source` or `--target` names that version                                                                                                                                                                   | The architecture document                                                                         |
 | The comparison runs the javac of each compared version, on a pinned JDK of that version, for all that it compares: whether an input is accepted or rejected, its tokens, its tree and the documentation comment of each declaration. No javac is run with `--release`, `--source` or `--target`                                      | Decided by the maintainer; recorded here, and named in [the roadmap](../roadmap.md#2-java-syntax) |
 | At a version before 23, where javac gives a comment no range, a comment is compared by its style and its place: the same comments, in the same order, between the same two tokens. The range of a comment is compared at 25 and at 27                                                                                                | Decided by the maintainer; recorded here                                                          |
-| Ferrocup drops no comment anywhere. Where javac's scanner gives none for a `//` comment at the end of a file, that is a listed difference from javac: at every version for one with no line terminator after it, and at Java 8 and 11 for one followed by a single line feed or carriage return that ends the file                   | Decided by the maintainer; recorded here                                                          |
+| Ferrocup drops no comment anywhere. Where javac's scanner gives none for a `//` comment at the end of a file, that is a listed difference from javac: at every version, for one with no line terminator after it                                                                                                                     | Decided by the maintainer; recorded here                                                          |
 
 ## Decisions
 
@@ -107,10 +107,10 @@ that the comparison runs each version's own javac for all that it compares: whet
 accepted or rejected, its tokens, its tree and the documentation comment of each declaration. No
 javac is run with `--release`, `--source` or `--target`.
 
-- **A JDK of each compared version is pinned,** as the JDKs of the check of the identifier tables
-  are, and by the same order of builds. A hand-written input that carries answers at a version
-  between two of the six needs a JDK of that version too. The check of the identifier tables already
-  needs one of every version from 8 to the newest.
+- **A JDK of each compared version is pinned** in `tools/jdks.txt`, as the JDKs of the check of the
+  identifier tables are, and by the same order of builds. A hand-written input that carries answers
+  at a version between two of the six needs a JDK of that version too. The check of the identifier
+  tables already needs one of every version from 8 to the newest.
 - **One program serves every JDK.** It is written in the Java of version 8, so each JDK's own
   `javac` compiles the same source. A trial for this document compiled and ran such a program on JDK
   1.8.0_502, 11.0.32, 17.0.17, 21.0.11, 23.0.2, 25.0.1 and 27.0.1.1, each acting as itself.
@@ -154,9 +154,12 @@ version, the recipe compiles it with the `javac` of that version's pinned JDK in
 ignores, and runs it with that JDK's `java` on a list of files. The version the files are read at is
 the JDK's own.
 
-- **It reads each file itself,** decodes it strictly as UTF-8, and hands javac the text under the
-  file's own name. javac's option for the encoding plays no part, and every position javac gives is
-  an offset into text the program holds.
+- **javac reads each file from the disk,** as UTF-8, through its own file objects. The program reads
+  the file as well and decodes it strictly, so a file that is not UTF-8 is never handed over and
+  every position javac gives is an offset into text the program holds. Handing javac the text from
+  memory gives other answers: the javac of JDK 8 to 15 then leaves out one whitespace character at
+  the end, and accepts a file that ends in a Ctrl-Z and a line feed, which it refuses from a disk.
+  _(Proposed; not yet approved by the maintainer. The document first had the text handed over.)_
 - **It asks javac to parse and nothing more.** The one option is `-proc:none`. No option names a
   version. The task's parse step is run, and no later step.
 - **It turns every position into a byte offset.** javac counts UTF-16 code units. The program
@@ -165,13 +168,14 @@ the JDK's own.
   overflowed on 10,000 nested parentheses; with a stack of 1 GiB it parsed them. The size is not
   final: it is set when the nesting limit is measured.
 - **A file that makes javac throw gets no answer.** The program catches what javac throws for one
-  file, says so in that file's record, and goes on to the next file.
+  file, says so in that file's record, and goes on to the next file. A mistake of the program's own
+  stops it.
 - **It asks javac for a tree's start only where it must.** javac 27 was seen to take time that grows
   with the square of the length of a chain of operators when it is asked for the start of every tree
   in the chain: 1, 3 and 11 seconds for chains of 10,000, 20,000 and 40,000 operands. The start of
   such a tree is the start of its left operand, so the program asks once, at the bottom of a chain,
-  and uses the answer for each tree above it. A hand-written input checks that this gives javac's
-  own starts.
+  and uses the answer for each tree above it. In a chain of up to 100 operators it also asks for
+  each start, and stops if one is another.
 
 **Why no build tool:** the program is a few files that use only the JDK. A build tool for it would
 be a dependency to approve, pin and update, and it would add nothing that `javac` and `java` do not
@@ -230,16 +234,18 @@ D <start> <comment>                  a declaration that has a documentation comm
 ```
 
 - **The status** is `ok` when javac's parse reported no error for the file, `error` when it reported
-  one, `not-utf8`, `unreadable`, or `crashed` with the class of what javac threw.
+  one, `not-utf8`, `unreadable`, or `crashed:` and the class of what javac threw.
 - **The path** comes last, so a space in it needs no escape. A backslash, a line feed and a carriage
   return in it are escaped. For a hand-written input it is the file's name alone, so a recorded file
   is the same on every machine.
 - **Tokens and comments** are one sequence in the order of the file. The end of the file is not
   printed, but a comment that javac gives with it is printed like any other. The start and the end
   of a comment are `-` on a JDK that gives it no range, which is every JDK before 23.
-- **Trees** come in the order javac's own tree scanner of the public interface visits them, a tree
-  before what it holds, each with its depth. A tree that javac holds in two places is printed in
-  both.
+- **Trees** are printed for a file that javac accepts, or refuses only for its name, as "Accepted or
+  rejected" below has it. For any other, javac makes up trees for what it cannot read, and nothing
+  compares them. They come in the order javac's own tree scanner of the public interface visits
+  them, a tree before what it holds, each with its depth. A tree that javac holds in two places is
+  printed in both.
 - **A `D` record** is printed for each declaration that javac gives a documentation comment. The
   design document for where a comment belongs lists the kinds of declaration that can have one.
   `<start>` is the start of the declaration's tree, as its `N` record has it, and `<comment>` is
@@ -256,8 +262,9 @@ D <start> <comment>                  a declaration that has a documentation comm
   `ferrocup_java_syntax` gives a declaration must be the comment that holds that offset, and where
   there is no offset, the declaration must have one. The `D` records of a file come after its `N`
   records. A difference is listed like any other.
-- **The `J` record** has the vendor last, because a vendor's name can hold a space. It lets the
-  check refuse a JDK that is not the pinned build, and makes a recorded file say which JDK wrote it.
+- **The `J` record** has what the JDK's properties `java.runtime.version` and `java.vendor` say. The
+  vendor comes last, because its name can hold a space. It lets the check refuse a JDK that is not
+  the pinned build, and makes a recorded file say which JDK wrote it.
 - **The message of an error is not printed.** It is written for a person, and it changes between
   JDKs. The code, such as `compiler.err.expected`, is printed to help a person who reads a
   difference. The comparison does not use it, but for the one code named below.
@@ -324,17 +331,22 @@ javac's scanner gives a comment with the token that follows it, and gives the co
 follows with the end of the file. Run on files that end in a comment, the javac of each of the seven
 JDKs gave this:
 
-| The last thing in the file                                                                                                                                                         | What javac's scanner gives                                                                                                                                                                  |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A `/* */` or a `/** */` comment, with or without a line terminator after it                                                                                                        | The comment, on each of the seven                                                                                                                                                           |
-| A `//` comment with no line terminator after it                                                                                                                                    | No comment, on each of the seven. That is so when the comment is the whole file, when it follows code on its line and when it is empty. A `//` comment on the line before it is still given |
-| A `///` comment with no line terminator after it                                                                                                                                   | The comment, with the style `JAVADOC_LINE`, on javac 23, 25 and 27. No comment on javac 8, 11, 17 and 21, where it is a `//` comment                                                        |
-| A `//` comment, then one line feed or one carriage return that is the last character of the file                                                                                   | The comment on javac 17, 21, 23, 25 and 27. No comment on javac 8 and 11                                                                                                                    |
-| A `//` comment, then more than that: a carriage return and a line feed, two line feeds, a line feed and a space, a line terminator written as an escape, or a line feed and Ctrl-Z | The comment, on each of the seven                                                                                                                                                           |
+| The last thing in the file                                                  | What javac's scanner gives                                                                                                                                                                  |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A `/* */` or a `/** */` comment, with or without a line terminator after it | The comment, on each of the seven                                                                                                                                                           |
+| A `//` comment with no line terminator after it                             | No comment, on each of the seven. That is so when the comment is the whole file, when it follows code on its line and when it is empty. A `//` comment on the line before it is still given |
+| A `///` comment with no line terminator after it                            | The comment, with the style `JAVADOC_LINE`, on javac 23, 25 and 27. No comment on javac 8, 11, 17 and 21, where it is a `//` comment                                                        |
+| A `//` comment, then a line terminator, whatever follows it                 | The comment, on each of the seven                                                                                                                                                           |
 
 Ferrocup's lexer gives every one of these comments. The maintainer decided that Ferrocup drops no
-comment anywhere, so the two places where javac gives none are entries of the list of known
-differences below.
+comment anywhere, so the place where javac gives none is an entry of the list of known differences
+below.
+
+An earlier trial handed javac the text from memory, and found that the javac of JDK 8 and 11 gave no
+comment either where a single line feed or carriage return followed it. Given the file from the
+disk, the javac of every version from 8 to 27 gives that comment. The maintainer had decided that
+this would be an entry too. It is none, because javac reads files from a disk. _(Proposed; not yet
+approved by the maintainer.)_
 
 ### How trees are made comparable
 
@@ -413,8 +425,8 @@ Nothing inside the input names them, so an input can be any bytes at all, an emp
   accepted by the parse.
 - **An input that must hold a Unicode escape** is made by a script that builds the backslash, as the
   pitfall in [AGENTS.md](../../AGENTS.md#pitfalls) says.
-- **A recorded file is written only by the check,** with an option that asks for it. A change to one
-  is read line by line in review, and its change says why the old answer was wrong or what moved the
+- **A recorded file is written only by running javac,** with `just record-javac`. A change to one is
+  read line by line in review, and its change says why the old answer was wrong or what moved the
   JDK.
 
 ### The corpus and its list
@@ -532,7 +544,6 @@ The first entries this document expects, each to be confirmed when it is built:
 | `/**/`                                                                                                                                                                                                                                                                                                           | The maintainer decided that it is an empty `/* */` comment. javac gives it as a documentation comment                                                                                                                                                                 |
 | A documentation comment before a stray `;` at the very start of a file, from a version after 17 and no later than 21. The javac of JDK 8, 11 and 17 agrees with Ferrocup, so the entry does not apply there                                                                                                      | javac gives the comment to the class that follows. Ferrocup treats the `;` as it does in a class body, where the comment then documents nothing                                                                                                                       |
 | A `//` comment that runs to the end of the file with no line terminator, at every version. From Java 23 a `///` comment in that place is not part of the entry, because javac gives it                                                                                                                           | The maintainer decided that Ferrocup drops no comment. javac's scanner gives no such comment                                                                                                                                                                          |
-| A `//` comment followed by one line feed or one carriage return that is the last character of the file, at Java 8 and 11                                                                                                                                                                                         | The maintainer decided that Ferrocup drops no comment. The javac of those two versions gives no such comment, and the javac of each later version gives it                                                                                                            |
 | A construct that javac's parser accepts and Ferrocup's rejects: one entry for each row of the parser's version table whose last column says "Accepts", one for private methods of interfaces, which javac 8's own parser accepts, and one for each of the two places where a file's text shows a preview feature | The maintainer decided that Ferrocup's parser reports it wherever the file's text alone shows it. Each entry is recognized by the construct that Ferrocup's error names, and applies only when every error Ferrocup gives for the input is the error of such an entry |
 
 Three readings are not on the list, though a newer javac that acts as an older version differs on
@@ -591,6 +602,10 @@ and U+180E, which is the kind of difference the check exists to find.
 | `just javac-corpus` | Runs the comparison on the corpus, then makes the broken files and runs it on them                                 | The pinned JDK of each compared version, the corpus |
 | `just identifiers`  | Runs the check of the identifier tables                                                                            | A pinned JDK of each version                        |
 | `just doc-comments` | Runs the comparison of the documentation comment parsers with the JDK, which their design document describes       | The pinned JDK of each compared version, the corpus |
+
+`just record-javac` writes the recorded files. The recipes find each JDK in the environment, where
+GitHub's Java setup action leaves it: `JAVA_HOME_21_X64` or `JAVA_HOME_21_ARM64` has the folder of
+the JDK for Java 21. _(Proposed; not yet approved by the maintainer.)_
 
 The CI job for the comparison with javac runs on Linux alone. It runs on a pull request that changes
 the lexer, the parser, the tree, the comparing code, the program that drives javac, the list of the
@@ -672,6 +687,8 @@ the second review that one gets.
     24, 25 and 26 as well, and each refused it.
 - The behavior of a Corretto build of JDK 8, version 1.8.0_502, on which the three methods of
   `Character` were called for U+08A1 and U+180E.
+- The javac of each version from 8 to 27, a build of Eclipse Temurin or Azul Zulu, run as itself on
+  files on a disk: the first hand-written inputs, and files that end in a comment.
 - The behavior of git 2.54.0 on two repositories made on disk for this document.
 
 ## Open questions

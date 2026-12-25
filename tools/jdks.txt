@@ -1,0 +1,19 @@
+# The JDK that answers for each Java version, in a check that compares Ferrocup with a JDK: the
+# version, then what that build says of itself in its properties `java.runtime.version` and
+# `java.vendor`. A build is Eclipse Temurin where one exists, then Azul Zulu, then Amazon Corretto.
+# A check refuses any other build.
+8 1.8.0_514-b01 Temurin
+9 9.0.7.1+1 Azul Systems, Inc.
+11 11.0.32+9 Eclipse Adoptium
+14 14.0.2+12 Azul Systems, Inc.
+15 15.0.10+5-MTS Azul Systems, Inc.
+16 16.0.2+7 Eclipse Foundation
+17 17.0.21.1+2 Eclipse Adoptium
+20 20.0.2+9 Eclipse Adoptium
+21 21.0.13.1+2-LTS Eclipse Adoptium
+22 22.0.2+9 Eclipse Adoptium
+23 23.0.2+7 Eclipse Adoptium
+24 24.0.2+12 Eclipse Adoptium
+25 25.0.5.1+2-LTS Eclipse Adoptium
+26 26.0.2.1+1 Eclipse Adoptium
+27 27.0.1.1+4 Eclipse Adoptium

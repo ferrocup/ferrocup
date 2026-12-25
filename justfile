@@ -76,3 +76,115 @@ generate:
 check-generated:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar -- --check
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_unicode -- --check
+
+# The versions at which each hand-written input is compared with javac. An input may have more.
+compared_versions := "8 11 17 21 25 27"
+
+# Each JDK is found as GitHub's Java setup action leaves it: `JAVA_HOME_21_X64` or
+# `JAVA_HOME_21_ARM64` holds the folder of the JDK for Java 21. `tools/jdks.txt` has the builds.
+
+# Check that the recorded answers of javac are what the javac of each version gives, which needs JDKs
+javac: javac-answers
+    #!/bin/sh
+    set -eu
+    inputs=crates/ferrocup_java_parser/tests/javac
+    status=0
+    count=0
+    for fresh in target/javac/recorded/*.txt; do
+        name=$(basename "$fresh" .txt)
+        # An input that is gone may have left a file from an earlier run.
+        [ -e "$inputs/$name.java" ] || continue
+        count=$((count + 1))
+        diff -u "$inputs/$name.txt" "$fresh" || status=1
+    done
+    for recorded in "$inputs"/*.txt; do
+        if [ ! -e "${recorded%.txt}.java" ]; then
+            echo "$recorded has no input" >&2
+            status=1
+        fi
+    done
+    echo "$count inputs were compared with their recorded answers"
+    # A run that compared nothing has not passed.
+    [ "$count" -gt 0 ] || exit 1
+    exit "$status"
+
+# Record what javac gives for each input, and at more versions for one, as in `name "15 16"`
+record-javac input="" versions="": (javac-answers input versions)
+    #!/bin/sh
+    set -eu
+    inputs=crates/ferrocup_java_parser/tests/javac
+    for input in "$inputs"/*.java; do
+        name=$(basename "$input" .java)
+        cp "target/javac/recorded/$name.txt" "$inputs/$name.txt"
+    done
+
+# Each version's own javac reads the inputs, and target/javac/recorded gets one file for each input.
+[private]
+javac-answers input="" versions="":
+    #!/bin/sh
+    set -eu
+    inputs=crates/ferrocup_java_parser/tests/javac
+    out=target/javac
+    exported=--add-exports=jdk.compiler/com.sun.tools.javac
+    mkdir -p "$out/recorded"
+    for input in "$inputs"/*.java; do
+        : > "$out/recorded/$(basename "$input" .java).txt"
+    done
+    if [ -n "{{ input }}" ] && [ ! -e "$inputs/{{ input }}.java" ]; then
+        echo "$inputs/{{ input }}.java does not exist" >&2
+        exit 1
+    fi
+    for version in {{ compared_versions }} {{ versions }}; do
+        if ! grep -q "^$version " tools/jdks.txt; then
+            echo "tools/jdks.txt has no JDK for Java $version" >&2
+            exit 1
+        fi
+    done
+    while read -r version build; do
+        case $version in "" | "#"*) continue ;; esac
+        list=$out/inputs-$version
+        : > "$list"
+        for input in "$inputs"/*.java; do
+            name=$(basename "$input" .java)
+            wanted=" {{ compared_versions }} "
+            [ "$name" != "{{ input }}" ] || wanted="${wanted}{{ versions }} "
+            case $wanted in
+            *" $version "*) ;;
+            *) grep -qsx "V $version" "$inputs/$name.txt" || continue ;;
+            esac
+            echo "$name.java" >> "$list"
+        done
+        [ -s "$list" ] || continue
+        eval "jdk=\${JAVA_HOME_${version}_X64:-\${JAVA_HOME_${version}_ARM64:-}}"
+        if [ -z "$jdk" ]; then
+            echo "set JAVA_HOME_${version}_X64 or JAVA_HOME_${version}_ARM64 to a JDK $version" >&2
+            exit 1
+        fi
+        classes=$out/classes-$version
+        mkdir -p "$classes"
+        if [ "$version" -ge 27 ]; then range=range-27
+        elif [ "$version" -ge 23 ]; then range=range-23
+        else range=range-none
+        fi
+        if [ "$version" -eq 8 ]; then
+            set -- -cp "$classes:$jdk/lib/tools.jar"
+        else
+            set -- -cp "$classes" "$exported.api=ALL-UNNAMED" "$exported.parser=ALL-UNNAMED" \
+                "$exported.util=ALL-UNNAMED"
+        fi
+        "$jdk/bin/javac" "$@" -d "$classes" \
+            tools/javac/JavacAnswers.java "tools/javac/$range/CommentRange.java"
+        "$jdk/bin/java" "$@" JavacAnswers "$inputs" "$list" > "$out/answers-$version"
+        if [ "$(head -n 1 "$out/answers-$version")" != "J $build" ]; then
+            head -n 1 "$out/answers-$version" >&2
+            echo "is not the JDK $version of tools/jdks.txt, which is: $build" >&2
+            exit 1
+        fi
+        # The records of the JDK and of the version stand before those of each input.
+        awk -v out="$out/recorded/" '
+            NR <= 2 { head = head $0 "\n"; next }
+            /^F / { file = $3; sub(/java$/, "txt", file); printf "%s", head >> (out file) }
+            { print >> (out file) }
+        ' "$out/answers-$version"
+        echo "Java $version: $(wc -l < "$list" | tr -d ' ') inputs"
+    done < tools/jdks.txt

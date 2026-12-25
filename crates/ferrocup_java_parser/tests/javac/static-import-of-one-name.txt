@@ -1,0 +1,49 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error static-import-of-one-name.java
+E 15 15 15 compiler.err.expected
+E 16 16 16 compiler.err.premature.eof
+T 0 6 IMPORT
+T 7 13 STATIC
+T 14 15 IDENTIFIER
+T 15 16 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error static-import-of-one-name.java
+E 15 15 15 compiler.err.expected
+T 0 6 IMPORT
+T 7 13 STATIC
+T 14 15 IDENTIFIER
+T 15 16 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error static-import-of-one-name.java
+E 15 15 15 compiler.err.expected
+T 0 6 IMPORT
+T 7 13 STATIC
+T 14 15 IDENTIFIER
+T 15 16 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error static-import-of-one-name.java
+E 15 15 15 compiler.err.expected
+T 0 6 IMPORT
+T 7 13 STATIC
+T 14 15 IDENTIFIER
+T 15 16 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error static-import-of-one-name.java
+E 15 15 15 compiler.err.expected
+T 0 6 IMPORT
+T 7 13 STATIC
+T 14 15 IDENTIFIER
+T 15 16 SEMI
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error static-import-of-one-name.java
+E 15 15 15 compiler.err.expected
+T 0 6 IMPORT
+T 7 13 STATIC
+T 14 15 IDENTIFIER
+T 15 16 SEMI

@@ -1,0 +1,60 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error module-import-of-a-module-named-module.java
+E 13 13 13 compiler.err.expected
+T 0 6 IMPORT
+T 7 13 IDENTIFIER
+T 14 20 IDENTIFIER
+T 20 21 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error module-import-of-a-module-named-module.java
+E 13 13 13 compiler.err.expected
+T 0 6 IMPORT
+T 7 13 IDENTIFIER
+T 14 20 IDENTIFIER
+T 20 21 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error module-import-of-a-module-named-module.java
+E 13 13 13 compiler.err.expected
+T 0 6 IMPORT
+T 7 13 IDENTIFIER
+T 14 20 IDENTIFIER
+T 20 21 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error module-import-of-a-module-named-module.java
+E 13 13 13 compiler.err.expected
+T 0 6 IMPORT
+T 7 13 IDENTIFIER
+T 14 20 IDENTIFIER
+T 20 21 SEMI
+J 24.0.2+12 Eclipse Adoptium
+V 24
+F error module-import-of-a-module-named-module.java
+E 7 7 7 compiler.err.preview.feature.disabled.plural
+T 0 6 IMPORT
+T 7 13 IDENTIFIER
+T 14 20 IDENTIFIER
+T 20 21 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok module-import-of-a-module-named-module.java
+T 0 6 IMPORT
+T 7 13 IDENTIFIER
+T 14 20 IDENTIFIER
+T 20 21 SEMI
+N 0 0 21 COMPILATION_UNIT
+N 1 0 21 IMPORT
+N 2 14 20 IDENTIFIER
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok module-import-of-a-module-named-module.java
+T 0 6 IMPORT
+T 7 13 IDENTIFIER
+T 14 20 IDENTIFIER
+T 20 21 SEMI
+N 0 0 21 COMPILATION_UNIT
+N 1 0 21 IMPORT
+N 2 14 20 IDENTIFIER

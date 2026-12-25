@@ -1,0 +1,30 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error word-alone.java
+E - 1 0 compiler.err.premature.eof
+T 0 1 IDENTIFIER
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error word-alone.java
+E - 1 0 compiler.err.premature.eof
+T 0 1 IDENTIFIER
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error word-alone.java
+E - 1 0 compiler.err.premature.eof
+T 0 1 IDENTIFIER
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error word-alone.java
+E 0 1 0 compiler.err.premature.eof
+T 0 1 IDENTIFIER
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error word-alone.java
+E 0 1 0 compiler.err.premature.eof
+T 0 1 IDENTIFIER
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error word-alone.java
+E 0 1 0 compiler.err.premature.eof
+T 0 1 IDENTIFIER

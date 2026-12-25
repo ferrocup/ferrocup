@@ -1,0 +1,66 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error missing-semicolon.java
+E 9 9 9 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 10 16 IMPORT
+T 17 18 IDENTIFIER
+T 18 19 DOT
+T 19 20 IDENTIFIER
+T 20 21 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error missing-semicolon.java
+E 9 9 9 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 10 16 IMPORT
+T 17 18 IDENTIFIER
+T 18 19 DOT
+T 19 20 IDENTIFIER
+T 20 21 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error missing-semicolon.java
+E 9 9 9 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 10 16 IMPORT
+T 17 18 IDENTIFIER
+T 18 19 DOT
+T 19 20 IDENTIFIER
+T 20 21 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error missing-semicolon.java
+E 9 9 9 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 10 16 IMPORT
+T 17 18 IDENTIFIER
+T 18 19 DOT
+T 19 20 IDENTIFIER
+T 20 21 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error missing-semicolon.java
+E 9 9 9 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 10 16 IMPORT
+T 17 18 IDENTIFIER
+T 18 19 DOT
+T 19 20 IDENTIFIER
+T 20 21 SEMI
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error missing-semicolon.java
+E 9 9 9 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 10 16 IMPORT
+T 17 18 IDENTIFIER
+T 18 19 DOT
+T 19 20 IDENTIFIER
+T 20 21 SEMI

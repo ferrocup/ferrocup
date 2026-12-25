@@ -1,0 +1,54 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error star-in-a-package.java
+E 10 10 10 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 DOT
+T 10 11 STAR
+T 11 12 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error star-in-a-package.java
+E 10 10 10 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 DOT
+T 10 11 STAR
+T 11 12 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error star-in-a-package.java
+E 10 10 10 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 DOT
+T 10 11 STAR
+T 11 12 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error star-in-a-package.java
+E 10 10 10 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 DOT
+T 10 11 STAR
+T 11 12 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error star-in-a-package.java
+E 10 10 10 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 DOT
+T 10 11 STAR
+T 11 12 SEMI
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error star-in-a-package.java
+E 10 10 10 compiler.err.expected
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 DOT
+T 10 11 STAR
+T 11 12 SEMI

@@ -1,0 +1,83 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error text-blocks.java
+E - 0 0 compiler.err.expected3
+E 2 2 2 compiler.err.unclosed.str.lit
+E - 8 8 compiler.err.expected3
+E 26 26 26 compiler.err.illegal.char
+E 33 33 33 compiler.err.illegal.esc.char
+E 35 35 35 compiler.err.illegal.esc.char
+E 29 29 29 compiler.err.unclosed.str.lit
+E 38 38 38 compiler.err.unclosed.str.lit
+T 0 2 STRINGLITERAL
+T 2 3 ERROR
+T 6 7 IDENTIFIER
+T 8 11 STRINGLITERAL
+T 14 16 STRINGLITERAL
+T 16 19 STRINGLITERAL
+T 19 21 STRINGLITERAL
+T 24 25 IDENTIFIER
+T 26 27 ERROR
+T 27 29 STRINGLITERAL
+T 29 35 ERROR
+T 36 38 STRINGLITERAL
+T 38 39 ERROR
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error text-blocks.java
+E - 0 0 compiler.err.expected3
+E 2 2 2 compiler.err.unclosed.str.lit
+E 26 26 26 compiler.err.illegal.char
+E 33 33 33 compiler.err.illegal.esc.char
+E 35 35 35 compiler.err.illegal.esc.char
+E 29 29 29 compiler.err.unclosed.str.lit
+E 38 38 38 compiler.err.unclosed.str.lit
+T 0 2 STRINGLITERAL
+T 2 3 ERROR
+T 6 7 IDENTIFIER
+T 8 11 STRINGLITERAL
+T 14 16 STRINGLITERAL
+T 16 19 STRINGLITERAL
+T 19 21 STRINGLITERAL
+T 24 25 IDENTIFIER
+T 26 27 ERROR
+T 27 29 STRINGLITERAL
+T 29 35 ERROR
+T 36 38 STRINGLITERAL
+T 38 39 ERROR
+J 14.0.2+12 Azul Systems, Inc.
+V 14
+F error text-blocks.java
+E 0 0 0 compiler.err.preview.feature.disabled.plural
+T 0 17 STRINGLITERAL
+T 18 39 STRINGLITERAL
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F error text-blocks.java
+E - 0 0 compiler.err.expected3
+T 0 17 STRINGLITERAL
+T 18 39 STRINGLITERAL
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error text-blocks.java
+E - 0 0 compiler.err.expected4
+T 0 17 STRINGLITERAL
+T 18 39 STRINGLITERAL
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error text-blocks.java
+E 0 0 0 compiler.err.expected4
+T 0 17 STRINGLITERAL
+T 18 39 STRINGLITERAL
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error text-blocks.java
+E 0 0 0 compiler.err.class.method.or.field.expected
+T 0 17 STRINGLITERAL
+T 18 39 STRINGLITERAL
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error text-blocks.java
+E 0 0 0 compiler.err.class.method.or.field.expected
+T 0 17 STRINGLITERAL
+T 18 39 STRINGLITERAL

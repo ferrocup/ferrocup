@@ -1,0 +1,42 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok semicolons-alone.java
+T 0 1 SEMI
+T 1 2 SEMI
+N 0 0 2 COMPILATION_UNIT
+N 1 0 1 EMPTY_STATEMENT
+N 1 1 2 EMPTY_STATEMENT
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok semicolons-alone.java
+T 0 1 SEMI
+T 1 2 SEMI
+N 0 0 2 COMPILATION_UNIT
+N 1 0 1 EMPTY_STATEMENT
+N 1 1 2 EMPTY_STATEMENT
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok semicolons-alone.java
+T 0 1 SEMI
+T 1 2 SEMI
+N 0 0 2 COMPILATION_UNIT
+N 1 0 1 EMPTY_STATEMENT
+N 1 1 2 EMPTY_STATEMENT
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok semicolons-alone.java
+T 0 1 SEMI
+T 1 2 SEMI
+N 0 0 2 COMPILATION_UNIT
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok semicolons-alone.java
+T 0 1 SEMI
+T 1 2 SEMI
+N 0 0 2 COMPILATION_UNIT
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok semicolons-alone.java
+T 0 1 SEMI
+T 1 2 SEMI
+N 0 0 2 COMPILATION_UNIT

@@ -1,0 +1,124 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error ctrl-z-in-the-middle.java
+E 11 11 11 compiler.err.illegal.char
+E - 20 19 compiler.err.expected3
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 11 12 ERROR
+T 12 18 IMPORT
+T 19 20 IDENTIFIER
+T 20 21 DOT
+T 21 22 IDENTIFIER
+T 22 23 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error ctrl-z-in-the-middle.java
+E 11 11 11 compiler.err.illegal.char
+E - 20 19 compiler.err.expected3
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 11 12 ERROR
+T 12 18 IMPORT
+T 19 20 IDENTIFIER
+T 20 21 DOT
+T 21 22 IDENTIFIER
+T 22 23 SEMI
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F error ctrl-z-in-the-middle.java
+E 11 11 11 compiler.err.illegal.char
+E - 20 19 compiler.err.expected3
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 11 12 ERROR
+T 12 18 IMPORT
+T 19 20 IDENTIFIER
+T 20 21 DOT
+T 21 22 IDENTIFIER
+T 22 23 SEMI
+J 16.0.2+7 Eclipse Foundation
+V 16
+F ok ctrl-z-in-the-middle.java
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+N 0 0 11 COMPILATION_UNIT
+N 1 0 11 IMPORT
+N 2 7 10 MEMBER_SELECT
+N 3 7 8 IDENTIFIER
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok ctrl-z-in-the-middle.java
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+N 0 0 11 COMPILATION_UNIT
+N 1 0 11 IMPORT
+N 2 7 10 MEMBER_SELECT
+N 3 7 8 IDENTIFIER
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok ctrl-z-in-the-middle.java
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+N 0 0 11 COMPILATION_UNIT
+N 1 0 11 IMPORT
+N 2 7 10 MEMBER_SELECT
+N 3 7 8 IDENTIFIER
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok ctrl-z-in-the-middle.java
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+N 0 0 11 COMPILATION_UNIT
+N 1 0 11 IMPORT
+N 2 7 10 MEMBER_SELECT
+N 3 7 8 IDENTIFIER
+J 26.0.2.1+1 Eclipse Adoptium
+V 26
+F ok ctrl-z-in-the-middle.java
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+N 0 0 11 COMPILATION_UNIT
+N 1 0 11 IMPORT
+N 2 7 10 MEMBER_SELECT
+N 3 7 8 IDENTIFIER
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error ctrl-z-in-the-middle.java
+E 11 11 11 compiler.err.illegal.char
+E 19 20 19 compiler.err.class.method.or.field.expected
+T 0 6 IMPORT
+T 7 8 IDENTIFIER
+T 8 9 DOT
+T 9 10 IDENTIFIER
+T 10 11 SEMI
+T 11 12 ERROR
+T 12 18 IMPORT
+T 19 20 IDENTIFIER
+T 20 21 DOT
+T 21 22 IDENTIFIER
+T 22 23 SEMI

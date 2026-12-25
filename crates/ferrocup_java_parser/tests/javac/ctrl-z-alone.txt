@@ -1,0 +1,32 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok ctrl-z-alone.java
+N 0 2 0 COMPILATION_UNIT
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok ctrl-z-alone.java
+N 0 2 0 COMPILATION_UNIT
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F ok ctrl-z-alone.java
+N 0 2 0 COMPILATION_UNIT
+J 16.0.2+7 Eclipse Foundation
+V 16
+F ok ctrl-z-alone.java
+N 0 1 0 COMPILATION_UNIT
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok ctrl-z-alone.java
+N 0 1 0 COMPILATION_UNIT
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok ctrl-z-alone.java
+N 0 1 0 COMPILATION_UNIT
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok ctrl-z-alone.java
+N 0 1 0 COMPILATION_UNIT
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok ctrl-z-alone.java
+N 0 1 0 COMPILATION_UNIT

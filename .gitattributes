@@ -1,2 +1,5 @@
 # Text has LF line endings on every platform, in the repository and in a checkout.
 * text=auto eol=lf
+
+# These files are compared byte for byte, line endings included.
+crates/ferrocup_java_parser/tests/javac/*.java -text
