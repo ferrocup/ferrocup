@@ -89,6 +89,12 @@ pub(crate) enum Difference {
     /// `case a<b>[] c:`. JLS 14.30.1 has both. The javac of Java 21 to 23 refuses the first, and that of
     /// Java 21 to 26 the second, unless a modifier comes before the type.
     TypeOfAPatternInALabel,
+    /// A primitive type after `instanceof`, which is the syntax of a preview feature (JEP 532). javac's parser
+    /// reads it at every version, or from Java 16 with a name after it, and refuses it later.
+    PrimitiveTypeTest,
+    /// A pattern in a label with a primitive type, which is the same feature. javac's parser reads it from
+    /// Java 21.
+    PrimitivePatternInSwitch,
     /// `null` in a label (JLS 14.11.1). javac's parser takes it at every version, and it is refused
     /// after parsing before Java 21.
     CaseNull,
@@ -145,6 +151,8 @@ impl Difference {
         Self::ConstantLikeAPattern,
         Self::TypeOfAPatternInALabel,
         Self::CaseNull,
+        Self::PrimitiveTypeTest,
+        Self::PrimitivePatternInSwitch,
         Self::InferredWithAnnotatedBrackets,
         Self::BracketsAfterALambdaParameter,
         Self::CountOfBackslashes,
@@ -181,6 +189,8 @@ impl Difference {
             Self::ConstantLikeAPattern => "constant-like-a-pattern",
             Self::TypeOfAPatternInALabel => "type-of-a-pattern-in-a-label",
             Self::CaseNull => "case-null",
+            Self::PrimitiveTypeTest => "primitive-type-test",
+            Self::PrimitivePatternInSwitch => "primitive-pattern-in-a-switch",
             Self::InferredWithAnnotatedBrackets => "inferred-with-annotated-brackets",
             Self::BracketsAfterALambdaParameter => "brackets-after-a-lambda-parameter",
             Self::CountOfBackslashes => "count-of-backslashes",
@@ -279,6 +289,11 @@ impl Difference {
             Self::EmptyStringWithEscapedQuote => {
                 &[("empty-string-with-an-escaped-quote", 13..=14, 1)]
             }
+            Self::PrimitiveTypeTest => &[
+                ("primitive-type-test", 8..=27, 1),
+                ("primitive-type-test-with-a-name", 16..=27, 1),
+            ],
+            Self::PrimitivePatternInSwitch => &[("primitive-pattern-in-a-label", 21..=27, 1)],
             Self::LambdaInLabel
             | Self::CallInALabel
             | Self::ComparisonInALabel

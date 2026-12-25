@@ -19,7 +19,7 @@ use ferrocup_text::{Offset, SourceText, TextRange};
 use crate::errors::{Expected, Found, Rule, SyntaxError, SyntaxErrorKind};
 use crate::events::Event;
 use crate::tokens::{Commas, Tokens};
-use crate::{Construct, NESTING_LIMIT};
+use crate::{Construct, NESTING_LIMIT, PreviewConstruct};
 
 pub(crate) struct Parser {
     text: Arc<SourceText>,
@@ -29,6 +29,8 @@ pub(crate) struct Parser {
     errors: Vec<SyntaxError>,
     /// The constructs that are reported as newer than the file's version.
     newer: Vec<Construct>,
+    /// The constructs of preview features that are reported.
+    previews: Vec<PreviewConstruct>,
     /// Where the lexer's errors that are reported are, but for those before the next token.
     lex_errors: Peekable<IntoIter<TextRange>>,
     /// The end of the last token that was read.
@@ -96,6 +98,7 @@ impl Parser {
             events: Vec::new(),
             errors,
             newer,
+            previews: Vec::new(),
             lex_errors: reported.into_iter().peekable(),
             previous_end: Offset::default(),
             previous: None,
@@ -419,6 +422,15 @@ impl Parser {
     /// Reports code that the grammar reads and a rule forbids.
     pub(crate) fn invalid(&mut self, range: TextRange, rule: Rule) {
         self.report(range, SyntaxErrorKind::Invalid(rule));
+    }
+
+    /// Reports the syntax of a preview feature at the next token, once in a file.
+    pub(crate) fn preview(&mut self, construct: PreviewConstruct) {
+        if !self.previews.contains(&construct)
+            && self.report(self.range(), SyntaxErrorKind::Preview { construct })
+        {
+            self.previews.push(construct);
+        }
     }
 
     /// Reports a construct that the file's version does not have, unless it was reported before. The

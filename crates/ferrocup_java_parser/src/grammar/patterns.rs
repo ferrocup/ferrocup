@@ -1,15 +1,15 @@
 //! Patterns (JLS 14.30), and whether one starts at a token.
 
-use ferrocup_java_syntax::{SyntaxKind, TokenSet};
+use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
 
 use super::annotations::annotations_end;
 use super::declarations::{MODIFIERS, modifiers};
 use super::members::unnamed_variable;
 use super::types::{at_type, restricted_type_name, scan_type, type_, unchecked_type};
 use super::{Items, bracketed, name_part};
-use crate::Construct;
 use crate::errors::{Expected, Rule};
 use crate::parser::Parser;
+use crate::{Construct, PreviewConstruct};
 
 /// What comes after the type of a pattern: its name, or the `(` of a record pattern.
 const AFTER_TYPE: TokenSet = TokenSet::new(&[
@@ -24,12 +24,16 @@ pub(crate) fn type_test(parser: &mut Parser) {
     let is_pattern = has_modifier(parser, 0, start)
         || scan_type(parser, start).is_some_and(|end| parser.nth_at_set(end, AFTER_TYPE));
     if !is_pattern {
+        if at_primitive_type(parser, 0) {
+            parser.preview(PreviewConstruct::PrimitiveTypeTest);
+        }
         if type_(parser).is_none() {
             parser.missing(Expected::Type);
         }
         return;
     }
-    if !is_record(parser) {
+    // A primitive type is an error of its own, at every version.
+    if !is_record(parser) && !at_primitive_type(parser, start) {
         parser.needs_version(Construct::PatternAfterInstanceof);
     }
     pattern(parser, Place::AfterInstanceof);
@@ -37,7 +41,8 @@ pub(crate) fn type_test(parser: &mut Parser) {
 
 /// A pattern in a label of a `switch` (JLS 14.11.1). [`at_pattern`] says yes.
 pub(crate) fn switch_pattern(parser: &mut Parser) {
-    if !is_record(parser) {
+    let is_primitive = at_primitive_type(parser, modifiers_end(parser, 0));
+    if !is_record(parser) && !is_primitive {
         parser.needs_version(Construct::PatternInSwitch);
     }
     pattern(parser, Place::InLabel);
@@ -72,6 +77,14 @@ fn pattern(parser: &mut Parser, place: Place) {
         node.finish(parser, SyntaxKind::UnnamedPattern);
         return;
     }
+    if at_primitive_type(parser, 0) {
+        match place {
+            Place::AfterInstanceof => parser.preview(PreviewConstruct::PrimitiveTypeTest),
+            Place::InLabel => parser.preview(PreviewConstruct::PrimitivePatternInSwitch),
+            // A component of a primitive type is no sign of the feature (JLS 14.30.3).
+            Place::InRecord => {}
+        }
+    }
     let is_var =
         place == Place::InRecord && restricted_type_name(parser) == Some(SyntaxKind::VarKw);
     let has_type = if is_var && !parser.nth_at(1, SyntaxKind::LBracket) && !is_class(parser) {
@@ -94,6 +107,14 @@ fn pattern(parser: &mut Parser, place: Place) {
         parser.missing(Expected::Name);
     }
     node.finish(parser, SyntaxKind::TypePattern);
+}
+
+/// Whether a primitive type, with any annotations before it, starts at a token. Its arrays are none.
+fn at_primitive_type(parser: &Parser, first: usize) -> bool {
+    let word = annotations_end(parser, first);
+    parser.nth_at_set(word, token_sets::PRIMITIVE_TYPE_KEYWORD)
+        && !parser.nth_at(word + 1, SyntaxKind::Dot)
+        && scan_type(parser, first) == Some(word + 1)
 }
 
 /// Whether the word that is next is the name of a class with something after it.

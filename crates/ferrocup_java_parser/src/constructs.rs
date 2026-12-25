@@ -105,6 +105,26 @@ impl Construct {
     }
 }
 
+/// The syntax of a preview feature, where a file's text alone shows it. No Java version has it for good, and
+/// Ferrocup supports none. The features are those of the newest version: primitive types in patterns,
+/// `instanceof` and `switch` (JEP 532).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewConstruct {
+    /// `a instanceof int` or `a instanceof int b`.
+    PrimitiveTypeTest,
+    /// `case int a:`.
+    PrimitivePatternInSwitch,
+}
+
+impl fmt::Display for PreviewConstruct {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::PrimitiveTypeTest => "a primitive type after `instanceof`",
+            Self::PrimitivePatternInSwitch => "a primitive type in a pattern of a `switch`",
+        })
+    }
+}
+
 impl From<NewerToken> for Construct {
     fn from(token: NewerToken) -> Self {
         match token {

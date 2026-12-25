@@ -8,7 +8,7 @@ use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
-use crate::Construct;
+use crate::{Construct, PreviewConstruct};
 
 /// Something wrong with the syntax of a file, and where it is.
 ///
@@ -42,6 +42,12 @@ pub enum SyntaxErrorKind {
         construct: Construct,
         /// The first Java version that has it.
         version: JavaVersion,
+    },
+    /// The syntax of a preview feature, at every Java version. Each construct is reported once in a file, at its
+    /// first use.
+    Preview {
+        /// What it is.
+        construct: PreviewConstruct,
     },
     /// The code is nested deeper than [`NESTING_LIMIT`](crate::NESTING_LIMIT). Nothing after this
     /// place is read.
@@ -226,6 +232,10 @@ impl fmt::Display for SyntaxErrorKind {
             Self::NeedsVersion { construct, version } => {
                 write!(f, "{construct} needs Java {version}")
             }
+            Self::Preview { construct } => write!(
+                f,
+                "{construct} is a preview feature, which Ferrocup does not support"
+            ),
             Self::TooDeep => f.write_str("this code is nested too deeply for Ferrocup to read"),
             Self::Invalid(rule) => rule.fmt(f),
         }
@@ -388,6 +398,18 @@ mod tests {
                     version: JavaVersion::JAVA_25,
                 },
                 "a module import needs Java 25",
+            ),
+            (
+                SyntaxErrorKind::Preview {
+                    construct: PreviewConstruct::PrimitiveTypeTest,
+                },
+                "a primitive type after `instanceof` is a preview feature, which Ferrocup does not support",
+            ),
+            (
+                SyntaxErrorKind::Preview {
+                    construct: PreviewConstruct::PrimitivePatternInSwitch,
+                },
+                "a primitive type in a pattern of a `switch` is a preview feature, which Ferrocup does not support",
             ),
             (
                 SyntaxErrorKind::TooDeep,

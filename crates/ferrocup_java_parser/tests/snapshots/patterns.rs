@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 
 use expect_test::{Expect, expect};
+use ferrocup_java_parser::{Construct, SyntaxErrorKind};
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind};
 use ferrocup_java_version::JavaVersion;
 
@@ -341,6 +342,52 @@ fn a_pattern_in_a_label_is_read_so_at_every_version() {
             let tree = parsed(&text, version).tree;
             let is_pattern = shape(SyntaxElement::Node(tree.root())).contains("Pattern(");
             assert!(is_pattern, "{label} at {version}");
+        }
+    }
+}
+
+#[test]
+fn a_primitive_type_is_a_preview_feature_at_every_version() {
+    for (test, kinds) in [
+        ("a instanceof int", "PrimitiveTypeTest"),
+        ("a instanceof @B int", "PrimitiveTypeTest"),
+        ("a instanceof int b", "PrimitiveTypeTest"),
+        (
+            "a instanceof final int b && c instanceof long d",
+            "PrimitiveTypeTest",
+        ),
+        (
+            "switch (a) { case int b -> 1; case long c -> 2; }",
+            "PrimitivePatternInSwitch",
+        ),
+        (
+            "switch (a) { case @B int b when c -> 1; }",
+            "PrimitivePatternInSwitch",
+        ),
+        ("a instanceof int[]", ""),
+        ("a instanceof int[] b", ""),
+        ("a instanceof B(int c)", ""),
+        ("switch (a) { case int[] b -> 1; }", ""),
+        ("switch (a) { case B(int c) -> 1; }", ""),
+    ] {
+        let text = format!("class A {{ Object a = {test}; }}");
+        for version in JavaVersion::all() {
+            let errors = parsed(&text, version).errors.into_iter();
+            let errors = errors.filter_map(|error| match error.kind {
+                // An array of a primitive type is of a feature that a version has.
+                SyntaxErrorKind::NeedsVersion { construct, .. } => (construct
+                    != Construct::SwitchExpression
+                    && construct != Construct::SwitchRule
+                    && !kinds.is_empty())
+                .then(|| format!("{construct:?}")),
+                SyntaxErrorKind::Preview { construct } => Some(format!("{construct:?}")),
+                _ => panic!("{error:?}"),
+            });
+            assert_eq!(
+                errors.collect::<Vec<_>>().join(" "),
+                kinds,
+                "{test} at {version}"
+            );
         }
     }
 }

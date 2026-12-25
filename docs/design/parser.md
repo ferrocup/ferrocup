@@ -563,9 +563,10 @@ Ferrocup's does not. Each such case is written down as a difference from javac's
 
 The error is `Preview`, a kind of its own. It says that the construct is a preview feature, and that
 Ferrocup does not support preview features. It names no version, because a preview feature belongs
-to none. Java 27 has one preview feature, primitive types in patterns, `instanceof` and `switch`
-(JEP 532, and section 1.5.2 of the Java Language Specification for Java 27). A file's text shows it
-in two places:
+to none. It is reported once in a file for each of the two places below, as `NeedsVersion` is, and
+stands instead of it. Java 27 has one preview feature, primitive types in patterns, `instanceof` and
+`switch` (JEP 532, and section 1.5.2 of the Java Language Specification for Java 27). A file's text
+shows it in two places:
 
 - a primitive type after `instanceof`, with a variable or without, as in `o instanceof int i`;
 - a type pattern with a primitive type as a `case` label, as in `case int i ->`.
@@ -591,7 +592,7 @@ pub enum SyntaxErrorKind {
     Lex(LexErrorKind),                                   // what the lexer found
     Expected { expected: Expected, found: Option<Found> },
     NeedsVersion { construct: Construct, version: JavaVersion },
-    Preview { construct: Construct },                    // the syntax of a preview feature
+    Preview { construct: PreviewConstruct },                    // the syntax of a preview feature
     TooDeep,                                             // the nesting limit
     Invalid(Rule),                                       // a rule javac's parser enforces
 }

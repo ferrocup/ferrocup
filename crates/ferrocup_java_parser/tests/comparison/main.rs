@@ -29,7 +29,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ferrocup_java_lexer::{LexErrorKind, lex};
-use ferrocup_java_parser::{Construct, Rule, SyntaxError, SyntaxErrorKind, parse};
+use ferrocup_java_parser::{
+    Construct, PreviewConstruct, Rule, SyntaxError, SyntaxErrorKind, parse,
+};
 use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
@@ -340,6 +342,10 @@ fn listed(error: &SyntaxError) -> Option<Difference> {
         SyntaxErrorKind::Invalid(Rule::OperatorAfterTypeTest) => {
             Some(Difference::OperatorAfterTypeTest)
         }
+        SyntaxErrorKind::Preview { construct } => Some(match construct {
+            PreviewConstruct::PrimitiveTypeTest => Difference::PrimitiveTypeTest,
+            PreviewConstruct::PrimitivePatternInSwitch => Difference::PrimitivePatternInSwitch,
+        }),
         SyntaxErrorKind::NeedsVersion { construct, .. } => match construct {
             Construct::InferredAnonymousClass => Some(Difference::InferredAnonymousClass),
             Construct::StatementBeforeConstructorCall => {
