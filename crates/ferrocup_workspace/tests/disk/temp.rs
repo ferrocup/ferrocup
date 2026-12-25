@@ -70,6 +70,17 @@ impl Temp {
         link
     }
 
+    /// Makes a pipe that nothing writes to.
+    #[cfg(unix)]
+    pub(crate) fn pipe(&self, name: &str) -> FilePath {
+        let path = self.path(name);
+        let made = std::process::Command::new("mkfifo")
+            .arg(path.as_path())
+            .status();
+        assert!(made.unwrap().success());
+        path
+    }
+
     /// A workspace whose current folder is this one, and that looks into no folder above it.
     pub(crate) fn workspace(&self) -> Workspace {
         Workspace::new(Some(self.path(""))).looking_no_higher_than(self.path(""))
@@ -105,7 +116,7 @@ impl Without {
         fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
         let without = Self { path, before };
         let is_held_back = if without.path.is_dir() {
-            fs::read_dir(&without.path).is_err()
+            fs::read_dir(&without.path).is_err() || fs::metadata(without.path.join(".")).is_err()
         } else {
             fs::File::open(&without.path).is_err()
         };

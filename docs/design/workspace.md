@@ -195,6 +195,12 @@ A walk yields files in the order it meets them. The order is not sorted and noth
 it. A file that two named paths reach by the same absolute text is yielded once. A folder that
 cannot be listed is an error for that folder, and the walk goes on.
 
+Where a `ferrocup.toml`, a `.gitignore` file or a folder above cannot be read, nothing can be said
+about the entries of a folder. The walk then gives that one error for each file and each folder in
+it, as `facts` does for a named one, also where the name is not a Java file's. It does not enter
+those folders, because the file that could not be read may leave them out. A caller can show equal
+errors once. Proposed; not yet approved by the maintainer.
+
 A path that no `ferrocup.toml` applies to cannot be judged by its `include`, and neither can a path
 under a `ferrocup.toml` with an error. The default of `include` is used then, for a walk and for a
 named file alike, so that each Java file there is given with the fact that it has no settings, and

@@ -10,3 +10,4 @@ mod gitignore;
 mod read;
 mod settings;
 mod temp;
+mod walk;

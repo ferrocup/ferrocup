@@ -3,6 +3,7 @@
 //! A path is text here. Nothing asks the file system about it, so a link in a path is never replaced
 //! by where it leads, and a path where nothing is has the same form as one where something is.
 
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf, Prefix};
 
 use ferrocup_config::{Kind, TextPath};
@@ -61,6 +62,11 @@ impl FilePath {
     /// first the path itself when it is a folder.
     pub(crate) fn folders(&self, kind: Kind) -> impl Iterator<Item = &Path> {
         self.0.ancestors().skip(usize::from(kind == Kind::File))
+    }
+
+    /// The path of an entry that was listed in this folder.
+    pub(crate) fn entry(&self, name: &OsStr) -> Self {
+        Self(self.0.join(name))
     }
 
     fn without_dots(absolute: &Path) -> Self {

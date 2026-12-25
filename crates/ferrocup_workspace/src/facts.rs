@@ -9,7 +9,7 @@ use ferrocup_config::{
 };
 use ferrocup_text::{SourceText, TextError};
 
-use crate::disk::{self, Entry, NotRead};
+use crate::disk::{self, Entry, Listed, ListedKind, NotRead};
 use crate::folders::{Folder, Names};
 use crate::path::FilePath;
 use crate::workspace::Workspace;
@@ -21,13 +21,13 @@ pub const FERROCUP_TOML: &str = "ferrocup.toml";
 pub const GITIGNORE: &str = ".gitignore";
 
 /// The name of the entry that makes a folder the root of what is in it.
-const GIT: &str = ".git";
+pub(crate) const GIT: &str = ".git";
 
 /// Why a path has no settings when no `ferrocup.toml` applies to it.
 static NO_FILE: NoSettings = NoSettings::NoFile;
 
 /// What applies to a path, or to every entry of one folder.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Place<'a> {
     /// The folder of the `ferrocup.toml` that applies, and what that file sets.
     settings: Option<(&'a Folder, &'a Result<Settings, NoSettings>)>,
@@ -37,7 +37,7 @@ pub(crate) struct Place<'a> {
 
 impl<'a> Place<'a> {
     /// The facts of `path`, which this is the place of.
-    fn facts(&self, path: &FilePath, kind: Kind) -> PathFacts<'a> {
+    pub(crate) fn facts(&self, path: &FilePath, kind: Kind) -> PathFacts<'a> {
         let applies = self
             .settings
             .and_then(|(folder, settings)| Some((&folder.matched, settings.as_ref().ok()?)));
@@ -65,6 +65,35 @@ impl Workspace {
         // A folder's own `.gitignore` file says nothing about the folder.
         let place = self.place(self.upward(path, kind), self.upward(path, Kind::File))?;
         Ok(place.facts(path, kind))
+    }
+
+    /// What applies to every entry of `folder`.
+    pub(crate) fn place_of_entries(&self, folder: &FilePath) -> Result<Place<'_>, FactsError> {
+        let folders = || self.upward(folder, Kind::Folder);
+        self.place(folders(), folders())
+    }
+
+    /// Keeps which names `folder` holds, as a whole listing of it says.
+    pub(crate) fn keep_names(&self, folder: &FilePath, listed: &[Listed]) {
+        // One that can be listed and not entered is an error when it is asked for the names. That
+        // must not depend on whether a walk came first.
+        if !disk::can_be_entered(folder.as_path()) {
+            return;
+        }
+        let find = |name: &str| {
+            let listed = listed.iter().find(|listed| listed.name == name)?;
+            Some(match listed.kind {
+                ListedKind::Link => Entry::Link,
+                ListedKind::File | ListedKind::Folder | ListedKind::Other => Entry::Other,
+            })
+        };
+        let names = Names {
+            ferrocup_toml: find(FERROCUP_TOML),
+            has_git: find(GIT).is_some(),
+            gitignore: find(GITIGNORE),
+        };
+        // It may be known already, and what is known first stays.
+        let _ = self.folders.get(folder.as_path()).names.set(Ok(names));
     }
 
     /// What applies to a path. `folders` are the ones that decide its settings and its root, and

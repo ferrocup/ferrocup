@@ -5,6 +5,7 @@
     reason = "this module alone, of all the code that ships, touches the file system"
 )]
 
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Component, Path, Prefix};
@@ -93,6 +94,51 @@ pub(crate) fn find<const N: usize>(
         }
     }
     Ok(confirmed)
+}
+
+/// An entry that [`list`] found, and what it is itself: a link is not followed.
+pub(crate) struct Listed {
+    pub(crate) name: OsString,
+    pub(crate) kind: ListedKind,
+}
+
+/// What an entry is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListedKind {
+    File,
+    Folder,
+    /// A symbolic link, or on Windows a junction.
+    Link,
+    /// A pipe, a device or anything else.
+    Other,
+}
+
+/// Every entry of `folder`. When one of them can't be given, none is, because it could be a
+/// `.gitignore` file.
+pub(crate) fn list(folder: &Path) -> Result<Vec<Listed>, ReadFailure> {
+    let mut listed = Vec::new();
+    for entry in fs::read_dir(folder).map_err(|error| failure(&error))? {
+        let entry = entry.map_err(|error| failure(&error))?;
+        let kind = match entry.file_type() {
+            Ok(kind) if kind.is_symlink() => ListedKind::Link,
+            Ok(kind) if kind.is_dir() => ListedKind::Folder,
+            Ok(kind) if kind.is_file() => ListedKind::File,
+            Ok(_) => ListedKind::Other,
+            // It was removed since.
+            Err(error) if is_absent(&error) => continue,
+            Err(error) => return Err(failure(&error)),
+        };
+        listed.push(Listed {
+            name: entry.file_name(),
+            kind,
+        });
+    }
+    Ok(listed)
+}
+
+/// Whether the entries of `folder` can be asked about.
+pub(crate) fn can_be_entered(folder: &Path) -> bool {
+    fs::symlink_metadata(folder.join(".")).is_ok()
 }
 
 /// Why [`read`] gives no bytes.

@@ -88,11 +88,8 @@ fn a_path_where_no_file_is_cannot_be_read() {
 #[cfg(unix)]
 #[test]
 fn a_pipe_or_a_device_is_not_opened() {
-    use std::process::Command;
     let temp = Temp::new();
-    let pipe = temp.path("A.java");
-    let made = Command::new("mkfifo").arg(pipe.as_path()).status().unwrap();
-    assert!(made.success());
+    let pipe = temp.pipe("A.java");
     // To open the pipe would wait until another program writes to it.
     check_fails(&temp, &pipe, ReadFailure::WrongKind);
     let device = temp.workspace().path("/dev/null".as_ref()).unwrap();
