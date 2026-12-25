@@ -5,11 +5,13 @@
 //! refuses a wrong tree, so a reader can rely on what a tree promises: the tokens cover the text,
 //! the nodes are in pre-order and nest, and a node other than the root starts and ends on a token
 //! that the grammar reads. A reader holds a [`SyntaxNode`] or a [`SyntaxToken`], which is the tree
-//! and an index. Nothing here recurses, however deep a tree is.
+//! and an index, or a typed view from [`ast`], which names a child by its role. Nothing here
+//! recurses, however deep a tree is.
 //!
 //! The kinds are generated from the grammar description, `java.grammar` in this crate. The design
 //! document is `docs/design/syntax-tree.md`.
 
+pub mod ast;
 mod builder;
 mod check;
 mod cursor;
@@ -19,6 +21,7 @@ mod generated {
         reason = "a generated function has a line for each kind"
     )]
     pub(crate) mod kinds;
+    pub(crate) mod views;
 }
 mod kind;
 mod printed;

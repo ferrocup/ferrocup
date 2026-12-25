@@ -1,6 +1,6 @@
 [package]
 name = "ferrocup_tool_grammar"
-description = "Writes the kinds of token and of node from the grammar description"
+description = "Writes the kinds of token and of node, and the typed views, from the grammar description"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

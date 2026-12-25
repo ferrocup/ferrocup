@@ -1,8 +1,10 @@
 // The grammar description: every kind of token a Java file can hold, and every kind of node of its
 // syntax tree, with what the node holds.
 //
-// The generator in tools/stable/grammar reads this file, and writes the kinds into this crate and
-// into ferrocup_java_lexer. After a change here, run `just generate`. Never edit what it writes.
+// The generator in tools/stable/grammar reads this file. It writes the kinds into this crate and into
+// ferrocup_java_lexer, and the typed views into this crate. After a change here, run `just generate`.
+// Never edit what it writes.
+//
 // docs/design/syntax-tree.md, "The grammar description is one file that says what each node holds",
 // has the reasons for the format.
 //
@@ -24,6 +26,10 @@
 // `label:` before one of them to name its role, `( )` to group, `|` between alternatives, `?` after
 // what may be missing, and `*` or `+` after what may repeat. It says which children a node has, and
 // in what order, when the file is correct. It is not the parser, which may leave any child out.
+//
+// The typed view of a node has an accessor for each label, and for each node or choice without one,
+// which is named after it, with an `s` when it repeats. Where two roles of a node take a kind in
+// common, a token that must be there stands between them.
 //
 // A name starts with an upper-case letter. A keyword's name ends in `Kw`, apart from `Underscore`.
 // `//` starts a comment. A line that starts with `///` documents the item after it, and is copied
@@ -348,10 +354,10 @@ node PackageDecl = 'package' Name ';'
 
 /// `import a.b.C;`, `import a.b.*;`, `import static a.b.C.d;`, `import static a.b.C.*;` and
 /// `import module a.b;` (JLS 7.5).
-node ImportDecl = 'import' ('static' | 'module')? Name ('.' '*')? ';'
+node ImportDecl = 'import' (static_kw:'static' | module_kw:'module')? Name ('.' star:'*')? ';'
 
 /// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
-node Name = part:Identifier ('.' part:Identifier)*
+node Name = parts:Identifier ('.' parts:Identifier)*
 
 /// Tokens that the parser could not place, and nodes that were finished before the mistake.
 node Error

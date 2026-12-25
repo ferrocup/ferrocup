@@ -78,6 +78,8 @@ pub(crate) struct Choice {
     line: usize,
     /// The names of the nodes and the choices it is between.
     pub(crate) members: Vec<String>,
+    /// The lines of its documentation.
+    pub(crate) docs: Vec<String>,
 }
 
 /// What a name in a rule stands for.
@@ -127,6 +129,22 @@ impl Description {
         }
     }
 
+    /// The fixed text of a kind of token, or `None` when it varies.
+    pub(crate) fn spelling(&self, kind: &str) -> Option<&str> {
+        let token = self.tokens.iter().find(|token| token.name == kind);
+        let keyword = self.contextual.iter().find(|keyword| keyword.name == kind);
+        token
+            .and_then(|token| token.spelling.as_deref())
+            .or(keyword.map(|keyword| keyword.spelling.as_str()))
+    }
+
+    /// Whether a kind is of a keyword that is more than one token, as `non-sealed` is.
+    pub(crate) fn is_many_tokens(&self, kind: &str) -> bool {
+        self.contextual
+            .iter()
+            .any(|keyword| keyword.name == kind && !is_word(&keyword.spelling))
+    }
+
     /// The kinds that a name stands for: itself, or what a set or a choice holds, each once and in
     /// order.
     pub(crate) fn kinds<'a>(&'a self, name: &'a str) -> Vec<&'a str> {
@@ -158,14 +176,9 @@ impl Description {
             .filter_map(|node| node.rule.as_mut())
             .flat_map(Rule::elements_mut)
         {
-            let Element {
-                line,
-                name,
-                spelled,
-                ..
-            } = element;
-            if *spelled {
-                *name = kind_spelled(spellings, *line, name)?;
+            let Element { line, name, .. } = element;
+            if let Some(spelling) = &element.spelling {
+                *name = kind_spelled(spellings, *line, spelling)?;
             } else if self.sort(name).is_none() && !names.contains(name.as_str()) {
                 return error(*line, format!("{name} is not declared"));
             }
@@ -181,6 +194,16 @@ impl Description {
                             "the choice {} names {member}, which is not a node or a choice",
                             choice.name
                         ),
+                    );
+                }
+            }
+            // A node could then be viewed in two ways.
+            let mut kinds = HashSet::new();
+            for kind in choice.members.iter().flat_map(|member| self.kinds(member)) {
+                if !self.contains_itself(choice) && !kinds.insert(kind) {
+                    return error(
+                        choice.line,
+                        format!("the choice {} names {kind} twice", choice.name),
                     );
                 }
             }
@@ -301,6 +324,7 @@ pub(crate) fn read(text: &str) -> Result<Description, Error> {
                     name,
                     line,
                     members,
+                    docs,
                 });
             }
         }
@@ -649,15 +673,15 @@ mod tests {
     #[test]
     fn a_name_stands_for_the_kinds_it_holds() {
         let description = read(&with_tokens(
-            "tokens Side = '<' | Gt | 'of'\nnode A\nnode B = A\nenum C = A | D\nenum D = A | B\n",
+            "tokens Side = '<' | Gt | 'of'\nnode A\nnode B = A\nenum C = A | D\nenum D = E | B\nnode E\n",
         ))
         .unwrap();
         for (name, kinds) in [
             ("Lt", &["Lt"][..]),
             ("Side", &["Lt", "Gt", "OfKw"]),
             ("B", &["B"]),
-            ("C", &["A", "B"]),
-            ("D", &["A", "B"]),
+            ("C", &["A", "E", "B"]),
+            ("D", &["E", "B"]),
         ] {
             assert_eq!(description.kinds(name), kinds);
         }
@@ -710,6 +734,11 @@ mod tests {
                 "the choice A names B, which is not a node or a choice",
             ),
             ("enum A = A", "the choice A contains itself"),
+            ("enum A = B | B\nnode B", "the choice A names B twice"),
+            (
+                "enum A = B | C\nnode B\nenum C = B",
+                "the choice A names B twice",
+            ),
         ] {
             assert_eq!(
                 problem(&with_tokens(rest)),

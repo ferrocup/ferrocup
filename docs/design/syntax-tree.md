@@ -473,8 +473,10 @@ An accessor looks only at the node's own children and its own tokens, in order, 
 its role accepts. Where two roles of a node accept kinds in common, as the three operands of
 `c ? a : b` do, each accessor looks only between the fixed tokens, or the tokens of a set, that
 stand around its role in the rule: the last operand is looked for after the `:`. So an operand that
-is missing is never taken for another one. An accessor allocates nothing, and its work is linear in
-the node's children.
+is missing is never taken for another one. The generator refuses a rule where no token that must be
+there keeps two such roles apart, `(x:Name ',')+ y:Name` for example, where a `,` also stands before
+an `x`. When the parser left that token out as well, the accessor of the later role gives nothing.
+An accessor allocates nothing, and its work is linear in the node's children.
 
 Where the description cannot express a view, a hand-written `impl` beside the generated code adds
 it. The joined form of a run of `>` tokens is one.
