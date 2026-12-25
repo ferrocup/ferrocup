@@ -101,6 +101,7 @@ version = "0.0.1"
 dependencies = [
  "expect-test",
  "ferrocup_diagnostics",
+ "ferrocup_java_lexer",
  "ferrocup_java_version",
  "ferrocup_text",
  "globset",

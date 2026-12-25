@@ -376,8 +376,10 @@ fn help_for_marker(fault: MarkerFault) -> &'static str {
         MarkerFault::OuterWhitespace => {
             "remove it: the whitespace around the text of a comment does not count"
         }
-        MarkerFault::LineTerminator => "write one line, because a marker is a comment on one line",
-        MarkerFault::CommentEnd => "leave it out, because it ends a comment",
+        MarkerFault::LineTerminator { .. } => {
+            "leave it out, because a marker is a comment on one line"
+        }
+        MarkerFault::CommentEnd { .. } => "leave it out, because it ends a comment",
     }
 }
 

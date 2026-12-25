@@ -2,6 +2,9 @@
 
 use std::fmt;
 
+use ferrocup_java_lexer::{UnitValue, units};
+use ferrocup_text::{Offset, SourceText, TextRange};
+
 use crate::keys::{DefaultValue, Definition, Table};
 
 /// What the `formatter` table of a `ferrocup.toml` sets, with the default of each key that it does
@@ -239,25 +242,64 @@ pub enum MarkerFault {
     Empty,
     /// It starts or ends with whitespace, which is no part of what a comment is compared by.
     OuterWhitespace,
-    /// It holds a line terminator, and a marker is a comment on one line.
-    LineTerminator,
-    /// It holds `*/`, which ends a comment.
-    CommentEnd,
+    /// It holds a line terminator, and a marker is a comment on one line. One that is written as a
+    /// Java Unicode escape is one too.
+    LineTerminator {
+        /// Whether it shows only once the Unicode escapes are translated.
+        is_escaped: bool,
+    },
+    /// It holds `*/`, which ends a comment, also when Java Unicode escapes write it.
+    CommentEnd {
+        /// Whether it shows only once the Unicode escapes are translated.
+        is_escaped: bool,
+    },
 }
 
 impl MarkerFault {
     /// Everything that is wrong with `text` as a marker.
     pub(crate) fn all_of(text: &str) -> impl Iterator<Item = Self> {
+        let read = as_java_reads(text);
         [
             (text.is_empty(), Self::Empty),
             (text.trim() != text, Self::OuterWhitespace),
             // JLS 3.4.
-            (text.contains(['\n', '\r']), Self::LineTerminator),
-            (text.contains("*/"), Self::CommentEnd),
+            (
+                read.contains(['\n', '\r']),
+                Self::LineTerminator {
+                    is_escaped: !text.contains(['\n', '\r']),
+                },
+            ),
+            (
+                read.contains("*/"),
+                Self::CommentEnd {
+                    is_escaped: !text.contains("*/"),
+                },
+            ),
         ]
         .into_iter()
         .filter_map(|(is_so, fault)| is_so.then_some(fault))
     }
+}
+
+/// The line comment that has `text`, with its Unicode escapes translated, as Java reads it (JLS 3.3).
+///
+/// A surrogate without its partner becomes U+FFFD, which is no part of what is looked for.
+fn as_java_reads(text: &str) -> String {
+    let comment = format!("//{text}");
+    let Ok(source) = SourceText::from_string(comment) else {
+        // It is larger than any file that could hold it.
+        return text.to_owned();
+    };
+    let end = Offset::from_usize(source.as_str().len());
+    end.and_then(|end| TextRange::new(Offset::new(0), end))
+        .and_then(|all| units(&source, all))
+        .into_iter()
+        .flatten()
+        .map(|unit| match unit.value {
+            UnitValue::Character(character) => character,
+            UnitValue::Surrogate(_) => char::REPLACEMENT_CHARACTER,
+        })
+        .collect()
 }
 
 impl fmt::Display for MarkerFault {
@@ -265,8 +307,10 @@ impl fmt::Display for MarkerFault {
         f.write_str(match self {
             Self::Empty => "is empty",
             Self::OuterWhitespace => "starts or ends with whitespace",
-            Self::LineTerminator => "holds a line break",
-            Self::CommentEnd => "holds `*/`",
+            Self::LineTerminator { is_escaped: false } => "holds a line break",
+            Self::LineTerminator { is_escaped: true } => "holds a Unicode escape for a line break",
+            Self::CommentEnd { is_escaped: false } => "holds `*/`",
+            Self::CommentEnd { is_escaped: true } => "holds `*/`, written with a Unicode escape",
         })
     }
 }

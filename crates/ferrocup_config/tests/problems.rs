@@ -404,7 +404,7 @@ fn a_marker_that_no_comment_can_be() {
               |
             4 | off-marker = "a\nb"
               |              ^^^^^^
-              = help: write one line, because a marker is a comment on one line
+              = help: leave it out, because a marker is a comment on one line
 
             ferrocup.toml:5:13: error: `on-marker` is `/* on */`, which holds `*/`
               |
@@ -453,7 +453,7 @@ fn a_marker_that_no_comment_can_be() {
               |
             4 | off-marker = "*/\n"
               |              ^^^^^^
-              = help: write one line, because a marker is a comment on one line
+              = help: leave it out, because a marker is a comment on one line
 
             ferrocup.toml:4:14: error: `off-marker` is `*/<U+000A>`, which starts or ends with whitespace
               |
@@ -471,13 +471,35 @@ fn a_marker_that_no_comment_can_be() {
               |
             5 | on-marker = "*/\n"
               |             ^^^^^^
-              = help: write one line, because a marker is a comment on one line
+              = help: leave it out, because a marker is a comment on one line
 
             ferrocup.toml:5:13: error: `on-marker` is `*/<U+000A>`, which starts or ends with whitespace
               |
             5 | on-marker = "*/\n"
               |             ^^^^^^
               = help: remove it: the whitespace around the text of a comment does not count
+        "#]],
+    );
+}
+
+#[test]
+fn a_marker_with_an_escape_that_no_comment_can_hold() {
+    check_with_required(
+        "[formatter]\noff-marker = 'a\\u000ab'\non-marker = '*\\u002f'\n",
+        &expect![[r#"
+            invalid-value, invalid-value
+
+            ferrocup.toml:4:14: error: `off-marker` is `a\u000ab`, which holds a Unicode escape for a line break
+              |
+            4 | off-marker = 'a\u000ab'
+              |              ^^^^^^^^^^
+              = help: leave it out, because a marker is a comment on one line
+
+            ferrocup.toml:5:13: error: `on-marker` is `*\u002f`, which holds `*/`, written with a Unicode escape
+              |
+            5 | on-marker = '*\u002f'
+              |             ^^^^^^^^^
+              = help: leave it out, because it ends a comment
         "#]],
     );
 }

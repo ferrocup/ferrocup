@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 ferrocup_diagnostics.workspace = true
+ferrocup_java_lexer.workspace = true
 ferrocup_java_version.workspace = true
 ferrocup_text.workspace = true
 globset.workspace = true

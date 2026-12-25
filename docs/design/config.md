@@ -92,8 +92,10 @@ type holds such a path and refuses any other form when it is made, so no functio
 a doubled `/` means.
 
 The crate depends on `ferrocup_text`, `ferrocup_java_version` and `ferrocup_diagnostics`, and on the
-`toml`, `globset` and `regex` crates. Its tests use `expect-test` and `proptest`. No other crate is
-needed.
+`toml`, `globset` and `regex` crates. It also depends on `ferrocup_java_lexer`, for one thing: the
+reading of Unicode escapes in the text of a marker, so that the rule for them is written once.
+Proposed; not yet approved by the maintainer: that dependency. Its tests use `expect-test` and
+`proptest`. No other crate is needed.
 
 ### Reading takes two steps: the TOML, then the keys
 

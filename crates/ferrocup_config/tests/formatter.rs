@@ -207,7 +207,20 @@ fn a_line_ending_is_one_of_three_names() {
 #[test]
 fn a_marker_is_any_text_that_a_comment_on_one_line_can_hold() {
     for text in [
-        "x", "a  b", "// off", "/* off", "* /", "é🦀", "\"\\", "a\tb",
+        "x",
+        "a  b",
+        "// off",
+        "/* off",
+        "* /",
+        "é🦀",
+        "\"\\",
+        "a\tb",
+        // Escapes of other characters, and an escape that a backslash turns off (JLS 3.3).
+        "\\u0041",
+        "\\\\u000a",
+        "\\ud83d",
+        "*\\u0041/",
+        "*\\ud83d/",
     ] {
         let settings = formatter(&format!("off-marker = {}", toml_string(text)));
         assert_eq!(settings.off_marker, text);
@@ -225,6 +238,13 @@ fn a_marker_is_any_text_that_a_comment_on_one_line_can_hold() {
         ("a*/b", 1),
         ("a\n", 2),
         (" a\nb*/", 3),
+        // The same, with Unicode escapes.
+        ("a\\u000ab", 1),
+        ("a\\uuu000D", 1),
+        ("a\\u002a/b", 1),
+        ("*\\u002F", 1),
+        ("\u{feff}a\\u000a", 1),
+        ("\\u002a\\u002f\\u000d", 2),
     ] {
         for key in ["off-marker", "on-marker"] {
             let settings = try_settings(&format!("{key} = {}", toml_string(text)));
