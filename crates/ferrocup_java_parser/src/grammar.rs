@@ -4,6 +4,7 @@
 use ferrocup_java_syntax::{SyntaxKind, TokenSet};
 use ferrocup_java_version::JavaVersion;
 
+use crate::Construct;
 use crate::errors::{Expected, Rule};
 use crate::parser::Parser;
 
@@ -63,6 +64,7 @@ pub(crate) fn import_declaration(parser: &mut Parser) {
         && parser.at(SyntaxKind::ModuleKw)
         && parser.nth_at(1, SyntaxKind::Identifier);
     if is_module {
+        parser.needs_version(Construct::ModuleImport);
         parser.bump(SyntaxKind::ModuleKw);
     }
     let is_qualified = parser.nth_at(1, SyntaxKind::Dot);

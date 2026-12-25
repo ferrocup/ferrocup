@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use expect_test::{Expect, expect};
-use ferrocup_java_parser::{Parsed, parse};
+use ferrocup_java_parser::{Construct, Parsed, SyntaxErrorKind, parse};
 use ferrocup_java_syntax::check;
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
@@ -400,6 +400,86 @@ fn an_error_of_the_lexer_is_not_reported_again() {
 
         "#]],
     );
+}
+
+/// Code that shows a construct.
+fn uses(construct: Construct) -> &'static str {
+    match construct {
+        Construct::TextBlock => "\"\"\"\na\"\"\"",
+        Construct::SpaceEscape => "\"\\s\"",
+        Construct::ModuleImport => "import module a;",
+    }
+}
+
+#[test]
+fn a_construct_needs_the_first_version_that_has_it() {
+    for &construct in Construct::ALL {
+        for version in JavaVersion::all() {
+            let needed: Vec<_> = parsed(uses(construct), version)
+                .errors
+                .into_iter()
+                .filter(|error| matches!(error.kind, SyntaxErrorKind::NeedsVersion { .. }))
+                .collect();
+            if version >= construct.first_version() {
+                assert_eq!(needed, [], "{construct:?} at {version}");
+                continue;
+            }
+            let [error] = needed[..] else {
+                panic!("{construct:?} at {version}: {needed:?}")
+            };
+            // For a token, the version is the lexer's.
+            assert_eq!(
+                error.kind,
+                SyntaxErrorKind::NeedsVersion {
+                    construct,
+                    version: construct.first_version()
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn a_construct_is_reported_once_in_a_file() {
+    let text = "import module a;\nimport module b;\nimport c.D;";
+    expect![[r#"
+        7..13: a module import needs Java 25
+    "#]]
+    .assert_eq(&errors(text, JavaVersion::JAVA_24));
+    // It is no error in the shape of the file, so the tree has no mark.
+    assert!(!parsed(text, JavaVersion::JAVA_24).tree.has_errors());
+    let tokens = "import a.b;\n\"\"\"\n \\s\\s\"\"\"; \"\"\"\n\"\"\"; '\\s';";
+    expect![[r#"
+        12..15: a text block needs Java 15
+        17..19: the escape sequence `\s` needs Java 15
+        26..33: expected an import or the end of the file, found a text block
+        35..39: expected an import or the end of the file, found a character literal
+    "#]]
+    .assert_eq(&errors(tokens, JavaVersion::JAVA_11));
+}
+
+#[test]
+fn a_mistake_at_a_newer_token_is_hidden_only_where_the_token_is_reported() {
+    let block = "\"\"\"\n\"\"\"";
+    let text = format!("import a.b {block};\nimport c.d {block};");
+    expect![[r#"
+        11..14: a text block needs Java 15
+        30..30: expected `;`
+    "#]]
+    .assert_eq(&errors(&text, JavaVersion::JAVA_14));
+}
+
+#[test]
+fn a_mistake_after_a_newer_construct_is_an_error_of_its_own() {
+    expect![[r#"
+        7..13: a module import needs Java 25
+        15..15: expected `;`
+        31..31: expected `;`
+    "#]]
+    .assert_eq(&errors(
+        "import module a import module b.*;",
+        JavaVersion::JAVA_17,
+    ));
 }
 
 #[test]

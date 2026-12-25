@@ -7,6 +7,7 @@
 //!
 //! The design document is `docs/design/parser.md`.
 
+mod constructs;
 mod errors;
 mod events;
 mod grammar;
@@ -21,6 +22,7 @@ use ferrocup_java_syntax::{BuildError, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
 
+pub use constructs::Construct;
 pub use errors::{Expected, Found, Rule, SyntaxError, SyntaxErrorKind};
 pub use ferrocup_java_syntax::STACK_SIZE;
 

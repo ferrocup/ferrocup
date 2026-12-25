@@ -6,8 +6,8 @@
 
 use std::sync::Arc;
 
-use ferrocup_java_lexer::{Token, lex};
-use ferrocup_java_parser::{NESTING_LIMIT, Parsed, parse};
+use ferrocup_java_lexer::{LexErrorKind, Token, lex};
+use ferrocup_java_parser::{Construct, NESTING_LIMIT, Parsed, SyntaxError, SyntaxErrorKind, parse};
 use ferrocup_java_syntax::{WalkEvent, check};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
@@ -66,6 +66,12 @@ fn text() -> impl Strategy<Value = SourceText> {
     })
 }
 
+/// How often a construct is reported as newer than the file's version.
+fn count(errors: &[SyntaxError], reported: Construct) -> usize {
+    let is_it = |error: &&SyntaxError| matches!(error.kind, SyntaxErrorKind::NeedsVersion { construct, .. } if construct == reported);
+    errors.iter().filter(is_it).count()
+}
+
 proptest! {
     #[test]
     fn any_text_gives_a_tree_that_keeps_every_promise(text in text(), version in version()) {
@@ -98,7 +104,19 @@ proptest! {
         }
         // A tree with a mark comes with an error, and no error of the lexer is lost.
         prop_assert!(!tree.has_errors() || !errors.is_empty());
-        prop_assert!(errors.len() >= lexed.errors.len());
+        for error in lexed.errors {
+            if let LexErrorKind::NeedsVersion { construct, .. } = error.kind {
+                let construct = Construct::from(construct);
+                prop_assert_eq!(count(&errors, construct), 1);
+            } else {
+                let kind = SyntaxErrorKind::Lex(error.kind);
+                let expected = SyntaxError { range: error.range, kind };
+                prop_assert!(errors.contains(&expected));
+            }
+        }
+        for &construct in Construct::ALL {
+            prop_assert!(count(&errors, construct) <= 1);
+        }
     }
 }
 

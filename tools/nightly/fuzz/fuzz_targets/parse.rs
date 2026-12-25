@@ -13,8 +13,10 @@
 use std::sync::Arc;
 use std::thread;
 
-use ferrocup_java_lexer::{Token, lex};
-use ferrocup_java_parser::{NESTING_LIMIT, Parsed, STACK_SIZE, parse};
+use ferrocup_java_lexer::{LexErrorKind, Token, lex};
+use ferrocup_java_parser::{
+    Construct, NESTING_LIMIT, Parsed, STACK_SIZE, SyntaxError, SyntaxErrorKind, parse,
+};
 use ferrocup_java_syntax::{WalkEvent, check};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
@@ -81,7 +83,24 @@ fn check_parser(text: &Arc<SourceText>, version: JavaVersion) {
         assert!(text.as_str().get(error.range.to_usize()).is_some());
     }
     assert!(!tree.has_errors() || !errors.is_empty());
-    assert!(errors.len() >= lexed.errors.len());
+    let reports = |construct: Construct| {
+        let is_it = |error: &&SyntaxError| matches!(error.kind, SyntaxErrorKind::NeedsVersion { construct: it, .. } if it == construct);
+        errors.iter().filter(is_it).count()
+    };
+    for error in lexed.errors {
+        if let LexErrorKind::NeedsVersion { construct, .. } = error.kind {
+            assert_eq!(reports(construct.into()), 1);
+        } else {
+            let kind = SyntaxErrorKind::Lex(error.kind);
+            assert!(errors.contains(&SyntaxError {
+                range: error.range,
+                kind
+            }));
+        }
+    }
+    for &construct in Construct::ALL {
+        assert!(reports(construct) <= 1);
+    }
     assert!(
         looks <= LOOKS_PER_TOKEN * count,
         "{looks} looks at {count} tokens"

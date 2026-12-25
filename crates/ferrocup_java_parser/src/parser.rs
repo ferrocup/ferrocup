@@ -10,22 +10,24 @@
 use std::iter::Peekable;
 use std::vec::IntoIter;
 
-use ferrocup_java_lexer::Lexed;
+use ferrocup_java_lexer::{LexErrorKind, Lexed};
 use ferrocup_java_syntax::{SyntaxKind, TokenSet};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextRange};
 
-use crate::NESTING_LIMIT;
 use crate::errors::{Expected, Found, Rule, SyntaxError, SyntaxErrorKind};
 use crate::events::Event;
 use crate::tokens::Tokens;
+use crate::{Construct, NESTING_LIMIT};
 
 pub(crate) struct Parser {
     tokens: Tokens,
     version: JavaVersion,
     events: Vec<Event>,
     errors: Vec<SyntaxError>,
-    /// Where the lexer's errors are, but for those before the next token.
+    /// The constructs that are reported as newer than the file's version.
+    newer: Vec<Construct>,
+    /// Where the lexer's errors that are reported are, but for those before the next token.
     lex_errors: Peekable<IntoIter<TextRange>>,
     /// The end of the last token that was read.
     previous_end: Offset,
@@ -48,21 +50,34 @@ pub(crate) struct Output {
 
 impl Parser {
     pub(crate) fn new(text: &SourceText, lexed: &Lexed, version: JavaVersion) -> Self {
-        let reported: Vec<_> = lexed.errors.iter().map(|error| error.range).collect();
-        let mut errors: Vec<_> = lexed
-            .errors
-            .iter()
-            .map(|error| SyntaxError {
+        let mut errors = Vec::new();
+        let mut newer = Vec::new();
+        let mut reported = Vec::new();
+        for error in &lexed.errors {
+            let kind = match error.kind {
+                LexErrorKind::NeedsVersion { construct, version } => {
+                    let construct = Construct::from(construct);
+                    if newer.contains(&construct) {
+                        continue;
+                    }
+                    newer.push(construct);
+                    SyntaxErrorKind::NeedsVersion { construct, version }
+                }
+                kind => SyntaxErrorKind::Lex(kind),
+            };
+            reported.push(error.range);
+            errors.push(SyntaxError {
                 range: error.range,
-                kind: SyntaxErrorKind::Lex(error.kind),
-            })
-            .collect();
+                kind,
+            });
+        }
         errors.extend(escaped_ctrl_z(text, lexed, version));
         Self {
             tokens: Tokens::new(text, lexed, version),
             version,
             events: Vec::new(),
             errors,
+            newer,
             lex_errors: reported.into_iter().peekable(),
             previous_end: Offset::default(),
             open: Vec::new(),
@@ -243,9 +258,10 @@ impl Parser {
 
     /// Reports an error, unless it is about a mistake that is already reported: nothing was read in
     /// the ordinary way since, or the lexer reported something in the next token or before it.
-    fn report(&mut self, range: TextRange, kind: SyntaxErrorKind) {
+    /// Gives whether it is reported.
+    fn report(&mut self, range: TextRange, kind: SyntaxErrorKind) -> bool {
         if self.recovering || self.is_stopped {
-            return;
+            return false;
         }
         self.recovering = true;
         let next = self.range();
@@ -256,6 +272,7 @@ impl Parser {
         if !is_known {
             self.errors.push(SyntaxError { range, kind });
         }
+        !is_known
     }
 
     /// Reports that something is missing after the last token that was read.
@@ -284,6 +301,21 @@ impl Parser {
     /// Reports code that the grammar reads and a rule forbids.
     pub(crate) fn invalid(&mut self, range: TextRange, rule: Rule) {
         self.report(range, SyntaxErrorKind::Invalid(rule));
+    }
+
+    /// Reports a construct that the file's version does not have, unless it was reported before. The
+    /// next token is the one that shows it.
+    pub(crate) fn needs_version(&mut self, construct: Construct) {
+        let version = construct.first_version();
+        if self.version < version
+            && !self.newer.contains(&construct)
+            && self.report(
+                self.range(),
+                SyntaxErrorKind::NeedsVersion { construct, version },
+            )
+        {
+            self.newer.push(construct);
+        }
     }
 
     /// Puts tokens that have no place into an error node, up to one of a set or the end of the file.

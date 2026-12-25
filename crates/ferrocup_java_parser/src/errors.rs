@@ -5,7 +5,10 @@ use std::fmt;
 use ferrocup_diagnostics::Diagnostic;
 use ferrocup_java_lexer::LexErrorKind;
 use ferrocup_java_syntax::SyntaxKind;
+use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
+
+use crate::Construct;
 
 /// Something wrong with the syntax of a file, and where it is.
 ///
@@ -22,7 +25,8 @@ pub struct SyntaxError {
 /// What is wrong with the syntax of a file. Its `Display` form is the message to a person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SyntaxErrorKind {
-    /// What the lexer found.
+    /// What the lexer found. A token that is newer than the file's version is a
+    /// [`NeedsVersion`](Self::NeedsVersion) instead, as every other construct is.
     Lex(LexErrorKind),
     /// Something else goes here.
     Expected {
@@ -30,6 +34,14 @@ pub enum SyntaxErrorKind {
         expected: Expected,
         /// The token that is here and has no place, or `None` when something is only missing.
         found: Option<Found>,
+    },
+    /// Something newer than the Java version that the file is read as. Each construct is reported once
+    /// in a file, at its first use.
+    NeedsVersion {
+        /// What it is.
+        construct: Construct,
+        /// The first Java version that has it.
+        version: JavaVersion,
     },
     /// The code is nested deeper than [`NESTING_LIMIT`](crate::NESTING_LIMIT). Nothing after this
     /// place is read.
@@ -84,6 +96,9 @@ impl fmt::Display for SyntaxErrorKind {
                     Some(found) => write!(f, ", found {found}"),
                     None => Ok(()),
                 }
+            }
+            Self::NeedsVersion { construct, version } => {
+                write!(f, "{construct} needs Java {version}")
             }
             Self::TooDeep => f.write_str("this code is nested too deeply for Ferrocup to read"),
             Self::Invalid(rule) => rule.fmt(f),
@@ -164,6 +179,13 @@ mod tests {
             (
                 expected(Expected::Name, Some(Found(SyntaxKind::DoubleLiteral))),
                 "expected a name, found a number",
+            ),
+            (
+                SyntaxErrorKind::NeedsVersion {
+                    construct: Construct::ModuleImport,
+                    version: JavaVersion::JAVA_25,
+                },
+                "a module import needs Java 25",
             ),
             (
                 SyntaxErrorKind::TooDeep,
