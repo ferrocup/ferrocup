@@ -32,6 +32,8 @@ ferrocup_text = { path = "../../crates/ferrocup_text" }
 libfuzzer-sys = "0.4.13"
 # Runs the expression that finds `ferrocup-version`, as another reader does.
 regex = { version = "1.13.2", default-features = false, features = ["std"] }
+# Reads the messages that the language server writes.
+serde_json = "1.0.157"
 
 # A copy of the lints of the root Cargo.toml, where the reasons are. Cargo cannot share them between
 # workspaces, so the two change together.

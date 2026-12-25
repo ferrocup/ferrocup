@@ -221,6 +221,8 @@ version = "0.0.1"
 name = "ferrocup_lsp"
 version = "0.0.1"
 dependencies = [
+ "expect-test",
+ "ferrocup_diagnostics",
  "gen-lsp-types",
  "serde",
  "serde_json",

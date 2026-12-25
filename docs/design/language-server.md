@@ -216,9 +216,10 @@ without a list of versions of `ferr`.
 - **It is raised by a change that an extension made for the earlier number cannot work with.** A
   change that such an extension can ignore does not raise it. A change that raises it is a change to
   what `ferr` promises its users, and its change says so.
-- **It is carried in the `experimental` member of the capabilities** in the answer to `initialize`,
-  which the protocol leaves to each server. That this is the right place is to be confirmed against
-  the specification. The name of the member is an open question below.
+- **It is the member `protocolVersion` of `experimental`,** in the capabilities of the answer to
+  `initialize`. The specification leaves `experimental` to each server. The name is a placeholder
+  that the maintainer approved. Every editor's extension reads it, so it is permanent from the first
+  release on.
 - **The server does nothing with the number but report it.** It refuses no editor. An extension that
   does not work with the number stops the server, as the design document for the VS Code extension
   describes, and an editor that runs `ferr lsp` with no extension of Ferrocup's ignores it.
@@ -679,7 +680,6 @@ the server stops by itself when the editor is stopped without a shutdown.
 | How does the server learn that a saved `ferrocup.toml` changed, so that it can bring the open Java files up to date?                                     | Milestone 7, Linter           | Ask the editor to watch files named `ferrocup.toml` and to tell the server of each change. That covers a save from any program, where a notice of a save covers only a file open in the editor. A plain pattern is thought to cover only the folders open in the editor, which is to be confirmed, and the `ferrocup.toml` that applies may lie above them. So the server also asks for the folder of each `ferrocup.toml` in use, where the editor supports a pattern relative to a folder. It ends the rule that the server asks the editor to watch no file, from milestone 7 on |
 | How are results kept up to date as files change in an editor, once rules need a whole project?                                                           | Milestone 8, Project analysis | None yet. It is the roadmap's question for that milestone, and it may end the rule that nothing is kept                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | What are the initialization option and the extension's setting called that set the number of workers?                                                    | Milestone 5, Editor           | None yet: both are permanent public names, and they wait with the extension's other names, which the maintainer has put off                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| What is the member called that carries the protocol version?                                                                                             | Milestone 5, Editor           | `ferrocupProtocolVersion`, in the `experimental` member of the capabilities. Every editor's extension reads it, so it is a permanent name, and it waits with the extension's other names                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ### The options for the message types
 

@@ -27,6 +27,7 @@ ferrocup_lsp.workspace = true
 ferrocup_text.workspace = true
 libfuzzer-sys.workspace = true
 regex.workspace = true
+serde_json.workspace = true
 
 [[bin]]
 name = "config"
@@ -80,6 +81,13 @@ bench = false
 [[bin]]
 name = "lsp_frames"
 path = "fuzz_targets/lsp_frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lsp_sessions"
+path = "fuzz_targets/lsp_sessions.rs"
 test = false
 doc = false
 bench = false
