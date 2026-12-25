@@ -7,11 +7,14 @@ use std::sync::mpsc;
 use std::thread;
 
 use ferrocup_diagnostics::Diagnostic;
+use ferrocup_text::ColumnUnit;
 use gen_lsp_types::{
-    ErrorCodes, InitializeResult, PositionEncodingKind, ServerCapabilities, ServerInfo,
+    ErrorCodes, InitializeResult, MessageType, PositionEncodingKind, ServerCapabilities,
+    ServerInfo, TextDocumentSync, TextDocumentSyncKind, TextDocumentSyncOptions,
 };
 use serde_json::{Value, json};
 
+use crate::documents::{Change, Documents, Doubt};
 use crate::framing::{FrameError, read_message, write_message};
 use crate::message::{self, Incoming, MessageError, Params, RequestId};
 
@@ -32,6 +35,10 @@ pub enum Stopped {
     /// A message could not be read from the input or written to the output.
     StreamBroken,
 }
+
+const DID_OPEN: &str = "textDocument/didOpen";
+const DID_CHANGE: &str = "textDocument/didChange";
+const DID_CLOSE: &str = "textDocument/didClose";
 
 /// What the thread that reads hands to the loop.
 enum Event {
@@ -82,6 +89,7 @@ pub fn serve(
     let mut server = Server {
         output,
         stage: Stage::Starting,
+        documents: Documents::new(ColumnUnit::Utf16),
     };
     for event in events {
         match event {
@@ -127,6 +135,7 @@ fn read_all(input: impl Read, events: &mpsc::Sender<Event>) {
 struct Server<W> {
     output: W,
     stage: Stage,
+    documents: Documents,
 }
 
 impl<W: Write> Server<W> {
@@ -141,12 +150,25 @@ impl<W: Write> Server<W> {
     /// Handles one message.
     fn message(&mut self, body: &[u8]) -> io::Result<Next> {
         match message::read(body) {
-            Ok(Incoming::Request { id, method, params }) => self.request(&id, &method, params)?,
+            Ok(Incoming::Request { id, method, params }) => {
+                // A request with the method of such a notice is refused, so a change is lost.
+                if matches!(method.as_str(), DID_OPEN | DID_CHANGE | DID_CLOSE) {
+                    self.let_go_of_all(
+                        "a request took the place of a notification about a document",
+                    )?;
+                }
+                self.request(&id, &method, params)?;
+            }
             Ok(Incoming::Notice { method, .. }) if method == "exit" => return Ok(Next::Break(())),
-            // The protocol has a notice dropped that the server does not know, and any but `exit`
-            // before `initialize` and after `shutdown`.
+            Ok(Incoming::Notice { method, params }) if self.stage == Stage::Running => {
+                self.notice(&method, params)?;
+            }
+            // Before `initialize` and after `shutdown`, the protocol has every notice but `exit`
+            // dropped.
             Ok(Incoming::Notice { .. } | Incoming::Answer) => {}
             Err(error) => {
+                // It may have been a change to a document, and nothing says to which.
+                self.let_go_of_all("a message from the editor could not be read")?;
                 let code = match error {
                     MessageError::NotJson => ErrorCodes::ParseError,
                     MessageError::NotAMessage => ErrorCodes::InvalidRequest,
@@ -160,8 +182,10 @@ impl<W: Write> Server<W> {
     fn request(&mut self, id: &RequestId, method: &str, params: Params) -> io::Result<()> {
         match (self.stage, method) {
             (Stage::Starting, "initialize") => {
+                let unit = column_unit(params);
+                self.documents = Documents::new(unit);
                 self.stage = Stage::Running;
-                self.send(&message::answer(id, &initialize(params)))
+                self.send(&message::answer(id, &initialize_result(unit)))
             }
             (Stage::Starting, _) => self.refuse(
                 Some(id),
@@ -175,6 +199,7 @@ impl<W: Write> Server<W> {
             ),
             (Stage::Running, "shutdown") => {
                 self.stage = Stage::ShutDown;
+                self.documents = Documents::new(ColumnUnit::Utf16);
                 self.send(&message::answer(id, &Value::Null))
             }
             (Stage::Running, _) => self.refuse(
@@ -188,6 +213,119 @@ impl<W: Write> Server<W> {
                 "the server is shutting down",
             ),
         }
+    }
+
+    /// Handles a notice that comes between `initialize` and `shutdown`.
+    fn notice(&mut self, method: &str, params: Params) -> io::Result<()> {
+        match method {
+            DID_OPEN | DID_CHANGE | DID_CLOSE => self.document_notice(method, params),
+            // The protocol has a notice that the server does not know dropped.
+            _ => Ok(()),
+        }
+    }
+
+    /// Handles a notice that a document was opened, changed or closed.
+    fn document_notice(&mut self, method: &str, mut params: Params) -> io::Result<()> {
+        // It is read first, so that the document is known when the rest can't be read.
+        let Ok(uri) = params.take::<String>(&["textDocument", "uri"]) else {
+            let reason = "a message about a document does not say which one";
+            if self.let_go_of_all(reason)? {
+                return Ok(());
+            }
+            return self.log(reason);
+        };
+        let result = match method {
+            DID_OPEN => {
+                let was_open = self.documents.close(&uri);
+                let result = self.did_open(&uri, params);
+                if was_open && result.is_ok() {
+                    self.log(&format!(
+                        "`{uri}` was opened again without being closed; its new text is used"
+                    ))?;
+                }
+                result
+            }
+            DID_CHANGE => self.did_change(&uri, params),
+            _ => {
+                self.documents.close(&uri);
+                Ok(())
+            }
+        };
+        match result {
+            Ok(()) => Ok(()),
+            Err(doubt) => self.let_go(&uri, &doubt),
+        }
+    }
+
+    fn did_open(&mut self, uri: &str, mut params: Params) -> Result<(), Doubt> {
+        let version = params
+            .take(&["textDocument", "version"])
+            .map_err(Doubt::Unreadable)?;
+        let text = params
+            .take(&["textDocument", "text"])
+            .map_err(Doubt::Unreadable)?;
+        self.documents.open(uri.to_owned(), version, text)
+    }
+
+    fn did_change(&mut self, uri: &str, mut params: Params) -> Result<(), Doubt> {
+        let version = params
+            .take(&["textDocument", "version"])
+            .map_err(Doubt::Unreadable)?;
+        let changes = params
+            .take::<Vec<Value>>(&["contentChanges"])
+            .and_then(|changes| {
+                changes
+                    .into_iter()
+                    .map(|change| Change::read(Params::new(change)))
+                    .collect()
+            })
+            .map_err(Doubt::Unreadable)?;
+        self.documents.change(uri, version, changes)
+    }
+
+    /// Lets a document go whose text can no longer be known, and says so once.
+    fn let_go(&mut self, uri: &str, doubt: &Doubt) -> io::Result<()> {
+        if !self.documents.let_go(uri.to_owned()) {
+            return Ok(());
+        }
+        self.log(&format!("the text of `{uri}` is no longer known: {doubt}"))?;
+        self.warn(&format!(
+            "Ferrocup can no longer follow the changes to `{uri}`. Close it and open it again."
+        ))
+    }
+
+    /// Lets every open document go, and says so once for all of them. Gives back whether there was
+    /// one: without one, nothing is said.
+    fn let_go_of_all(&mut self, reason: &str) -> io::Result<bool> {
+        if !self.documents.let_go_of_all() {
+            return Ok(false);
+        }
+        self.log(&format!(
+            "the text of every open document is no longer known: {reason}"
+        ))?;
+        self.warn(
+            "Ferrocup can no longer follow the changes to any open document. Close every open \
+             document and open it again.",
+        )?;
+        Ok(true)
+    }
+
+    /// Writes a line to the log that the editor keeps for the server.
+    fn log(&mut self, text: &str) -> io::Result<()> {
+        self.send(&message::window(
+            "window/logMessage",
+            MessageType::Warning,
+            text,
+        ))
+    }
+
+    /// Has the editor show a warning.
+    fn warn(&mut self, text: &str) -> io::Result<()> {
+        self.send(&message::window(
+            "window/showMessage",
+            MessageType::Warning,
+            text,
+        ))
     }
 
     /// Answers a request with an error, or a message whose id could not be read.
@@ -205,11 +343,19 @@ impl<W: Write> Server<W> {
     }
 }
 
-/// The answer to `initialize`.
-fn initialize(params: Params) -> InitializeResult {
+/// The answer to `initialize`, for an editor whose positions count in `unit`.
+fn initialize_result(unit: ColumnUnit) -> InitializeResult {
     InitializeResult {
         capabilities: ServerCapabilities {
-            position_encoding: Some(position_encoding(params)),
+            position_encoding: Some(match unit {
+                ColumnUnit::Utf8 => PositionEncodingKind::UTF8,
+                ColumnUnit::Utf16 => PositionEncodingKind::UTF16,
+            }),
+            text_document_sync: Some(TextDocumentSync::Options(TextDocumentSyncOptions {
+                open_close: Some(true),
+                change: Some(TextDocumentSyncKind::Incremental),
+                ..TextDocumentSyncOptions::default()
+            })),
             experimental: Some(json!({ "protocolVersion": PROTOCOL_VERSION })),
             ..ServerCapabilities::default()
         },
@@ -220,15 +366,15 @@ fn initialize(params: Params) -> InitializeResult {
     }
 }
 
-/// The unit for the `character` of a position: bytes when the editor offers them, and otherwise
+/// What the `character` of a position counts: bytes when the editor offers them, and otherwise
 /// UTF-16 code units, which every editor supports. An offer that can't be read is no offer.
-fn position_encoding(mut params: Params) -> PositionEncodingKind {
+fn column_unit(mut params: Params) -> ColumnUnit {
     let offered: Vec<Value> = params
         .take(&["capabilities", "general", "positionEncodings"])
         .unwrap_or_default();
     if offered.iter().any(|unit| unit == "utf-8") {
-        PositionEncodingKind::UTF8
+        ColumnUnit::Utf8
     } else {
-        PositionEncodingKind::UTF16
+        ColumnUnit::Utf16
     }
 }

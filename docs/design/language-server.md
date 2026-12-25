@@ -160,26 +160,29 @@ those fields and for what it writes.
 
 ### Messages the server does not know, and messages at the wrong time
 
-| What arrives                                                            | What the server does                                                    |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| A body that is not JSON                                                 | Answers `ParseError` with a null id, and lets go of every open document |
-| JSON that is not a request, a notice or an answer, such as a batch      | Answers `InvalidRequest` with a null id                                 |
-| A request before `initialize`                                           | Answers `ServerNotInitialized`                                          |
-| A notice before `initialize`, other than `exit`                         | Dropped                                                                 |
-| A second `initialize`                                                   | Answers `InvalidRequest`                                                |
-| A request after `shutdown`                                              | Answers `InvalidRequest`                                                |
-| A notice after `shutdown`, other than `exit`                            | Dropped                                                                 |
-| A request with a method the server does not answer                      | Answers `MethodNotFound`                                                |
-| A notice with a method the server does not know                         | Dropped                                                                 |
-| A request whose id is still being answered                              | Answers `InvalidRequest`                                                |
-| An answer from the editor to `client/registerCapability`, with an error | One line in the log                                                     |
+| What arrives                                                            | What the server does                                                                                            |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| A body that is not JSON                                                 | Answers `ParseError` with a null id, and lets go of every open document                                         |
+| JSON that is not a request, a notice or an answer, such as a batch      | Answers `InvalidRequest` with a null id, and lets go of every open document                                     |
+| A request before `initialize`                                           | Answers `ServerNotInitialized`                                                                                  |
+| A notice before `initialize`, other than `exit`                         | Dropped                                                                                                         |
+| A second `initialize`                                                   | Answers `InvalidRequest`                                                                                        |
+| A request after `shutdown`                                              | Answers `InvalidRequest`                                                                                        |
+| A notice after `shutdown`, other than `exit`                            | Dropped                                                                                                         |
+| A request with a method the server does not answer                      | Answers `MethodNotFound`. If the method is one of the three about open documents, it lets go of every one first |
+| A notice with a method the server does not know                         | Dropped                                                                                                         |
+| A request whose id is still being answered                              | Answers `InvalidRequest`                                                                                        |
+| An answer from the editor to `client/registerCapability`, with an error | One line in the log                                                                                             |
 
 A message is a request or a notice when its method is a string, and an answer when it has an id and
 a result or an error. The id of a request is a string or a whole number, as the specification says.
 A request with another id is no request, and is answered with a null id.
 
 A body that is not JSON may have been a change to a document. The server cannot know which, so it
-lets go of all of them, as "Keeping open documents in step" describes.
+lets go of all of them, as "Keeping open documents in step" describes. Proposed; not yet approved by
+the maintainer: it does the same for each other message that may hold a change it cannot make. Those
+are JSON that is no message, such as a batch, a `didOpen`, `didChange` or `didClose` that does not
+say which document it is about, and one of the three sent as a request, which is refused.
 
 ### The opening exchange
 
@@ -300,16 +303,24 @@ change makes new text.
   through the conversions of `ferrocup_text` over any string. The engine refuses it when asked to
   format, and words the refusal as it does for a file.
 
-**A document is let go when the server can no longer be sure of its text.** That is: a change that
-cannot be read, a change for a document that is not open, a version that is not higher than the one
-held, a range whose end is before its start, or a position inside a character. The server drops the
-text, writes one line to the log, and shows one `window/showMessage` warning that names the document
-and says to close it and open it again. Until the editor opens or closes it again, later changes to
-it are dropped without a word, and a request to format it is answered with an error. The problems
+**A document is let go when the server can no longer be sure of its text.** That is: a message about
+it that cannot be read, a change for a document that is not open, a version that is not higher than
+the one held, a range whose end is before its start, or a position inside a character. The two ends
+of a range are compared as the editor wrote them, before a column past the end of its line is taken
+for that end. A change whose `range` is null is one that cannot be read. The server drops the text,
+writes one line to the log, and shows one `window/showMessage` warning that names the document and
+says to close it and open it again. Until the editor opens or closes it again, later changes to it
+are dropped without a word, and a request to format it is answered with an error. The problems
 published for a `ferrocup.toml` that is let go are cleared, with an empty list, because the server
 no longer holds the text they were for. When one message makes the server let go of every open
 document, it shows one notice, which says that every open document must be closed and opened again,
 and not one for each document. The maintainer decided both.
+
+**What a change costs.** Each change of a `didChange` copies the text and works out its lines again,
+on the loop. That is nothing for typing. A message with thousands of changes to a large file is
+slow: 1,000 changes to a text of 500 kB took 0.4 seconds in a release build on an Apple computer,
+and 10,000 took 4. Proposed; not yet approved by the maintainer: it stays so until the server's
+benchmarks, or a real editor's messages, give a reason to keep the lines up to date in place.
 
 **Why:** an edit computed from text that differs from the editor's damages unsaved work. Formatting
 that stops and says so is the safer failure. For the same reason a change to this code, or to the
@@ -648,7 +659,7 @@ property 2 for the input it reads.
 | Addresses                     | Unit tests of a URI turned into a path, on each platform's forms, and a property test that a path, written as a URI by the test's own encoder, comes back as the same path                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Default test                                                |
 | Documents in step             | A property test: a random text and a random run of changes, in each unit, applied by the server and by a second applier written apart from `ferrocup_text`, which works on a list of characters. The two texts must be equal, or the server must have let the document go                                                                                                                                                                                                                                                                                                                                                                             | Default test                                                |
 | Sessions                      | Scripts of messages run through `serve` in the test's process, each with the messages the server must send and how it stops: the opening and the end, the protocol version in the answer to `initialize`, every row of the table of unknown and mistimed messages, changes, a request the server does not know that follows a change and is answered after it, formatting, a range, a cancel, a change that overtakes a request, a document that is let go for each reason, the problems of a `ferrocup.toml` as it is opened, typed in and closed, a document formatted while its `ferrocup.toml` is open with unsaved changes, which must not count | Default test                                                |
-| Sessions, fuzzed              | A second fuzz target sends any run of messages and checks that the server never panics or hangs, that its output is well-framed JSON, that no request is answered twice and each is answered unless the server stopped first, and that no document's held text differs from the text a model of the editor holds                                                                                                                                                                                                                                                                                                                                      | Asked for, as the first                                     |
+| Sessions, fuzzed              | A second fuzz target sends any run of messages and checks that the server never panics or hangs, that its output is well-framed JSON, that no request is answered twice and each is answered unless the server stopped first, that a document is let go when a model of the editor says so and at no other time, and, once an answer can show it, that no document's held text differs from the model's                                                                                                                                                                                                                                               | Asked for, as the first                                     |
 | The same bytes as `ferr fmt`  | Tests that start the built `ferr` and speak the protocol to it. For each input of the formatter's own tests, in a folder made for the test: `ferr lsp` is asked to format, the edits are applied by the test's own applier, and the bytes are compared with what `ferr fmt` gives for the same text. Run in both units, for a document and for a range                                                                                                                                                                                                                                                                                                | Default test, on all three platforms                        |
 | The same decision             | The same tests, for files that are left out or left as they are: a syntax error, a path with no `ferrocup.toml`, a `ferrocup.toml` with a mistake, a `ferrocup.toml` that cannot be read, an ignored file. The server must give no edits where `ferr fmt` leaves the file unchanged                                                                                                                                                                                                                                                                                                                                                                   | Default test                                                |
 | The same bytes, on the corpus | The comparison with `ferr fmt` over the fetched corpus                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Asked for                                                   |

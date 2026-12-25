@@ -10,7 +10,7 @@
 
 use std::fmt;
 
-use gen_lsp_types::ErrorCodes;
+use gen_lsp_types::{ErrorCodes, MessageType};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -93,6 +93,18 @@ impl fmt::Display for FieldError {
 impl std::error::Error for FieldError {}
 
 impl Params {
+    /// The fields that `value` holds.
+    pub(crate) fn new(value: Value) -> Self {
+        Self(value)
+    }
+
+    /// Whether there is a field at `path`, whatever its value, null included.
+    pub(crate) fn has(&self, path: &[&str]) -> bool {
+        path.iter()
+            .try_fold(&self.0, |value, name| value.get(name))
+            .is_some()
+    }
+
     /// Takes the field at `path` out: the first name is one of the parameters, and each name after
     /// it is a field of the one before.
     ///
@@ -161,6 +173,15 @@ pub(crate) fn error(id: Option<&RequestId>, code: ErrorCodes, message: &str) -> 
     let id = id.map_or(&Value::Null, |id| &id.0);
     let code = i32::from(code);
     body(&json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }))
+}
+
+/// The body of a notice that carries `text`, which a person should be able to read or must see:
+/// `window/logMessage` or `window/showMessage`.
+pub(crate) fn window(method: &str, kind: MessageType, text: &str) -> Vec<u8> {
+    let kind = u32::from(kind);
+    body(
+        &json!({ "jsonrpc": "2.0", "method": method, "params": { "type": kind, "message": text } }),
+    )
 }
 
 fn body(message: &Value) -> Vec<u8> {
@@ -272,6 +293,9 @@ mod tests {
             Ok(Range::new(Position::new(1, 2), Position::new(3, 4)))
         );
         assert_eq!(params.take::<Option<i32>>(&["nothing"]), Ok(None));
+        assert!(params.has(&["nothing"]));
+        assert!(!params.has(&["textDocument", "text"]));
+        assert!(!params.has(&["nothing", "more"]));
     }
 
     #[test]

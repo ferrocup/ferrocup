@@ -146,6 +146,7 @@ name = "ferrocup_lsp"
 version = "0.0.1"
 dependencies = [
  "ferrocup_diagnostics",
+ "ferrocup_text",
  "gen-lsp-types",
  "serde",
  "serde_json",

@@ -12,6 +12,9 @@
 //! The design document is `docs/design/language-server.md`.
 
 mod address;
+mod documents;
+#[cfg(test)]
+mod editor_model;
 mod framing;
 mod message;
 mod server;
