@@ -3,18 +3,12 @@
 use std::fs;
 
 use ferrocup_config::{
-    ConfigurationHit, FERROCUP_VERSION, FactsError, FactsErrorKind, Kind, NoSettings, PathFacts,
-    ReadFailure, closest,
+    ConfigurationHit, FactsError, FactsErrorKind, Kind, NoSettings, PathFacts, ReadFailure, closest,
 };
 use ferrocup_text::TextError;
 use ferrocup_workspace::{FERROCUP_TOML, Workspace};
 
-use crate::temp::Temp;
-
-/// A `ferrocup.toml` for one version of Java, by which a test tells it from others.
-fn toml(java_version: u8) -> String {
-    format!("java-version = {java_version}\nferrocup-version = \"{FERROCUP_VERSION}\"\n")
-}
+use crate::temp::{Temp, toml};
 
 /// The Java version of the settings.
 #[track_caller]

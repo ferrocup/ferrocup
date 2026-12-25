@@ -406,6 +406,8 @@ files that were both made at random.
   files it does not track. Which files are tracked is written inside `.git`, which Ferrocup never
   reads.
 
+- **A large `.gitignore` file is read whole,** up to the size of any file that Ferrocup reads. Git
+  2.54.0 read one of 99 MiB, and ignored one of 101 MiB with a warning.
 - **Bytes that are not UTF-8 are compared as U+FFFD,** in a line and in a path alike. Git compares
   the bytes. So a line with such a byte also matches a name that differs only in which byte it is,
   and a `?` stands for one byte of the three of U+FFFD. The text of a `ferrocup.toml` cannot name

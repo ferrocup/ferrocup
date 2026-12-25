@@ -240,15 +240,17 @@ unchecked, since Git reads it as bytes.
 
 ### A path's root, and the `.gitignore` files that are read
 
-- **The root of a path** is the closest folder at or above it that holds an entry named `.git`. For
-  a file that starts at its own folder. For a folder it starts at the folder itself. Where no folder
-  holds one, the root is the folder of the `ferrocup.toml` that applies. Where there is none of
-  those either, the path has no root and nothing ignores it.
+- **The root of a path** is the closest folder at or above it that holds an entry named `.git`,
+  whatever the entry is. For a file that starts at its own folder. For a folder it starts at the
+  folder itself. Where no folder holds one, the root is the folder of the `ferrocup.toml` that
+  applies. Where there is none of those either, the path has no root and nothing ignores it.
 - **The `.gitignore` files that apply** are those in the folders from the path's own folder up to
   its root, the root included. A `.gitignore` file inside a folder is not asked about that folder
   itself.
-- **Nothing else is read.** A folder named `.git` is never listed or entered, and no file of a
-  person's home folder is looked for.
+- **Nothing else is read.** No walk lists or enters a folder named `.git`, and no file of a person's
+  home folder is looked for. For a path that is named inside a `.git` folder, the `.gitignore` files
+  in there are not read either. The closest `ferrocup.toml` is still looked for from the path's own
+  folder up. Proposed; not yet approved by the maintainer.
 - **The search goes up to the top of the file system.** A test gives the `Workspace` a folder to
   stop at, so that a `.git` above its temporary folder cannot change its answer. The binary never
   sets one.

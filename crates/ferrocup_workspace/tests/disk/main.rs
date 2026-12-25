@@ -6,6 +6,7 @@
     reason = "tests make the files that they read, and one that can't fails"
 )]
 
+mod gitignore;
 mod read;
 mod settings;
 mod temp;

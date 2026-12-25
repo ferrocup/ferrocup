@@ -4,7 +4,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
 use std::sync::OnceLock;
 
-use ferrocup_config::{FactsError, NoSettings, Settings, TextPath};
+use ferrocup_config::{FactsError, NoSettings, PatternList, Settings, TextPath};
 
 use crate::disk::Entry;
 use crate::path::FilePath;
@@ -19,12 +19,19 @@ pub(crate) struct Folder {
     /// What its `ferrocup.toml` sets, or why it sets nothing. It is asked for only when the folder
     /// holds one.
     pub(crate) settings: OnceLock<Result<Result<Settings, NoSettings>, FactsError>>,
+    /// The lines of its `.gitignore` file, or `None` when that is a link. It is asked for only when
+    /// the folder holds one.
+    pub(crate) gitignore: OnceLock<Result<Option<PatternList>, FactsError>>,
 }
 
 /// Which of the names that Ferrocup looks for a folder holds.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Names {
     pub(crate) ferrocup_toml: Option<Entry>,
+    /// Whether an entry is named `.git`. It is false when nobody asked.
+    pub(crate) has_git: bool,
+    /// The `.gitignore`. It is `None` when nobody asked.
+    pub(crate) gitignore: Option<Entry>,
 }
 
 impl Folder {
@@ -35,6 +42,7 @@ impl Folder {
             path,
             names: OnceLock::new(),
             settings: OnceLock::new(),
+            gitignore: OnceLock::new(),
         }
     }
 }

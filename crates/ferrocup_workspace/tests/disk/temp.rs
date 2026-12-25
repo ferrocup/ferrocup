@@ -4,7 +4,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use ferrocup_config::FERROCUP_VERSION;
 use ferrocup_workspace::{FilePath, Workspace};
+
+/// A `ferrocup.toml` for one version of Java, by which a test tells it from others.
+pub(crate) fn toml(java_version: u8) -> String {
+    format!("java-version = {java_version}\nferrocup-version = \"{FERROCUP_VERSION}\"\n")
+}
 
 /// A folder that is removed when this is dropped.
 pub(crate) struct Temp {

@@ -1,8 +1,9 @@
 //! What a run works with, and the reading of a Java file.
 
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
-use ferrocup_config::ReadFailure;
+use ferrocup_config::{FactsWarning, ReadFailure};
 use ferrocup_text::{SourceText, TextError};
 
 use crate::disk;
@@ -12,14 +13,17 @@ use crate::path::{FilePath, PathError};
 /// The files of one piece of work, such as one run of a command, and what was learned of the folders
 /// they are in.
 ///
-/// Each `ferrocup.toml` is read once. A change to one after that is not seen, so a program that lives
+/// Each `ferrocup.toml` and each `.gitignore` file is read once. A change to one after that is not seen, so a program that lives
 /// on makes a workspace for each piece of work. Threads can share one.
 #[derive(Debug)]
 pub struct Workspace {
     current: Option<FilePath>,
     /// The highest folder that is looked into on the way up. `None` is the top of the file system.
     pub(crate) highest: Option<FilePath>,
+    /// Whether `.gitignore` files are read.
+    pub(crate) reads_gitignore: bool,
     pub(crate) folders: Folders,
+    pub(crate) warnings: Mutex<Vec<FactsWarning>>,
 }
 
 /// Why a file gives no text.
@@ -38,7 +42,19 @@ impl Workspace {
         Self {
             current,
             highest: None,
+            reads_gitignore: true,
             folders: Folders::default(),
+            warnings: Mutex::default(),
+        }
+    }
+
+    /// Reads no `.gitignore` file, so that none leaves a path out. What the configuration leaves out
+    /// stays left out.
+    #[must_use]
+    pub fn without_gitignore(self) -> Self {
+        Self {
+            reads_gitignore: false,
+            ..self
         }
     }
 
@@ -64,6 +80,20 @@ impl Workspace {
     /// The path as it is shown to a person, as [`FilePath::shown`] gives it.
     pub fn shown(&self, path: &FilePath) -> String {
         path.shown(self.current.as_ref())
+    }
+
+    /// The warnings met since this was last called. Each comes once.
+    pub fn take_warnings(&self) -> Vec<FactsWarning> {
+        // A thread that panicked can't have left the list half changed.
+        let mut warnings = self.warnings.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *warnings)
+    }
+
+    pub(crate) fn warn(&self, warning: FactsWarning) {
+        self.warnings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(warning);
     }
 
     /// The text of the file at `path`, or of the file that a link there leads to. The file is read

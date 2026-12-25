@@ -4,7 +4,7 @@
 //! gives the text that is shown and the text that patterns are matched against. [`current_folder`]
 //! gives the folder that a relative path starts from. A [`Workspace`] reads files as text,
 //! and gives the [facts](Workspace::facts) of a path: the settings that apply to it, from the closest
-//! `ferrocup.toml`, and what leaves it out.
+//! `ferrocup.toml`, and what leaves it out, with the `.gitignore` files up to its root.
 //!
 //! No other crate that ships touches the file system, and the lints in `clippy.toml` hold that. Here
 //! one private module does.
@@ -18,6 +18,6 @@ mod path;
 mod workspace;
 
 pub use disk::current_folder;
-pub use facts::FERROCUP_TOML;
+pub use facts::{FERROCUP_TOML, GITIGNORE};
 pub use path::{FilePath, PathError};
 pub use workspace::{ReadError, Workspace};

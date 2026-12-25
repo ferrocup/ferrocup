@@ -4,7 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ferrocup_config::{
-    FactsError, FactsErrorKind, Kind, NoSettings, PathFacts, ReadFailure, Settings, left_out, read,
+    FactsError, FactsErrorKind, FactsWarning, Kind, NoSettings, PathFacts, PatternList,
+    ReadFailure, Settings, TextPath, left_out, read,
 };
 use ferrocup_text::{SourceText, TextError};
 
@@ -16,14 +17,22 @@ use crate::workspace::Workspace;
 /// The name of the file that holds the settings of a project.
 pub const FERROCUP_TOML: &str = "ferrocup.toml";
 
+/// The name of the file that says what Git ignores.
+pub const GITIGNORE: &str = ".gitignore";
+
+/// The name of the entry that makes a folder the root of what is in it.
+const GIT: &str = ".git";
+
 /// Why a path has no settings when no `ferrocup.toml` applies to it.
 static NO_FILE: NoSettings = NoSettings::NoFile;
 
-/// What applies to every entry of one folder, or to the folder itself.
+/// What applies to a path, or to every entry of one folder.
 #[derive(Clone, Debug)]
 pub(crate) struct Place<'a> {
     /// The folder of the `ferrocup.toml` that applies, and what that file sets.
     settings: Option<(&'a Folder, &'a Result<Settings, NoSettings>)>,
+    /// Each `.gitignore` file that applies, with its folder, from the root down.
+    gitignores: Vec<(&'a TextPath, &'a PatternList)>,
 }
 
 impl<'a> Place<'a> {
@@ -38,7 +47,7 @@ impl<'a> Place<'a> {
                 None => Err(&NO_FILE),
             },
             settings_from: self.settings.map(|(folder, _)| &folder.matched),
-            left_out: left_out(applies, &path.matched(), kind, &[]),
+            left_out: left_out(applies, &path.matched(), kind, &self.gitignores),
         }
     }
 }
@@ -49,23 +58,65 @@ impl Workspace {
     ///
     /// # Errors
     ///
-    /// A `ferrocup.toml` or a folder that the answer needs can't be read. Neither is ever taken as
-    /// absent, because the answer without it could be to format a file that should be left alone.
+    /// A `ferrocup.toml`, a `.gitignore` file or a folder that the answer needs can't be read. None of
+    /// them is ever taken as absent, because the answer without it could be to format a file that
+    /// should be left alone.
     pub fn facts(&self, path: &FilePath, kind: Kind) -> Result<PathFacts<'_>, FactsError> {
-        Ok(self.place(path, kind)?.facts(path, kind))
+        // A folder's own `.gitignore` file says nothing about the folder.
+        let place = self.place(self.upward(path, kind), self.upward(path, Kind::File))?;
+        Ok(place.facts(path, kind))
     }
 
-    /// What applies to `path`.
-    fn place(&self, path: &FilePath, kind: Kind) -> Result<Place<'_>, FactsError> {
+    /// What applies to a path. `folders` are the ones that decide its settings and its root, and
+    /// `above` the ones that it is an entry of or below. Both go from the deepest up.
+    fn place<'p>(
+        &self,
+        folders: impl Iterator<Item = &'p Path>,
+        above: impl Iterator<Item = &'p Path>,
+    ) -> Result<Place<'_>, FactsError> {
         let mut settings = None;
-        for folder in self.upward(path, kind) {
+        let mut root = None;
+        for folder in folders {
             let folder = self.folders.get(folder);
-            if let Some(entry) = self.names(folder)?.ferrocup_toml {
+            let names = self.names(folder)?;
+            if let Some(entry) = names.ferrocup_toml
+                && settings.is_none()
+            {
                 settings = Some((folder, self.settings(folder, entry)?));
+            }
+            if names.has_git && root.is_none() {
+                root = Some(folder);
+            }
+            if settings.is_some() && (root.is_some() || !self.reads_gitignore) {
                 break;
             }
         }
-        Ok(Place { settings })
+        let mut gitignores = Vec::new();
+        if self.reads_gitignore
+            && let Some(root) = root.or(settings.map(|(folder, _)| folder))
+        {
+            let root = root.path.as_path();
+            let mut folders: Vec<&Path> = above
+                .take_while(|folder| folder.starts_with(root))
+                .collect();
+            folders.reverse();
+            // No `.gitignore` file inside a `.git` folder is read, also for a path that is in one.
+            let outside_git = folders
+                .into_iter()
+                .take_while(|folder| *folder == root || !folder.ends_with(GIT));
+            for folder in outside_git {
+                let folder = self.folders.get(folder);
+                if let Some(entry) = self.names(folder)?.gitignore
+                    && let Some(list) = self.gitignore(folder, entry)?
+                {
+                    gitignores.push((&folder.matched, list));
+                }
+            }
+        }
+        Ok(Place {
+            settings,
+            gitignores,
+        })
     }
 
     /// The folders that say something about `path`, from the deepest up.
@@ -82,9 +133,19 @@ impl Workspace {
         folder
             .names
             .get_or_init(|| {
-                let [ferrocup_toml] = disk::find(folder.path.as_path(), [FERROCUP_TOML])
+                let path = folder.path.as_path();
+                let found = if self.reads_gitignore {
+                    disk::find(path, [FERROCUP_TOML, GIT, GITIGNORE])
+                } else {
+                    disk::find(path, [FERROCUP_TOML]).map(|[toml]| [toml, None, None])
+                };
+                let [ferrocup_toml, git, gitignore] = found
                     .map_err(|failure| self.error(&folder.path, FactsErrorKind::Folder(failure)))?;
-                Ok(Names { ferrocup_toml })
+                Ok(Names {
+                    ferrocup_toml,
+                    has_git: git.is_some(),
+                    gitignore,
+                })
             })
             .clone()
     }
@@ -125,6 +186,35 @@ impl Workspace {
         };
         let read = folder.settings.get_or_init(read_file);
         read.as_ref().map_err(FactsError::clone)
+    }
+
+    /// The lines of the `.gitignore` file in `folder`, which is there as `entry`. A link is not read.
+    fn gitignore<'a>(
+        &self,
+        folder: &'a Folder,
+        entry: Entry,
+    ) -> Result<Option<&'a PatternList>, FactsError> {
+        let read_file = || {
+            let path = folder.path.join(GITIGNORE);
+            if entry == Entry::Link {
+                self.warn(FactsWarning::LinkedGitignore {
+                    path: self.shown(&path),
+                });
+                return Ok(None);
+            }
+            match disk::read(path.as_path()) {
+                Ok(bytes) => Ok(Some(PatternList::from_gitignore(&bytes))),
+                Err(not_read) => {
+                    let failure = match not_read {
+                        NotRead::TooLarge { .. } => ReadFailure::TooLarge,
+                        NotRead::Failed(failure) => failure,
+                    };
+                    Err(self.error(&path, FactsErrorKind::Gitignore(failure)))
+                }
+            }
+        };
+        let read = folder.gitignore.get_or_init(read_file);
+        read.as_ref().map(Option::as_ref).map_err(FactsError::clone)
     }
 
     fn error(&self, path: &FilePath, kind: FactsErrorKind) -> FactsError {
