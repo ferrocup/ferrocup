@@ -1,0 +1,80 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error record-component-with-a-modifier.java
+E - 7 0 compiler.err.expected3
+E 9 15 15 compiler.err.expected3
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 14 FINAL
+T 15 18 INT
+T 19 20 IDENTIFIER
+T 20 21 RPAREN
+T 22 23 LBRACE
+T 23 24 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error record-component-with-a-modifier.java
+E - 7 0 compiler.err.expected3
+E 9 15 15 compiler.err.expected3
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 14 FINAL
+T 15 18 INT
+T 19 20 IDENTIFIER
+T 20 21 RPAREN
+T 22 23 LBRACE
+T 23 24 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error record-component-with-a-modifier.java
+E 9 9 9 compiler.err.record.cant.declare.field.modifiers
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 14 FINAL
+T 15 18 INT
+T 19 20 IDENTIFIER
+T 20 21 RPAREN
+T 22 23 LBRACE
+T 23 24 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error record-component-with-a-modifier.java
+E 9 9 9 compiler.err.record.cant.declare.field.modifiers
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 14 FINAL
+T 15 18 INT
+T 19 20 IDENTIFIER
+T 20 21 RPAREN
+T 22 23 LBRACE
+T 23 24 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error record-component-with-a-modifier.java
+E 9 9 9 compiler.err.record.cant.declare.field.modifiers
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 14 FINAL
+T 15 18 INT
+T 19 20 IDENTIFIER
+T 20 21 RPAREN
+T 22 23 LBRACE
+T 23 24 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error record-component-with-a-modifier.java
+E 9 9 9 compiler.err.record.cant.declare.field.modifiers
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 14 FINAL
+T 15 18 INT
+T 19 20 IDENTIFIER
+T 20 21 RPAREN
+T 22 23 LBRACE
+T 23 24 RBRACE

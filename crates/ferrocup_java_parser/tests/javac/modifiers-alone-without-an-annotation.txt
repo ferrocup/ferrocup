@@ -1,0 +1,36 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error modifiers-alone-without-an-annotation.java
+E 0 14 14 compiler.err.premature.eof
+T 0 6 PUBLIC
+T 7 13 STATIC
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error modifiers-alone-without-an-annotation.java
+E 0 14 14 compiler.err.premature.eof
+T 0 6 PUBLIC
+T 7 13 STATIC
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error modifiers-alone-without-an-annotation.java
+E 0 14 14 compiler.err.premature.eof
+T 0 6 PUBLIC
+T 7 13 STATIC
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error modifiers-alone-without-an-annotation.java
+E 0 14 14 compiler.err.premature.eof
+T 0 6 PUBLIC
+T 7 13 STATIC
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error modifiers-alone-without-an-annotation.java
+E 0 14 14 compiler.err.premature.eof
+T 0 6 PUBLIC
+T 7 13 STATIC
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error modifiers-alone-without-an-annotation.java
+E 0 14 14 compiler.err.premature.eof
+T 0 6 PUBLIC
+T 7 13 STATIC

@@ -18,6 +18,15 @@ pub(crate) enum Difference {
     /// file whatever follows. JLS 3.5 has it only as the last character, so Ferrocup reports it: the
     /// rest of the file would be dropped without a word.
     TextAfterCtrlZ,
+    /// javac accepts a file that holds nothing but modifiers, when the first is an annotation. They
+    /// belong to nothing, and no production has them there (JLS 7.3).
+    ModifiersAlone,
+    /// javac's parser goes on after a primitive type or an array type that a `.` and a name follow, as
+    /// in `int.A`. Neither has member types, and no production has it (JLS 4.3).
+    MemberOfNoClass,
+    /// javac's parser takes type arguments after an array type, as in `A[]<B>`. No production has them
+    /// there (JLS 10.1).
+    ArgumentsOfAnArray,
 }
 
 /// An input that shows a difference, the versions whose answers show it, and how often each does.
@@ -28,6 +37,9 @@ impl Difference {
         Self::EmptyDocumentationComment,
         Self::LineCommentAtTheEnd,
         Self::TextAfterCtrlZ,
+        Self::ModifiersAlone,
+        Self::MemberOfNoClass,
+        Self::ArgumentsOfAnArray,
     ];
 
     /// What a report calls it.
@@ -36,6 +48,9 @@ impl Difference {
             Self::EmptyDocumentationComment => "empty-documentation-comment",
             Self::LineCommentAtTheEnd => "line-comment-at-the-end",
             Self::TextAfterCtrlZ => "text-after-ctrl-z",
+            Self::ModifiersAlone => "modifiers-alone",
+            Self::MemberOfNoClass => "member-of-no-class",
+            Self::ArgumentsOfAnArray => "arguments-of-an-array",
         }
     }
 
@@ -61,6 +76,9 @@ impl Difference {
                 ("ctrl-z-and-line-feed", 16..=26, 1),
                 ("ctrl-z-in-the-middle", 16..=26, 1),
             ],
+            Self::ModifiersAlone => &[("modifiers-alone", 8..=27, 1)],
+            Self::MemberOfNoClass => &[("member-of-no-class", 8..=27, 2)],
+            Self::ArgumentsOfAnArray => &[("arguments-of-an-array", 8..=27, 1)],
         }
     }
 }

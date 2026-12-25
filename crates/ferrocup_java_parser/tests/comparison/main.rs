@@ -27,12 +27,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ferrocup_java_lexer::{LexErrorKind, lex};
-use ferrocup_java_parser::{SyntaxError, SyntaxErrorKind, parse};
+use ferrocup_java_parser::{Rule, SyntaxError, SyntaxErrorKind, parse};
 use ferrocup_java_syntax::{SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
-use answers::{Answer, Status, Token};
+use answers::{Answer, Status, Token, Tree};
 use differences::Difference;
 use tokens::translated;
 
@@ -116,6 +116,10 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
     let mut applied = Vec::new();
     match (is_accepted, parsed.errors.first()) {
         (true, None) => compare_accepted(&text, &parsed.tree, answer, &mut applied)?,
+        (true, Some(_)) if parsed.errors.iter().all(|error| listed(error).is_some()) => {
+            applied.extend(parsed.errors.iter().filter_map(listed));
+            compare_listed(&text, answer, &mut applied)?;
+        }
         (true, Some(error)) => {
             let before = text_before_ctrl_z(&text, error, answer.version)
                 .and_then(|before| SourceText::from_string(before.to_owned()).ok())
@@ -149,6 +153,44 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
         applied,
         stopped_by: None,
     })
+}
+
+/// The difference that an error of Ferrocup's parser is, in a file that javac accepts.
+fn listed(error: &SyntaxError) -> Option<Difference> {
+    match error.kind {
+        SyntaxErrorKind::Invalid(Rule::ModifiersAlone) => Some(Difference::ModifiersAlone),
+        SyntaxErrorKind::Invalid(Rule::MemberOfNoClass) => Some(Difference::MemberOfNoClass),
+        SyntaxErrorKind::Invalid(Rule::ArgumentsOfAnArray) => Some(Difference::ArgumentsOfAnArray),
+        _ => None,
+    }
+}
+
+/// Compares the tokens of a text that only javac accepts. Ferrocup's tree has an error where javac's
+/// has what the difference is about, so the trees are not compared.
+fn compare_listed(
+    text: &SourceText,
+    answer: &Answer<'_>,
+    applied: &mut Vec<Difference>,
+) -> Result<(), String> {
+    let lexed = lex(text, answer.version);
+    let given = tokens::in_javac_terms(text, &lexed, answer.version);
+    compare_tokens(text, answer.version, &given, &answer.tokens, applied)?;
+    if !applied.contains(&Difference::ModifiersAlone) {
+        return Ok(());
+    }
+    // javac's tree of a file with nothing but modifiers has nothing in it.
+    let mut ranges = given.iter().filter_map(|token| match token {
+        Token::Token { range, .. } if range.0 < range.1 => Some(*range),
+        _ => None,
+    });
+    let first = ranges.next().expect("a modifier");
+    let file = Tree {
+        depth: 0,
+        start: Some(first.0),
+        end: Some(ranges.next_back().unwrap_or(first).1),
+        kind: "COMPILATION_UNIT",
+    };
+    first_difference(&[file], &answer.trees)
 }
 
 fn reports(error: &SyntaxError) -> String {
@@ -486,6 +528,7 @@ fn an_answer_that_is_changed_is_a_difference() {
         "documentation-lines",
         "semicolon-before-an-import",
         "ctrl-z-in-the-middle",
+        "modifiers-alone",
     ] {
         let bytes = fs::read(folder.join(format!("{name}.java"))).expect(name);
         let recorded = fs::read_to_string(folder.join(format!("{name}.txt"))).expect(name);
@@ -502,7 +545,7 @@ fn an_answer_that_is_changed_is_a_difference() {
                 && status.is_none_or(|status| status.starts_with("F error"));
             let changed = match line.split_at(2) {
                 _ if is_partly => continue,
-                ("F ", _) if name == "ctrl-z-in-the-middle" => continue,
+                ("F ", _) if matches!(name, "ctrl-z-in-the-middle" | "modifiers-alone") => continue,
                 // What an error is, or where, is not compared.
                 ("J " | "V " | "E ", _) => continue,
                 // The answer is the other one.

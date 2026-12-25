@@ -1,0 +1,70 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok class-named-yield.java
+T 0 5 CLASS
+T 6 11 IDENTIFIER
+T 12 13 LBRACE
+T 13 14 RBRACE
+N 0 0 14 COMPILATION_UNIT
+N 1 0 14 CLASS
+N 2 - - MODIFIERS
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok class-named-yield.java
+T 0 5 CLASS
+T 6 11 IDENTIFIER
+T 12 13 LBRACE
+T 13 14 RBRACE
+N 0 0 14 COMPILATION_UNIT
+N 1 0 14 CLASS
+N 2 - - MODIFIERS
+J 13.0.14+5-MTS Azul Systems, Inc.
+V 13
+F ok class-named-yield.java
+T 0 5 CLASS
+T 6 11 IDENTIFIER
+T 12 13 LBRACE
+T 13 14 RBRACE
+N 0 0 14 COMPILATION_UNIT
+N 1 0 14 CLASS
+N 2 - - MODIFIERS
+J 14.0.2+12 Azul Systems, Inc.
+V 14
+F error class-named-yield.java
+E 6 6 6 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 11 IDENTIFIER
+T 12 13 LBRACE
+T 13 14 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error class-named-yield.java
+E 6 6 6 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 11 IDENTIFIER
+T 12 13 LBRACE
+T 13 14 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error class-named-yield.java
+E 6 6 6 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 11 IDENTIFIER
+T 12 13 LBRACE
+T 13 14 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error class-named-yield.java
+E 6 6 6 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 11 IDENTIFIER
+T 12 13 LBRACE
+T 13 14 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error class-named-yield.java
+E 6 6 6 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 11 IDENTIFIER
+T 12 13 LBRACE
+T 13 14 RBRACE

@@ -61,8 +61,12 @@ pub enum Expected {
     Type,
     /// The value of an element of an annotation.
     ElementValue,
-    /// An import, or the end of the file.
-    Import,
+    /// An expression.
+    Expression,
+    /// A constant of an enum.
+    EnumConstant,
+    /// A declaration.
+    Declaration,
     /// Whatever the grammar has here. Only a mistake in the parser gives it.
     Other,
 }
@@ -88,6 +92,19 @@ pub enum Rule {
     /// An array type takes no type arguments (JLS 10.1). javac's parser accepts the text, and javac
     /// refuses it later.
     ArgumentsOfAnArray,
+    /// A modifier is there at most once (JLS 8.1.1, 8.3.1, 8.4.3 and 9.1.1).
+    RepeatedModifier,
+    /// Only a sealed class or interface has a `permits` clause (JLS 8.1.6 and 9.1.4).
+    PermitsWithoutSealed,
+    /// A component of a record has no modifier but annotations (JLS 8.10.1).
+    ModifierOfComponent,
+    /// Only the last parameter, or the last component of a record, has a `...` (JLS 8.4.1 and 8.10.1).
+    VariableArityNotLast,
+    /// Modifiers are a part of a declaration (JLS 7.6). javac accepts a file that holds nothing but
+    /// modifiers and starts with an annotation.
+    ModifiersAlone,
+    /// Imports come before every declaration (JLS 7.3).
+    ImportAfterDeclaration,
     /// A `;` alone is a declaration that declares nothing, and those come after the imports (JLS 7.3).
     /// javac refuses it from Java 21.
     SemicolonBeforeImport,
@@ -126,7 +143,9 @@ impl fmt::Display for Expected {
             Self::Name => f.write_str("a name"),
             Self::Type => f.write_str("a type"),
             Self::ElementValue => f.write_str("a value"),
-            Self::Import => f.write_str("an import or the end of the file"),
+            Self::Expression => f.write_str("an expression"),
+            Self::EnumConstant => f.write_str("a constant of the enum"),
+            Self::Declaration => f.write_str("a declaration"),
             Self::Other => f.write_str("something else"),
         }
     }
@@ -166,6 +185,12 @@ impl fmt::Display for Rule {
             }
             Self::MemberOfNoClass => "only a class or an interface has member types",
             Self::ArgumentsOfAnArray => "an array type has no type arguments",
+            Self::RepeatedModifier => "this modifier is there twice",
+            Self::PermitsWithoutSealed => "only a sealed class or interface has `permits`",
+            Self::ModifierOfComponent => "a component of a record has no modifiers",
+            Self::VariableArityNotLast => "only the last one can have a `...`",
+            Self::ModifiersAlone => "a file cannot hold modifiers and nothing that they belong to",
+            Self::ImportAfterDeclaration => "an import cannot come after a declaration",
             Self::EscapedCtrlZ => "a Ctrl-Z written as a Unicode escape cannot end a file",
             Self::UnderscoreAsName => "`_` is a keyword, and cannot be a name",
             Self::SemicolonBeforeImport => "a `;` on its own cannot stand before an import",
@@ -193,8 +218,8 @@ mod tests {
                 "expected `;`, found a name",
             ),
             (
-                expected(Expected::Import, Some(Found(SyntaxKind::ClassKw))),
-                "expected an import or the end of the file, found `class`",
+                expected(Expected::Declaration, Some(Found(SyntaxKind::RBrace))),
+                "expected a declaration, found `}`",
             ),
             (
                 expected(Expected::Name, Some(Found(SyntaxKind::DoubleLiteral))),
@@ -213,6 +238,14 @@ mod tests {
             ),
             (expected(Expected::Type, None), "expected a type"),
             (expected(Expected::ElementValue, None), "expected a value"),
+            (
+                expected(Expected::Expression, None),
+                "expected an expression",
+            ),
+            (
+                expected(Expected::EnumConstant, None),
+                "expected a constant of the enum",
+            ),
         ] {
             assert_eq!(kind.to_string(), words);
         }
@@ -221,6 +254,27 @@ mod tests {
     #[test]
     fn each_rule_has_words_of_its_own() {
         for (rule, words) in [
+            (Rule::RepeatedModifier, "this modifier is there twice"),
+            (
+                Rule::PermitsWithoutSealed,
+                "only a sealed class or interface has `permits`",
+            ),
+            (
+                Rule::ModifierOfComponent,
+                "a component of a record has no modifiers",
+            ),
+            (
+                Rule::VariableArityNotLast,
+                "only the last one can have a `...`",
+            ),
+            (
+                Rule::ModifiersAlone,
+                "a file cannot hold modifiers and nothing that they belong to",
+            ),
+            (
+                Rule::ImportAfterDeclaration,
+                "an import cannot come after a declaration",
+            ),
             (
                 Rule::EscapedCtrlZ,
                 "a Ctrl-Z written as a Unicode escape cannot end a file",

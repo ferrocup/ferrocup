@@ -9,6 +9,8 @@
     reason = "expect-test writes a snapshot like this"
 )]
 
+mod type_declarations;
+
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -370,18 +372,20 @@ fn what_is_no_declaration() {
                   Identifier@9..10 "b"
                 Semi@10..11 ";"
               Whitespace@11..12 " "
-              Error!@12..27
+              Error!@12..13
                 RParen@12..13 ")"
-                Whitespace@13..14 " "
+              Whitespace@13..14 " "
+              ClassDecl@14..27
                 ClassKw@14..19 "class"
                 Whitespace@19..20 " "
                 Identifier@20..21 "A"
                 Whitespace@21..22 " "
-                LBrace@22..23 "{"
-                Whitespace@23..24 " "
-                Semi@24..25 ";"
-                Whitespace@25..26 " "
-                RBrace@26..27 "}"
+                ClassBody@22..27
+                  LBrace@22..23 "{"
+                  Whitespace@23..24 " "
+                  Semi@24..25 ";"
+                  Whitespace@25..26 " "
+                  RBrace@26..27 "}"
               Whitespace@27..28 " "
               ImportDecl@28..39
                 ImportKw@28..34 "import"
@@ -400,8 +404,9 @@ fn what_is_no_declaration() {
                 Identifier@50..51 "e"
               Semi@51..52 ";"
               Eof@52..52 ""
-            12..13: expected an import or the end of the file, found `)`
-            40..41: expected an import or the end of the file, found `+`
+            12..13: expected a declaration, found `)`
+            28..34: an import cannot come after a declaration
+            40..41: expected a declaration, found `+`
         "#]],
     );
 }
@@ -441,6 +446,8 @@ fn uses(construct: Construct) -> &'static str {
     match construct {
         Construct::TextBlock => "\"\"\"\na\"\"\"",
         Construct::SpaceEscape => "\"\\s\"",
+        Construct::Record => "record A() {}",
+        Construct::SealedClass => "sealed class A permits B {}",
         Construct::ModuleImport => "import module a;",
     }
 }
@@ -486,8 +493,8 @@ fn a_construct_is_reported_once_in_a_file() {
     expect![[r#"
         12..15: a text block needs Java 15
         17..19: the escape sequence `\s` needs Java 15
-        26..33: expected an import or the end of the file, found a text block
-        35..39: expected an import or the end of the file, found a character literal
+        26..33: expected a declaration, found a text block
+        35..39: expected a declaration, found a character literal
     "#]]
     .assert_eq(&errors(tokens, JavaVersion::JAVA_11));
 }
@@ -539,7 +546,7 @@ fn a_semicolon_before_an_import() {
             11..12: a `;` on its own cannot stand before an import
 
             a;import c.d;
-            0..1: expected an import or the end of the file, found a name
+            0..1: expected a declaration, found a name
 
             import a;import c.d;
             8..8: expected `.`
@@ -670,20 +677,23 @@ fn an_annotation_that_lacks_something() {
         ],
         &expect![[r#"
             @ package a;
-              Error(@ package a)
-              0..1: expected an import or the end of the file, found `@`
+              Error(Modifiers(Annotation(@)))
+              Error(package a)
+              1..1: expected a name
             @1 package a;
-              Error(@ 1 package a)
-              0..1: expected an import or the end of the file, found `@`
+              Error(Modifiers(Annotation(@)))
+              Error(1 package a)
+              1..1: expected a name
             @A. package a;
-              Error(@ A . package a)
-              0..1: expected an import or the end of the file, found `@`
+              Error(Modifiers(Annotation(@ Name(A .))))
+              Error(package a)
+              3..3: expected a name
             @A( package a;
-              Error(@ A ( package a)
-              0..1: expected an import or the end of the file, found `@`
+              Error(Modifiers(Annotation(@ Name(A) AnnotationArguments(( Error(package a)))))
+              4..11: expected a value, found `package`
             @A(b package a;
-              Error(@ A ( b package a)
-              0..1: expected an import or the end of the file, found `@`
+              Error(Modifiers(Annotation(@ Name(A) AnnotationArguments(( NameExpr(b) Error(package a)))))
+              5..12: expected `)`, found `package`
             @A(,) package a;
               PackageDecl(Annotation(@ Name(A) AnnotationArguments(( , ))) package Name(a) ;)
               3..3: expected a value
@@ -713,8 +723,8 @@ fn an_annotation_that_lacks_something() {
               PackageDecl(Annotation(@ Name(A) AnnotationArguments(( Annotation(@ Name(B)) Error(= c) ))) package Name(a) ;)
               6..7: expected `)`, found `=`
             @A(b;
-              Error(@ A ( b)
-              0..1: expected an import or the end of the file, found `@`
+              Error(Modifiers(Annotation(@ Name(A) AnnotationArguments(( NameExpr(b)))))
+              4..4: expected `)`
             @A(;) package a;
               PackageDecl(Annotation(@ Name(A) AnnotationArguments(( Error(;) ))) package Name(a) ;)
               3..4: expected `)`, found `;`
@@ -750,24 +760,27 @@ fn an_annotation_that_is_not_before_a_package() {
         ],
         &expect![[r#"
             @A import b.C;
-              Error(@ A)
+              Error(Modifiers(Annotation(@ Name(A))))
               ImportDecl(import Name(b . C) ;)
-              0..1: expected an import or the end of the file, found `@`
+              2..2: expected a declaration
             @A; package a;
-              Error(@ A)
+              Error(Modifiers(Annotation(@ Name(A))))
               Error(package a)
-              0..1: expected an import or the end of the file, found `@`
-              4..11: expected an import or the end of the file, found `package`
+              2..2: expected a declaration
+              4..11: expected a declaration, found `package`
             import a.B; @A package a;
               ImportDecl(import Name(a . B) ;)
-              Error(@ A package a)
-              12..13: expected an import or the end of the file, found `@`
+              Error(Modifiers(Annotation(@ Name(A))))
+              Error(package a)
+              14..14: expected a declaration
             @A public package a;
-              Error(@ A public package a)
-              0..1: expected an import or the end of the file, found `@`
+              Error(Modifiers(Annotation(@ Name(A)) public))
+              Error(package a)
+              9..9: expected a declaration
             @A<B> package a;
-              Error(@ A < B > package a)
-              0..1: expected an import or the end of the file, found `@`
+              Error(Modifiers(Annotation(@ Name(A))))
+              Error(< B > package a)
+              2..2: expected a declaration
         "#]],
     );
 }

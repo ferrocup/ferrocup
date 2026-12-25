@@ -113,6 +113,20 @@ impl Parser {
         self.tokens.is(ahead, kind)
     }
 
+    /// The kind that the lexer gave the next token. A contextual keyword is an `Identifier` here.
+    pub(crate) fn kind(&self) -> SyntaxKind {
+        self.tokens.kind(0)
+    }
+
+    /// Whether a token has one of some kinds, or spells the contextual keyword of one. 0 is the next.
+    pub(crate) fn nth_at_set(&self, ahead: usize, set: TokenSet) -> bool {
+        set.contains(self.tokens.kind(ahead))
+            || self
+                .tokens
+                .keyword(ahead)
+                .is_some_and(|keyword| set.contains(keyword))
+    }
+
     /// Whether the next token has one of some kinds. A contextual keyword is an `Identifier` here.
     pub(crate) fn at_set(&self, set: TokenSet) -> bool {
         set.contains(self.tokens.kind(0))

@@ -1,0 +1,91 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error permits-with-type-arguments.java
+E - 7 0 compiler.err.expected3
+E 14 14 14 compiler.err.expected
+E 28 28 28 compiler.err.illegal.start.of.type
+E 29 30 29 compiler.err.expected
+E 30 30 30 compiler.err.premature.eof
+T 0 6 IDENTIFIER
+T 7 12 CLASS
+T 13 14 IDENTIFIER
+T 15 22 IDENTIFIER
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 GT
+T 28 29 LBRACE
+T 29 30 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error permits-with-type-arguments.java
+E - 7 0 compiler.err.expected3
+E 14 14 14 compiler.err.expected
+E 28 28 28 compiler.err.illegal.start.of.type
+E 30 30 30 compiler.err.premature.eof
+T 0 6 IDENTIFIER
+T 7 12 CLASS
+T 13 14 IDENTIFIER
+T 15 22 IDENTIFIER
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 GT
+T 28 29 LBRACE
+T 29 30 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error permits-with-type-arguments.java
+E 24 24 24 compiler.err.expected
+T 0 6 IDENTIFIER
+T 7 12 CLASS
+T 13 14 IDENTIFIER
+T 15 22 IDENTIFIER
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 GT
+T 28 29 LBRACE
+T 29 30 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error permits-with-type-arguments.java
+E 24 24 24 compiler.err.expected
+T 0 6 IDENTIFIER
+T 7 12 CLASS
+T 13 14 IDENTIFIER
+T 15 22 IDENTIFIER
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 GT
+T 28 29 LBRACE
+T 29 30 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error permits-with-type-arguments.java
+E 24 24 24 compiler.err.expected
+T 0 6 IDENTIFIER
+T 7 12 CLASS
+T 13 14 IDENTIFIER
+T 15 22 IDENTIFIER
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 GT
+T 28 29 LBRACE
+T 29 30 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error permits-with-type-arguments.java
+E 24 24 24 compiler.err.expected
+T 0 6 IDENTIFIER
+T 7 12 CLASS
+T 13 14 IDENTIFIER
+T 15 22 IDENTIFIER
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 GT
+T 28 29 LBRACE
+T 29 30 RBRACE

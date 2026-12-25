@@ -45,6 +45,9 @@ fn depth(parsed: &Parsed) -> usize {
 const NESTED: &[[&str; 5]] = &[
     ["@A", "(@A", "", ")", " package a;"],
     ["@A(b = ", "{", "", "}", ") package a;"],
+    ["", "class A { ", "", "}", ""],
+    ["", "enum A { B { ", "", "} }", ""],
+    ["class A extends B", "<C", "", ">", " {}"],
 ];
 
 #[test]
@@ -79,6 +82,18 @@ fn long_code_is_not_deep() {
             ["", "@A ", "package a;"],
             ["@A(b", ", b", ") package a;"],
             ["@A({b", ", b", "}) package a;"],
+            ["", "class A {} ", ""],
+            ["class A { ", "class B {} ;", "}"],
+            ["public ", "@A ", "class A {}"],
+            ["class A<T", ", T", "> {}"],
+            ["class A<T extends B", " & B", "> {}"],
+            ["class A implements B", ", B", " {}"],
+            ["class A extends B", ".B<C>", " {}"],
+            ["class A extends B", " @C []", " {}"],
+            ["sealed class A permits B", ", B", " {}"],
+            ["enum A { B", ", B(1)", "}"],
+            ["enum A { B(1", ", 1", ") }"],
+            ["record A(int b", ", int b", ") {}"],
         ] {
             let of = |count: usize| parsed(&format!("{before}{}{after}", repeated.repeat(count)));
             let long = of(100_000);

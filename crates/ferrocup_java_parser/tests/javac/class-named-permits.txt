@@ -1,0 +1,62 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok class-named-permits.java
+T 0 5 CLASS
+T 6 13 IDENTIFIER
+T 14 15 LBRACE
+T 15 16 RBRACE
+N 0 0 16 COMPILATION_UNIT
+N 1 0 16 CLASS
+N 2 - - MODIFIERS
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok class-named-permits.java
+T 0 5 CLASS
+T 6 13 IDENTIFIER
+T 14 15 LBRACE
+T 15 16 RBRACE
+N 0 0 16 COMPILATION_UNIT
+N 1 0 16 CLASS
+N 2 - - MODIFIERS
+J 16.0.2+7 Eclipse Foundation
+V 16
+F ok class-named-permits.java
+T 0 5 CLASS
+T 6 13 IDENTIFIER
+T 14 15 LBRACE
+T 15 16 RBRACE
+N 0 0 16 COMPILATION_UNIT
+N 1 0 16 CLASS
+N 2 - - MODIFIERS
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error class-named-permits.java
+E 6 6 6 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 13 IDENTIFIER
+T 14 15 LBRACE
+T 15 16 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error class-named-permits.java
+E 6 6 6 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 13 IDENTIFIER
+T 14 15 LBRACE
+T 15 16 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error class-named-permits.java
+E 6 6 6 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 13 IDENTIFIER
+T 14 15 LBRACE
+T 15 16 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error class-named-permits.java
+E 6 6 6 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 13 IDENTIFIER
+T 14 15 LBRACE
+T 15 16 RBRACE

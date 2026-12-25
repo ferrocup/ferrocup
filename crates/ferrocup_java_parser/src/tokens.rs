@@ -52,6 +52,7 @@ impl Tokens {
             });
         }
         find_closers(&mut tokens);
+        find_non_sealed(&mut tokens, text, version);
         Self {
             all: tokens,
             end: Significant {
@@ -161,6 +162,28 @@ fn find_closers(tokens: &mut [Significant]) {
     }
 }
 
+/// Finds each `non-sealed` (JLS 3.9), which is three tokens with nothing between them, and gives its
+/// keyword to the first.
+fn find_non_sealed(tokens: &mut [Significant], text: &SourceText, version: JavaVersion) {
+    for start in 0..tokens.len() {
+        let Some([non, minus, sealed]) = tokens.get(start..start + 3) else {
+            return;
+        };
+        let is_it = minus.kind == SyntaxKind::Minus
+            && sealed.keyword == Some(SyntaxKind::SealedKw)
+            && non.kind == SyntaxKind::Identifier
+            && non.range.end() == minus.range.start()
+            && minus.range.end() == sealed.range.start()
+            && text
+                .as_str()
+                .get(non.range.to_usize())
+                .is_some_and(|written| name_text(written, version) == "non");
+        if is_it && let Some(non) = tokens.get_mut(start) {
+            non.keyword = Some(SyntaxKind::NonSealedKw);
+        }
+    }
+}
+
 fn closer_of(kind: SyntaxKind) -> Option<SyntaxKind> {
     match kind {
         SyntaxKind::LParen => Some(SyntaxKind::RParen),
@@ -222,6 +245,24 @@ mod tests {
         assert!(tokens.is(1, SyntaxKind::Underscore));
         assert!(!tokens.is(2, SyntaxKind::Underscore));
         assert!(tokens.is(3, SyntaxKind::Eof) && tokens.is(9, SyntaxKind::Eof));
+    }
+
+    #[test]
+    fn non_sealed_is_three_tokens_with_nothing_between_them() {
+        let is_it = |text: &str| tokens(text, JavaVersion::NEWEST).is(0, SyntaxKind::NonSealedKw);
+        assert!(is_it("non-sealed"));
+        let escaped = ["non", "-", "se\\", "u0061led"].concat();
+        assert!(is_it(&escaped));
+        for text in [
+            "non -sealed",
+            "non- sealed",
+            "non-/**/sealed",
+            "non-seal",
+            "no-sealed",
+            "non",
+        ] {
+            assert!(!is_it(text), "{text}");
+        }
     }
 
     #[test]

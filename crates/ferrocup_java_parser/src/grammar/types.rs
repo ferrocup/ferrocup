@@ -20,27 +20,24 @@ pub(crate) fn at_type(parser: &Parser) -> bool {
 
 /// A type (JLS 4.1) with its annotations and dimensions, or `void`. Reads nothing when none starts
 /// here.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no construct that is read holds a type")
-)]
 pub(crate) fn type_(parser: &mut Parser) -> Option<Finished> {
     if !at_type(parser) {
         return None;
     }
-    let node = parser.start();
-    annotations(parser);
-    let element = if parser.at_set(token_sets::PRIMITIVE_TYPE_KEYWORD) {
+    let name = annotations_end(parser, 0);
+    let element = if parser.nth_at_set(name, token_sets::PRIMITIVE_TYPE_KEYWORD) {
+        let node = parser.start();
+        annotations(parser);
         parser.bump_any();
         node.finish(parser, SyntaxKind::PrimitiveType)?
-    } else if parser.eat(SyntaxKind::VoidKw) {
+    } else if parser.nth_at(name, SyntaxKind::VoidKw) {
+        let node = parser.start();
+        annotations(parser);
+        parser.bump_any();
         // An array of `void` is no type, and javac's parser has none either.
         return node.finish(parser, SyntaxKind::VoidType);
     } else {
-        no_restricted_name(parser);
-        class_type_part(parser);
-        let first = node.finish(parser, SyntaxKind::ClassTypePart)?;
-        class_type(parser, first)?
+        class_type(parser)?
     };
     let whole = if at_dimension(parser) {
         let node = parser.wrap(element);
@@ -55,14 +52,19 @@ pub(crate) fn type_(parser: &mut Parser) -> Option<Finished> {
     Some(whole)
 }
 
-/// The rest of a type that names a class (JLS 4.3), after its first part.
-fn class_type(parser: &mut Parser, first: Finished) -> Option<Finished> {
-    let node = parser.wrap(first);
-    while parser.eat(SyntaxKind::Dot) {
+/// A type that names a class (JLS 4.3), with its annotations.
+fn class_type(parser: &mut Parser) -> Option<Finished> {
+    let node = parser.start();
+    let mut is_first = true;
+    while is_first || parser.eat(SyntaxKind::Dot) {
         let part = parser.start();
         annotations(parser);
+        if is_first {
+            no_restricted_name(parser);
+        }
         class_type_part(parser);
         part.finish(parser, SyntaxKind::ClassTypePart);
+        is_first = false;
     }
     node.finish(parser, SyntaxKind::ClassType)
 }
@@ -93,6 +95,61 @@ fn no_restricted_name(parser: &mut Parser) {
     if let Some(word) = restricted_type_name(parser) {
         parser.invalid(parser.range(), Rule::RestrictedTypeName(word));
     }
+}
+
+/// The name in a declaration of a type or of a type parameter (JLS 3.9). The words that cannot stand as
+/// a type cannot name one either.
+pub(crate) fn type_name(parser: &mut Parser) {
+    if !parser.at(SyntaxKind::Identifier) {
+        parser.missing(Expected::Name);
+        return;
+    }
+    if let Some(word) = restricted_type_name(parser) {
+        parser.invalid(parser.range(), Rule::RestrictedTypeName(word));
+    }
+    name_part(parser);
+}
+
+/// `<T, U extends A & B>` (JLS 8.1.2). A `<` is next.
+pub(crate) fn type_parameters(parser: &mut Parser) {
+    let node = parser.start();
+    parser.bump_any();
+    if parser.at(SyntaxKind::Gt) {
+        parser.missing(Expected::Name);
+    }
+    list(
+        parser,
+        SyntaxKind::Gt,
+        &Items {
+            starts: |parser| parser.at(SyntaxKind::Identifier) || at_annotation(parser, 0),
+            item: type_parameter,
+            expected: Expected::Name,
+            may_end_in_comma: false,
+        },
+    );
+    parser.expect(SyntaxKind::Gt);
+    node.finish(parser, SyntaxKind::TypeParameters);
+}
+
+/// `@A T extends B & C` (JLS 4.4). As in javac's parser, any type may be a bound.
+fn type_parameter(parser: &mut Parser) {
+    let node = parser.start();
+    annotations(parser);
+    type_name(parser);
+    if parser.at(SyntaxKind::ExtendsKw) {
+        let bound = parser.start();
+        parser.bump(SyntaxKind::ExtendsKw);
+        loop {
+            if type_(parser).is_none() {
+                parser.missing(Expected::Type);
+            }
+            if !parser.eat(SyntaxKind::Amp) {
+                break;
+            }
+        }
+        bound.finish(parser, SyntaxKind::TypeBound);
+    }
+    node.finish(parser, SyntaxKind::TypeParameter);
 }
 
 /// The word that the next token spells, when the file's version does not have it as the name of a

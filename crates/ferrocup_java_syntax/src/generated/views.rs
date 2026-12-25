@@ -11,7 +11,7 @@ use crate::{SyntaxKind, SyntaxNode};
 /// holds the end of the file.
 ///
 /// ```text
-/// CompilationUnit = PackageDecl? (ImportDecl | ';')* Eof
+/// CompilationUnit = PackageDecl? (ImportDecl | ';')* (TypeDecl | ';')* Eof
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CompilationUnit<'t>(SyntaxNode<'t>);
@@ -38,6 +38,11 @@ impl<'t> CompilationUnit<'t> {
 
     /// Each [`ImportDecl`] of the role `import_decls`.
     pub fn import_decls(self) -> TypedNodes<'t, ImportDecl<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// Each [`TypeDecl`] of the role `type_decls`.
+    pub fn type_decls(self) -> TypedNodes<'t, TypeDecl<'t>> {
         ast::nodes(self.0, None, &[])
     }
 }
@@ -165,6 +170,699 @@ impl<'t> Name<'t> {
     /// Each token of the role `parts`: [`Identifier`](SyntaxKind::Identifier), `_`.
     pub fn parts(self) -> TypedTokens<'t> {
         ast::tokens(self.0, token_sets::NAME_PART, None, &[])
+    }
+}
+
+/// `public @A final`: the modifiers of a declaration, in any order (JLS 8.1.1, 8.3.1 and 8.4.3).
+///
+/// ```text
+/// Modifiers = (Annotation | keywords:ModifierKeyword)+
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Modifiers<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Modifiers<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Modifiers
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Modifiers<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// Each token of the role `keywords`: `public`, `protected`, `private`, `abstract`, `static`, `final`, `sealed`, `non-sealed`, `strictfp`, `default`, `synchronized`, `native`, `transient`, `volatile`.
+    pub fn keywords(self) -> TypedTokens<'t> {
+        ast::tokens(self.0, token_sets::MODIFIER_KEYWORD, None, &[])
+    }
+}
+
+/// `class A {}` (JLS 8.1).
+///
+/// ```text
+/// ClassDecl = Modifiers? 'class' name:NamePart TypeParameters? ExtendsClause? ImplementsClause? PermitsClause? ClassBody
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ClassDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ClassDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ClassDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ClassDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`TypeParameters`] of the role `type_parameters`.
+    pub fn type_parameters(self) -> Option<TypeParameters<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ExtendsClause`] of the role `extends_clause`.
+    pub fn extends_clause(self) -> Option<ExtendsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ImplementsClause`] of the role `implements_clause`.
+    pub fn implements_clause(self) -> Option<ImplementsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`PermitsClause`] of the role `permits_clause`.
+    pub fn permits_clause(self) -> Option<PermitsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ClassBody`] of the role `class_body`.
+    pub fn class_body(self) -> Option<ClassBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `interface A {}` (JLS 9.1).
+///
+/// ```text
+/// InterfaceDecl = Modifiers? 'interface' name:NamePart TypeParameters? ExtendsClause? PermitsClause? ClassBody
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct InterfaceDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for InterfaceDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::InterfaceDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> InterfaceDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`TypeParameters`] of the role `type_parameters`.
+    pub fn type_parameters(self) -> Option<TypeParameters<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ExtendsClause`] of the role `extends_clause`.
+    pub fn extends_clause(self) -> Option<ExtendsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`PermitsClause`] of the role `permits_clause`.
+    pub fn permits_clause(self) -> Option<PermitsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ClassBody`] of the role `class_body`.
+    pub fn class_body(self) -> Option<ClassBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `enum A { B }` (JLS 8.9).
+///
+/// ```text
+/// EnumDecl = Modifiers? 'enum' name:NamePart ImplementsClause? EnumBody
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EnumDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for EnumDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::EnumDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> EnumDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`ImplementsClause`] of the role `implements_clause`.
+    pub fn implements_clause(self) -> Option<ImplementsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`EnumBody`] of the role `enum_body`.
+    pub fn enum_body(self) -> Option<EnumBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `record A(int b) {}` (JLS 8.10).
+///
+/// ```text
+/// RecordDecl = Modifiers? 'record' name:NamePart TypeParameters? RecordHeader ImplementsClause? ClassBody
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RecordDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for RecordDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::RecordDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> RecordDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`TypeParameters`] of the role `type_parameters`.
+    pub fn type_parameters(self) -> Option<TypeParameters<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`RecordHeader`] of the role `record_header`.
+    pub fn record_header(self) -> Option<RecordHeader<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ImplementsClause`] of the role `implements_clause`.
+    pub fn implements_clause(self) -> Option<ImplementsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ClassBody`] of the role `class_body`.
+    pub fn class_body(self) -> Option<ClassBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `@interface A {}` (JLS 9.6). javac's parser takes type parameters, `extends` and `permits` here as
+/// well, and refuses them later.
+///
+/// ```text
+/// AnnotationInterfaceDecl = Modifiers? '@' 'interface' name:NamePart TypeParameters? ExtendsClause? PermitsClause? ClassBody
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct AnnotationInterfaceDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for AnnotationInterfaceDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::AnnotationInterfaceDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> AnnotationInterfaceDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`TypeParameters`] of the role `type_parameters`.
+    pub fn type_parameters(self) -> Option<TypeParameters<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ExtendsClause`] of the role `extends_clause`.
+    pub fn extends_clause(self) -> Option<ExtendsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`PermitsClause`] of the role `permits_clause`.
+    pub fn permits_clause(self) -> Option<PermitsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ClassBody`] of the role `class_body`.
+    pub fn class_body(self) -> Option<ClassBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `<T, U extends A & B>` (JLS 8.1.2).
+///
+/// ```text
+/// TypeParameters = '<' TypeParameter (',' TypeParameter)* '>'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TypeParameters<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for TypeParameters<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::TypeParameters
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> TypeParameters<'t> {
+    /// Each [`TypeParameter`] of the role `type_parameters`.
+    pub fn type_parameters(self) -> TypedNodes<'t, TypeParameter<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `T extends A & B` (JLS 4.4).
+///
+/// ```text
+/// TypeParameter = Annotation* name:NamePart TypeBound?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TypeParameter<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for TypeParameter<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::TypeParameter
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> TypeParameter<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`TypeBound`] of the role `type_bound`.
+    pub fn type_bound(self) -> Option<TypeBound<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `extends A & B` after a type parameter (JLS 4.4).
+///
+/// ```text
+/// TypeBound = 'extends' types:Type ('&' types:Type)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TypeBound<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for TypeBound<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::TypeBound
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> TypeBound<'t> {
+    /// Each [`Type`] of the role `types`.
+    pub fn types(self) -> TypedNodes<'t, Type<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `extends A`, or `extends A, B` in an interface (JLS 8.1.4 and 9.1.3).
+///
+/// ```text
+/// ExtendsClause = 'extends' types:Type (',' types:Type)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ExtendsClause<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ExtendsClause<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ExtendsClause
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ExtendsClause<'t> {
+    /// Each [`Type`] of the role `types`.
+    pub fn types(self) -> TypedNodes<'t, Type<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `implements A, B` (JLS 8.1.5).
+///
+/// ```text
+/// ImplementsClause = 'implements' types:Type (',' types:Type)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ImplementsClause<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ImplementsClause<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ImplementsClause
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ImplementsClause<'t> {
+    /// Each [`Type`] of the role `types`.
+    pub fn types(self) -> TypedNodes<'t, Type<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `permits A, b.C` (JLS 8.1.6).
+///
+/// ```text
+/// PermitsClause = 'permits' Name (',' Name)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PermitsClause<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for PermitsClause<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::PermitsClause
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> PermitsClause<'t> {
+    /// Each [`Name`] of the role `names`.
+    pub fn names(self) -> TypedNodes<'t, Name<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// What is between the braces of a class, an interface or a record (JLS 8.1.7 and 9.1.5).
+///
+/// ```text
+/// ClassBody = '{' (Member | ';')* '}'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ClassBody<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ClassBody<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ClassBody
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ClassBody<'t> {
+    /// Each [`Member`] of the role `members`.
+    pub fn members(self) -> TypedNodes<'t, Member<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `{ A, B; class C {} }` (JLS 8.9.1).
+///
+/// ```text
+/// EnumBody = '{' (EnumConstant (',' EnumConstant)*)? ','? (';' (Member | ';')*)? '}'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EnumBody<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for EnumBody<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::EnumBody
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> EnumBody<'t> {
+    /// Each [`EnumConstant`] of the role `enum_constants`.
+    pub fn enum_constants(self) -> TypedNodes<'t, EnumConstant<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// Each [`Member`] of the role `members`.
+    pub fn members(self) -> TypedNodes<'t, Member<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `@A B(c) {}` in an enum (JLS 8.9.1).
+///
+/// ```text
+/// EnumConstant = Modifiers? name:NamePart Arguments? ClassBody?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EnumConstant<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for EnumConstant<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::EnumConstant
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> EnumConstant<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`Arguments`] of the role `arguments`.
+    pub fn arguments(self) -> Option<Arguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ClassBody`] of the role `class_body`.
+    pub fn class_body(self) -> Option<ClassBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `(int a, B... c)` after the name of a record (JLS 8.10.1).
+///
+/// ```text
+/// RecordHeader = '(' (RecordComponent (',' RecordComponent)*)? ')'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RecordHeader<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for RecordHeader<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::RecordHeader
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> RecordHeader<'t> {
+    /// Each [`RecordComponent`] of the role `record_components`.
+    pub fn record_components(self) -> TypedNodes<'t, RecordComponent<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `@A int b` in the header of a record (JLS 8.10.1).
+///
+/// ```text
+/// RecordComponent = Modifiers? declared_type:Type VariableArity? name:NamePart
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RecordComponent<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for RecordComponent<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::RecordComponent
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> RecordComponent<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Type`] of the role `declared_type`.
+    pub fn declared_type(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`VariableArity`] of the role `variable_arity`.
+    pub fn variable_arity(self) -> Option<VariableArity<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+}
+
+/// `...`, with any annotations before it (JLS 8.4.1 and 8.10.1).
+///
+/// ```text
+/// VariableArity = Annotation* '...'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VariableArity<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for VariableArity<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::VariableArity
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> VariableArity<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
     }
 }
 
@@ -557,6 +1255,35 @@ impl<'t> ElementArray<'t> {
     }
 }
 
+/// `(a, 1)` in a call, or after what is created (JLS 15.12).
+///
+/// ```text
+/// Arguments = '(' (Expr (',' Expr)*)? ')'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Arguments<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Arguments<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Arguments
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Arguments<'t> {
+    /// Each [`Expr`] of the role `exprs`.
+    pub fn exprs(self) -> TypedNodes<'t, Expr<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
 /// `a`, as an expression (JLS 6.5).
 ///
 /// ```text
@@ -630,6 +1357,83 @@ impl<'t> TypedNode<'t> for Error<'t> {
 
     fn syntax(self) -> SyntaxNode<'t> {
         self.0
+    }
+}
+
+/// A declaration of a class or of an interface (JLS 7.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TypeDecl<'t> {
+    /// [`ClassDecl`]
+    ClassDecl(ClassDecl<'t>),
+    /// [`InterfaceDecl`]
+    InterfaceDecl(InterfaceDecl<'t>),
+    /// [`EnumDecl`]
+    EnumDecl(EnumDecl<'t>),
+    /// [`RecordDecl`]
+    RecordDecl(RecordDecl<'t>),
+    /// [`AnnotationInterfaceDecl`]
+    AnnotationInterfaceDecl(AnnotationInterfaceDecl<'t>),
+}
+
+impl<'t> TypedNode<'t> for TypeDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::ClassDecl
+                | SyntaxKind::InterfaceDecl
+                | SyntaxKind::EnumDecl
+                | SyntaxKind::RecordDecl
+                | SyntaxKind::AnnotationInterfaceDecl
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        ClassDecl::cast(node)
+            .map(Self::ClassDecl)
+            .or_else(|| InterfaceDecl::cast(node).map(Self::InterfaceDecl))
+            .or_else(|| EnumDecl::cast(node).map(Self::EnumDecl))
+            .or_else(|| RecordDecl::cast(node).map(Self::RecordDecl))
+            .or_else(|| AnnotationInterfaceDecl::cast(node).map(Self::AnnotationInterfaceDecl))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::ClassDecl(view) => view.syntax(),
+            Self::InterfaceDecl(view) => view.syntax(),
+            Self::EnumDecl(view) => view.syntax(),
+            Self::RecordDecl(view) => view.syntax(),
+            Self::AnnotationInterfaceDecl(view) => view.syntax(),
+        }
+    }
+}
+
+/// A declaration in the body of a class or of an interface (JLS 8.1.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Member<'t> {
+    /// [`TypeDecl`]
+    TypeDecl(TypeDecl<'t>),
+}
+
+impl<'t> TypedNode<'t> for Member<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::ClassDecl
+                | SyntaxKind::InterfaceDecl
+                | SyntaxKind::EnumDecl
+                | SyntaxKind::RecordDecl
+                | SyntaxKind::AnnotationInterfaceDecl
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        TypeDecl::cast(node).map(Self::TypeDecl)
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::TypeDecl(view) => view.syntax(),
+        }
     }
 }
 

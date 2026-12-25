@@ -289,13 +289,26 @@ accepted at every version. A run of them gets one error, at the first.
 The same words cannot stand as a type, from the same versions, as sections 3.8 and 3.9 have it. The
 javac of each version from 8 to 27 refuses `var` as the type of a field from Java 10, `yield` from
 14, `record` from 16, and `sealed` and `permits` from 17, alone or with brackets, and as a type
-argument or a bound. It accepts one with type arguments of its own, as in `yield<A>`, one in a
-longer name, as in `yield.A` and `a.yield`, and one before brackets that have an annotation.
+argument or a bound, and as the name of a type parameter. It accepts one with type arguments of its
+own, as in `yield<A>`, one in a longer name, as in `yield.A` and `a.yield`, and one before brackets
+that have an annotation.
 
 Two texts that no production of the specification has are read by javac's parser and refused by
 javac later: type arguments after an array type, as in `A[]<B>`, and a name after a primitive type
 or an array type, as in `int.A`. Ferrocup reports each as an error of its own, `ArgumentsOfAnArray`
 and `MemberOfNoClass`. _(Proposed; not yet approved by the maintainer.)_
+
+A file that holds nothing but modifiers, of which the first is an annotation, such as `@A` or
+`@A public`, is accepted by javac's parser at each version from 8 to 27. Whole, javac was run on it
+at 17 and at 27, and accepts it too. No production has modifiers without a declaration, and one
+after an import, or one that starts with another modifier, is refused by javac as well. Ferrocup
+reports each of them, the first with an error of its own, `ModifiersAlone`. _(Proposed; not yet
+approved by the maintainer.)_
+
+`sealed` and `non-sealed` are modifiers only before what javac's parser takes after them: another
+modifier that a class may have, an annotation, `class`, `interface` or `enum`, and after
+`non-sealed` also `@interface`. So `sealed record A() {}` is an error at each version, and
+`sealed @B record A() {}` is none from Java 17.
 
 The parser does not look at the file's name. A module declaration (section 7.7) is read in any file,
 as javac's parser reads it. An ordinary compilation unit, a modular one and a compact source file

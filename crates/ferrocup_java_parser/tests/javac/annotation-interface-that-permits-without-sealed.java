@@ -1,0 +1,1 @@
+@interface A permits B {}

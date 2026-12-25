@@ -1,0 +1,60 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error type-parameters-with-none.java
+E 8 8 8 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error type-parameters-with-none.java
+E 8 8 8 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error type-parameters-with-none.java
+E 8 8 8 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error type-parameters-with-none.java
+E 8 8 8 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error type-parameters-with-none.java
+E 8 8 8 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error type-parameters-with-none.java
+E 8 8 8 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE

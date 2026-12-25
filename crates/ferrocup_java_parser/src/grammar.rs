@@ -2,6 +2,7 @@
 //! `java.grammar` in `ferrocup_java_syntax` says what each node holds.
 
 mod annotations;
+mod declarations;
 mod expressions;
 mod types;
 
@@ -12,9 +13,12 @@ use crate::Construct;
 use crate::errors::{Expected, Rule};
 use crate::parser::Parser;
 use annotations::{annotations, annotations_end};
+use declarations::{DECLARATION_START, at_declaration, declaration};
 
 /// What can start an item of a file.
-const ITEM_START: TokenSet = TokenSet::new(&[SyntaxKind::ImportKw, SyntaxKind::Semi]);
+const ITEM_START: TokenSet = DECLARATION_START
+    .with(SyntaxKind::ImportKw)
+    .with(SyntaxKind::Semi);
 
 /// A whole file (JLS 7.3).
 pub(crate) fn compilation_unit(parser: &mut Parser) {
@@ -22,14 +26,21 @@ pub(crate) fn compilation_unit(parser: &mut Parser) {
     if parser.nth_at(annotations_end(parser, 0), SyntaxKind::PackageKw) {
         package_declaration(parser);
     }
+    let mut has_declaration = false;
     let mut progress = Parser::progress();
     while progress.goes_on(parser) {
         if parser.at(SyntaxKind::ImportKw) {
+            if has_declaration {
+                parser.invalid(parser.range(), Rule::ImportAfterDeclaration);
+            }
             import_declaration(parser);
         } else if parser.at(SyntaxKind::Semi) {
             semicolons(parser);
+        } else if at_declaration(parser) {
+            declaration(parser);
+            has_declaration = true;
         } else {
-            parser.skip_until(ITEM_START, Expected::Import);
+            parser.skip_until(ITEM_START, Expected::Declaration);
             // It ends what was skipped, and does not stand alone.
             parser.eat(SyntaxKind::Semi);
         }

@@ -1,0 +1,51 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error record-without-a-header.java
+E - 7 0 compiler.err.expected3
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 10 11 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error record-without-a-header.java
+E - 7 0 compiler.err.expected3
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 10 11 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error record-without-a-header.java
+E - 0 0 compiler.err.record.header.expected
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 10 11 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error record-without-a-header.java
+E 8 8 8 compiler.err.expected
+E 9 9 9 compiler.err.illegal.start.of.type
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 10 11 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error record-without-a-header.java
+E 8 8 8 compiler.err.expected
+E 9 9 9 compiler.err.illegal.start.of.type
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 10 11 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error record-without-a-header.java
+E 8 8 8 compiler.err.expected
+E 9 9 9 compiler.err.illegal.start.of.type
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 9 10 LBRACE
+T 10 11 RBRACE

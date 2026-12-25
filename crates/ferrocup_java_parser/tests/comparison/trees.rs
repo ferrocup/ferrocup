@@ -4,8 +4,11 @@
 
 use ferrocup_java_lexer::units;
 use ferrocup_java_syntax::ast::{
-    Annotation, AnnotationArgument, AnnotationArguments, CompilationUnit, ElementValue, Expr,
-    ImportDecl, LiteralExpr, Name, PackageDecl, TypedNode as _,
+    Annotation, AnnotationArgument, AnnotationArguments, Arguments, ClassBody, ClassTypePart,
+    CompilationUnit, Dimension, ElementValue, EnumBody, EnumConstant, Expr, ExtendsClause,
+    ImplementsClause, ImportDecl, LiteralExpr, Member, Modifiers, Name, PackageDecl, PermitsClause,
+    PrimitiveType, RecordComponent, RecordHeader, Type, TypeArgument, TypeArguments, TypeBound,
+    TypeDecl, TypeParameter, TypeParameters, TypedNode as _, VariableArity, Wildcard,
 };
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
@@ -42,10 +45,21 @@ impl Writer<'_> {
     /// Writes a tree, and the trees that a function writes inside it.
     fn tree(&mut self, kind: &'static str, range: TextRange, inside: impl FnOnce(&mut Self)) {
         let (start, end) = self.range(range);
+        self.tree_at(kind, Some(start), Some(end), inside);
+    }
+
+    /// Writes a tree that javac gives a place of its own to, or none.
+    fn tree_at(
+        &mut self,
+        kind: &'static str,
+        start: Option<u32>,
+        end: Option<u32>,
+        inside: impl FnOnce(&mut Self),
+    ) {
         self.records.push(Tree {
             depth: self.depth,
-            start: Some(start),
-            end: Some(end),
+            start,
+            end,
             kind,
         });
         self.depth += 1;
@@ -76,19 +90,27 @@ impl Writer<'_> {
             })
             .collect();
         let is_semicolon = |element: &&SyntaxElement<'_>| element.kind() == SyntaxKind::Semi;
-        // Up to JDK 20 a `;` on its own is a declaration, which imports cannot stand after. javac
-        // gives what is left from the first one on once more, among the declarations.
-        let last = if self.version <= JavaVersion::JAVA_20 {
-            let first = elements.iter().position(|element| is_semicolon(&element));
-            for element in elements.iter().skip(first.unwrap_or(elements.len())) {
-                match element.node().and_then(ImportDecl::cast) {
-                    Some(import) => self.import(import),
-                    None => self.tree("EMPTY_STATEMENT", element.range(), |_| {}),
-                }
-            }
+        let first = if self.version <= JavaVersion::JAVA_20 {
+            // A `;` on its own is a declaration, which imports cannot stand after. javac gives what
+            // is left from the first one on once more, among the declarations.
+            elements
+                .iter()
+                .position(|element| is_semicolon(&element) || is_declaration(element))
+        } else {
+            // A `;` is one only in a file that has another declaration.
+            elements.iter().any(is_declaration).then(|| {
+                let is_import = |element| !is_semicolon(&element) && !is_declaration(element);
+                elements
+                    .iter()
+                    .rposition(is_import)
+                    .map_or(0, |last| last + 1)
+            })
+        };
+        self.declarations(&elements, first.unwrap_or(elements.len()));
+        let last = if self.version <= JavaVersion::JAVA_20 || first.is_some() {
             elements.last()
         } else {
-            // From JDK 21 on it is nothing, and the file ends where its last declaration does.
+            // The file ends where its last import does.
             let mut nodes = elements.iter().filter(|element| !is_semicolon(element));
             nodes.next_back().or(elements.last())
         };
@@ -101,6 +123,401 @@ impl Writer<'_> {
             file.start = Some(end_of_file(unit.syntax().tree()));
             file.end = Some(0);
         }
+    }
+
+    /// The declarations of a file, which start at an index.
+    fn declarations(&mut self, elements: &[SyntaxElement<'_>], first: usize) {
+        let mut is_after_declaration = false;
+        for (index, element) in elements.iter().enumerate().skip(first) {
+            if let Some(import) = element.node().and_then(ImportDecl::cast) {
+                self.import(import);
+            } else if let Some(declaration) = element.node().and_then(TypeDecl::cast) {
+                self.declaration(declaration);
+                is_after_declaration = true;
+            } else if matches!(self.version.number(), 21 | 22) && !is_after_declaration {
+                // JDK 21 and 22 end one before the first declaration where the token before it ends.
+                let (start, _) = self.range(element.range());
+                let end = index.checked_sub(1).map_or(0, |before| {
+                    javac_range(self.text, elements[before].range(), self.version).1
+                });
+                self.tree_at("EMPTY_STATEMENT", Some(start), Some(end), |_| {});
+            } else {
+                self.tree("EMPTY_STATEMENT", element.range(), |_| {});
+            }
+        }
+    }
+
+    fn declaration(&mut self, declaration: TypeDecl<'_>) {
+        let (kind, parts) = match declaration {
+            TypeDecl::ClassDecl(class) => (
+                "CLASS",
+                Header {
+                    modifiers: class.modifiers(),
+                    parameters: class.type_parameters(),
+                    extends: class.extends_clause(),
+                    implements: class.implements_clause(),
+                    permits: class.permits_clause(),
+                    body: class.class_body(),
+                    ..Header::default()
+                },
+            ),
+            TypeDecl::InterfaceDecl(interface) => (
+                "INTERFACE",
+                Header {
+                    modifiers: interface.modifiers(),
+                    parameters: interface.type_parameters(),
+                    extends: interface.extends_clause(),
+                    permits: interface.permits_clause(),
+                    body: interface.class_body(),
+                    ..Header::default()
+                },
+            ),
+            TypeDecl::EnumDecl(enumeration) => (
+                "ENUM",
+                Header {
+                    modifiers: enumeration.modifiers(),
+                    implements: enumeration.implements_clause(),
+                    constants: enumeration.enum_body(),
+                    ..Header::default()
+                },
+            ),
+            TypeDecl::RecordDecl(record) => (
+                "RECORD",
+                Header {
+                    modifiers: record.modifiers(),
+                    parameters: record.type_parameters(),
+                    implements: record.implements_clause(),
+                    components: record.record_header(),
+                    body: record.class_body(),
+                    ..Header::default()
+                },
+            ),
+            TypeDecl::AnnotationInterfaceDecl(interface) => (
+                "ANNOTATION_TYPE",
+                Header {
+                    modifiers: interface.modifiers(),
+                    at: interface
+                        .syntax()
+                        .children_with_tokens()
+                        .find(|element| element.kind() == SyntaxKind::At)
+                        .map(SyntaxElement::range),
+                    parameters: interface.type_parameters(),
+                    extends: interface.extends_clause(),
+                    permits: interface.permits_clause(),
+                    body: interface.class_body(),
+                    ..Header::default()
+                },
+            ),
+        };
+        self.tree(kind, declaration.syntax().range(), |writer| {
+            writer.header(&parts);
+        });
+    }
+
+    fn header(&mut self, header: &Header<'_>) {
+        self.modifiers(header.modifiers, header.at);
+        let parameters = header.parameters.into_iter();
+        for parameter in parameters.flat_map(TypeParameters::type_parameters) {
+            self.type_parameter(parameter);
+        }
+        for extended in header.extends.into_iter().flat_map(ExtendsClause::types) {
+            self.type_(extended);
+        }
+        let implemented = header.implements.into_iter();
+        for implemented in implemented.flat_map(ImplementsClause::types) {
+            self.type_(implemented);
+        }
+        for permitted in header.permits.into_iter().flat_map(PermitsClause::names) {
+            self.name(permitted);
+        }
+        let components = header.components.into_iter();
+        for component in components.flat_map(RecordHeader::record_components) {
+            self.component(component);
+        }
+        for constant in header
+            .constants
+            .into_iter()
+            .flat_map(EnumBody::enum_constants)
+        {
+            self.constant(constant);
+        }
+        for member in header.constants.into_iter().flat_map(EnumBody::members) {
+            self.member(member);
+        }
+        self.members(header.body);
+    }
+
+    fn members(&mut self, body: Option<ClassBody<'_>>) {
+        for member in body.into_iter().flat_map(ClassBody::members) {
+            self.member(member);
+        }
+    }
+
+    fn member(&mut self, member: Member<'_>) {
+        match member {
+            Member::TypeDecl(declaration) => self.declaration(declaration),
+        }
+    }
+
+    /// The modifiers of a declaration, which have a tree even where there are none. The `@` of an
+    /// `@interface` is one.
+    fn modifiers(&mut self, modifiers: Option<Modifiers<'_>>, at: Option<TextRange>) {
+        let written = modifiers.map(|modifiers| modifiers.syntax().range());
+        let first = written.or(at).map(|range| self.range(range).0);
+        let last = at.or(written).map(|range| self.range(range).1);
+        self.tree_at("MODIFIERS", first, last, |writer| {
+            for annotation in modifiers.into_iter().flat_map(Modifiers::annotations) {
+                writer.annotation(annotation);
+            }
+        });
+    }
+
+    fn component(&mut self, component: RecordComponent<'_>) {
+        self.tree("VARIABLE", component.syntax().range(), |writer| {
+            writer.modifiers(component.modifiers(), None);
+            let declared = component.declared_type().expect("a component has a type");
+            writer.variable_type(declared, component.variable_arity());
+        });
+    }
+
+    /// `A` in an enum: a variable that javac gives a type and a value of its own making, both of the
+    /// enum. Neither has an end that is in the text.
+    fn constant(&mut self, constant: EnumConstant<'_>) {
+        let name = constant.name().expect("a constant has a name").range();
+        let (start, _) = self.range(name);
+        self.tree("VARIABLE", constant.syntax().range(), |writer| {
+            writer.modifiers(constant.modifiers(), None);
+            writer.tree_at("IDENTIFIER", Some(start), None, |_| {});
+            let arguments = constant.arguments();
+            let body = constant.class_body();
+            let is_written =
+                body.is_some() || arguments.is_some_and(|list| list.exprs().next().is_some());
+            let created = arguments
+                .map(|list| list.syntax().range())
+                .or(body.map(|body| body.syntax().range()));
+            let (from, to) = match created {
+                Some(created) if is_written => {
+                    let (from, _) = writer.range(created);
+                    let (_, to) = writer.range(constant.syntax().range());
+                    (from, Some(to))
+                }
+                _ => (start, None),
+            };
+            writer.tree_at("NEW_CLASS", Some(from), to, |writer| {
+                writer.tree_at("IDENTIFIER", Some(start), None, |_| {});
+                writer.arguments(arguments);
+                if let Some(body) = body {
+                    let (_, end) = writer.range(body.syntax().range());
+                    writer.tree_at("ENUM", Some(start), Some(end), |writer| {
+                        writer.modifiers(None, None);
+                        writer.members(Some(body));
+                    });
+                }
+            });
+        });
+    }
+
+    fn arguments(&mut self, arguments: Option<Arguments<'_>>) {
+        for argument in arguments.into_iter().flat_map(Arguments::exprs) {
+            self.expression(argument);
+        }
+    }
+
+    fn type_parameter(&mut self, parameter: TypeParameter<'_>) {
+        self.tree("TYPE_PARAMETER", parameter.syntax().range(), |writer| {
+            for annotation in parameter.annotations() {
+                writer.type_annotation(annotation);
+            }
+            for bound in parameter
+                .type_bound()
+                .into_iter()
+                .flat_map(TypeBound::types)
+            {
+                writer.type_(bound);
+            }
+        });
+    }
+
+    fn type_(&mut self, type_: Type<'_>) {
+        self.variable_type(type_, None);
+    }
+
+    /// The type of a variable, for which a `...` is one more pair of brackets inside all others.
+    fn variable_type(&mut self, type_: Type<'_>, arity: Option<VariableArity<'_>>) {
+        let (element, dimensions) = match type_ {
+            Type::ArrayType(array) => (
+                array.element().expect("an array has elements"),
+                array.dimensions().collect(),
+            ),
+            _ => (type_, Vec::new()),
+        };
+        let written = type_.syntax().range();
+        let layers: Vec<Vec<_>> = dimensions
+            .into_iter()
+            .map(|dimension: Dimension<'_>| dimension.annotations().collect())
+            .collect();
+        let Some(arity) = arity else {
+            self.array(written, &layers, |writer| writer.element_type(element));
+            return;
+        };
+        let up_to =
+            |end| TextRange::new(written.start(), end).expect("the dots are after the type");
+        let whole = up_to(arity.syntax().range().end());
+        let annotations: Vec<_> = arity.annotations().collect();
+        // javac ends what is around the dots, and what is alone inside them, before the dots, but
+        // with their annotations.
+        let before_dots = annotations
+            .last()
+            .map_or(written, |last| up_to(last.syntax().range().end()));
+        let outermost = self.records.len();
+        self.array(before_dots, &layers, |writer| {
+            writer.array(whole, &[annotations], |writer| {
+                let inside = writer.records.len();
+                writer.element_type(element);
+                if layers.is_empty() {
+                    writer.records[inside].end = Some(writer.range(before_dots).1);
+                }
+            });
+        });
+        // From JDK 17 on the outermost ends where the dots do.
+        if self.version >= JavaVersion::JAVA_17 {
+            self.records[outermost].end = Some(self.range(whole).1);
+        }
+    }
+
+    /// An array with the annotations of each pair of brackets, of which the first is the outermost.
+    fn array(
+        &mut self,
+        range: TextRange,
+        layers: &[Vec<Annotation<'_>>],
+        element: impl FnOnce(&mut Self),
+    ) {
+        let depth = self.depth;
+        for annotations in layers {
+            if !annotations.is_empty() {
+                self.tree("ANNOTATED_TYPE", range, |_| {});
+                self.depth += 1;
+                for annotation in annotations {
+                    self.type_annotation(*annotation);
+                }
+            }
+            self.tree("ARRAY_TYPE", range, |_| {});
+            self.depth += 1;
+        }
+        element(self);
+        self.depth = depth;
+    }
+
+    /// Writes a type, and the annotations it has around it.
+    fn annotated(
+        &mut self,
+        range: TextRange,
+        annotations: &[Annotation<'_>],
+        inside: impl FnOnce(&mut Self),
+    ) {
+        if annotations.is_empty() {
+            inside(self);
+            return;
+        }
+        self.tree("ANNOTATED_TYPE", range, |writer| {
+            for annotation in annotations {
+                writer.type_annotation(*annotation);
+            }
+            inside(writer);
+        });
+    }
+
+    fn element_type(&mut self, type_: Type<'_>) {
+        match type_ {
+            Type::PrimitiveType(primitive) => self.primitive(primitive),
+            Type::VoidType(void) => {
+                let word = void.syntax().last_token().range();
+                let annotations: Vec<_> = void.annotations().collect();
+                self.annotated(void.syntax().range(), &annotations, |writer| {
+                    writer.tree("PRIMITIVE_TYPE", word, |_| {});
+                });
+            }
+            Type::ClassType(class) => self.class_type(&class.parts().collect::<Vec<_>>()),
+            Type::ArrayType(_) => panic!("the elements of an array are no array"),
+        }
+    }
+
+    fn primitive(&mut self, primitive: PrimitiveType<'_>) {
+        let word = primitive.keyword().expect("it has a keyword").range();
+        let annotations: Vec<_> = primitive.annotations().collect();
+        self.annotated(primitive.syntax().range(), &annotations, |writer| {
+            writer.tree("PRIMITIVE_TYPE", word, |_| {});
+        });
+    }
+
+    /// Writes `a.b.C` as `a.b` inside it and `a` inside that. Each may have type arguments.
+    fn class_type(&mut self, parts: &[ClassTypePart<'_>]) {
+        let ((first, _), (last, before)) = (
+            parts.split_first().expect("a class has a name"),
+            parts.split_last().expect("a class has a name"),
+        );
+        let start = first.syntax().range().start();
+        let name = last.name().expect("a part has a name").range();
+        let up_to = |end| TextRange::new(start, end).expect("a type has an order");
+        let annotations: Vec<_> = last.annotations().collect();
+        let without_arguments = |writer: &mut Self| {
+            writer.annotated(up_to(name.end()), &annotations, |writer| {
+                if before.is_empty() {
+                    writer.tree("IDENTIFIER", name, |_| {});
+                } else {
+                    writer.tree("MEMBER_SELECT", up_to(name.end()), |writer| {
+                        writer.class_type(before);
+                    });
+                }
+            });
+        };
+        let Some(arguments) = last.type_arguments() else {
+            without_arguments(self);
+            return;
+        };
+        let range = up_to(last.syntax().range().end());
+        self.tree("PARAMETERIZED_TYPE", range, |writer| {
+            without_arguments(writer);
+            writer.type_arguments(arguments);
+        });
+    }
+
+    fn type_arguments(&mut self, arguments: TypeArguments<'_>) {
+        for argument in arguments.arguments() {
+            match argument {
+                TypeArgument::Type(type_) => self.type_(type_),
+                TypeArgument::Wildcard(wildcard) => self.wildcard(wildcard),
+            }
+        }
+    }
+
+    fn wildcard(&mut self, wildcard: Wildcard<'_>) {
+        let annotations: Vec<_> = wildcard.annotations().collect();
+        let range = wildcard.syntax().range();
+        let kind = match wildcard.bound_kw().map(SyntaxToken::kind) {
+            None => "UNBOUNDED_WILDCARD",
+            Some(SyntaxKind::ExtendsKw) => "EXTENDS_WILDCARD",
+            Some(_) => "SUPER_WILDCARD",
+        };
+        let question = wildcard
+            .syntax()
+            .children_with_tokens()
+            .find(|element| element.kind() == SyntaxKind::Question)
+            .expect("a wildcard has a question mark")
+            .range()
+            .start();
+        let bare = TextRange::new(question, range.end()).expect("a wildcard has an order");
+        self.annotated(range, &annotations, |writer| {
+            writer.tree(kind, bare, |writer| {
+                if let Some(bound) = wildcard.bound() {
+                    writer.type_(bound);
+                }
+            });
+        });
+    }
+
+    fn type_annotation(&mut self, annotation: Annotation<'_>) {
+        self.annotation_as("TYPE_ANNOTATION", annotation);
     }
 
     fn package(&mut self, package: PackageDecl<'_>) {
@@ -134,10 +551,15 @@ impl Writer<'_> {
     }
 
     fn annotation(&mut self, annotation: Annotation<'_>) {
+        self.annotation_as("ANNOTATION", annotation);
+    }
+
+    /// Writes an annotation, which javac calls something else on a type than on a declaration.
+    fn annotation_as(&mut self, kind: &'static str, annotation: Annotation<'_>) {
         let name = annotation
             .name()
             .expect("an annotation without errors has a name");
-        self.tree("ANNOTATION", annotation.syntax().range(), |writer| {
+        self.tree(kind, annotation.syntax().range(), |writer| {
             writer.name(name);
             let arguments = annotation.annotation_arguments().into_iter();
             for argument in arguments.flat_map(AnnotationArguments::arguments) {
@@ -212,6 +634,25 @@ impl Writer<'_> {
         }
         self.depth = depth;
     }
+}
+
+/// What a declaration of a type has, whichever it is.
+#[derive(Default)]
+struct Header<'t> {
+    modifiers: Option<Modifiers<'t>>,
+    /// The `@` of an `@interface`.
+    at: Option<TextRange>,
+    parameters: Option<TypeParameters<'t>>,
+    extends: Option<ExtendsClause<'t>>,
+    implements: Option<ImplementsClause<'t>>,
+    permits: Option<PermitsClause<'t>>,
+    components: Option<RecordHeader<'t>>,
+    constants: Option<EnumBody<'t>>,
+    body: Option<ClassBody<'t>>,
+}
+
+fn is_declaration(element: &SyntaxElement<'_>) -> bool {
+    element.node().and_then(TypeDecl::cast).is_some()
 }
 
 /// Where javac has the end of a file. From JDK 16 on a Ctrl-Z that ends the file is no part of it,

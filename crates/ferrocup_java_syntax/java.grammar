@@ -356,10 +356,18 @@ contextual Underscore '_'
 //    tree has them in an `ANNOTATED_TYPE` around it.
 // 8. `name = value` in an annotation is an `ElementPair`, and no assignment. javac's tree has an
 //    `ASSIGNMENT` whose variable is an `IDENTIFIER`.
+// 9. The modifiers of a declaration, its annotations among them, are one node, and a declaration with
+//    none has no such node. javac's tree always has a `MODIFIERS`, and gives the `@` of `@interface`
+//    to it.
+// 10. `extends`, `implements` and `permits` each start a node for the clause. javac's tree has the
+//    types alone. What `permits` names are `Name`s, because syntax allows nothing else there.
+// 11. The components of a record and the constants of an enum are nodes of their own, and no fields.
+//    javac's tree has a `VARIABLE` for each: that of a component comes after the types that the record
+//    implements, and that of a constant holds a `NEW_CLASS` which javac makes up.
 
 /// The whole file (JLS 7.3). It is the root of every tree and of nothing else, and the one node that
 /// holds the end of the file.
-node CompilationUnit = PackageDecl? (ImportDecl | ';')* Eof
+node CompilationUnit = PackageDecl? (ImportDecl | ';')* (TypeDecl | ';')* Eof
 
 /// `package a.b;`, with any annotations before it (JLS 7.4).
 node PackageDecl = Annotation* 'package' Name ';'
@@ -373,6 +381,79 @@ tokens NamePart = Identifier | '_'
 
 /// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
 node Name = parts:NamePart ('.' parts:NamePart)*
+
+// Declarations of types.
+
+/// A declaration of a class or of an interface (JLS 7.6).
+enum TypeDecl = ClassDecl | InterfaceDecl | EnumDecl | RecordDecl | AnnotationInterfaceDecl
+
+/// `public @A final`: the modifiers of a declaration, in any order (JLS 8.1.1, 8.3.1 and 8.4.3).
+node Modifiers = (Annotation | keywords:ModifierKeyword)+
+
+/// The words that are modifiers. `non-sealed` is three tokens.
+tokens ModifierKeyword =
+    'public' | 'protected' | 'private' | 'abstract' | 'static' | 'final' | 'sealed' | 'non-sealed'
+    | 'strictfp' | 'default' | 'synchronized' | 'native' | 'transient' | 'volatile'
+
+/// `class A {}` (JLS 8.1).
+node ClassDecl =
+    Modifiers? 'class' name:NamePart TypeParameters? ExtendsClause? ImplementsClause? PermitsClause?
+    ClassBody
+
+/// `interface A {}` (JLS 9.1).
+node InterfaceDecl =
+    Modifiers? 'interface' name:NamePart TypeParameters? ExtendsClause? PermitsClause? ClassBody
+
+/// `enum A { B }` (JLS 8.9).
+node EnumDecl = Modifiers? 'enum' name:NamePart ImplementsClause? EnumBody
+
+/// `record A(int b) {}` (JLS 8.10).
+node RecordDecl =
+    Modifiers? 'record' name:NamePart TypeParameters? RecordHeader ImplementsClause? ClassBody
+
+/// `@interface A {}` (JLS 9.6). javac's parser takes type parameters, `extends` and `permits` here as
+/// well, and refuses them later.
+node AnnotationInterfaceDecl =
+    Modifiers? '@' 'interface' name:NamePart TypeParameters? ExtendsClause? PermitsClause? ClassBody
+
+/// `<T, U extends A & B>` (JLS 8.1.2).
+node TypeParameters = '<' TypeParameter (',' TypeParameter)* '>'
+
+/// `T extends A & B` (JLS 4.4).
+node TypeParameter = Annotation* name:NamePart TypeBound?
+
+/// `extends A & B` after a type parameter (JLS 4.4).
+node TypeBound = 'extends' types:Type ('&' types:Type)*
+
+/// `extends A`, or `extends A, B` in an interface (JLS 8.1.4 and 9.1.3).
+node ExtendsClause = 'extends' types:Type (',' types:Type)*
+
+/// `implements A, B` (JLS 8.1.5).
+node ImplementsClause = 'implements' types:Type (',' types:Type)*
+
+/// `permits A, b.C` (JLS 8.1.6).
+node PermitsClause = 'permits' Name (',' Name)*
+
+/// What is between the braces of a class, an interface or a record (JLS 8.1.7 and 9.1.5).
+node ClassBody = '{' (Member | ';')* '}'
+
+/// A declaration in the body of a class or of an interface (JLS 8.1.7).
+enum Member = TypeDecl
+
+/// `{ A, B; class C {} }` (JLS 8.9.1).
+node EnumBody = '{' (EnumConstant (',' EnumConstant)*)? ','? (';' (Member | ';')*)? '}'
+
+/// `@A B(c) {}` in an enum (JLS 8.9.1).
+node EnumConstant = Modifiers? name:NamePart Arguments? ClassBody?
+
+/// `(int a, B... c)` after the name of a record (JLS 8.10.1).
+node RecordHeader = '(' (RecordComponent (',' RecordComponent)*)? ')'
+
+/// `@A int b` in the header of a record (JLS 8.10.1).
+node RecordComponent = Modifiers? declared_type:Type VariableArity? name:NamePart
+
+/// `...`, with any annotations before it (JLS 8.4.1 and 8.10.1).
+node VariableArity = Annotation* '...'
 
 // Types.
 
@@ -438,6 +519,9 @@ node ElementArray = '{' (values:ElementValue (',' values:ElementValue)*)? ','? '
 
 /// An expression (JLS 15.2).
 enum Expr = NameExpr | LiteralExpr
+
+/// `(a, 1)` in a call, or after what is created (JLS 15.12).
+node Arguments = '(' (Expr (',' Expr)*)? ')'
 
 /// `a`, as an expression (JLS 6.5).
 node NameExpr = name:NamePart

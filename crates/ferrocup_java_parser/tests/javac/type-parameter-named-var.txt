@@ -1,0 +1,94 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok type-parameter-named-var.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 11 IDENTIFIER
+T 11 12 GT
+T 13 14 LBRACE
+T 14 15 RBRACE
+N 0 0 15 COMPILATION_UNIT
+N 1 0 15 CLASS
+N 2 - - MODIFIERS
+N 2 8 11 TYPE_PARAMETER
+J 9.0.7.1+1 Azul Systems, Inc.
+V 9
+F ok type-parameter-named-var.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 11 IDENTIFIER
+T 11 12 GT
+T 13 14 LBRACE
+T 14 15 RBRACE
+N 0 0 15 COMPILATION_UNIT
+N 1 0 15 CLASS
+N 2 - - MODIFIERS
+N 2 8 11 TYPE_PARAMETER
+J 10.0.2+13 Azul Systems, Inc.
+V 10
+F error type-parameter-named-var.java
+E 8 8 8 compiler.err.var.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 11 IDENTIFIER
+T 11 12 GT
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error type-parameter-named-var.java
+E 8 8 8 compiler.err.var.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 11 IDENTIFIER
+T 11 12 GT
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error type-parameter-named-var.java
+E 8 8 8 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 11 IDENTIFIER
+T 11 12 GT
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error type-parameter-named-var.java
+E 8 8 8 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 11 IDENTIFIER
+T 11 12 GT
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error type-parameter-named-var.java
+E 8 8 8 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 11 IDENTIFIER
+T 11 12 GT
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error type-parameter-named-var.java
+E 8 8 8 compiler.err.restricted.type.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 7 8 LT
+T 8 11 IDENTIFIER
+T 11 12 GT
+T 13 14 LBRACE
+T 14 15 RBRACE

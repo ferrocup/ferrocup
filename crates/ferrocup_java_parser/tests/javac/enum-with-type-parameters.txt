@@ -1,0 +1,73 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error enum-with-type-parameters.java
+E 6 6 6 compiler.err.expected
+E 7 8 7 compiler.err.expected
+E 8 8 8 compiler.err.expected
+E 13 13 13 compiler.err.premature.eof
+T 0 4 ENUM
+T 5 6 IDENTIFIER
+T 6 7 LT
+T 7 8 IDENTIFIER
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error enum-with-type-parameters.java
+E 6 6 6 compiler.err.expected
+E 9 9 9 compiler.err.expected
+E 13 13 13 compiler.err.premature.eof
+T 0 4 ENUM
+T 5 6 IDENTIFIER
+T 6 7 LT
+T 7 8 IDENTIFIER
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error enum-with-type-parameters.java
+E 6 6 6 compiler.err.expected
+E 9 9 9 compiler.err.expected
+E 12 12 12 compiler.err.premature.eof
+T 0 4 ENUM
+T 5 6 IDENTIFIER
+T 6 7 LT
+T 7 8 IDENTIFIER
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error enum-with-type-parameters.java
+E 7 7 7 compiler.err.enum.cant.be.generic
+T 0 4 ENUM
+T 5 6 IDENTIFIER
+T 6 7 LT
+T 7 8 IDENTIFIER
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error enum-with-type-parameters.java
+E 7 7 7 compiler.err.enum.cant.be.generic
+T 0 4 ENUM
+T 5 6 IDENTIFIER
+T 6 7 LT
+T 7 8 IDENTIFIER
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error enum-with-type-parameters.java
+E 7 7 7 compiler.err.enum.cant.be.generic
+T 0 4 ENUM
+T 5 6 IDENTIFIER
+T 6 7 LT
+T 7 8 IDENTIFIER
+T 8 9 GT
+T 10 11 LBRACE
+T 11 12 RBRACE

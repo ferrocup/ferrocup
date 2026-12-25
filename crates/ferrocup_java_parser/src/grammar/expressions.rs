@@ -2,7 +2,8 @@
 
 use ferrocup_java_syntax::{SyntaxKind, token_sets};
 
-use super::name_part;
+use super::{Items, bracketed, name_part};
+use crate::errors::Expected;
 use crate::parser::{Finished, Parser};
 
 /// Whether an expression starts at the next token.
@@ -23,4 +24,22 @@ pub(crate) fn expression(parser: &mut Parser) -> Option<Finished> {
         parser.bump_any();
         node.finish(parser, SyntaxKind::LiteralExpr)
     }
+}
+
+/// `(a, b)` (JLS 15.12). A `(` is next.
+pub(crate) fn arguments(parser: &mut Parser) {
+    let node = parser.start();
+    bracketed(
+        parser,
+        SyntaxKind::RParen,
+        &Items {
+            starts: at_expression,
+            item: |parser| {
+                expression(parser);
+            },
+            expected: Expected::Expression,
+            may_end_in_comma: false,
+        },
+    );
+    node.finish(parser, SyntaxKind::Arguments);
 }

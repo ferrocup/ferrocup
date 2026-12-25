@@ -1,0 +1,1 @@
+sealed native class A {}

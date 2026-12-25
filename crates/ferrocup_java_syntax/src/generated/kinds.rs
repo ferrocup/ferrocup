@@ -421,6 +421,61 @@ pub enum SyntaxKind {
     /// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
     Name,
 
+    /// `public @A final`: the modifiers of a declaration, in any order (JLS 8.1.1, 8.3.1 and 8.4.3).
+    Modifiers,
+
+    /// `class A {}` (JLS 8.1).
+    ClassDecl,
+
+    /// `interface A {}` (JLS 9.1).
+    InterfaceDecl,
+
+    /// `enum A { B }` (JLS 8.9).
+    EnumDecl,
+
+    /// `record A(int b) {}` (JLS 8.10).
+    RecordDecl,
+
+    /// `@interface A {}` (JLS 9.6). javac's parser takes type parameters, `extends` and `permits` here as
+    /// well, and refuses them later.
+    AnnotationInterfaceDecl,
+
+    /// `<T, U extends A & B>` (JLS 8.1.2).
+    TypeParameters,
+
+    /// `T extends A & B` (JLS 4.4).
+    TypeParameter,
+
+    /// `extends A & B` after a type parameter (JLS 4.4).
+    TypeBound,
+
+    /// `extends A`, or `extends A, B` in an interface (JLS 8.1.4 and 9.1.3).
+    ExtendsClause,
+
+    /// `implements A, B` (JLS 8.1.5).
+    ImplementsClause,
+
+    /// `permits A, b.C` (JLS 8.1.6).
+    PermitsClause,
+
+    /// What is between the braces of a class, an interface or a record (JLS 8.1.7 and 9.1.5).
+    ClassBody,
+
+    /// `{ A, B; class C {} }` (JLS 8.9.1).
+    EnumBody,
+
+    /// `@A B(c) {}` in an enum (JLS 8.9.1).
+    EnumConstant,
+
+    /// `(int a, B... c)` after the name of a record (JLS 8.10.1).
+    RecordHeader,
+
+    /// `@A int b` in the header of a record (JLS 8.10.1).
+    RecordComponent,
+
+    /// `...`, with any annotations before it (JLS 8.4.1 and 8.10.1).
+    VariableArity,
+
     /// `int` (JLS 4.2).
     PrimitiveType,
 
@@ -457,6 +512,9 @@ pub enum SyntaxKind {
 
     /// `{b, c}` as the value of an element of an annotation (JLS 9.7.1).
     ElementArray,
+
+    /// `(a, 1)` in a call, or after what is created (JLS 15.12).
+    Arguments,
 
     /// `a`, as an expression (JLS 6.5).
     NameExpr,
@@ -608,6 +666,24 @@ impl SyntaxKind {
         Self::PackageDecl,
         Self::ImportDecl,
         Self::Name,
+        Self::Modifiers,
+        Self::ClassDecl,
+        Self::InterfaceDecl,
+        Self::EnumDecl,
+        Self::RecordDecl,
+        Self::AnnotationInterfaceDecl,
+        Self::TypeParameters,
+        Self::TypeParameter,
+        Self::TypeBound,
+        Self::ExtendsClause,
+        Self::ImplementsClause,
+        Self::PermitsClause,
+        Self::ClassBody,
+        Self::EnumBody,
+        Self::EnumConstant,
+        Self::RecordHeader,
+        Self::RecordComponent,
+        Self::VariableArity,
         Self::PrimitiveType,
         Self::VoidType,
         Self::ClassType,
@@ -620,6 +696,7 @@ impl SyntaxKind {
         Self::AnnotationArguments,
         Self::ElementPair,
         Self::ElementArray,
+        Self::Arguments,
         Self::NameExpr,
         Self::LiteralExpr,
         Self::Error,
@@ -922,7 +999,15 @@ impl SyntaxKind {
         match self {
             Self::CompilationUnit => matches!(
                 child,
-                Self::PackageDecl | Self::ImportDecl | Self::Semi | Self::Eof
+                Self::PackageDecl
+                    | Self::ImportDecl
+                    | Self::Semi
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::Eof
             ),
             Self::PackageDecl => matches!(
                 child,
@@ -939,6 +1024,163 @@ impl SyntaxKind {
                     | Self::Semi
             ),
             Self::Name => matches!(child, Self::Identifier | Self::Underscore | Self::Dot),
+            Self::Modifiers => matches!(
+                child,
+                Self::Annotation
+                    | Self::PublicKw
+                    | Self::ProtectedKw
+                    | Self::PrivateKw
+                    | Self::AbstractKw
+                    | Self::StaticKw
+                    | Self::FinalKw
+                    | Self::SealedKw
+                    | Self::NonSealedKw
+                    | Self::StrictfpKw
+                    | Self::DefaultKw
+                    | Self::SynchronizedKw
+                    | Self::NativeKw
+                    | Self::TransientKw
+                    | Self::VolatileKw
+            ),
+            Self::ClassDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::ClassKw
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::TypeParameters
+                    | Self::ExtendsClause
+                    | Self::ImplementsClause
+                    | Self::PermitsClause
+                    | Self::ClassBody
+            ),
+            Self::InterfaceDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::InterfaceKw
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::TypeParameters
+                    | Self::ExtendsClause
+                    | Self::PermitsClause
+                    | Self::ClassBody
+            ),
+            Self::EnumDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::EnumKw
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::ImplementsClause
+                    | Self::EnumBody
+            ),
+            Self::RecordDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::RecordKw
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::TypeParameters
+                    | Self::RecordHeader
+                    | Self::ImplementsClause
+                    | Self::ClassBody
+            ),
+            Self::AnnotationInterfaceDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::At
+                    | Self::InterfaceKw
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::TypeParameters
+                    | Self::ExtendsClause
+                    | Self::PermitsClause
+                    | Self::ClassBody
+            ),
+            Self::TypeParameters => matches!(
+                child,
+                Self::Lt | Self::TypeParameter | Self::Comma | Self::Gt
+            ),
+            Self::TypeParameter => matches!(
+                child,
+                Self::Annotation | Self::Identifier | Self::Underscore | Self::TypeBound
+            ),
+            Self::TypeBound => matches!(
+                child,
+                Self::ExtendsKw
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Amp
+            ),
+            Self::ExtendsClause => matches!(
+                child,
+                Self::ExtendsKw
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Comma
+            ),
+            Self::ImplementsClause => matches!(
+                child,
+                Self::ImplementsKw
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Comma
+            ),
+            Self::PermitsClause => matches!(child, Self::PermitsKw | Self::Name | Self::Comma),
+            Self::ClassBody => matches!(
+                child,
+                Self::LBrace
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::Semi
+                    | Self::RBrace
+            ),
+            Self::EnumBody => matches!(
+                child,
+                Self::LBrace
+                    | Self::EnumConstant
+                    | Self::Comma
+                    | Self::Semi
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::RBrace
+            ),
+            Self::EnumConstant => matches!(
+                child,
+                Self::Modifiers
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::Arguments
+                    | Self::ClassBody
+            ),
+            Self::RecordHeader => matches!(
+                child,
+                Self::LParen | Self::RecordComponent | Self::Comma | Self::RParen
+            ),
+            Self::RecordComponent => matches!(
+                child,
+                Self::Modifiers
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::VariableArity
+                    | Self::Identifier
+                    | Self::Underscore
+            ),
+            Self::VariableArity => matches!(child, Self::Annotation | Self::Ellipsis),
             Self::PrimitiveType => matches!(
                 child,
                 Self::Annotation
@@ -1020,6 +1262,10 @@ impl SyntaxKind {
                     | Self::Comma
                     | Self::RBrace
             ),
+            Self::Arguments => matches!(
+                child,
+                Self::LParen | Self::NameExpr | Self::LiteralExpr | Self::Comma | Self::RParen
+            ),
             Self::NameExpr => matches!(child, Self::Identifier | Self::Underscore),
             Self::LiteralExpr => matches!(
                 child,
@@ -1048,6 +1294,24 @@ pub mod token_sets {
     /// A word of a name. A `_` that is no name (JLS 3.9) stands here where a file is wrong.
     pub const NAME_PART: TokenSet =
         TokenSet::new(&[SyntaxKind::Identifier, SyntaxKind::Underscore]);
+
+    /// The words that are modifiers. `non-sealed` is three tokens.
+    pub const MODIFIER_KEYWORD: TokenSet = TokenSet::new(&[
+        SyntaxKind::PublicKw,
+        SyntaxKind::ProtectedKw,
+        SyntaxKind::PrivateKw,
+        SyntaxKind::AbstractKw,
+        SyntaxKind::StaticKw,
+        SyntaxKind::FinalKw,
+        SyntaxKind::SealedKw,
+        SyntaxKind::NonSealedKw,
+        SyntaxKind::StrictfpKw,
+        SyntaxKind::DefaultKw,
+        SyntaxKind::SynchronizedKw,
+        SyntaxKind::NativeKw,
+        SyntaxKind::TransientKw,
+        SyntaxKind::VolatileKw,
+    ]);
 
     /// The words that are primitive types (JLS 4.2).
     pub const PRIMITIVE_TYPE_KEYWORD: TokenSet = TokenSet::new(&[

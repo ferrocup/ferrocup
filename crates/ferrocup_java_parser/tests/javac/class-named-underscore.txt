@@ -1,0 +1,58 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok class-named-underscore.java
+T 0 5 CLASS
+T 6 7 UNDERSCORE
+T 8 9 LBRACE
+T 9 10 RBRACE
+N 0 0 10 COMPILATION_UNIT
+N 1 0 10 CLASS
+N 2 - - MODIFIERS
+J 9.0.7.1+1 Azul Systems, Inc.
+V 9
+F error class-named-underscore.java
+E 6 6 6 compiler.err.underscore.as.identifier
+T 0 5 CLASS
+T 6 7 UNDERSCORE
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error class-named-underscore.java
+E 6 6 6 compiler.err.underscore.as.identifier
+T 0 5 CLASS
+T 6 7 UNDERSCORE
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error class-named-underscore.java
+E 6 6 6 compiler.err.underscore.as.identifier
+T 0 5 CLASS
+T 6 7 UNDERSCORE
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error class-named-underscore.java
+E 6 6 6 compiler.err.underscore.as.identifier
+T 0 5 CLASS
+T 6 7 UNDERSCORE
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error class-named-underscore.java
+E 6 6 6 compiler.err.use.of.underscore.not.allowed.non.variable
+T 0 5 CLASS
+T 6 7 UNDERSCORE
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error class-named-underscore.java
+E 6 6 6 compiler.err.use.of.underscore.not.allowed.non.variable
+T 0 5 CLASS
+T 6 7 UNDERSCORE
+T 8 9 LBRACE
+T 9 10 RBRACE
