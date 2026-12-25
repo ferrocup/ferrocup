@@ -32,6 +32,11 @@ impl Unit {
     pub fn is(self, character: char) -> bool {
         self.value == UnitValue::Character(character)
     }
+
+    /// Whether the unit is a line terminator, or the first of the two that are one (JLS 3.4).
+    pub(crate) fn is_line_terminator(self) -> bool {
+        self.is('\n') || self.is('\r')
+    }
 }
 
 /// The units of `range` in `text`, in order, or `None` when the range goes past the end of the text

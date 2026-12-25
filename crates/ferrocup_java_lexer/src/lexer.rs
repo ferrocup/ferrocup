@@ -2,8 +2,11 @@
 
 use ferrocup_text::{SourceText, TextRange};
 
-use crate::units::{Cursor, Unit, range};
+use crate::units::{Cursor, Unit, UnitValue, range};
 use crate::{LexError, LexErrorKind, TokenKind};
+
+/// The character that some systems end a file with, Ctrl-Z (JLS 3.5).
+const SUB: char = '\u{1A}';
 
 /// One token: its kind and its bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +29,8 @@ pub struct Lexed {
 
 /// Cuts `text` into tokens.
 ///
-/// Any text gives tokens. Characters that start no token are a [`TokenKind::ErrorToken`].
+/// Any text gives tokens. A token that is wrong keeps the kind it was meant to be, and has an error
+/// beside it. Characters that start no token are a [`TokenKind::ErrorToken`].
 pub fn lex(text: &SourceText) -> Lexed {
     let mut lexer = Lexer::new(text.as_str());
     let mut tokens = Vec::new();
@@ -58,6 +62,10 @@ struct Lexer<'a> {
 enum Start {
     /// Nothing: the text ends there.
     End,
+    Whitespace,
+    LineTerminator,
+    LineComment,
+    BlockComment,
     /// No token.
     Unexpected,
 }
@@ -74,16 +82,42 @@ impl<'a> Lexer<'a> {
     fn token(&mut self) -> TokenKind {
         match self.start() {
             Start::End => TokenKind::Eof,
+            Start::Whitespace => self.whitespace(),
+            Start::LineTerminator => {
+                self.line_terminator();
+                TokenKind::LineTerminator
+            }
+            Start::LineComment => self.line_comment(),
+            Start::BlockComment => self.block_comment(),
             Start::Unexpected => self.unexpected(),
         }
     }
 
     /// Tells what starts at the cursor, and moves past nothing.
     fn start(&self) -> Start {
-        if self.cursor.peek().is_none() {
+        let mut ahead = self.cursor;
+        let Some(first) = ahead.bump() else {
             return Start::End;
+        };
+        let UnitValue::Character(character) = first.value else {
+            return Start::Unexpected;
+        };
+        match character {
+            // JLS 3.6.
+            ' ' | '\t' | '\u{C}' => return Start::Whitespace,
+            // JLS 3.5: a Ctrl-Z counts only as the last thing in the file. The javac of JDK 16 to
+            // 26 drops whatever comes after one.
+            SUB if ahead.peek().is_none() => return Start::Whitespace,
+            // JLS 3.4.
+            '\n' | '\r' => return Start::LineTerminator,
+            _ => {}
         }
-        Start::Unexpected
+        match ahead.bump() {
+            // JLS 3.7.
+            Some(second) if character == '/' && second.is('/') => Start::LineComment,
+            Some(second) if character == '/' && second.is('*') => Start::BlockComment,
+            _ => Start::Unexpected,
+        }
     }
 
     /// Moves past the next unit, and reports the malformed escape that starts at it.
@@ -99,6 +133,32 @@ impl<'a> Lexer<'a> {
         Some(unit)
     }
 
+    /// Moves past `count` units.
+    fn bump_times(&mut self, count: usize) {
+        for _ in 0..count {
+            self.bump();
+        }
+    }
+
+    /// Whether the next unit is `character`.
+    fn at(&self, character: char) -> bool {
+        self.cursor.peek().is_some_and(|unit| unit.is(character))
+    }
+
+    /// Whether the next unit starts a line terminator.
+    fn at_line_terminator(&self) -> bool {
+        self.cursor.peek().is_some_and(Unit::is_line_terminator)
+    }
+
+    /// Moves past the next unit when it is `character`.
+    fn eat(&mut self, character: char) -> bool {
+        let is_next = self.at(character);
+        if is_next {
+            self.bump();
+        }
+        is_next
+    }
+
     /// Reports what is wrong between two offsets.
     fn error(&mut self, kind: LexErrorKind, start: usize, end: usize) {
         self.errors.push(LexError {
@@ -110,6 +170,72 @@ impl<'a> Lexer<'a> {
     /// Reports what is wrong from an offset to the cursor.
     fn error_from(&mut self, kind: LexErrorKind, start: usize) {
         self.error(kind, start, self.cursor.offset());
+    }
+
+    /// Spaces, tabs and form feeds (JLS 3.6), or the Ctrl-Z that ends the file (JLS 3.5).
+    fn whitespace(&mut self) -> TokenKind {
+        self.bump();
+        self.blanks();
+        TokenKind::Whitespace
+    }
+
+    /// Moves past spaces, tabs and form feeds, if there are any.
+    fn blanks(&mut self) {
+        while self.at(' ') || self.at('\t') || self.at('\u{C}') {
+            self.bump();
+        }
+    }
+
+    /// Moves past one line terminator: a line feed, a carriage return, or both in that order
+    /// (JLS 3.4), each written as itself or as an escape.
+    fn line_terminator(&mut self) {
+        if self.eat('\r') {
+            self.eat('\n');
+        } else {
+            self.bump();
+        }
+    }
+
+    /// `//` or `///`, up to the line terminator (JLS 3.7).
+    fn line_comment(&mut self) -> TokenKind {
+        self.bump_times(2);
+        let is_doc = self.at('/');
+        loop {
+            if self.at_line_terminator() || self.bump().is_none() {
+                break;
+            }
+        }
+        if is_doc {
+            TokenKind::DocLineComment
+        } else {
+            TokenKind::LineComment
+        }
+    }
+
+    /// `/*` or `/**`, up to the first `*/` (JLS 3.7).
+    fn block_comment(&mut self) -> TokenKind {
+        let start = self.cursor.offset();
+        self.bump_times(2);
+        let opening_end = self.cursor.offset();
+        // The grammar of the section has the second star of `/**/` in the comment's end. javac
+        // reads that comment as a documentation comment, which it is not.
+        let mut ahead = self.cursor;
+        let is_doc = ahead.bump().is_some_and(|unit| unit.is('*'))
+            && !ahead.peek().is_some_and(|unit| unit.is('/'));
+        loop {
+            let Some(unit) = self.bump() else {
+                self.error(LexErrorKind::UnclosedComment, start, opening_end);
+                break;
+            };
+            if unit.is('*') && self.eat('/') {
+                break;
+            }
+        }
+        if is_doc {
+            TokenKind::DocComment
+        } else {
+            TokenKind::BlockComment
+        }
     }
 
     /// The run of characters that start no token.

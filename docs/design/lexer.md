@@ -315,6 +315,12 @@ version does what the javac of that version does, as the architecture document s
 27 does with `--release 8` does not decide Java 8. The lexer's answer is the same at every version,
 and the parser, which applies what a version says, holds the difference.
 
+The javac of JDK 16 to 26 stops reading at a SUB wherever a token would start, and accepts the file
+whatever comes after it, a whole class included. The javac of JDK 8 to 15 and of 27 refuses a file
+with anything after the SUB, a line feed included. Ferrocup reports such a SUB at every version, as
+section 3.5 has it, because the text after it would be dropped without a word. This is a difference
+from javac. _(Proposed; not yet approved by the maintainer.)_
+
 ### Comments
 
 - **`LineComment`** runs from `//` up to, and not including, the next line terminator, or to the end

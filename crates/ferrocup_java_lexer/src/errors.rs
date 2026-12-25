@@ -21,6 +21,8 @@ pub enum LexErrorKind {
     /// A backslash that may start a Unicode escape and the `u` after it, without four hexadecimal
     /// digits (JLS 3.3). The range is what there is of the escape.
     MalformedUnicodeEscape,
+    /// A `/*` comment that nothing closes (JLS 3.7). The range is its opening.
+    UnclosedComment,
 }
 
 impl fmt::Display for LexErrorKind {
@@ -28,6 +30,7 @@ impl fmt::Display for LexErrorKind {
         let text = match self {
             Self::UnexpectedCharacters => "unexpected characters",
             Self::MalformedUnicodeEscape => "a Unicode escape needs four hexadecimal digits",
+            Self::UnclosedComment => "this comment has no closing `*/`",
         };
         f.write_str(text)
     }
