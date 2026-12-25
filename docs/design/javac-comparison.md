@@ -159,7 +159,6 @@ the JDK's own.
   every position javac gives is an offset into text the program holds. Handing javac the text from
   memory gives other answers: the javac of JDK 8 to 15 then leaves out one whitespace character at
   the end, and accepts a file that ends in a Ctrl-Z and a line feed, which it refuses from a disk.
-  _(Proposed; not yet approved by the maintainer. The document first had the text handed over.)_
 - **It asks javac to parse and nothing more.** The one option is `-proc:none`. No option names a
   version. The task's parse step is run, and no later step.
 - **It turns every position into a byte offset.** javac counts UTF-16 code units. The program
@@ -315,8 +314,7 @@ go on in ways of their own, so then only the tokens that end before it are compa
 prints how many inputs that was. Whether both lexers find an error in the same place is not
 compared. An input in which only one of them gives an error for a token is named in the check, with
 its versions, and the check fails on any other. javac's scanner reports two dots, as in `a..b`, and
-leaves `08` to its parser, where Ferrocup does it the other way round. _(Proposed; not yet approved
-by the maintainer.)_
+leaves `08` to its parser, where Ferrocup does it the other way round.
 
 These are what javac was seen to give. Each becomes a hand-written input when the comparison is
 built, and the mapping follows them:
@@ -360,8 +358,7 @@ below.
 An earlier trial handed javac the text from memory, and found that the javac of JDK 8 and 11 gave no
 comment either where a single line feed or carriage return followed it. Given the file from the
 disk, the javac of every version from 8 to 27 gives that comment. The maintainer had decided that
-this would be an entry too. It is none, because javac reads files from a disk. _(Proposed; not yet
-approved by the maintainer.)_
+this would be an entry too. It is none, because javac reads files from a disk.
 
 ### How trees are made comparable
 
@@ -623,7 +620,7 @@ and U+180E, which is the kind of difference the check exists to find.
 
 `just record-javac` writes the recorded files. The recipes find each JDK in the environment, where
 GitHub's Java setup action leaves it: `JAVA_HOME_21_X64` or `JAVA_HOME_21_ARM64` has the folder of
-the JDK for Java 21. _(Proposed; not yet approved by the maintainer.)_
+the JDK for Java 21.
 
 The CI job for the comparison with javac runs on Linux alone. It runs on a pull request that changes
 the lexer, the parser, the tree, the comparing code, the program that drives javac, the list of the
