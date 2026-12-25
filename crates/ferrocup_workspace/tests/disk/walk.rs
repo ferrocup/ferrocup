@@ -308,7 +308,7 @@ fn a_folder_that_can_be_listed_and_not_entered_is_an_error_for_each_entry() {
         return;
     };
     let workspace = temp.workspace();
-    let (files, errors) = walk(&temp, &workspace, &["a"]);
+    let (files, errors) = walk(&temp, &workspace, &[""]);
     assert_eq!(files, [""; 0]);
     let error = FactsError {
         path: "a".to_owned(),
@@ -318,6 +318,10 @@ fn a_folder_that_can_be_listed_and_not_entered_is_an_error_for_each_entry() {
         errors,
         [("a/A.java".to_owned(), WalkErrorKind::Facts(error.clone()))]
     );
+    // Named, the folder has no facts itself, so it is not walked.
+    let (_, errors) = walk(&temp, &temp.workspace(), &["a"]);
+    let itself = ("a".to_owned(), WalkErrorKind::Facts(error.clone()));
+    assert_eq!(errors, [itself]);
     // The answer is the same whichever was asked first.
     assert_eq!(workspace.facts(&file, Kind::File), Err(error));
 }

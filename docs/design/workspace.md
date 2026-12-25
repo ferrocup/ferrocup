@@ -73,6 +73,7 @@ A `Workspace` is made with the current folder, or with none, and with the skippi
 on or off. A command that writes files also gives it the stop flag that the section on writing
 describes. It remembers, for each folder it has looked at, which of three names the folder holds,
 and each `ferrocup.toml` and `.gitignore` file it has read. Each is read once for one `Workspace`.
+For a folder on the way to a path that a person names, it also remembers what the folder lists.
 Nothing is kept beyond that value. The command line makes one for a run. The language server makes
 one for each piece of work, as its design document says, because the files may have changed in
 between.
@@ -148,10 +149,19 @@ bytes on every platform. On a file system that ignores case, asking for `ferrocu
 answered by a file named `FERROCUP.TOML`. So a folder is first asked for each name, which is cheap,
 and only when one answers is the folder listed, to confirm the spelling.
 
-The same holds for a path that a person names. Below its base folder, each name of the path that
-exists must be spelled as its folder lists it. A name that the system answers to under another
-spelling is an error that says so, and shows the spelling on disk when exactly one entry differs
-only in case. A name that does not exist cannot be checked, and is taken as typed.
+The same holds for a path that a person names. Each name of the path that exists must be spelled as
+its folder lists it. A name that the system answers to under another spelling is an error that says
+so, and shows the spelling on disk when exactly one entry differs only in case. A name that does not
+exist cannot be checked, and is taken as typed.
+
+Not every name is checked: only those below the highest folder that a pattern is matched from. That
+is the path's root, or the folder of the `ferrocup.toml` that applies, whichever is higher. With
+neither, only the last name is checked. No pattern sees how a name above that folder is spelled, nor
+the name of the folder itself, so no file is wrongly formatted or left out for it. A folder up there
+may also be one that cannot be listed as it is, such as one that a system mounts when it is asked
+for. The cost is that two spellings of such a name are two paths, and a file that is named by both
+is given twice. This is an exception to the rule as the maintainer decided it. Proposed; not yet
+approved by the maintainer.
 
 Some systems let a person enter a folder and not list it. The name inside such a folder cannot be
 checked either, so the maintainer decided that it is taken as typed, and the check goes on with the
@@ -198,8 +208,9 @@ cannot be listed is an error for that folder, and the walk goes on.
 Where a `ferrocup.toml`, a `.gitignore` file or a folder above cannot be read, nothing can be said
 about the entries of a folder. The walk then gives that one error for each file and each folder in
 it, as `facts` does for a named one, also where the name is not a Java file's. It does not enter
-those folders, because the file that could not be read may leave them out. A caller can show equal
-errors once. Proposed; not yet approved by the maintainer.
+those folders, because the file that could not be read may leave them out. A named folder whose own
+facts cannot be given, also because it is spelled in another case, is one error and is not walked. A
+caller can show equal errors once. Proposed; not yet approved by the maintainer.
 
 A path that no `ferrocup.toml` applies to cannot be judged by its `include`, and neither can a path
 under a `ferrocup.toml` with an error. The default of `include` is used then, for a walk and for a
@@ -456,6 +467,7 @@ the disk can hold: no folder, link or file makes it crash or hang.
 | Paths as text: joining, `.` and `..`, separators and drives, the shown form and the matched form. These touch no disk                                                                                                                                                                    | Default test                     |
 | In a temporary folder: roots with `.git` as a folder and as a file, a root from a `ferrocup.toml` alone, a `.gitignore` in each place from the file's folder up to the root and one above the root                                                                                       | Default test                     |
 | A walk and `facts` compared: over trees made at random, the files a walk yields are exactly the files `facts` does not leave out, apart from the three stated exceptions, which have tests of their own                                                                                  | Default test                     |
+| A path with a name in another case than the disk's, in each place of the path, with the settings above the root, below it, and with neither. A name that does not exist, and one that the system does not allow, are taken as typed                                                      | Default test                     |
 | A path through a folder that can be entered and not listed: the name inside it is taken as typed, and the names after it are still checked                                                                                                                                               | Default test, on Linux and macOS |
 | Each kind of file that is refused or cannot be read, and each row of the table of links                                                                                                                                                                                                  | Default test                     |
 | A write that changes nothing, one that makes the file longer, one that makes it shorter, one through a link, one to a file with two hard links, and one to a file changed since it was read                                                                                              | Default test                     |

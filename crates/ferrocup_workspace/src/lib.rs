@@ -16,6 +16,7 @@ mod disk;
 mod facts;
 mod folders;
 mod path;
+mod spelling;
 mod walk;
 mod workspace;
 

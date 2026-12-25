@@ -47,7 +47,8 @@ impl Workspace {
     /// text comes once.
     ///
     /// Below a named folder, the walk passes over links, and does not enter a folder that is left out
-    /// or one named `.git`. The named folder itself is walked in any case.
+    /// or one named `.git`. The named folder itself is walked in any case, unless its facts can't be
+    /// given.
     pub fn walk(&self, named: &[FilePath]) -> Walk<'_> {
         Walk {
             workspace: self,
@@ -101,8 +102,9 @@ impl Walk<'_> {
             return;
         }
         match disk::kind(path.as_path()) {
-            Ok(Kind::Folder) => self.folders.push(path),
-            Ok(Kind::File) => match self.workspace.facts(&path, Kind::File) {
+            Ok(kind) => match self.workspace.facts(&path, kind) {
+                // What leaves out the folder that a walk starts in is not asked.
+                Ok(_) if kind == Kind::Folder => self.folders.push(path),
                 Ok(facts) => self.take(path, facts),
                 Err(error) => self.fail(path, WalkErrorKind::Facts(error)),
             },

@@ -9,5 +9,6 @@
 mod gitignore;
 mod read;
 mod settings;
+mod spelling;
 mod temp;
 mod walk;

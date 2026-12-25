@@ -33,6 +33,8 @@ pub(crate) struct Place<'a> {
     settings: Option<(&'a Folder, &'a Result<Settings, NoSettings>)>,
     /// Each `.gitignore` file that applies, with its folder, from the root down.
     gitignores: Vec<(&'a TextPath, &'a PatternList)>,
+    /// The highest folder that patterns are matched from: the root or the one with the settings.
+    pub(crate) base: Option<&'a Path>,
 }
 
 impl<'a> Place<'a> {
@@ -61,9 +63,13 @@ impl Workspace {
     /// A `ferrocup.toml`, a `.gitignore` file or a folder that the answer needs can't be read. None of
     /// them is ever taken as absent, because the answer without it could be to format a file that
     /// should be left alone.
+    ///
+    /// Also, a name of the path is spelled in another way than on the disk. A pattern would then not
+    /// match it, though the system opens it.
     pub fn facts(&self, path: &FilePath, kind: Kind) -> Result<PathFacts<'_>, FactsError> {
         // A folder's own `.gitignore` file says nothing about the folder.
         let place = self.place(self.upward(path, kind), self.upward(path, Kind::File))?;
+        self.check_spelling(path, place.base)?;
         Ok(place.facts(path, kind))
     }
 
@@ -120,6 +126,13 @@ impl Workspace {
                 break;
             }
         }
+        let root = root.filter(|_| self.reads_gitignore);
+        let base = [root, settings.map(|(folder, _)| folder)]
+            .into_iter()
+            .flatten()
+            .map(|folder| folder.path.as_path())
+            // Both are above the same path, so the shorter one is the higher.
+            .min_by_key(|folder| folder.as_os_str().len());
         let mut gitignores = Vec::new();
         if self.reads_gitignore
             && let Some(root) = root.or(settings.map(|(folder, _)| folder))
@@ -145,6 +158,7 @@ impl Workspace {
         Ok(Place {
             settings,
             gitignores,
+            base,
         })
     }
 
@@ -246,7 +260,7 @@ impl Workspace {
         read.as_ref().map(Option::as_ref).map_err(FactsError::clone)
     }
 
-    fn error(&self, path: &FilePath, kind: FactsErrorKind) -> FactsError {
+    pub(crate) fn error(&self, path: &FilePath, kind: FactsErrorKind) -> FactsError {
         FactsError {
             path: self.shown(path),
             kind,

@@ -5,6 +5,7 @@
     reason = "this module alone, of all the code that ships, touches the file system"
 )]
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -134,6 +135,31 @@ pub(crate) fn list(folder: &Path) -> Result<Vec<Listed>, ReadFailure> {
         });
     }
     Ok(listed)
+}
+
+/// The names of the entries of `folder`, or `None` when the system lets no one list it who may still
+/// enter it.
+pub(crate) fn names(folder: &Path) -> Result<Option<HashSet<OsString>>, ReadFailure> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return Ok(None),
+        Err(error) => return Err(failure(&error)),
+    };
+    let names: io::Result<_> = entries.map(|entry| Ok(entry?.file_name())).collect();
+    names.map(Some).map_err(|error| failure(&error))
+}
+
+/// Whether the system answers to `path`, which may be spelled in another way than on the disk. A link
+/// is there whether or not it leads to something.
+pub(crate) fn is_there(path: &Path) -> Result<bool, ReadFailure> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        // Nothing has a name that the system does not allow, such as one that is too long.
+        Err(error) if is_absent(&error) || error.kind() == io::ErrorKind::InvalidFilename => {
+            Ok(false)
+        }
+        Err(error) => Err(failure(&error)),
+    }
 }
 
 /// Whether the entries of `folder` can be asked about.
