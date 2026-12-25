@@ -455,6 +455,8 @@ pub struct LeftOut {
 pub struct PathFacts<'a> {
     /// The settings for the path, or why it has none.
     pub settings: Result<&'a Settings, &'a NoSettings>,
+    /// The folder of the `ferrocup.toml` that applies, or `None` when there is none.
+    pub settings_from: Option<&'a TextPath>,
     /// What leaves the path out.
     pub left_out: LeftOut,
 }
@@ -472,6 +474,10 @@ pub struct PathFacts<'a> {
   one that applies was refused as text. In the last two it holds that `ferrocup.toml`'s path as it
   is shown. With problems it holds them and the file's `SourceText` too, in the shared form, because
   the ranges of the problems are places in that text and not in the Java file's.
+- **The facts name a folder in its matched form:** the folder of the `ferrocup.toml` that applies,
+  which `PathFacts` holds also when that file has an error, and the folder of the `.gitignore` file
+  that ignores the path. `ferrocup_workspace` gives the shown form of such a folder, so that
+  `ferr config` can print the path of the file. Proposed; not yet approved by the maintainer.
 - **A path with no settings is still matched.** `left_out` is then given no settings. The
   `.gitignore` files are matched as they always are. The default of `include` is asked in place of
   the file's own, of the last name of the path alone. It needs no folder then, and a folder above
@@ -489,6 +495,8 @@ pub struct PathFacts<'a> {
 - **The closest file is the whole configuration.** A second function, `closest`, is given the
   folders that hold a `ferrocup.toml` and picks the deepest one at or above the path. Nothing of any
   other `ferrocup.toml` is used. For a folder, its own `ferrocup.toml` is the closest.
+  `ferrocup_workspace` looks upward and stops at the first one, so it never has the whole list. A
+  test there holds the two answers equal.
 - **Every value says where it comes from:** the place in the text where it is set, or that it is the
   default. That is what lets `ferr config` mark a default.
 - **In milestone 3 the settings are the same for every path under one file.** Only what is left out
@@ -515,9 +523,9 @@ pub struct PathFacts<'a> {
   by the maintainer.
 - **This crate does not know what a root is.** The caller passes the `.gitignore` texts that apply,
   and passes none when the skipping is turned off.
-- **That no `ferrocup.toml` applies is found by the caller.** `closest` gives `None`, and the caller
-  puts that into the path's facts as the reason it has no settings. This crate still words that
-  reason, as it words the others.
+- **That no `ferrocup.toml` applies is found by the caller.** `closest` gives `None`, or the search
+  upward finds none, and the caller puts that into the path's facts as the reason it has no
+  settings. This crate still words that reason, as it words the others.
 
 ### The settings are written as TOML here
 
@@ -571,8 +579,7 @@ settings that the design document for the workspace gives.
 
 ## Open questions
 
-| Question                                                                                                                                                                             | Decided in                           | Recommendation                                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| How does `ferr config` get the path of the `ferrocup.toml` that applies, which `PathFacts` does not hold when that file is good, and the path of a `.gitignore` file as it is shown? | Milestone 3, Configuration and files | `PathFacts` also holds the folder of the `ferrocup.toml` that applies, and `ferrocup_workspace` gives the shown form of a matched path |
-| What are the keys of the `linter` table?                                                                                                                                             | Milestone 7, Linter                  | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default                         |
-| Which keys does a project need, and may a setting differ by path within one file?                                                                                                    | Milestone 8, Project analysis        | None yet                                                                                                                               |
+| Question                                                                          | Decided in                    | Recommendation                                                                                                 |
+| --------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| What are the keys of the `linter` table?                                          | Milestone 7, Linter           | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default |
+| Which keys does a project need, and may a setting differ by path within one file? | Milestone 8, Project analysis | None yet                                                                                                       |

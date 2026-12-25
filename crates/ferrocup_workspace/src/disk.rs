@@ -43,6 +43,58 @@ pub(crate) fn kind(path: &Path) -> Result<Kind, ReadFailure> {
     }
 }
 
+/// An entry of a folder that was looked for by its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Entry {
+    /// A symbolic link, or on Windows a junction.
+    Link,
+    /// A file, a folder or anything else.
+    Other,
+}
+
+/// Says for each of `names` whether `folder` holds an entry with exactly that name.
+///
+/// A folder that is not there holds nothing.
+pub(crate) fn find<const N: usize>(
+    folder: &Path,
+    names: [&str; N],
+) -> Result<[Option<Entry>; N], ReadFailure> {
+    let mut found = [None; N];
+    for (found, name) in found.iter_mut().zip(names) {
+        *found = match fs::symlink_metadata(folder.join(name)) {
+            Ok(metadata) if metadata.is_symlink() => Some(Entry::Link),
+            Ok(_) => Some(Entry::Other),
+            Err(error) => match failure(&error) {
+                ReadFailure::NotFound => None,
+                failure => return Err(failure),
+            },
+        };
+    }
+    if found.iter().all(Option::is_none) {
+        return Ok(found);
+    }
+    // Where the file system ignores case, another name may have answered.
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        // A folder may let a person enter it and not list it. The names are then taken as they are.
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return Ok(found),
+        Err(error) => return Err(failure(&error)),
+    };
+    let mut confirmed = [None; N];
+    for entry in entries {
+        let on_disk = entry.map_err(|error| failure(&error))?.file_name();
+        for ((confirmed, found), name) in confirmed.iter_mut().zip(found).zip(names) {
+            if on_disk == name {
+                *confirmed = found;
+            }
+        }
+        if confirmed == found {
+            break;
+        }
+    }
+    Ok(confirmed)
+}
+
 /// Why [`read`] gives no bytes.
 pub(crate) enum NotRead {
     /// The file has more bytes than a `u32` can count.
@@ -92,13 +144,28 @@ pub(crate) fn read(path: &Path) -> Result<Vec<u8>, NotRead> {
 /// The kind of an error of the system. Its own words are dropped, because they differ by platform and
 /// by language.
 fn failure(error: &io::Error) -> ReadFailure {
+    if is_absent(error) {
+        return ReadFailure::NotFound;
+    }
     match error.kind() {
-        // Below a file there is nothing.
-        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => ReadFailure::NotFound,
         io::ErrorKind::PermissionDenied => ReadFailure::PermissionDenied,
         _ if is_in_use(error) => ReadFailure::InUse,
         _ => ReadFailure::Other,
     }
+}
+
+/// Whether the system says that nothing is there. Below a file there is nothing either.
+fn is_absent(error: &io::Error) -> bool {
+    if cfg!(windows) {
+        // The standard library may also give the kind "not found" when a network share can't be
+        // reached. So the numbers in the Windows documentation are used: `ERROR_FILE_NOT_FOUND`,
+        // `ERROR_PATH_NOT_FOUND` and `ERROR_DIRECTORY`.
+        return matches!(error.raw_os_error(), Some(2 | 3 | 267));
+    }
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
 }
 
 /// Whether Windows says that another program holds the file. The standard library has no kind for

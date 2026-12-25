@@ -32,6 +32,9 @@ pub fn closest<'a>(
 pub struct PathFacts<'a> {
     /// The settings for the path, or why it has none.
     pub settings: Result<&'a Settings, &'a NoSettings>,
+    /// The folder of the `ferrocup.toml` that applies, also when that file gives no settings. It is
+    /// `None` when there is no such file.
+    pub settings_from: Option<&'a TextPath>,
     /// What leaves the path out.
     pub left_out: LeftOut,
 }

@@ -5,7 +5,7 @@
 
 use std::path::{Component, Path, PathBuf, Prefix};
 
-use ferrocup_config::TextPath;
+use ferrocup_config::{Kind, TextPath};
 
 /// A path from the top of the file system down, with no `.` and no `..` in it.
 ///
@@ -50,6 +50,17 @@ impl FilePath {
         // On Windows, a path with a root and no drive takes the drive of the current folder.
         let current = current.ok_or(PathError::Relative)?;
         Ok(Self::without_dots(&current.0.join(given)))
+    }
+
+    /// A path that is [above](Self::folders) another.
+    pub(crate) fn from_ancestor(path: &Path) -> Self {
+        Self(path.to_path_buf())
+    }
+
+    /// The folders that say something about this path, from the deepest up: the ones above it, and
+    /// first the path itself when it is a folder.
+    pub(crate) fn folders(&self, kind: Kind) -> impl Iterator<Item = &Path> {
+        self.0.ancestors().skip(usize::from(kind == Kind::File))
     }
 
     fn without_dots(absolute: &Path) -> Self {

@@ -78,8 +78,10 @@ one for each piece of work, as its design document says, because the files may h
 between.
 
 `PathFacts` is a type of `ferrocup_config`, and the design document for the configuration defines
-it: the settings for the path, or why it has none, and what leaves it out. This crate fills it in
-and defines no such type of its own.
+it: the settings for the path, or why it has none, the folder of the `ferrocup.toml` that applies,
+and what leaves it out. This crate fills it in and defines no such type of its own. The facts name a
+folder in its matched form, and this crate gives the shown form of a folder at or above the path
+from that. Proposed; not yet approved by the maintainer.
 
 `facts` gives the facts, or a `FactsError`: a `ferrocup.toml`, a `.gitignore` file or a folder that
 the answer needs could not be read, or a name of the path is spelled in another case than the disk

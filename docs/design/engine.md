@@ -103,11 +103,12 @@ pub enum FileResult {
 ```
 
 `PathFacts` and `Settings` are the types of `ferrocup_config`, and the design document for the
-configuration defines them. `PathFacts` holds the settings for a path, or why it has none, and what
-leaves the path out. This document defines no such type of its own. `Refusal`, `SourceText`,
-`TextRange`, `TextEdit` and `Diagnostic` stand for types that the design documents for the text
-crate and for diagnostics own. The names here are placeholders for theirs. The text comes in the
-shared form the parser takes, as the design document for the parser says.
+configuration defines them. `PathFacts` holds the settings for a path, or why it has none, the
+folder of the `ferrocup.toml` that applies, and what leaves the path out. This document defines no
+such type of its own. `Refusal`, `SourceText`, `TextRange`, `TextEdit` and `Diagnostic` stand for
+types that the design documents for the text crate and for diagnostics own. The names here are
+placeholders for theirs. The text comes in the shared form the parser takes, as the design document
+for the parser says.
 
 `Reported` holds the diagnostics, how many more syntax errors were left out, and one of four
 reasons, so that a caller can choose an exit code or an answer without reading a message: the path

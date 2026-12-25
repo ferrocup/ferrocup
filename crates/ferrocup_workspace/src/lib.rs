@@ -2,7 +2,9 @@
 //!
 //! A [`FilePath`] is the one form of a path. It is worked out from the text that a person gave, and
 //! gives the text that is shown and the text that patterns are matched against. [`current_folder`]
-//! gives the folder that a relative path starts from. A [`Workspace`] reads files as text.
+//! gives the folder that a relative path starts from. A [`Workspace`] reads files as text,
+//! and gives the [facts](Workspace::facts) of a path: the settings that apply to it, from the closest
+//! `ferrocup.toml`, and what leaves it out.
 //!
 //! No other crate that ships touches the file system, and the lints in `clippy.toml` hold that. Here
 //! one private module does.
@@ -10,9 +12,12 @@
 //! The design document is `docs/design/workspace.md`.
 
 mod disk;
+mod facts;
+mod folders;
 mod path;
 mod workspace;
 
 pub use disk::current_folder;
+pub use facts::FERROCUP_TOML;
 pub use path::{FilePath, PathError};
 pub use workspace::{ReadError, Workspace};

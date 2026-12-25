@@ -64,9 +64,9 @@ impl Temp {
         link
     }
 
-    /// A workspace whose current folder is this one.
+    /// A workspace whose current folder is this one, and that looks into no folder above it.
     pub(crate) fn workspace(&self) -> Workspace {
-        Workspace::new(Some(self.path("")))
+        Workspace::new(Some(self.path(""))).looking_no_higher_than(self.path(""))
     }
 }
 

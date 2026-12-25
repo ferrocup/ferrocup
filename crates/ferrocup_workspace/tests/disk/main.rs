@@ -7,4 +7,5 @@
 )]
 
 mod read;
+mod settings;
 mod temp;

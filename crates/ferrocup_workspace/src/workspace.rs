@@ -6,12 +6,20 @@ use ferrocup_config::ReadFailure;
 use ferrocup_text::{SourceText, TextError};
 
 use crate::disk;
+use crate::folders::Folders;
 use crate::path::{FilePath, PathError};
 
-/// The files of one piece of work, such as one run of a command.
+/// The files of one piece of work, such as one run of a command, and what was learned of the folders
+/// they are in.
+///
+/// Each `ferrocup.toml` is read once. A change to one after that is not seen, so a program that lives
+/// on makes a workspace for each piece of work. Threads can share one.
 #[derive(Debug)]
 pub struct Workspace {
     current: Option<FilePath>,
+    /// The highest folder that is looked into on the way up. `None` is the top of the file system.
+    pub(crate) highest: Option<FilePath>,
+    pub(crate) folders: Folders,
 }
 
 /// Why a file gives no text.
@@ -27,7 +35,21 @@ impl Workspace {
     /// A workspace whose relative paths start from the folder `current`. With `None`, a relative path
     /// is refused, and every path is shown in full.
     pub fn new(current: Option<FilePath>) -> Self {
-        Self { current }
+        Self {
+            current,
+            highest: None,
+            folders: Folders::default(),
+        }
+    }
+
+    /// Looks into no folder above `highest`. This is for a test, so that what is above its own folder
+    /// can't change its answer.
+    #[must_use]
+    pub fn looking_no_higher_than(self, highest: FilePath) -> Self {
+        Self {
+            highest: Some(highest),
+            ..self
+        }
     }
 
     /// The path that `given` names, as [`FilePath::new`] reads it.
