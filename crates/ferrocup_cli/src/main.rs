@@ -15,9 +15,7 @@ use ferrocup_cli::Output;
 fn main() -> ExitCode {
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr();
-    // An older Windows console may print the escape sequences for color in place of obeying them.
-    // The standard library can't tell which console it is, so there is no color on Windows.
-    let on_a_terminal = !cfg!(windows) && stderr.is_terminal();
+    let on_a_terminal = stderr.is_terminal();
     let no_color = env::var_os("NO_COLOR");
     let mut output =
         Output::new(&mut stdout, &mut stderr).with_color(on_a_terminal, no_color.as_deref());

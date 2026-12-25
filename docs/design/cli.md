@@ -195,10 +195,10 @@ streams and hands them to it.
   places of its colored parts. The layer adds the escape sequences for color around them when
   standard error is a terminal and `NO_COLOR` is not set or is empty, and writes the plain text
   otherwise. Any value that is not empty turns color off, whatever it says: `0` and `false` do, as
-  `1` does. Proposed; not yet approved by the maintainer: an error's parts are bold red, a warning's
-  are bold yellow, and `ferr` writes no color on Windows. An older Windows console may print the
-  escape sequences as text, and the standard library can't tell one from a console that obeys them.
-  The open question below is about that.
+  `1` does. An error's parts are bold red, and a warning's are bold yellow. That is the same on
+  every platform, by the maintainer's decision. An older Windows console may print the escape
+  sequences as text, and the standard library can't tell one from a console that obeys them.
+  `NO_COLOR` turns them off there. If such a console turns out to need more, it is added later.
 - **Text that Ferrocup words itself is UTF-8, and each of its lines ends with a line feed,** on
   every platform: the help, the version, a diagnostic, and a list such as the one a check prints. A
   result that is a file's text, such as the formatted text of standard input, is written as the
@@ -435,7 +435,6 @@ was found by running it where the text says so, or is marked as still to be conf
 
 ## Open questions
 
-| Question                                                                              | Decided in                                     | Recommendation                                                                                                                                                                         |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Does an older Windows console show the escape sequences for color?                    | Milestone 1, Groundwork, with the output layer | Find out by running `ferr` there. If it does not show them without a call that the standard library does not offer, color stays off in such a console. Until then it is off on Windows |
-| What does `ferr` do on Windows when its standard output was closed before it started? | Milestone 1, Groundwork                        | Find out by running `ferr` there, and keep the answer as a test                                                                                                                        |
+| Question                                                                              | Decided in              | Recommendation                                                  |
+| ------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------- |
+| What does `ferr` do on Windows when its standard output was closed before it started? | Milestone 1, Groundwork | Find out by running `ferr` there, and keep the answer as a test |
