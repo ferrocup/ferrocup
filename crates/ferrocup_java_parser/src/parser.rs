@@ -1,0 +1,413 @@
+//! The core that every part of the grammar uses: reading tokens, opening and finishing nodes,
+//! reporting errors, going on after one, and the limit on nesting.
+//!
+//! What a function of the grammar keeps to:
+//!
+//! - It decides by the tokens ahead, reads once, and never goes back.
+//! - Each round of a loop reads a token, or the loop ends. [`Progress`] checks it.
+//! - What repeats at one level is a loop, and not a function that calls itself.
+
+use std::iter::Peekable;
+use std::vec::IntoIter;
+
+use ferrocup_java_lexer::Lexed;
+use ferrocup_java_syntax::{SyntaxKind, TokenSet};
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::{Offset, SourceText, TextRange};
+
+use crate::NESTING_LIMIT;
+use crate::errors::{Expected, Found, Rule, SyntaxError, SyntaxErrorKind};
+use crate::events::Event;
+use crate::tokens::Tokens;
+
+pub(crate) struct Parser {
+    tokens: Tokens,
+    version: JavaVersion,
+    events: Vec<Event>,
+    errors: Vec<SyntaxError>,
+    /// Where the lexer's errors are, but for those before the next token.
+    lex_errors: Peekable<IntoIter<TextRange>>,
+    /// The end of the last token that was read.
+    previous_end: Offset,
+    /// For each open node, how many levels its tallest finished child has.
+    open: Vec<usize>,
+    /// Whether an error was reported and no token was read in the ordinary way since. No other is
+    /// reported until then, so that one mistake gets one error.
+    recovering: bool,
+    /// Whether the code was nested too deeply. The grammar is at the end of the file then, whatever it
+    /// was reading: nothing more is read or reported, but the end itself.
+    is_stopped: bool,
+}
+
+/// What the grammar gives: the events, and the errors with the lexer's among them, in order.
+pub(crate) struct Output {
+    pub(crate) events: Vec<Event>,
+    pub(crate) errors: Vec<SyntaxError>,
+    pub(crate) looks: u64,
+}
+
+impl Parser {
+    pub(crate) fn new(text: &SourceText, lexed: &Lexed, version: JavaVersion) -> Self {
+        let reported: Vec<_> = lexed.errors.iter().map(|error| error.range).collect();
+        let mut errors: Vec<_> = lexed
+            .errors
+            .iter()
+            .map(|error| SyntaxError {
+                range: error.range,
+                kind: SyntaxErrorKind::Lex(error.kind),
+            })
+            .collect();
+        errors.extend(escaped_ctrl_z(text, lexed, version));
+        Self {
+            tokens: Tokens::new(text, lexed, version),
+            version,
+            events: Vec::new(),
+            errors,
+            lex_errors: reported.into_iter().peekable(),
+            previous_end: Offset::default(),
+            open: Vec::new(),
+            recovering: false,
+            is_stopped: false,
+        }
+    }
+
+    pub(crate) fn finish(mut self) -> Output {
+        // Two at one place stay in the order they were found.
+        self.errors.sort_by_key(|error| error.range.start());
+        Output {
+            events: self.events,
+            errors: self.errors,
+            looks: self.tokens.looks(),
+        }
+    }
+
+    /// The Java version that the file is read as.
+    pub(crate) fn version(&self) -> JavaVersion {
+        self.version
+    }
+
+    // Looking ahead.
+
+    /// Whether the next token has a kind, or spells the contextual keyword of that kind.
+    pub(crate) fn at(&self, kind: SyntaxKind) -> bool {
+        self.tokens.is(0, kind)
+    }
+
+    /// Whether a token has a kind, or spells the contextual keyword of that kind. 0 is the next one.
+    pub(crate) fn nth_at(&self, ahead: usize, kind: SyntaxKind) -> bool {
+        self.tokens.is(ahead, kind)
+    }
+
+    /// Where the next token is.
+    pub(crate) fn range(&self) -> TextRange {
+        self.tokens.range()
+    }
+
+    // Reading.
+
+    /// Reads the next token as a kind, in the ordinary way.
+    pub(crate) fn bump(&mut self, kind: SyntaxKind) {
+        if self.is_stopped && kind != SyntaxKind::Eof {
+            return;
+        }
+        self.read(kind);
+        self.recovering = false;
+    }
+
+    /// Reads the next token if it has a kind.
+    pub(crate) fn eat(&mut self, kind: SyntaxKind) -> bool {
+        let is_there = self.at(kind);
+        if is_there {
+            self.bump(kind);
+        }
+        is_there
+    }
+
+    /// Reads the next token if it has a kind, and reports that it is missing if not.
+    pub(crate) fn expect(&mut self, kind: SyntaxKind) -> bool {
+        let is_there = self.eat(kind);
+        if !is_there {
+            self.missing(Expected::Token(kind));
+        }
+        is_there
+    }
+
+    fn read(&mut self, kind: SyntaxKind) {
+        self.previous_end = self.tokens.range().end();
+        self.events.push(Event::Token(kind));
+        self.tokens.advance();
+        while self
+            .lex_errors
+            .next_if(|range| range.start() < self.previous_end)
+            .is_some()
+        {}
+    }
+
+    // Nodes.
+
+    /// Opens a node of the grammar. It is refused when it would be nested too deeply, and the rest of
+    /// the file is then behind the parser.
+    pub(crate) fn start(&mut self) -> Marker {
+        self.start_with(None, self.range(), self.tokens.position())
+    }
+
+    /// Opens a node around one that was just finished. It starts where that one starts.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no construct that is read is put around another")
+    )]
+    pub(crate) fn wrap(&mut self, inner: Finished) -> Marker {
+        let (first, position) = (inner.first, inner.position);
+        self.start_with(Some(inner), first, position)
+    }
+
+    fn start_with(&mut self, inner: Option<Finished>, first: TextRange, position: usize) -> Marker {
+        let height = inner.as_ref().map_or(0, |inner| inner.height);
+        let marker = |event| Marker {
+            event,
+            first,
+            position,
+            is_done: false,
+        };
+        // The last level is for an error node.
+        if self.open.len() + 1 + height >= NESTING_LIMIT {
+            // A node that would start at the end of the file would hold nothing.
+            if inner.is_some() || !self.at(SyntaxKind::Eof) {
+                self.stop(first);
+            }
+            return marker(None);
+        }
+        let event = self.open_node(height);
+        if let Some(inner) = inner
+            && let Some(Event::Start { wrapper, .. }) = self.events.get_mut(inner.event)
+        {
+            *wrapper = Some(event);
+        }
+        marker(Some(event))
+    }
+
+    fn open_node(&mut self, height: usize) -> usize {
+        self.open.push(height);
+        self.events.push(Event::Open);
+        self.events.len() - 1
+    }
+
+    /// Stops reading, because the code is nested too deeply: the rest of the file, but its end, goes
+    /// into one error node. The grammar then sees the end of the file, and reports nothing more.
+    fn stop(&mut self, first: TextRange) {
+        if self.is_stopped {
+            return;
+        }
+        self.errors.push(SyntaxError {
+            range: first,
+            kind: SyntaxErrorKind::TooDeep,
+        });
+        if !self.at(SyntaxKind::Eof) {
+            self.error_node(|parser| {
+                while !parser.at(SyntaxKind::Eof) {
+                    parser.read(parser.tokens.kind(0));
+                }
+            });
+        }
+        self.is_stopped = true;
+    }
+
+    /// Opens an error node around what a function reads, which is at least one token.
+    fn error_node(&mut self, contents: impl FnOnce(&mut Self)) {
+        let event = self.open_node(0);
+        contents(self);
+        self.close(Some(event), SyntaxKind::Error);
+    }
+
+    /// Finishes the innermost open node, as a kind or, without an event, as part of the node around
+    /// it. Gives how many levels it has.
+    fn close(&mut self, event: Option<usize>, kind: SyntaxKind) -> usize {
+        let inside = self.open.pop().unwrap_or(0);
+        let height = if let Some(event) = event.and_then(|event| self.events.get_mut(event)) {
+            *event = Event::Start {
+                kind,
+                wrapper: None,
+            };
+            self.events.push(Event::Finish);
+            inside + 1
+        } else {
+            inside
+        };
+        if let Some(around) = self.open.last_mut() {
+            *around = height.max(*around);
+        }
+        height
+    }
+
+    // Errors, and going on after one.
+
+    /// Reports an error, unless it is about a mistake that is already reported: nothing was read in
+    /// the ordinary way since, or the lexer reported something in the next token or before it.
+    fn report(&mut self, range: TextRange, kind: SyntaxErrorKind) {
+        if self.recovering || self.is_stopped {
+            return;
+        }
+        self.recovering = true;
+        let next = self.range();
+        let is_known = self
+            .lex_errors
+            .peek()
+            .is_some_and(|range| range.start() < next.end() || next.is_empty());
+        if !is_known {
+            self.errors.push(SyntaxError { range, kind });
+        }
+    }
+
+    /// Reports that something is missing after the last token that was read.
+    pub(crate) fn missing(&mut self, expected: Expected) {
+        self.events.push(Event::Missing);
+        self.report(
+            TextRange::empty(self.previous_end),
+            SyntaxErrorKind::Expected {
+                expected,
+                found: None,
+            },
+        );
+    }
+
+    /// Reports that the next token has no place.
+    fn unexpected(&mut self, expected: Expected) {
+        self.report(
+            self.range(),
+            SyntaxErrorKind::Expected {
+                expected,
+                found: Some(Found(self.tokens.kind(0))),
+            },
+        );
+    }
+
+    /// Reports code that the grammar reads and a rule forbids.
+    pub(crate) fn invalid(&mut self, range: TextRange, rule: Rule) {
+        self.report(range, SyntaxErrorKind::Invalid(rule));
+    }
+
+    /// Puts tokens that have no place into an error node, up to one of a set or the end of the file.
+    /// A group in brackets goes in whole. The first token is reported. Does nothing when it is one of
+    /// the set.
+    pub(crate) fn skip_until(&mut self, set: TokenSet, expected: Expected) {
+        let is_at_end = |parser: &Self| set.with(SyntaxKind::Eof).contains(parser.tokens.kind(0));
+        if is_at_end(self) {
+            return;
+        }
+        self.unexpected(expected);
+        self.error_node(|parser| {
+            while !is_at_end(parser) {
+                for _ in 0..parser.tokens.group() {
+                    parser.read(parser.tokens.kind(0));
+                }
+            }
+        });
+    }
+
+    /// Starts to check that each round of a loop reads a token.
+    pub(crate) fn progress() -> Progress {
+        Progress { position: None }
+    }
+}
+
+/// A Ctrl-Z may end a file (JLS 3.5). Written as a Unicode escape, javac accepts it there up to
+/// Java 26, and refuses it from Java 27.
+fn escaped_ctrl_z(text: &SourceText, lexed: &Lexed, version: JavaVersion) -> Option<SyntaxError> {
+    if version < JavaVersion::JAVA_27 {
+        return None;
+    }
+    // The lexer gives it as whitespace, and the end of the file comes after it.
+    let [.., last, _] = lexed.tokens.as_slice() else {
+        return None;
+    };
+    if SyntaxKind::from_token_kind(last.kind) != SyntaxKind::Whitespace {
+        return None;
+    }
+    let written = text.as_str().get(last.range.to_usize())?;
+    // In whitespace each backslash starts an escape, and no other escape there ends like this.
+    if !written.ends_with("1a") && !written.ends_with("1A") {
+        return None;
+    }
+    let start = last.range.start().to_usize() + written.rfind('\\')?;
+    Some(SyntaxError {
+        range: TextRange::new(Offset::from_usize(start)?, last.range.end())?,
+        kind: SyntaxErrorKind::Invalid(Rule::EscapedCtrlZ),
+    })
+}
+
+/// An open node. It has to be finished, which a debug assertion checks.
+#[must_use]
+pub(crate) struct Marker {
+    /// Where its event is, or `None` for one that was refused.
+    event: Option<usize>,
+    /// Its first token.
+    first: TextRange,
+    /// How many tokens were read before its first.
+    position: usize,
+    is_done: bool,
+}
+
+impl Marker {
+    /// Finishes the node as a kind. A node with no token is given up, and gives `None`.
+    pub(crate) fn finish(mut self, parser: &mut Parser, kind: SyntaxKind) -> Option<Finished> {
+        self.is_done = true;
+        let event = self.event?;
+        if parser.tokens.position() == self.position {
+            parser.close(None, kind);
+            return None;
+        }
+        Some(Finished {
+            event,
+            first: self.first,
+            position: self.position,
+            height: parser.close(Some(event), kind),
+        })
+    }
+}
+
+impl Drop for Marker {
+    fn drop(&mut self) {
+        debug_assert!(
+            self.is_done || std::thread::panicking(),
+            "a node was opened and never finished"
+        );
+    }
+}
+
+/// A finished node. It is no copy, because at most one node is put directly around it.
+#[derive(Debug)]
+pub(crate) struct Finished {
+    event: usize,
+    first: TextRange,
+    position: usize,
+    height: usize,
+}
+
+/// The check that a loop goes on.
+pub(crate) struct Progress {
+    /// How many tokens were read when the last round started.
+    position: Option<usize>,
+}
+
+impl Progress {
+    /// Whether a loop goes on: it is asked before each round, and says no at the end of the file.
+    ///
+    /// A round that read nothing is a mistake in the grammar. A debug assertion finds it. In a release
+    /// build the next token goes into an error node, so that the parser never hangs.
+    pub(crate) fn goes_on(&mut self, parser: &mut Parser) -> bool {
+        if parser.at(SyntaxKind::Eof) {
+            return false;
+        }
+        let has_read = self.position != Some(parser.tokens.position());
+        debug_assert!(has_read, "a loop of the grammar read nothing");
+        if !has_read {
+            parser.unexpected(Expected::Other);
+            parser.error_node(|parser| parser.read(parser.tokens.kind(0)));
+        }
+        self.position = Some(parser.tokens.position());
+        !parser.at(SyntaxKind::Eof)
+    }
+}
+
+#[cfg(test)]
+mod tests;

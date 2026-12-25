@@ -34,7 +34,7 @@ pub use cursor::{
     Ancestors, Children, ChildrenWithTokens, Descendants, SyntaxElement, SyntaxNode, SyntaxToken,
     Tokens, Walk, WalkEvent,
 };
-pub use generated::kinds::SyntaxKind;
+pub use generated::kinds::{SyntaxKind, token_sets};
 pub use token_set::TokenSet;
 pub use tree::{NodeId, SyntaxTree, TokenId};
 

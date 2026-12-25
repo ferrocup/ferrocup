@@ -14,6 +14,8 @@ cargo-fuzz = true
 
 [dependencies]
 ferrocup_java_lexer.workspace = true
+ferrocup_java_parser.workspace = true
+ferrocup_java_syntax.workspace = true
 ferrocup_java_version.workspace = true
 ferrocup_text.workspace = true
 libfuzzer-sys.workspace = true
@@ -21,6 +23,13 @@ libfuzzer-sys.workspace = true
 [[bin]]
 name = "lex"
 path = "fuzz_targets/lex.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
 test = false
 doc = false
 bench = false

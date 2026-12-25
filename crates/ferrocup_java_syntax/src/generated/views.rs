@@ -4,6 +4,7 @@
 use crate::SyntaxToken;
 use crate::TokenSet;
 use crate::ast::{self, TypedNode, TypedNodes, TypedTokens};
+use crate::generated::kinds::token_sets;
 use crate::{SyntaxKind, SyntaxNode};
 
 /// The whole file (JLS 7.3). It is the root of every tree and of nothing else, and the one node that
@@ -136,7 +137,7 @@ impl<'t> ImportDecl<'t> {
 /// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
 ///
 /// ```text
-/// Name = parts:Identifier ('.' parts:Identifier)*
+/// Name = parts:NamePart ('.' parts:NamePart)*
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Name<'t>(SyntaxNode<'t>);
@@ -156,14 +157,9 @@ impl<'t> TypedNode<'t> for Name<'t> {
 }
 
 impl<'t> Name<'t> {
-    /// Each token of the role `parts`: [`Identifier`](SyntaxKind::Identifier).
+    /// Each token of the role `parts`: [`Identifier`](SyntaxKind::Identifier), `_`.
     pub fn parts(self) -> TypedTokens<'t> {
-        ast::tokens(
-            self.0,
-            const { TokenSet::new(&[SyntaxKind::Identifier]) },
-            None,
-            &[],
-        )
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[])
     }
 }
 

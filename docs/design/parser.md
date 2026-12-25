@@ -91,10 +91,10 @@ own result for a failure of Ferrocup, never as a syntax error.
 **Whether a file has an error is answered by `errors`, and by nothing else.** The tree carries a
 mark as well, which the design document for the syntax tree describes: it is set for an error node,
 for an error of the lexer and for a missing piece. It is not set for every error. A construct that
-the parser finds to need a newer Java version or to be a preview feature, and an error that is found
-on the finished tree, are in `errors` and leave no mark. So a tree with the mark always comes with
-errors, and a tree without it may still come with some. The mark lets a reader that has only the
-tree refuse what it can see is broken. The engine decides on `errors`, as its design document says.
+the parser finds to need a newer Java version or to be a preview feature, and each `Invalid` error,
+are in `errors` and leave no mark. So a tree with the mark always comes with errors, and a tree
+without it may still come with some. The mark lets a reader that has only the tree refuse what it
+can see is broken. The engine decides on `errors`, as its design document says.
 
 **Why:** taking the text, and not tokens, means no caller can pair a tree with tokens of another
 text or another version. A refused tree is a typed error because a library crate does not panic, and
@@ -281,7 +281,10 @@ each side of the change.
 A rule that a version adds to what is rejected is not such a place. The code is read in the same
 way, and gets an `Invalid` error from that version on. javac 27.0.1.1's parser rejects a class named
 `var` from Java 10, one named `yield` from 14, one named `record` from 16, and one named `sealed` or
-`permits` from 17. Before those versions it only warns.
+`permits` from 17. Before those versions it only warns. From Java 21 a `;` that stands alone before
+an import is another: the javac of each version from 8 to 20 accepts `import a.B;; import c.D;`, and
+that of each version from 21 to 27 refuses it, as section 7.3 does. One after the last import is
+accepted at every version. A run of them gets one error, at the first.
 
 The parser does not look at the file's name. A module declaration (section 7.7) is read in any file,
 as javac's parser reads it. An ordinary compilation unit, a modular one and a compact source file
@@ -377,9 +380,8 @@ The lexer gives a SUB character at the end of a file as white space, whether it 
 Unicode escape. The maintainer decided that the parser reports the escaped one where the javac of
 the file's version refuses it.
 
-javac 27.0.1.1 refuses it. The javac of 1.8.0_502, 17.0.17, 21.0.11, 23.0.2, 24.0.2, 25.0.1 and
-26.0.1 accepted it, each run as itself, so the error starts at Java 27. The versions between those
-were not run, and a hand-written input at each confirms them. The byte is accepted at every version.
+The javac of Java 27 refuses it, and the javac of each version from 8 to 26 accepts it, each run as
+itself, so the error starts at Java 27. The byte is accepted at every version.
 
 The error says that a Ctrl-Z written as an escape cannot end a file, and it names no version.
 Section 3.5 of the specification reads as allowing the escape, so this is a place where Ferrocup
@@ -624,6 +626,11 @@ The parser carries properties 1, 2 and 3 of
   and `permits` at 16 and 17; a text block and the escape sequence for a space at 14 and 15;
   `A<B>.class`, `A<B>[].class`, `A<B>.C::m` and `A<B>[]::new` at 8 and 27. Parsing, and then the
   whole of javac: the static members of an inner class that this document names, at 8, 15 and 16.
+
+- javac of a build of each version from 8 to 27, Eclipse Temurin or Azul Zulu, run as itself through
+  its public compiler interface to parse only, on some 60 inputs written for package and import
+  declarations: what is missing from one, a `;` on its own, `_` in a name, `module` as a name, and a
+  Ctrl-Z at the end.
 
 ## Open questions
 

@@ -878,9 +878,19 @@ impl SyntaxKind {
                     | Self::Star
                     | Self::Semi
             ),
-            Self::Name => matches!(child, Self::Identifier | Self::Dot),
+            Self::Name => matches!(child, Self::Identifier | Self::Underscore | Self::Dot),
             Self::Error => true,
             _ => false,
         }
     }
+}
+
+/// The sets of kinds of token that the description names.
+pub mod token_sets {
+    use super::SyntaxKind;
+    use crate::TokenSet;
+
+    /// A word of a name. A `_` that is no name (JLS 3.9) stands here where a file is wrong.
+    pub const NAME_PART: TokenSet =
+        TokenSet::new(&[SyntaxKind::Identifier, SyntaxKind::Underscore]);
 }

@@ -27,9 +27,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "ferrocup_diagnostics"
+version = "0.0.1"
+dependencies = [
+ "ferrocup_text",
+]
+
+[[package]]
 name = "ferrocup_java_lexer"
 version = "0.0.1"
 dependencies = [
+ "ferrocup_java_version",
+ "ferrocup_text",
+]
+
+[[package]]
+name = "ferrocup_java_parser"
+version = "0.0.1"
+dependencies = [
+ "ferrocup_diagnostics",
+ "ferrocup_java_lexer",
+ "ferrocup_java_syntax",
+ "ferrocup_java_version",
+ "ferrocup_text",
+]
+
+[[package]]
+name = "ferrocup_java_syntax"
+version = "0.0.1"
+dependencies = [
+ "ferrocup_java_lexer",
  "ferrocup_java_version",
  "ferrocup_text",
 ]
@@ -50,6 +77,8 @@ name = "ferrocup_tool_fuzz"
 version = "0.0.1"
 dependencies = [
  "ferrocup_java_lexer",
+ "ferrocup_java_parser",
+ "ferrocup_java_syntax",
  "ferrocup_java_version",
  "ferrocup_text",
  "libfuzzer-sys",

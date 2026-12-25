@@ -1,0 +1,89 @@
+//! Parses any text, and checks what the parser promises of a result.
+//!
+//! The first byte picks the Java version, and its highest bit picks how the rest is read: as the
+//! bytes of a file, which are dropped when no Java file can hold them, or as a list of words of Java,
+//! some of them inside more brackets than the parser's limit.
+#![no_main]
+#![expect(
+    clippy::disallowed_types,
+    reason = "`fuzz_target!` expands to code that opens a file, which no code of Ferrocup does here"
+)]
+#![expect(clippy::expect_used, reason = "a target stops at what is wrong")]
+
+use std::sync::Arc;
+use std::thread;
+
+use ferrocup_java_lexer::{Token, lex};
+use ferrocup_java_parser::{NESTING_LIMIT, Parsed, STACK_SIZE, parse};
+use ferrocup_java_syntax::{WalkEvent, check};
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::SourceText;
+use ferrocup_tool_fuzz::{DEEP, java_version, java_words};
+use libfuzzer_sys::fuzz_target;
+
+const _: () = assert!(DEEP > NESTING_LIMIT);
+
+/// The most looks at a token that the parser may take for each token of a file. The first runs of this
+/// target saw 11 at most, in a file of three tokens.
+const LOOKS_PER_TOKEN: u64 = 20;
+
+fuzz_target!(|data: &[u8]| {
+    let Some((&first, rest)) = data.split_first() else {
+        return;
+    };
+    let text = if first < 0x80 {
+        SourceText::from_bytes(rest.to_vec())
+    } else {
+        SourceText::from_string(java_words(rest))
+    };
+    if let Ok(text) = text {
+        let text = Arc::new(text);
+        // The code of a fuzz target is instrumented, and may use more stack than `ferr` gives a
+        // thread. A panic on this thread ends the target, as on its own.
+        thread::scope(|scope| {
+            thread::Builder::new()
+                .stack_size(4 * STACK_SIZE)
+                .spawn_scoped(scope, || check_parser(&text, java_version(first)))
+                .expect("the system starts a thread");
+        });
+    }
+});
+
+fn check_parser(text: &Arc<SourceText>, version: JavaVersion) {
+    let Parsed {
+        tree,
+        errors,
+        looks,
+    } = parse(text, version).expect("the parser describes a right tree");
+    assert_eq!(check(&tree), Ok(()));
+    assert_eq!(tree.text().as_str(), text.as_str());
+
+    // The tree has the lexer's tokens, one for one.
+    let lexed = lex(text, version);
+    let count = u64::try_from(lexed.tokens.len()).unwrap_or(u64::MAX);
+    let tokens = tree.tokens().map(|token| Token {
+        kind: token.lexer_kind(),
+        range: token.range(),
+    });
+    assert!(tokens.eq(lexed.tokens));
+
+    let mut depth = 0;
+    for event in tree.root().walk() {
+        match event {
+            WalkEvent::Enter(_) => depth += 1,
+            WalkEvent::Leave(_) => depth -= 1,
+        }
+        assert!(depth <= NESTING_LIMIT);
+    }
+
+    assert!(errors.is_sorted_by_key(|error| error.range.start()));
+    for error in &errors {
+        assert!(text.as_str().get(error.range.to_usize()).is_some());
+    }
+    assert!(!tree.has_errors() || !errors.is_empty());
+    assert!(errors.len() >= lexed.errors.len());
+    assert!(
+        looks <= LOOKS_PER_TOKEN * count,
+        "{looks} looks at {count} tokens"
+    );
+}

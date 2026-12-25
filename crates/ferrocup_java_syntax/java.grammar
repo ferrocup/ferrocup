@@ -356,8 +356,11 @@ node PackageDecl = 'package' Name ';'
 /// `import module a.b;` (JLS 7.5).
 node ImportDecl = 'import' (static_kw:'static' | module_kw:'module')? Name ('.' star:'*')? ';'
 
+/// A word of a name. A `_` that is no name (JLS 3.9) stands here where a file is wrong.
+tokens NamePart = Identifier | '_'
+
 /// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
-node Name = parts:Identifier ('.' parts:Identifier)*
+node Name = parts:NamePart ('.' parts:NamePart)*
 
 /// Tokens that the parser could not place, and nodes that were finished before the mistake.
 node Error

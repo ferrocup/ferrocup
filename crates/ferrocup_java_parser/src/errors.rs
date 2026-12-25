@@ -1,0 +1,207 @@
+//! What can be wrong with the syntax of a file, and how each is worded.
+
+use std::fmt;
+
+use ferrocup_diagnostics::Diagnostic;
+use ferrocup_java_lexer::LexErrorKind;
+use ferrocup_java_syntax::SyntaxKind;
+use ferrocup_text::TextRange;
+
+/// Something wrong with the syntax of a file, and where it is.
+///
+/// Something unexpected is at its token. Something missing is an empty range at the end of the token
+/// before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SyntaxError {
+    /// The bytes it is about.
+    pub range: TextRange,
+    /// What is wrong.
+    pub kind: SyntaxErrorKind,
+}
+
+/// What is wrong with the syntax of a file. Its `Display` form is the message to a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyntaxErrorKind {
+    /// What the lexer found.
+    Lex(LexErrorKind),
+    /// Something else goes here.
+    Expected {
+        /// What goes here.
+        expected: Expected,
+        /// The token that is here and has no place, or `None` when something is only missing.
+        found: Option<Found>,
+    },
+    /// The code is nested deeper than [`NESTING_LIMIT`](crate::NESTING_LIMIT). Nothing after this
+    /// place is read.
+    TooDeep,
+    /// The grammar can read it, and a rule of Java forbids it.
+    Invalid(Rule),
+}
+
+/// What the grammar has at a place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Expected {
+    /// A token of this kind.
+    Token(SyntaxKind),
+    /// A name.
+    Name,
+    /// An import, or the end of the file.
+    Import,
+    /// Whatever the grammar has here. Only a mistake in the parser gives it.
+    Other,
+}
+
+/// A token that has no place where it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Found(pub SyntaxKind);
+
+/// A rule of Java that is no part of its grammar, or that only some versions have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    /// A Ctrl-Z that is written as a Unicode escape ends a file. JLS 3.5 can be read as allowing it,
+    /// and javac refuses it from Java 27.
+    EscapedCtrlZ,
+    /// `_` is a keyword from Java 9, and so names nothing (JLS 3.9).
+    UnderscoreAsName,
+    /// A `;` alone is a declaration that declares nothing, and those come after the imports (JLS 7.3).
+    /// javac refuses it from Java 21.
+    SemicolonBeforeImport,
+}
+
+impl From<SyntaxError> for Diagnostic {
+    fn from(error: SyntaxError) -> Self {
+        Self::error(error.kind.to_string()).at(error.range)
+    }
+}
+
+impl fmt::Display for SyntaxErrorKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Lex(kind) => kind.fmt(f),
+            Self::Expected { expected, found } => {
+                write!(f, "expected {expected}")?;
+                match found {
+                    Some(found) => write!(f, ", found {found}"),
+                    None => Ok(()),
+                }
+            }
+            Self::TooDeep => f.write_str("this code is nested too deeply for Ferrocup to read"),
+            Self::Invalid(rule) => rule.fmt(f),
+        }
+    }
+}
+
+impl fmt::Display for Expected {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Token(kind) => token(*kind, f),
+            Self::Name => f.write_str("a name"),
+            Self::Import => f.write_str("an import or the end of the file"),
+            Self::Other => f.write_str("something else"),
+        }
+    }
+}
+
+impl fmt::Display for Found {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        token(self.0, f)
+    }
+}
+
+/// Writes a kind of token as a person calls it.
+fn token(kind: SyntaxKind, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    if let Some(text) = kind.fixed_text() {
+        return write!(f, "`{text}`");
+    }
+    f.write_str(match kind {
+        SyntaxKind::Identifier => "a name",
+        SyntaxKind::IntLiteral
+        | SyntaxKind::LongLiteral
+        | SyntaxKind::FloatLiteral
+        | SyntaxKind::DoubleLiteral => "a number",
+        SyntaxKind::CharLiteral => "a character literal",
+        SyntaxKind::StringLiteral => "a string",
+        SyntaxKind::TextBlock => "a text block",
+        SyntaxKind::Eof => "the end of the file",
+        // The grammar reads no other token whose text varies.
+        _ => "something else",
+    })
+}
+
+impl fmt::Display for Rule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::EscapedCtrlZ => "a Ctrl-Z written as a Unicode escape cannot end a file",
+            Self::UnderscoreAsName => "`_` is a keyword, and cannot be a name",
+            Self::SemicolonBeforeImport => "a `;` on its own cannot stand before an import",
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ferrocup_text::Offset;
+
+    #[test]
+    fn each_error_has_words_of_its_own() {
+        let expected = |expected, found| SyntaxErrorKind::Expected { expected, found };
+        let semi = Expected::Token(SyntaxKind::Semi);
+        for (kind, words) in [
+            (
+                SyntaxErrorKind::Lex(LexErrorKind::UnexpectedCharacters),
+                "unexpected characters",
+            ),
+            (expected(semi, None), "expected `;`"),
+            (
+                expected(semi, Some(Found(SyntaxKind::Identifier))),
+                "expected `;`, found a name",
+            ),
+            (
+                expected(Expected::Import, Some(Found(SyntaxKind::ClassKw))),
+                "expected an import or the end of the file, found `class`",
+            ),
+            (
+                expected(Expected::Name, Some(Found(SyntaxKind::DoubleLiteral))),
+                "expected a name, found a number",
+            ),
+            (
+                SyntaxErrorKind::TooDeep,
+                "this code is nested too deeply for Ferrocup to read",
+            ),
+            (
+                SyntaxErrorKind::Invalid(Rule::EscapedCtrlZ),
+                "a Ctrl-Z written as a Unicode escape cannot end a file",
+            ),
+            (
+                SyntaxErrorKind::Invalid(Rule::UnderscoreAsName),
+                "`_` is a keyword, and cannot be a name",
+            ),
+            (
+                SyntaxErrorKind::Invalid(Rule::SemicolonBeforeImport),
+                "a `;` on its own cannot stand before an import",
+            ),
+        ] {
+            assert_eq!(kind.to_string(), words);
+        }
+    }
+
+    #[test]
+    fn every_token_that_the_grammar_reads_has_words() {
+        for &kind in SyntaxKind::ALL {
+            if kind.is_token() && !kind.is_skipped() {
+                assert_ne!(Found(kind).to_string(), "something else", "{kind:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_error_becomes_a_diagnostic_at_its_place() {
+        let range = TextRange::empty(Offset::new(3));
+        let kind = SyntaxErrorKind::TooDeep;
+        assert_eq!(
+            Diagnostic::from(SyntaxError { range, kind }),
+            Diagnostic::error(kind.to_string()).at(range)
+        );
+    }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "ferrocup_java_parser"
+description = "Reads a Java file into a syntax tree and a list of syntax errors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ferrocup_diagnostics.workspace = true
+ferrocup_java_lexer.workspace = true
+ferrocup_java_syntax.workspace = true
+ferrocup_java_version.workspace = true
+ferrocup_text.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

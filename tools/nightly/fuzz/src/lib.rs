@@ -174,9 +174,99 @@ pub fn java_text(bytes: &[u8]) -> String {
     text
 }
 
+/// Words and signs that the parser reads, one for each value of the lowest six bits of a byte. What is
+/// left of the values gives the first ones again.
+const WORDS: [&str; 45] = [
+    "package",
+    "import",
+    "static",
+    "module",
+    "a",
+    "B",
+    "record",
+    "_",
+    ".",
+    ";",
+    ",",
+    "*",
+    "(",
+    ")",
+    "[",
+    "]",
+    "{",
+    "}",
+    "<",
+    ">",
+    ">=",
+    "?",
+    ":",
+    "@",
+    "=",
+    "+",
+    "-",
+    "->",
+    "::",
+    "...",
+    "class",
+    "interface",
+    "enum",
+    "public",
+    "extends",
+    "new",
+    "if",
+    "else",
+    "0",
+    "'a'",
+    "\"a\"",
+    "\"\"\"\na\"\"\"",
+    "/*a*/",
+    "//a\n",
+    "#",
+];
+
+/// How many pairs of brackets a byte that asks for deep code makes. The target checks that it is past
+/// the parser's limit on nesting.
+pub const DEEP: usize = 1_100;
+
+/// The Java that a fuzz target's input makes when each byte of it picks a word or a sign.
+///
+/// The highest bit of a byte leaves out the space after it. The next one, with a word that is an
+/// opening bracket, asks for [`DEEP`] pairs of that bracket around what the next byte picks. Only the
+/// first four such bytes count, so that a text stays short enough to be parsed often.
+pub fn java_words(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    let mut closers = Vec::new();
+    let mut deep = 0;
+    for &byte in bytes {
+        let word = WORDS
+            .get(usize::from(byte & 0x3F) % WORDS.len())
+            .unwrap_or(&"");
+        let closer = match *word {
+            "(" => ")",
+            "[" => "]",
+            "{" => "}",
+            _ => "",
+        };
+        if byte & 0x40 != 0 && !closer.is_empty() && deep < 4 {
+            deep += 1;
+            text.push_str(&word.repeat(DEEP));
+            closers.push(closer);
+            continue;
+        }
+        text.push_str(word);
+        while let Some(closer) = closers.pop() {
+            text.push_str(&closer.repeat(DEEP));
+        }
+        if byte < 0x80 {
+            text.push(' ');
+        }
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{java_text, java_version};
+    use super::{DEEP, java_text, java_version, java_words};
     use ferrocup_java_version::JavaVersion;
 
     #[test]
@@ -200,5 +290,16 @@ mod tests {
         assert_eq!(java_text(&[12, 0, 12]), "/ /");
         assert_eq!(java_text(&[0x8C]), ["\\", "u002f"].concat());
         assert_eq!(java_text(&[0x7F]), "||");
+    }
+
+    #[test]
+    fn a_byte_is_a_word_of_java_and_may_ask_for_deep_brackets() {
+        assert_eq!(java_words(&[]), "");
+        assert_eq!(java_words(&[1, 0x84, 0x88, 5, 9]), "import a.B ; ");
+        let deep = java_words(&[0x4C, 0x4E, 4]);
+        let [round, square] = ["(", "["].map(|bracket| bracket.repeat(DEEP));
+        let [square_end, round_end] = ["]", ")"].map(|bracket| bracket.repeat(DEEP));
+        assert_eq!(deep, format!("{round}{square}a{square_end}{round_end} "));
+        assert_eq!(java_words(&[0x4C; 8]).matches('(').count(), 4 * DEEP + 4);
     }
 }
