@@ -36,8 +36,8 @@ impl<'a> Output<'a> {
         }
     }
 
-    /// The same output, with color in what goes to standard error if that is a terminal that shows
-    /// color, unless `no_color` turns it off. That is the environment variable `NO_COLOR`, or
+    /// The same output, with color in what goes to standard error if that is a terminal, unless
+    /// `no_color` turns it off. That is the environment variable `NO_COLOR`, or
     /// `None` when it is not set. Any value turns color off, `0` and `false` too, but an empty one
     /// is ignored.
     #[must_use]

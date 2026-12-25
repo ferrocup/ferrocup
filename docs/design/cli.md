@@ -196,9 +196,12 @@ streams and hands them to it.
   standard error is a terminal and `NO_COLOR` is not set or is empty, and writes the plain text
   otherwise. Any value that is not empty turns color off, whatever it says: `0` and `false` do, as
   `1` does. An error's parts are bold red, and a warning's are bold yellow. That is the same on
-  every platform, by the maintainer's decision. An older Windows console may print the escape
-  sequences as text, and the standard library can't tell one from a console that obeys them.
-  `NO_COLOR` turns them off there. If such a console turns out to need more, it is added later.
+  every platform, by the maintainer's decision. A Windows console obeys the escape sequences only
+  while a mode of it is on, as Microsoft's documentation of virtual terminal sequences says, and
+  prints them as text otherwise. `ferr` does not turn that mode on, and the standard library can't
+  tell whether it is. `NO_COLOR` turns the color off there. Handling for such a console can be added
+  later. Which consoles have the mode on when `ferr` starts is to be confirmed by running the binary
+  there.
 - **Text that Ferrocup words itself is UTF-8, and each of its lines ends with a line feed,** on
   every platform: the help, the version, a diagnostic, and a list such as the one a check prints. A
   result that is a file's text, such as the formatted text of standard input, is written as the
