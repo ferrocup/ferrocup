@@ -2,7 +2,7 @@
 # Nothing here ships, and the main workspace depends on nothing here.
 [workspace]
 resolver = "3"
-members = ["bench", "corpus", "grammar", "unicode"]
+members = ["bench", "corpus", "git-ignore", "grammar", "unicode"]
 
 # Every package takes each of these fields from here, as `<field>.workspace = true`.
 [workspace.package]

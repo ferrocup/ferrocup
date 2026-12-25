@@ -91,6 +91,10 @@ name = "ferrocup_tool_corpus"
 version = "0.0.1"
 
 [[package]]
+name = "ferrocup_tool_git_ignore"
+version = "0.0.1"
+
+[[package]]
 name = "ferrocup_tool_grammar"
 version = "0.0.1"
 dependencies = [

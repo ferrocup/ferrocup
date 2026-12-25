@@ -1,0 +1,892 @@
+# What Git ignores. docs/design/config.md says what the answers are for, and the tool in
+# tools/stable/git-ignore writes them. Every case was written for Ferrocup.
+#
+# To add a case, write each answer as `?` and run `just record-git-ignore`. An answer is never written
+# or changed by hand.
+#
+# After these comments comes the version of Git that gave the answers. A case starts with
+# `=== <name>`. A line `--- <path>` starts the text of a `.gitignore` file, which goes on to the next
+# such line or to `+++`. After `+++` each line is an answer and a path. A path that ends with a `/` is
+# a folder, and any other is a file. The answer is `kept`, or `ignored` with the `.gitignore` file and
+# the line that ignore the path, counted from 1.
+#
+# These signs stand for what is hard to see: `␠` for a space, `␉` for a tab, `␍` for a carriage
+# return and `␗` for a byte-order mark. A `␃` at the end of a text says that it has no line feed there.
+#
+# Two paths of one case never differ in case alone, so a file system that ignores case can hold them.
+# Windows cannot hold some of them, so the tool runs on macOS or Linux.
+
+git 2.54.0
+
+=== a name matches at any depth
+--- .gitignore
+*.log
++++
+ignored .gitignore:1 a.log
+ignored .gitignore:1 src/b.log
+ignored .gitignore:1 src/deep/c.log
+kept a.logx
+kept alog
+
+=== a pattern with only a trailing slash matches folders at any depth
+--- .gitignore
+build/
++++
+ignored .gitignore:1 build/A.java
+ignored .gitignore:1 src/build/B.java
+kept builds/C.java
+
+=== a leading slash anchors a pattern to its file
+--- .gitignore
+/build
++++
+ignored .gitignore:1 build/A.java
+kept src/build/B.java
+kept build.java
+
+=== a slash in the middle anchors a pattern to its file
+--- .gitignore
+doc/frotz/
++++
+ignored .gitignore:1 doc/frotz/A.java
+kept a/doc/frotz/B.java
+kept frotz/C.java
+
+=== a star does not match a slash
+--- .gitignore
+doc/*.txt
++++
+ignored .gitignore:1 doc/a.txt
+kept doc/x/b.txt
+kept other/doc/c.txt
+
+=== a negation brings a file back
+--- .gitignore
+*.log
+!keep.log
++++
+ignored .gitignore:1 a.log
+kept keep.log
+kept sub/keep.log
+
+=== the last matching line wins
+--- .gitignore
+!keep.log
+*.log
++++
+ignored .gitignore:2 keep.log
+ignored .gitignore:2 a.log
+
+=== a negation cannot bring back a file whose folder is ignored
+--- .gitignore
+build/
+!build/keep.java
++++
+ignored .gitignore:1 build/keep.java
+ignored .gitignore:1 build/other.java
+
+=== a negation brings back a file when the folder's contents are ignored
+--- .gitignore
+build/*
+!build/keep.java
++++
+kept build/keep.java
+ignored .gitignore:1 build/other.java
+ignored .gitignore:1 build/sub/deep.java
+
+=== a negated folder brings back what is under it
+--- .gitignore
+*
+!*/
+!*.java
++++
+kept A.java
+ignored .gitignore:1 a.txt
+kept src/B.java
+ignored .gitignore:1 src/b.txt
+
+=== a leading double star matches in every folder
+--- .gitignore
+**/foo
+**/bar/baz
++++
+ignored .gitignore:1 foo
+ignored .gitignore:1 a/foo
+ignored .gitignore:1 a/b/foo/x.java
+ignored .gitignore:2 bar/baz
+ignored .gitignore:2 a/bar/baz
+kept a/bar/qux
+
+=== a trailing double star matches everything inside
+--- .gitignore
+abc/**
++++
+ignored .gitignore:1 abc/x.java
+ignored .gitignore:1 abc/d/y.java
+kept xabc/z.java
+
+=== a double star in the middle matches no folder or many
+--- .gitignore
+a/**/b
++++
+ignored .gitignore:1 a/b
+ignored .gitignore:1 a/x/b
+ignored .gitignore:1 a/x/y/b
+kept a/xb
+kept c/a/b
+
+=== a double star folder with a trailing slash
+--- .gitignore
+gen/**/
++++
+ignored .gitignore:1 gen/a/B.java
+kept gen/C.java
+ignored .gitignore:1 gen/a/b/D.java
+
+=== other runs of stars are ordinary stars
+--- .gitignore
+a**b
+x***
++++
+ignored .gitignore:1 ab
+ignored .gitignore:1 a1b
+kept a/b
+kept a1/2b
+ignored .gitignore:2 xyz
+ignored .gitignore:2 x/y
+
+=== a pattern with a trailing slash does not match a file
+--- .gitignore
+build/
+abc/**
++++
+kept build
+kept src/build
+kept abc
+
+=== a lone double star matches everything
+--- .gitignore
+**
++++
+ignored .gitignore:1 A.java
+ignored .gitignore:1 a/B.java
+
+=== a question mark matches one character but not a slash
+--- .gitignore
+?.java
+f?o
++++
+ignored .gitignore:1 A.java
+kept AB.java
+ignored .gitignore:2 foo
+kept fo
+kept f/o
+
+=== brackets match one character from a set or a range
+--- .gitignore
+[ab].java
+[x-z]1.java
++++
+ignored .gitignore:1 a.java
+ignored .gitignore:1 b.java
+kept c.java
+ignored .gitignore:2 y1.java
+kept w1.java
+
+=== brackets with a bang or a caret match one character not in the set
+--- .gitignore
+[!a]1.java
+[^b]2.java
++++
+kept a1.java
+ignored .gitignore:1 c1.java
+kept b2.java
+ignored .gitignore:2 c2.java
+
+=== a named class in brackets
+--- .gitignore
+[[:digit:]].java
+[[:upper:]]x.java
++++
+ignored .gitignore:1 1.java
+kept a.java
+ignored .gitignore:2 Ax.java
+kept ax.java
+
+=== a class name that does not exist
+--- .gitignore
+[[:bogus:]]x
++++
+kept bx
+kept :x
+kept ]x
+kept x
+
+=== a bracket that is not closed
+--- .gitignore
+[ab
++++
+kept [ab
+kept a
+
+=== braces and commas are ordinary characters
+--- .gitignore
+{a,b}.java
++++
+kept a.java
+kept b.java
+ignored .gitignore:1 {a,b}.java
+
+=== a backslash makes the next character ordinary
+--- .gitignore
+\#hash
+\!bang
+\*star
++++
+ignored .gitignore:1 #hash
+ignored .gitignore:2 !bang
+ignored .gitignore:3 *star
+kept xstar
+
+=== comments and blank lines match nothing
+--- .gitignore
+# comment.java
+
+#also
++++
+kept comment.java
+kept #also
+kept # comment.java
+
+=== trailing spaces are dropped unless a backslash keeps one
+--- .gitignore
+trail␠␠␠
+space\␠
+tab␉
++++
+ignored .gitignore:1 trail
+kept trail␠␠␠
+kept space
+ignored .gitignore:2 space␠
+kept tab
+ignored .gitignore:3 tab␉
+
+=== a backslash at the end of a line matches nothing
+--- .gitignore
+end\
++++
+kept end
+kept end\
+
+=== a slash alone matches nothing
+--- .gitignore
+/
++++
+kept A.java
+kept a/B.java
+
+=== case counts in a folder's name
+--- .gitignore
+Build/
++++
+kept build/A.java
+
+=== case counts in a folder's name, the matching folder
+--- .gitignore
+Build/
++++
+ignored .gitignore:1 Build/B.java
+
+=== case counts in a file's name
+--- .gitignore
+*.JAVA
++++
+ignored .gitignore:1 C.JAVA
+kept d.java
+
+=== a deeper gitignore wins over a shallower one
+--- .gitignore
+*.java
+--- sub/.gitignore
+!*.java
++++
+ignored .gitignore:1 A.java
+kept sub/B.java
+kept sub/deep/C.java
+ignored .gitignore:1 other/D.java
+
+=== a deeper gitignore's anchored pattern is relative to its folder
+--- .gitignore
+--- sub/.gitignore
+/gen/
+x/y.java
++++
+ignored sub/.gitignore:1 sub/gen/A.java
+kept gen/B.java
+kept sub/deep/gen/C.java
+ignored sub/.gitignore:2 sub/x/y.java
+kept x/y.java
+
+=== a deeper gitignore cannot bring back a file whose folder a shallower one ignores
+--- .gitignore
+gen/
+--- gen/.gitignore
+!*.java
++++
+ignored .gitignore:1 gen/A.java
+
+=== names that are not ASCII
+--- .gitignore
+café/
+*.日本
+naïve?.java
++++
+ignored .gitignore:1 café/A.java
+kept cafe/B.java
+ignored .gitignore:2 x.日本
+ignored .gitignore:3 naïve1.java
+kept naïveé.java
+
+=== a dash or a closing bracket in brackets is itself
+--- .gitignore
+*[-_]test
+[-a]x
+[!]]y
++++
+ignored .gitignore:1 a-test
+ignored .gitignore:1 a_test
+kept a]test
+kept a\test
+kept abtest
+ignored .gitignore:2 -x
+ignored .gitignore:2 ax
+kept bx
+kept ]y
+ignored .gitignore:3 ay
+ignored .gitignore:3 -y
+
+=== a backslash in brackets makes the next character ordinary
+--- .gitignore
+[a\-c]x
+[\!]a
+[\!^]b
++++
+ignored .gitignore:1 -x
+ignored .gitignore:1 cx
+kept bx
+kept \x
+ignored .gitignore:2 !a
+kept ba
+ignored .gitignore:3 !b
+ignored .gitignore:3 ^b
+kept cb
+
+=== a class with a dash after it
+--- .gitignore
+[[:digit:]-z]x
++++
+ignored .gitignore:1 1x
+ignored .gitignore:1 -x
+ignored .gitignore:1 zx
+kept ax
+
+=== an opening bracket, a caret or a bang in brackets is itself
+--- .gitignore
+[[]p
+[a^]q
+[a!]r
++++
+ignored .gitignore:1 [p
+kept \p
+ignored .gitignore:2 ^q
+ignored .gitignore:2 aq
+kept \q
+ignored .gitignore:3 !r
+kept \r
+
+=== a [: with no :] before the next ] is two characters
+--- .gitignore
+x[[:]
+[[:a]b:]
++++
+ignored .gitignore:1 x[
+ignored .gitignore:1 x:
+kept xa
+ignored .gitignore:2 [b:]
+ignored .gitignore:2 ab:]
+kept cb:]
+
+=== a range from a higher character to a lower one holds only its first
+--- .gitignore
+[z-ab]x
+[z-a]y
+[!z-a]w
++++
+ignored .gitignore:1 bx
+kept cx
+ignored .gitignore:1 zx
+kept ay
+ignored .gitignore:2 zy
+ignored .gitignore:3 aw
+ignored .gitignore:3 -w
+
+=== two stars before an escaped slash
+--- .gitignore
+a/**\/b
+**\/c
+d**\/e
++++
+kept a/b
+ignored .gitignore:1 a/x/b
+ignored .gitignore:1 a/x/y/b
+kept c
+ignored .gitignore:2 x/c
+ignored .gitignore:2 x/y/c
+kept de
+ignored .gitignore:3 dx/e
+kept d/x/e
+ignored .gitignore:3 d/e
+
+=== brackets match one byte, so a character of more than one does not fit alone
+--- .gitignore
+[é]x
+[é][é]y
++++
+kept éx
+kept ex
+ignored .gitignore:2 éy
+
+=== an escaped [ before a colon in brackets is itself
+--- .gitignore
+y[\[:alpha:]]x
+z[a\[:digit:]]w
+v[\[:ab:]u
++++
+kept yax
+kept y\x
+ignored .gitignore:1 ya]x
+ignored .gitignore:1 y[]x
+ignored .gitignore:1 y:]x
+kept z0w
+kept zaw
+ignored .gitignore:2 za]w
+ignored .gitignore:2 z[]w
+ignored .gitignore:3 vau
+ignored .gitignore:3 v[u
+ignored .gitignore:3 v:u
+ignored .gitignore:3 vbu
+kept vcu
+
+=== a tab at the end is part of the pattern
+--- .gitignore
+a␉
+b␠␉
+c␉␠
++++
+kept a
+ignored .gitignore:1 a␉
+kept b
+ignored .gitignore:2 b␠␉
+kept c
+ignored .gitignore:3 c␉
+
+=== a slash alone, and slashes with spaces
+--- .gitignore
+/
+//
+/␠
+!/
++++
+kept a
+kept b/
+kept b/c
+
+=== a slash in brackets
+--- .gitignore
+a[/]b
+c[x/]d
+e[!x]f
+g[+-0]h
+i[^/]j
++++
+kept a/b
+ignored .gitignore:2 cxd
+kept c/d
+kept x/cxd
+kept e/f
+ignored .gitignore:3 eyf
+ignored .gitignore:3 x/eyf
+kept g/h
+ignored .gitignore:4 g.h
+ignored .gitignore:4 x/g.h
+kept i/j
+ignored .gitignore:5 iyj
+
+=== a character of more than one byte in brackets
+--- .gitignore
+a[é]
+b[é][é]
+c[!a]
+d[!a][!a]
+e[a-é]
+f[à-é][à-é]
+g[é-à][é-à]
+h[àá][àá]
+i[🙂][🙂][🙂][🙂]
+j[é-a][é-a]
++++
+kept aé
+ignored .gitignore:2 bé
+kept bè
+kept cé
+ignored .gitignore:4 dé
+ignored .gitignore:5 eb
+kept eé
+ignored .gitignore:6 fé
+ignored .gitignore:6 fâ
+ignored .gitignore:6 fÿ
+ignored .gitignore:7 gé
+ignored .gitignore:7 gà
+kept gâ
+ignored .gitignore:7 gÿ
+ignored .gitignore:8 hà
+ignored .gitignore:8 há
+kept hÿ
+ignored .gitignore:9 i🙂
+ignored .gitignore:10 jé
+kept ja
+
+=== a question mark is one byte
+--- .gitignore
+a?
+b??
++++
+kept aé
+ignored .gitignore:2 bé
+
+=== a folder and what is in it
+--- .gitignore
+a/
+b
+c/**
+/d/*/
+e/**/
++++
+ignored .gitignore:1 a/
+ignored .gitignore:1 x/a/
+ignored .gitignore:2 b/
+ignored .gitignore:2 b/c/
+kept c/
+ignored .gitignore:3 c/x/
+kept d/
+ignored .gitignore:4 d/x/
+ignored .gitignore:4 d/x/y/
+kept e/
+ignored .gitignore:5 e/x/
+
+=== a negation of a folder and of a file in it
+--- .gitignore
+a/
+!a/
+b/
+!b/c
+d/*
+!d/e/
+d/e/*
+!d/e/f
++++
+kept a/
+kept a/x
+ignored .gitignore:3 b/c
+ignored .gitignore:5 d/x
+kept d/e/
+ignored .gitignore:7 d/e/x
+kept d/e/f
+
+=== everything under the folder, with and without a negation
+--- .gitignore
+*
+!/**
+a/b
+--- c/.gitignore
+/**
+!/**/x
++++
+kept a/
+ignored .gitignore:3 a/b
+kept a/c
+kept c/
+kept c/x
+ignored c/.gitignore:1 c/y
+ignored c/.gitignore:1 c/d/x
+
+=== a byte-order mark and carriage returns
+--- .gitignore
+␗a
+b␍
+c␍␍
+/d/␍
+# e␍
+␍
+f␠␍
++++
+ignored .gitignore:1 a
+ignored .gitignore:2 b
+kept c
+ignored .gitignore:3 c␍
+ignored .gitignore:4 d/
+ignored .gitignore:7 f
+kept f␠
+
+=== a byte-order mark that is not at the start
+--- .gitignore
+a
+␗b
++++
+kept b
+ignored .gitignore:2 ␗b
+
+=== a last line with no line feed
+--- .gitignore
+a
+b␃
++++
+ignored .gitignore:1 a
+ignored .gitignore:2 b
+
+=== a last line with a carriage return and no line feed
+--- .gitignore
+a␍␃
++++
+ignored .gitignore:1 a
+kept a␍
+
+=== escapes
+--- .gitignore
+\a
+b\/c
+\/d
+e\/
+\!f
+!\!g
+h\\
+i\?
+\*\*/j
++++
+ignored .gitignore:1 a
+ignored .gitignore:2 b/c
+kept d
+kept e/
+ignored .gitignore:5 !f
+ignored .gitignore:7 h\
+ignored .gitignore:8 i?
+kept ix
+ignored .gitignore:9 **/j
+kept x/j
+
+=== a negation and a comment that are not at the start
+--- .gitignore
+a!
+b#
+␠#c
+␠!d
+!!e
++++
+ignored .gitignore:1 a!
+ignored .gitignore:2 b#
+ignored .gitignore:3 ␠#c
+ignored .gitignore:4 ␠!d
+kept !e
+kept e
+
+=== runs of stars
+--- .gitignore
+a/***/b
+***/c
+d/***
+**e
+f**/g
+h/**i
+j/**/**/k
+**/**/l
+m/**/**
++++
+ignored .gitignore:1 a/b
+ignored .gitignore:1 a/x/b
+ignored .gitignore:1 a/x/y/b
+ignored .gitignore:2 c
+ignored .gitignore:2 x/c
+ignored .gitignore:2 x/y/c
+ignored .gitignore:3 d/w
+ignored .gitignore:3 d/x/y
+ignored .gitignore:4 e
+ignored .gitignore:4 xe
+ignored .gitignore:4 x/e
+ignored .gitignore:5 f/g
+ignored .gitignore:5 fx/g
+kept f/x/g
+ignored .gitignore:6 h/i
+ignored .gitignore:6 h/xi
+kept h/x/i
+ignored .gitignore:7 j/k
+ignored .gitignore:7 j/x/k
+ignored .gitignore:7 j/x/y/z/k
+ignored .gitignore:8 l
+ignored .gitignore:8 x/l
+ignored .gitignore:8 x/y/l
+ignored .gitignore:9 m/w
+ignored .gitignore:9 m/x/y
+
+=== named classes
+--- .gitignore
+a[[:space:]]
+b[[:blank:]]
+c[[:punct:]]
+d[[:alnum:]]
+e[[:alpha:]]
+f[[:lower:]]
+g[[:graph:]]
+h[[:print:]]
+i[[:xdigit:]]
+j[[:cntrl:]]
+k[[:upper:]]
+l[![:alpha:][:digit:]_]
+m[[:ALPHA:]]
+n[[:alpha:][:nope:]]
+o[[:alpha:]
++++
+ignored .gitignore:1 a␠
+ignored .gitignore:1 a␉
+kept ax
+ignored .gitignore:2 b␠
+ignored .gitignore:2 b␉
+ignored .gitignore:3 c!
+ignored .gitignore:3 c[
+ignored .gitignore:3 c~
+kept cx
+kept c1
+ignored .gitignore:4 d1
+ignored .gitignore:4 dx
+kept d_
+ignored .gitignore:5 ex
+kept e1
+ignored .gitignore:6 fx
+kept f1
+ignored .gitignore:7 gx
+kept g␠
+ignored .gitignore:8 hx
+ignored .gitignore:8 h␠
+kept h␉
+ignored .gitignore:9 if
+kept ig
+ignored .gitignore:10 j␉
+kept jx
+ignored .gitignore:11 kX
+kept k1
+ignored .gitignore:12 l-
+kept lx
+kept l1
+kept l_
+kept mx
+kept nx
+kept ox
+kept o:
+
+=== ranges
+--- .gitignore
+a[--0]
+b[a-]
+c[]-a]
+d[!]-a]
+e[a-c-e]
+f[%--]
+g[[-\]]
+h[\]-a]
+i[\a-c]
+j[a-\c]
+k[]
+l[!]
+m[^]
+n[]]
+o[!-~]
++++
+ignored .gitignore:1 a-
+ignored .gitignore:1 a.
+ignored .gitignore:1 a0
+ignored .gitignore:2 b-
+kept bb
+ignored .gitignore:3 c]
+ignored .gitignore:3 c^
+kept c-
+ignored .gitignore:4 db
+kept d]
+kept d_
+ignored .gitignore:5 eb
+kept ed
+ignored .gitignore:5 e-
+ignored .gitignore:6 f,
+ignored .gitignore:6 f-
+ignored .gitignore:7 g[
+ignored .gitignore:7 g\
+ignored .gitignore:7 g]
+ignored .gitignore:8 h_
+kept h-
+ignored .gitignore:9 ib
+kept i\
+ignored .gitignore:10 jb
+kept j\
+kept k[]
+kept k
+kept l[!]
+kept m[^]
+ignored .gitignore:14 n]
+kept o~
+
+=== a dot is an ordinary character
+--- .gitignore
+*
+!.*
+.a
++++
+ignored .gitignore:1 x
+kept .b
+ignored .gitignore:3 .a
+ignored .gitignore:1 c/.d
+
+=== many folders deep
+--- .gitignore
+a/b/c/d/
++++
+kept a/b/c/
+ignored .gitignore:1 a/b/c/d/
+ignored .gitignore:1 a/b/c/d/e/f/g/h
+kept x/a/b/c/d/e
+
+=== the closest gitignore file wins for each name
+--- .gitignore
+x
+!y
+--- a/.gitignore
+!x
+y
+--- a/b/.gitignore
+x
++++
+ignored .gitignore:1 x
+kept y
+kept a/x
+ignored a/.gitignore:2 a/y
+ignored a/b/.gitignore:1 a/b/x
+ignored a/.gitignore:2 a/b/y
+ignored a/b/.gitignore:1 a/b/c/x
+
+=== a gitignore file is not asked about its own folder
+--- a/.gitignore
+/
+a
+/a
+*
++++
+kept a/
+ignored a/.gitignore:4 a/a
+ignored a/.gitignore:4 a/b/

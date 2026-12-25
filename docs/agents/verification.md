@@ -18,6 +18,7 @@ repository and its tools joins the recipe `check` in the `justfile` too.
 | The table of identifier characters, or its tool                                                                                  | `just generate`, read the diff of the table, then `just check-tools stable`, and Clippy and the tests for `ferrocup_java_lexer`                                                                                                     |
 | The table of identifier characters, the Unicode version of a Java version, `tools/jdks.txt`, or `IdentifierCharacters.java`      | `just identifiers`, which needs a JDK of every version, as `just javac` finds them                                                                                                                                                  |
 | A package under `tools/stable` or `tools/nightly`                                                                                | `just check-tools stable` or `just check-tools nightly`                                                                                                                                                                             |
+| The recorded cases of what Git ignores, or the tool that records them                                                            | `just record-git-ignore` on macOS or Linux, read the diff of `cases.txt`, then `just check-git-ignore` and `just check-tools stable`. The tool runs the machine's own Git, so say which version it is                               |
 | The tool that fetches the corpus, or its list of projects                                                                        | `just corpus`, which runs `git` and needs the network. After a change to a project's commit, delete its folder in `target/corpus` first                                                                                             |
 | A benchmark, or the harness that runs them                                                                                       | `just check-tools stable`, which starts no benchmark. `just bench-once`, `just bench <part of a name>` and `just bench-compare <commit>` start some, [when a number is asked for](../design/benchmarks.md#a-benchmark-is-asked-for) |
 | What a fuzz target covers, or the target itself                                                                                  | `just fuzz <target>`, which runs for 30 seconds, while you write the change. Before it is called done, `just fuzz <target> 180`, for 3 minutes, without a finding                                                                   |
@@ -45,5 +46,8 @@ repository and its tools joins the recipe `check` in the `justfile` too.
   if a filter matched nothing, it is wrong.
 - **Say what you checked.** In your summary, list exactly which checks you ran and how, and which
   you skipped.
+- **A recorded answer of Git is written only by the tool that runs Git.** Never write or change one
+  by hand, and never change one to make a test pass. `just check-git-ignore` is asked for: it needs
+  the version of Git that gave the answers, so it is no part of `just`.
 - **Check each commit, not just the last one,** when a branch has more than one. Every commit must
   stand alone (see AGENTS.md, "Commits and PRs").

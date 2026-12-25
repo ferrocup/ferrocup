@@ -167,6 +167,14 @@ generate:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_unicode
 
+# Ask Git again what it ignores, and write its answers into the file of cases
+record-git-ignore:
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_git_ignore
+
+# Check that Git still gives the recorded answers, which needs the version of Git that gave them
+check-git-ignore:
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_git_ignore -- --check
+
 # Check that the generated code is up to date, and change nothing
 check-generated:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar -- --check
