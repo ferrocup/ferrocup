@@ -241,8 +241,9 @@ with 0 when the reader has gone was considered. It loses because the same code w
 **A standard output that can't be written to from the start is not seen as a failure** on Linux and
 macOS: one that was closed before `ferr` started, and one that was opened for reading only. Rust
 1.101.0 throws away what is written to either and reports no error, so `ferr --help >&-` prints
-nothing and ends with 0. That is the one exception to the rule above, and a test runs the binary
-both ways. The standard library offers no reliable way to tell these from a success.
+nothing and ends with 0. That is the one exception to the rule above, which
+[the product document](../product.md#exit-codes) records, and a test runs the binary both ways. The
+standard library offers no reliable way to tell these from a success.
 
 ### The report when Ferrocup itself fails
 

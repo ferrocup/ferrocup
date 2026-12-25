@@ -210,6 +210,10 @@ They are strictly ordered. When two conflict, the earlier one wins.
   as the editor protocol asks of a server. A failure on one piece of work, which the server reports
   and survives, does not change its code: 101 is for a failure that ends the server.
 - **When more than one code applies to a run of `ferr fmt`, the highest is given.**
+- **Output that can't be written is a failure, with one exception.** On Linux and macOS, a standard
+  output that was closed, or opened for reading only, before `ferr` started is not seen as one. The
+  output is lost, and the exit code is the one the run would have had without that. A full disk and
+  a reader that has gone are seen.
 
 | Command                      | 1                           | 2                                                                                                             | 3                                                               | 4                               | 5                       |
 | ---------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------- | ----------------------- |
