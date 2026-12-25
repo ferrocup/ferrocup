@@ -151,8 +151,8 @@ them in that order whatever order it is given:
 Two diagnostics that sort as equal are equal. Both are still shown: removing a repeat is for whoever
 made them.
 
-Proposed; not yet approved by the maintainer: that a finding comes after another diagnostic with the
-same code. Without it the two would sort as equal and not be equal.
+A finding comes after another diagnostic with the same code because without that the two would sort
+as equal and not be equal.
 
 **Why:** the text for one file must be the same bytes on every run, and the order problems are found
 in can differ. An order that depends only on what each diagnostic says cannot. The crate sorts so
@@ -177,8 +177,8 @@ path:line:column: severity[rule-name]: message
 - The fourth is for a finding of the linter: the first shape, with the rule's name in brackets after
   the severity. No other code is shown in the text form.
 
-Proposed; not yet approved by the maintainer: a finding with no range has the second or the third
-shape, with the rule's name in brackets after the severity as in the fourth.
+A finding with no range has the second or the third shape, with the rule's name in brackets after
+the severity as in the fourth.
 
 A diagnostic with a range then shows the line of source its range starts on, and a marker:
 
@@ -215,9 +215,8 @@ of the two characters between them.
 
 - A note without an excerpt is indented as if the line number had one digit.
 - A line feed in a note starts a new line of the note, indented under the note's text. A carriage
-  return does the same, and so does the pair. Empty lines are left out. Proposed; not yet approved
-  by the maintainer: so is a line of nothing but spaces, because it would be printed as an empty
-  one.
+  return does the same, and so does the pair. Empty lines are left out. So is a line of nothing but
+  spaces, because it would be printed as an empty one.
 - Two diagnostics are separated by one empty line, and none holds an empty line.
 - Every line ends with a line feed, on every platform. No line of the text form ends with a space or
   a tab: not a header, a gutter, a marker or a note, and not an excerpt. A line of source is printed
@@ -332,7 +331,7 @@ is left out at each end that is cut. The `…` counts as one of the 120 cells.
 - The marker stops where the line is cut.
 - The header's column is still the one in the file.
 
-Proposed; not yet approved by the maintainer:
+At the edges:
 
 - The spaces and tabs at the end of a line are not printed, so they do not make it too long, except
   up to the end of the marked text.

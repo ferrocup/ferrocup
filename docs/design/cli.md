@@ -97,7 +97,7 @@ its own help and its own errors.
 What `lexopt` makes of each unusual argument is learned by running it, and each answer is kept as a
 test.
 
-Proposed; not yet approved by the maintainer:
+How a mistake is reported:
 
 - Only the first mistake is reported, reading from the left. So `ferr --fast --` is told of
   `--fast`, and not of the `--`.
@@ -291,8 +291,8 @@ a mistake of their own. The report says which it is and what to do.
 - **A panic in the destructor of a thread-local value.** Rust 1.101.0 aborts after it with words of
   its own, and there is no report.
 
-Proposed; not yet approved by the maintainer: the report that the hook writes has no color, and what
-the run was still holding back of standard output is lost with the process.
+The report that the hook writes has no color, and what the run was still holding back of standard
+output is lost with the process.
 
 ### A panic on a thread that a command started
 
@@ -308,7 +308,7 @@ and message out of the list when it catches it, and reports them its own way. Th
 nothing of that panic to report, and it does not change the exit code. A panic that is still in the
 list when the run ends is reported, and the run ends with exit code 101.
 
-Proposed; not yet approved by the maintainer:
+Two rules follow from the one list:
 
 - **Code that catches a panic says so to the frame,** on the thread that panicked, before that
   thread does other work. That clears the hook's mark. Without it, the next panic of the thread
