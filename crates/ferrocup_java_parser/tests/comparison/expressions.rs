@@ -198,6 +198,8 @@ impl Writer<'_> {
         };
         let range = TextRange::new(over(&operands[0]).start(), over(last).end());
         let (start, mut end) = self.range(range.expect("a run has an order"));
+        // Only what is after the last operator that is no `+` is made again.
+        let is_made_again = is_made_again && operator == "+";
         if is_made_again && ends_in_an_operand(last) {
             end = 0;
         }
