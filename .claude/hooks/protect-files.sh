@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # PreToolUse hook (Edit|Write|MultiEdit|NotebookEdit).
-# Blocks edits to lock files, license files, build output and the prototypes in ref/, and asks
-# before edits to deny.toml, lint config, the toolchain pin and Claude Code's own settings and
-# hooks. A guard may be here before the file it guards exists, and before AGENTS.md has a rule for
-# it (AGENTS.md, "Commits and PRs"). Add a generated file here in the change that adds its
-# generator.
+# Blocks edits to lock files, license files, generated code, build output, installed packages and
+# the prototypes in ref/, and asks before edits to deny.toml, lint config, the rules for npm
+# packages, the toolchain pins and Claude Code's own settings and hooks. A guard may be here before
+# the file it guards exists, and before AGENTS.md has a rule for it (AGENTS.md, "Commits and PRs").
+# Add a generated file here in the change that adds its generator, unless it is in a src/generated/
+# folder.
 set -euo pipefail
 
 input="$(cat)"
@@ -42,13 +43,19 @@ case "$rel" in
     decide deny "ref/ holds the earlier prototypes, for reference only. Nothing there is edited." ;;
   Cargo.lock | */Cargo.lock)
     decide deny "Cargo.lock is generated. Change it with cargo (cargo add, cargo update) after asking the human." ;;
+  pnpm-lock.yaml | */pnpm-lock.yaml)
+    decide deny "pnpm-lock.yaml is generated. Change it with pnpm after asking the human." ;;
   LICENSE-* | NOTICE)
     decide deny "License and notice files are never edited by agents." ;;
-  target/* | */target/* | .git/*)
-    decide deny "Build output and git internals are not edited." ;;
-  deny.toml | clippy.toml)
+  target/* | */target/* | node_modules/* | */node_modules/* | .git/*)
+    decide deny "Build output, installed packages and git internals are not edited." ;;
+  src/generated/* | */src/generated/*)
+    decide deny "A generated file. Change what it is made from, and run its generator." ;;
+  deny.toml | tools/*/deny.toml | clippy.toml | tools/*/clippy.toml)
     decide ask "Dependency checks and lint config. Ask the human first." ;;
-  rust-toolchain.toml)
+  pnpm-workspace.yaml | */pnpm-workspace.yaml)
+    decide ask "The rules for which npm packages may be installed. Ask the human first." ;;
+  rust-toolchain.toml | tools/*/rust-toolchain.toml)
     decide ask "This moves the Rust toolchain pin. Ask the human first." ;;
   .claude/settings.local.json)
     exit 0 ;; # personal overrides, gitignored (CLAUDE.md)
