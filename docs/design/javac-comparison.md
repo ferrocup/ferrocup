@@ -169,7 +169,7 @@ the JDK's own.
   final: it is set when the nesting limit is measured.
 - **A file that makes javac throw gets no answer.** The program catches what javac throws for one
   file, says so in that file's record, and goes on to the next file. A mistake of the program's own
-  stops it.
+  stops it. No hand-written input may be without an answer for this reason.
 - **It asks javac for a tree's start only where it must.** javac 27 was seen to take time that grows
   with the square of the length of a chain of operators when it is asked for the start of every tree
   in the chain: 1, 3 and 11 seconds for chains of 10,000, 20,000 and 40,000 operands. The start of
@@ -303,6 +303,21 @@ be equal, record for record: the kind and the byte range.
   joins or splits Ferrocup's tokens into javac's. The rule is written down with an input that shows
   javac's side. The design document for the lexer says where it cuts.
 
+- **Up to JDK 15, a place where a Unicode escape starts is moved to the escape's last digit.** The
+  javac of those versions has a token that starts with an escape start there, and one that an escape
+  follows end there, and its trees too. Ferrocup's ranges are those of the text as written.
+- **From JDK 16, a Ctrl-Z that ends the file is no part of it,** which shows in where the tree of a
+  file with nothing in it starts. One inside a `//` comment is part of the comment.
+
+Where both reject an input, the tokens are compared as well. A parser's error changes nothing about
+them, so this checks kinds that the grammar cannot read yet. After an error of either lexer the two
+go on in ways of their own, so then only the tokens that end before it are compared, and the check
+prints how many inputs that was. Whether both lexers find an error in the same place is not
+compared. An input in which only one of them gives an error for a token is named in the check, with
+its versions, and the check fails on any other. javac's scanner reports two dots, as in `a..b`, and
+leaves `08` to its parser, where Ferrocup does it the other way round. _(Proposed; not yet approved
+by the maintainer.)_
+
 These are what javac was seen to give. Each becomes a hand-written input when the comparison is
 built, and the mapping follows them:
 
@@ -387,12 +402,14 @@ rule the mapping needs:
 One valid file was also read by the javac of JDK 8, 11, 17, 21, 25 and 27, each as itself. The trees
 differ in at least these places, and the mapping follows each version's own:
 
-| What                   | What each javac's tree gives                                                                                                            |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| A package declaration  | JDK 8 gives no `PACKAGE` tree, only the tree of the name. JDK 11 and later give one                                                     |
-| A label of a `switch`  | From JDK 21 a `CONSTANT_CASE_LABEL` stands around the constant, and `default` has a `DEFAULT_CASE_LABEL`. JDK 8, 11 and 17 give neither |
-| Some `MODIFIERS` trees | One had a range on JDK 11 and 17, and none on JDK 8 and from JDK 21                                                                     |
-| Some `BLOCK` trees     | Two started earlier on JDK 8 than on JDK 11 and later                                                                                   |
+| What                                      | What each javac's tree gives                                                                                                                                                                                                                        |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A `;` on its own between or after imports | JDK 8 to 20 give an `EMPTY_STATEMENT` for each. What stands from the first one on is visited after all the imports, so an import after it comes twice. JDK 21 and later give nothing for one after the last import, and refuse one before an import |
+| A package declaration                     | JDK 8 gives no `PACKAGE` tree, only the tree of the name. JDK 11 and later give one                                                                                                                                                                 |
+| The end of a package declaration          | JDK 9 has it where the next token starts. No hand-written input with a package has answers at 9, so the mapping leaves this out                                                                                                                     |
+| A label of a `switch`                     | From JDK 21 a `CONSTANT_CASE_LABEL` stands around the constant, and `default` has a `DEFAULT_CASE_LABEL`. JDK 8, 11 and 17 give neither                                                                                                             |
+| Some `MODIFIERS` trees                    | One had a range on JDK 11 and 17, and none on JDK 8 and from JDK 21                                                                                                                                                                                 |
+| Some `BLOCK` trees                        | Two started earlier on JDK 8 than on JDK 11 and later                                                                                                                                                                                               |
 
 The exact rule for the last two is found when the mapping is built, by running each JDK.
 
@@ -544,6 +561,7 @@ The first entries this document expects, each to be confirmed when it is built:
 | `/**/`                                                                                                                                                                                                                                                                                                           | The maintainer decided that it is an empty `/* */` comment. javac gives it as a documentation comment                                                                                                                                                                 |
 | A documentation comment before a stray `;` at the very start of a file, from a version after 17 and no later than 21. The javac of JDK 8, 11 and 17 agrees with Ferrocup, so the entry does not apply there                                                                                                      | javac gives the comment to the class that follows. Ferrocup treats the `;` as it does in a class body, where the comment then documents nothing                                                                                                                       |
 | A `//` comment that runs to the end of the file with no line terminator, at every version. From Java 23 a `///` comment in that place is not part of the entry, because javac gives it                                                                                                                           | The maintainer decided that Ferrocup drops no comment. javac's scanner gives no such comment                                                                                                                                                                          |
+| A Ctrl-Z that is not the last character of the file, where a token would start, at Java 16 to 26. The entry applies when it is the first thing Ferrocup reports, and the text before it, read as a file of its own, agrees with what javac gives, trees included                                                 | The javac of those versions stops reading there, and accepts the file whatever follows. Section 3.5 has a Ctrl-Z only as the last character, and the rest of the file would be dropped without a word. _(Proposed; not yet approved by the maintainer.)_              |
 | A construct that javac's parser accepts and Ferrocup's rejects: one entry for each row of the parser's version table whose last column says "Accepts", one for private methods of interfaces, which javac 8's own parser accepts, and one for each of the two places where a file's text shows a preview feature | The maintainer decided that Ferrocup's parser reports it wherever the file's text alone shows it. Each entry is recognized by the construct that Ferrocup's error names, and applies only when every error Ferrocup gives for the input is the error of such an entry |
 
 Three readings are not on the list, though a newer javac that acts as an older version differs on

@@ -1,0 +1,536 @@
+//! Compares Ferrocup with javac, on the Java files in `tests/javac`.
+//!
+//! Beside each file is what the javac of each version gave for it, which `just record-javac` writes.
+//! `just javac` checks that it still does. The design document is `docs/design/javac-comparison.md`.
+#![expect(
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::string_slice,
+    reason = "a test stops at an answer that it cannot read"
+)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::print_stdout,
+    reason = "a test reads its inputs, and says how many it compared"
+)]
+
+mod answers;
+mod differences;
+mod tokens;
+mod trees;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Debug;
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+use ferrocup_java_lexer::{LexErrorKind, lex};
+use ferrocup_java_parser::{SyntaxError, SyntaxErrorKind, parse};
+use ferrocup_java_syntax::{SyntaxToken, SyntaxTree};
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::{SourceText, TextRange};
+
+use answers::{Answer, Status, Token};
+use differences::Difference;
+use tokens::translated;
+
+/// The versions at which every input is compared.
+const COMPARED_VERSIONS: [u8; 6] = [8, 11, 17, 21, 25, 27];
+
+/// The inputs in which only one of the lexers finds an error in a token, which one does, and at
+/// which versions. Both refuse each of these files all the same.
+const ONE_SIDED: &[(&str, StoppedBy, &[u8])] = &[
+    // Ferrocup's parser reports it.
+    ("escaped-ctrl-z-after-a-semicolon", StoppedBy::Javac, &[27]),
+    ("escaped-ctrl-z-alone", StoppedBy::Javac, &[27]),
+    ("escaped-ctrl-z-at-the-end", StoppedBy::Javac, &[27]),
+    ("long-escaped-ctrl-z-alone", StoppedBy::Javac, &[27]),
+    ("two-dots", StoppedBy::Javac, &COMPARED_VERSIONS),
+    // javac's parser reports it.
+    ("not-octal", StoppedBy::Ferrocup, &COMPARED_VERSIONS),
+    // javac's scanner reports it, and gives a token that is not an error.
+    ("text-blocks", StoppedBy::Ferrocup, &[14]),
+    ("wrong-escape", StoppedBy::Ferrocup, &COMPARED_VERSIONS),
+];
+
+/// Whose lexer found an error in a token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum StoppedBy {
+    Ferrocup,
+    Javac,
+    Both,
+}
+
+/// What a comparison of one file at one version comes to.
+#[derive(Debug, PartialEq, Eq)]
+enum Outcome {
+    /// The two agree, but for the differences that are listed, each as often as it applied.
+    Agrees {
+        applied: Vec<Difference>,
+        /// Whose error in a token ended the comparison of the tokens there, if one did.
+        stopped_by: Option<StoppedBy>,
+    },
+    /// It could not be compared, and why.
+    LeftOut(&'static str),
+    /// They part, and where.
+    Differs(String),
+}
+
+/// Compares what Ferrocup reads with what javac does.
+fn compare(bytes: &[u8], answer: &Answer<'_>) -> Outcome {
+    match differences(bytes, answer) {
+        Ok(outcome) => outcome,
+        Err(difference) => Outcome::Differs(difference),
+    }
+}
+
+fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
+    let Ok(text) = SourceText::from_bytes(bytes.to_vec()) else {
+        return Ok(Outcome::LeftOut("Ferrocup refuses it before it is lexed"));
+    };
+    if matches!(answer.status, Status::NotUtf8 | Status::Unreadable) {
+        return Err(format!(
+            "Ferrocup reads the file, and javac's side says {:?}",
+            answer.status
+        ));
+    }
+    let text = Arc::new(text);
+    let parsed = parse(&text, answer.version).map_err(|bug| format!("{bug:?}"))?;
+    // Property 1, also where javac has no answer: the tree has every byte.
+    let written: String = parsed.tree.tokens().map(SyntaxToken::text).collect();
+    if written != text.as_str() {
+        return Err("the tree does not have the text of the file".to_owned());
+    }
+    if let Status::Crashed(_) = answer.status {
+        return Ok(Outcome::LeftOut("javac threw"));
+    }
+
+    // javac refuses a file for its name, which Ferrocup's parser never sees.
+    let mut codes = answer.errors.iter();
+    let is_accepted = codes.all(|&code| code == "compiler.err.bad.file.name");
+    if (answer.status == Status::Ok) != answer.errors.is_empty() {
+        return Err("javac's status and its errors do not go together".to_owned());
+    }
+    let mut applied = Vec::new();
+    match (is_accepted, parsed.errors.first()) {
+        (true, None) => compare_accepted(&text, &parsed.tree, answer, &mut applied)?,
+        (true, Some(error)) => {
+            let before = text_before_ctrl_z(&text, error, answer.version)
+                .and_then(|before| SourceText::from_string(before.to_owned()).ok())
+                .map(Arc::new);
+            let Some(before) = before else {
+                return Err(reports(error));
+            };
+            // javac reads what is before it as a file, so all of that has to agree.
+            let parsed = parse(&before, answer.version).map_err(|bug| format!("{bug:?}"))?;
+            if let Some(error) = parsed.errors.first() {
+                return Err(reports(error));
+            }
+            applied.push(Difference::TextAfterCtrlZ);
+            compare_accepted(&before, &parsed.tree, answer, &mut applied)?;
+        }
+        (false, None) => {
+            return Err(format!(
+                "Ferrocup accepts it, and javac reports {}",
+                answer.errors.join(", ")
+            ));
+        }
+        (false, Some(_)) => {
+            let stopped_by = compare_rejected(&text, answer, &mut applied)?;
+            return Ok(Outcome::Agrees {
+                applied,
+                stopped_by,
+            });
+        }
+    }
+    Ok(Outcome::Agrees {
+        applied,
+        stopped_by: None,
+    })
+}
+
+fn reports(error: &SyntaxError) -> String {
+    format!(
+        "javac accepts it, and Ferrocup reports at {}: {}",
+        error.range, error.kind
+    )
+}
+
+/// Compares the tokens and the trees of a text that both accept.
+fn compare_accepted(
+    text: &SourceText,
+    tree: &SyntaxTree,
+    answer: &Answer<'_>,
+    applied: &mut Vec<Difference>,
+) -> Result<(), String> {
+    let lexed = lex(text, answer.version);
+    let given = tokens::in_javac_terms(text, &lexed, answer.version);
+    compare_tokens(text, answer.version, &given, &answer.tokens, applied)?;
+    first_difference(&trees::in_javac_terms(tree), &answer.trees)
+}
+
+/// Compares the tokens of a text that both refuse, and gives whose error in a token ended that
+/// early, if one did.
+/// The parser's errors change no token. After an error of either lexer each goes on in its own way,
+/// so then only the tokens that end before it are compared.
+fn compare_rejected(
+    text: &SourceText,
+    answer: &Answer<'_>,
+    applied: &mut Vec<Difference>,
+) -> Result<Option<StoppedBy>, String> {
+    let lexed = lex(text, answer.version);
+    let given = tokens::in_javac_terms(text, &lexed, answer.version);
+    let ours = lexed
+        .errors
+        .iter()
+        .filter_map(|error| u32::try_from(error.range.start().to_usize()).ok())
+        .min();
+    let javacs = answer.tokens.iter().filter_map(|token| match token {
+        Token::Token {
+            range,
+            kind: "ERROR",
+        } => Some(range.0),
+        _ => None,
+    });
+    let javacs = javacs.min();
+    let stopped_by = match (ours, javacs) {
+        (Some(_), Some(_)) => StoppedBy::Both,
+        (Some(_), None) => StoppedBy::Ferrocup,
+        (None, Some(_)) => StoppedBy::Javac,
+        (None, None) => {
+            compare_tokens(text, answer.version, &given, &answer.tokens, applied)?;
+            return Ok(None);
+        }
+    };
+    let error = ours.into_iter().chain(javacs).min().expect("an error");
+    compare_tokens(
+        text,
+        answer.version,
+        before(&given, error),
+        before(&answer.tokens, error),
+        applied,
+    )?;
+    Ok(Some(stopped_by))
+}
+
+/// The records up to the last token that ends before a place. A comment after that token is left
+/// out, because javac may not say where it is.
+fn before<'t, 'a>(tokens: &'t [Token<'a>], place: u32) -> &'t [Token<'a>] {
+    let ends_before =
+        |token: &Token<'_>| matches!(token, Token::Token { range, .. } if range.1 < place);
+    let count = tokens
+        .iter()
+        .rposition(ends_before)
+        .map_or(0, |last| last + 1);
+    &tokens[..count]
+}
+
+/// Compares the tokens and the comments, and adds the listed differences that apply.
+fn compare_tokens(
+    text: &SourceText,
+    version: JavaVersion,
+    ours: &[Token<'_>],
+    javacs: &[Token<'_>],
+    applied: &mut Vec<Difference>,
+) -> Result<(), String> {
+    let mut theirs = javacs.iter();
+    for (index, our) in ours.iter().enumerate() {
+        let Some(their) = theirs.next() else {
+            let is_last = index + 1 == ours.len();
+            if is_last && ends_the_file(text, our) {
+                applied.push(Difference::LineCommentAtTheEnd);
+                return Ok(());
+            }
+            return Err(format!("only Ferrocup has {our:?}"));
+        };
+        if agree(our, their) {
+            continue;
+        }
+        if is_empty_documentation(text, version, our, their) {
+            applied.push(Difference::EmptyDocumentationComment);
+            continue;
+        }
+        return Err(format!("Ferrocup has {our:?}, and javac {their:?}"));
+    }
+    match theirs.next() {
+        Some(their) => Err(format!("only javac has {their:?}")),
+        None => Ok(()),
+    }
+}
+
+/// Whether a token is the same on both sides. A comment that javac gives no range is compared by its
+/// style, and by the tokens it is between.
+fn agree(our: &Token<'_>, their: &Token<'_>) -> bool {
+    match (our, their) {
+        (
+            Token::Comment { style, .. },
+            Token::Comment {
+                range: None,
+                style: theirs,
+            },
+        ) => style == theirs,
+        _ => our == their,
+    }
+}
+
+/// The rule of [`Difference::EmptyDocumentationComment`].
+fn is_empty_documentation(
+    text: &SourceText,
+    version: JavaVersion,
+    our: &Token<'_>,
+    their: &Token<'_>,
+) -> bool {
+    let documentation = if version >= JavaVersion::JAVA_23 {
+        "JAVADOC_BLOCK"
+    } else {
+        "JAVADOC"
+    };
+    let (
+        Token::Comment {
+            range: Some(range),
+            style: "BLOCK",
+        },
+        Token::Comment {
+            range: theirs,
+            style,
+        },
+    ) = (our, their)
+    else {
+        return false;
+    };
+    *style == documentation
+        && theirs.is_none_or(|theirs| theirs == *range)
+        && translated(text, text_range(*range)) == "/**/"
+}
+
+/// The rule of [`Difference::LineCommentAtTheEnd`]: whether a token is a `//` comment that nothing
+/// ends but the end of the file. javac gives one that a line terminator ends.
+fn ends_the_file(text: &SourceText, our: &Token<'_>) -> bool {
+    let Token::Comment {
+        range: Some((_, end)),
+        style: "LINE",
+    } = *our
+    else {
+        return false;
+    };
+    usize::try_from(end).is_ok_and(|end| end == text.as_str().len())
+}
+
+/// The rule of [`Difference::TextAfterCtrlZ`]: the text before the Ctrl-Z, when the first error is
+/// one for a Ctrl-Z that is not the last character, at a version whose javac stops there.
+fn text_before_ctrl_z<'t>(
+    text: &'t SourceText,
+    first: &SyntaxError,
+    version: JavaVersion,
+) -> Option<&'t str> {
+    let stops = (JavaVersion::JAVA_16..=JavaVersion::JAVA_26).contains(&version);
+    let is_it = stops
+        && first.kind == SyntaxErrorKind::Lex(LexErrorKind::UnexpectedCharacters)
+        && translated(text, first.range).starts_with('\u{1A}');
+    is_it.then(|| text.as_str().get(..first.range.start().to_usize()))?
+}
+
+fn text_range((start, end): answers::Range) -> TextRange {
+    let place = |at| {
+        let at = usize::try_from(at).expect("a place in a file");
+        ferrocup_text::Offset::from_usize(at).expect("a place in a file")
+    };
+    TextRange::new(place(start), place(end)).expect("a range starts before it ends")
+}
+
+fn first_difference<T: Debug + PartialEq>(ours: &[T], theirs: &[T]) -> Result<(), String> {
+    let count = ours.len().max(theirs.len());
+    for index in 0..count {
+        let (our, their) = (ours.get(index), theirs.get(index));
+        if our != their {
+            return Err(format!("Ferrocup has {our:?}, and javac {their:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// What a run compared, for each version.
+#[derive(Default)]
+struct Report {
+    agreed: usize,
+    /// Those of them whose tokens were compared only up to an error in one.
+    partly: usize,
+    left_out: BTreeMap<&'static str, usize>,
+    applied: BTreeMap<Difference, usize>,
+}
+
+#[test]
+fn every_input_is_read_as_the_javac_of_each_version_reads_it() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/javac");
+    let pins = fs::read_to_string(folder.join("../../../../tools/jdks.txt")).expect("the JDKs");
+    let mut names = BTreeSet::new();
+    for file in fs::read_dir(&folder).expect("the folder of the inputs") {
+        let path = file.expect("a file").path();
+        names.insert(path.with_extension(""));
+    }
+    let mut reports: BTreeMap<JavaVersion, Report> = BTreeMap::new();
+    let mut failures = Vec::new();
+    let mut shown: BTreeMap<(Difference, String, u8), usize> = BTreeMap::new();
+    let mut left_out = BTreeSet::new();
+    let mut one_sided = BTreeSet::new();
+    for path in &names {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("a name");
+        // One without the other is a mistake, and stops here.
+        let bytes = fs::read(path.with_extension("java")).expect(name);
+        let recorded = fs::read_to_string(path.with_extension("txt")).expect(name);
+        let answers = answers::read(&recorded);
+        let versions: Vec<_> = answers
+            .iter()
+            .map(|(_, answer)| answer.version.number())
+            .collect();
+        assert!(versions.is_sorted_by(|one, next| one < next), "{name}");
+        assert!(
+            COMPARED_VERSIONS
+                .iter()
+                .all(|version| versions.contains(version)),
+            "{name}"
+        );
+        for (file, answer) in &answers {
+            assert_eq!(*file, format!("{name}.java"));
+            let version = answer.version;
+            let pin = format!("{} {}", version, answer.jdk);
+            assert!(pins.lines().any(|line| line == pin), "{name}: {pin}");
+            let report = reports.entry(version).or_default();
+            match compare(&bytes, answer) {
+                Outcome::Agrees {
+                    applied,
+                    stopped_by,
+                } => {
+                    report.agreed += 1;
+                    report.partly += usize::from(stopped_by.is_some());
+                    if let Some(side @ (StoppedBy::Ferrocup | StoppedBy::Javac)) = stopped_by {
+                        one_sided.insert((name.to_owned(), side, version.number()));
+                    }
+                    for difference in applied {
+                        *report.applied.entry(difference).or_default() += 1;
+                        let key = (difference, name.to_owned(), version.number());
+                        *shown.entry(key).or_default() += 1;
+                    }
+                }
+                Outcome::LeftOut(reason) => {
+                    *report.left_out.entry(reason).or_default() += 1;
+                    left_out.insert(name.to_owned());
+                }
+                Outcome::Differs(difference) => {
+                    failures.push(format!("{name} at Java {version}: {difference}"));
+                }
+            }
+        }
+    }
+    for (version, report) in &reports {
+        println!("Java {version}: {} inputs agree", report.agreed);
+        if report.partly > 0 {
+            println!("  {} of them only up to an error in a token", report.partly);
+        }
+        for (reason, count) in &report.left_out {
+            println!("  {count} left out: {reason}");
+        }
+        for (difference, count) in &report.applied {
+            println!("  {count} times: {}", difference.name());
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(reports.values().all(|report| report.agreed > 0));
+
+    // Ferrocup reads no text in these, and no other input may go without an answer.
+    assert!(
+        left_out.iter().eq(["byte-order-mark", "not-utf8"]),
+        "{left_out:?}"
+    );
+
+    // Another one may be a mistake of Ferrocup's lexer in what its grammar cannot read yet.
+    let expected = ONE_SIDED.iter().flat_map(|(name, side, versions)| {
+        let at = |version: &u8| ((*name).to_owned(), *side, *version);
+        versions.iter().map(at)
+    });
+    assert_eq!(one_sided, expected.collect());
+
+    // A listed difference applies on the inputs that show it, and on no other.
+    let mut expected = BTreeMap::new();
+    for &difference in Difference::ALL {
+        assert!(!difference.shown_by().is_empty(), "{}", difference.name());
+        for (name, versions, count) in difference.shown_by() {
+            let recorded = fs::read_to_string(folder.join(format!("{name}.txt"))).expect(name);
+            for (_, answer) in answers::read(&recorded) {
+                let version = answer.version.number();
+                if versions.contains(&version) {
+                    expected.insert((difference, (*name).to_owned(), version), *count);
+                }
+            }
+        }
+    }
+    assert_eq!(shown, expected);
+}
+
+/// Without this, a comparison that sees nothing would pass every test above.
+#[test]
+fn an_answer_that_is_changed_is_a_difference() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/javac");
+    let differs = |bytes: &[u8], recorded: &str| {
+        answers::read(recorded)
+            .iter()
+            .any(|(_, answer)| matches!(compare(bytes, answer), Outcome::Differs(_)))
+    };
+    for name in [
+        "comments",
+        "documentation-lines",
+        "semicolon-before-an-import",
+        "ctrl-z-in-the-middle",
+    ] {
+        let bytes = fs::read(folder.join(format!("{name}.java"))).expect(name);
+        let recorded = fs::read_to_string(folder.join(format!("{name}.txt"))).expect(name);
+        assert!(!differs(&bytes, &recorded));
+        let lines: Vec<_> = recorded.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            let with = |changed: &[&str]| {
+                let (before, after) = (&lines[..index], &lines[index + 1..]);
+                [before, changed, after].concat().join("\n")
+            };
+            // Ferrocup refuses this one, and not all is compared where javac does too.
+            let status = lines[..index].iter().rfind(|line| line.starts_with("F "));
+            let is_partly = name == "ctrl-z-in-the-middle"
+                && status.is_none_or(|status| status.starts_with("F error"));
+            let changed = match line.split_at(2) {
+                _ if is_partly => continue,
+                ("F ", _) if name == "ctrl-z-in-the-middle" => continue,
+                // What an error is, or where, is not compared.
+                ("J " | "V " | "E ", _) => continue,
+                // The answer is the other one.
+                ("F ", rest) => {
+                    if let Some(path) = rest.strip_prefix("ok ") {
+                        with(&[&format!("F error {path}"), "E 0 0 0 compiler.err.expected"])
+                    } else {
+                        with(&[&line.replace("error", "ok")])
+                    }
+                }
+                // A record that is missing, one too many, and one of another kind.
+                _ => {
+                    assert!(
+                        differs(&bytes, &with(&[line, line])),
+                        "{name}: {line} twice"
+                    );
+                    assert!(
+                        differs(&bytes, &with(&[&format!("{line}X")])),
+                        "{name}: {line}X"
+                    );
+                    with(&[])
+                }
+            };
+            assert!(
+                differs(&bytes, &changed),
+                "{name}, line {}: {line}",
+                index + 1
+            );
+        }
+    }
+}

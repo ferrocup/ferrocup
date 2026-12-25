@@ -83,7 +83,7 @@ compared_versions := "8 11 17 21 25 27"
 # Each JDK is found as GitHub's Java setup action leaves it: `JAVA_HOME_21_X64` or
 # `JAVA_HOME_21_ARM64` holds the folder of the JDK for Java 21. `tools/jdks.txt` has the builds.
 
-# Check that the recorded answers of javac are what the javac of each version gives, which needs JDKs
+# Compare Ferrocup with the javac of each version on the hand-written inputs, which needs JDKs
 javac: javac-answers
     #!/bin/sh
     set -eu
@@ -106,7 +106,9 @@ javac: javac-answers
     echo "$count inputs were compared with their recorded answers"
     # A run that compared nothing has not passed.
     [ "$count" -gt 0 ] || exit 1
-    exit "$status"
+    [ "$status" -eq 0 ] || exit 1
+    # The recorded answers are javac's, so the default test compares Ferrocup with javac.
+    cargo test --locked --package ferrocup_java_parser --test comparison -- --nocapture
 
 # Record what javac gives for each input, and at more versions for one, as in `name "15 16"`
 record-javac input="" versions="": (javac-answers input versions)
