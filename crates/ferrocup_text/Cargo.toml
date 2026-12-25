@@ -1,0 +1,15 @@
+[package]
+name = "ferrocup_text"
+description = "Positions in a file's text, and what is worked out from them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -13,6 +13,11 @@ repository = "https://github.com/nrayburn-tech/ferrocup"
 # The crates are not published (docs/architecture.md).
 publish = false
 
+[workspace.dependencies]
+# Property tests. Its other features are for running a case in a process of its own, for a time limit
+# and for strings made from a pattern, and no test here needs one.
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
 [workspace.lints.rust]
 missing_docs = "warn"
 unreachable_pub = "warn"
