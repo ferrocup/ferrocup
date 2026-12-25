@@ -1,0 +1,7 @@
+# The one nightly toolchain, for the workspace in this folder alone: cargo-fuzz passes the compiler
+# flags that only a nightly takes. It is dated, so that a run can be repeated. Moving it is a change
+# of its own.
+[toolchain]
+channel = "nightly-2026-10-28"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

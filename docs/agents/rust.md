@@ -18,6 +18,27 @@ lints can't say.
 - **The toolchain is pinned** in `rust-toolchain.toml`. Moving it is a change of its own, which also
   moves `rust-version` in the root `Cargo.toml`.
 
+## The workspaces under `tools/`
+
+What does not ship is in `tools/`, outside the main workspace, as
+[the architecture document](../architecture.md#rules-that-hold-everywhere) says. `just` runs the
+same checks on it.
+
+- **`tools/nightly` builds on a dated nightly,** which `tools/nightly/rust-toolchain.toml` pins.
+  rustup picks it only inside that folder, so run Cargo from there. Everything else is built with
+  the toolchain that the root pins. Moving the nightly is a change of its own. It is never older
+  than the `rust-version` of the root `Cargo.toml`, so it moves before that version does, and the
+  `rust-version` in `tools/nightly/Cargo.toml` moves with the root one.
+- **A workspace has a `Cargo.toml` and a `Cargo.lock` of its own.** The rules above hold in it, with
+  its own `Cargo.toml` in place of the root one. Its lints are a copy of the root's, because Cargo
+  can't share them: change both together. Clippy finds the root `clippy.toml` by itself, and so does
+  cargo-deny the root `deny.toml`.
+- **A package is in a folder named for what it does,** and is named `ferrocup_tool_` and that name.
+- **A fuzz target is `tools/nightly/fuzz/fuzz_targets/<name>.rs`,** with a `[[bin]]` of that name in
+  the package's `Cargo.toml`. What targets share is in the package's `src/lib.rs`. An input that
+  finds a bug becomes a test of the crate that has the bug, reduced by hand. The inputs themselves
+  are not committed.
+
 ## Code
 
 - **A library crate returns typed errors.** An `assert!` that can fail in a build that ships is a
@@ -59,6 +80,9 @@ Node 26 and `pnpm`, whose version `package.json` names, and a POSIX shell, which
 Bash. `just setup` installs what the checks use from npm: run it once in each checkout, and again
 when `pnpm-lock.yaml` changes. The workflows in `.github/` install the same versions, so the two
 change together.
+
+rustup installs a pinned toolchain the first time it is used, which needs the network. Fuzzing also
+needs `cargo-fuzz` 0.13.2, which no default check does.
 
 For one crate, call Cargo:
 

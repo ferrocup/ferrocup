@@ -1,0 +1,19 @@
+[package]
+name = "ferrocup_tool_fuzz"
+description = "The fuzz targets of Ferrocup, and what they share"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# cargo-fuzz works only on a package that says this.
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+ferrocup_java_version.workspace = true
+
+[lints]
+workspace = true

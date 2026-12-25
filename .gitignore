@@ -2,6 +2,12 @@ ref
 
 # What Cargo builds
 /target/
+/tools/*/target/
+
+# What cargo-fuzz writes: the inputs it kept, the ones that failed, and coverage
+/tools/nightly/fuzz/corpus/
+/tools/nightly/fuzz/artifacts/
+/tools/nightly/fuzz/coverage/
 
 # What pnpm installs
 node_modules/

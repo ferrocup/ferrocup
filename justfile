@@ -5,7 +5,7 @@
 export CARGO_BUILD_WARNINGS := "deny"
 
 # Run every default check
-check: check-format lint test docs dependencies test-title
+check: check-format lint test docs dependencies test-title (check-tools "nightly")
 
 # Install what the checks need from npm, as pnpm-lock.yaml has it
 setup:
@@ -14,6 +14,7 @@ setup:
 # Format Rust with rustfmt, and Markdown, JSON, YAML and TOML with oxfmt
 format:
     cargo fmt --all
+    cd tools/nightly && cargo fmt
     pnpm exec oxfmt --disable-nested-config
 
 # Check the format, and change nothing
@@ -44,3 +45,22 @@ test-title:
 # Check the dependencies for security advisories, which needs the network
 advisories:
     cargo deny --locked check advisories
+    cd tools/nightly && cargo deny --locked check advisories
+
+# Each line runs in the folder of the workspace, so that rustup picks the toolchain pinned there.
+# `cargo fmt` has no `--all`, which would format the crates of the main workspace too.
+
+# Run the default checks on Rust of one workspace under tools/, such as nightly
+check-tools workspace:
+    cd tools/{{ workspace }} && cargo fmt --check
+    cd tools/{{ workspace }} && cargo clippy --workspace --all-targets --locked
+    cd tools/{{ workspace }} && cargo test --workspace --locked
+    cd tools/{{ workspace }} && cargo doc --workspace --no-deps --locked
+    cd tools/{{ workspace }} && cargo deny --locked check bans licenses sources
+
+# cargo-fuzz has no `--locked`, so the lock file is checked first.
+
+# Run one fuzz target, which needs cargo-fuzz, for 30 seconds or the number given
+fuzz target seconds="30":
+    cd tools/nightly && cargo metadata --locked --format-version 1 > /dev/null
+    cd tools/nightly && cargo fuzz run --fuzz-dir fuzz {{ target }} -- -max_total_time={{ seconds }}
