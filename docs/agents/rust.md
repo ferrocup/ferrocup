@@ -47,7 +47,8 @@ lints can't say.
 
 The checks are recipes in the `justfile`, which make every warning an error. `just` runs all of the
 default ones, and `just --list` lists each recipe. They need `just` 1.36.0 and `cargo-deny` 0.22.3,
-and a POSIX shell, which on Windows is Git Bash.
+and a POSIX shell, which on Windows is Git Bash. The workflows in `.github/` install the same
+versions, so the two change together.
 
 For one crate, call Cargo:
 

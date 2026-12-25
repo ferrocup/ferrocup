@@ -10,16 +10,17 @@ repository and its tools joins the recipe `check` in the `justfile` too.
 
 ## Checks
 
-| You changed                                        | Run                                                                                                                                                            |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rust code or tests in one crate                    | Clippy and the tests for that crate, with [the commands for one crate](rust.md#commands), and then for each crate that uses it (`cargo tree --invert <crate>`) |
-| The documentation of a public item                 | `just docs`, and the crate's tests when an example changed                                                                                                     |
-| A `Cargo.toml`, `Cargo.lock` or `deny.toml`        | `just dependencies`, and `just advisories` when a dependency was added or moved                                                                                |
-| `rust-toolchain.toml`, `clippy.toml`, or the lints | `just`                                                                                                                                                         |
-| The `justfile`                                     | Each recipe you changed, once so that it passes and once so that it must fail                                                                                  |
-| Markdown                                           | Read the result back, and check that every relative link and anchor you added or moved resolves                                                                |
-| A hook in `.claude/hooks/`                         | `bash -n` on the script, then pipe it a sample tool call as JSON and read what it prints                                                                       |
-| `.claude/settings.json`                            | Parse it as JSON, and read the permission lists back                                                                                                           |
+| You changed                                        | Run                                                                                                                                                                                       |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rust code or tests in one crate                    | Clippy and the tests for that crate, with [the commands for one crate](rust.md#commands), and then for each crate that uses it (`cargo tree --invert <crate>`)                            |
+| The documentation of a public item                 | `just docs`, and the crate's tests when an example changed                                                                                                                                |
+| A `Cargo.toml`, `Cargo.lock` or `deny.toml`        | `just dependencies`, and `just advisories` when a dependency was added or moved                                                                                                           |
+| `rust-toolchain.toml`, `clippy.toml`, or the lints | `just`                                                                                                                                                                                    |
+| The `justfile`                                     | Each recipe you changed, once so that it passes and once so that it must fail                                                                                                             |
+| A workflow or an action in `.github/`              | `actionlint` and `zizmor .github`, where they are installed, and `just test-title` for the check of a title. Only a run on GitHub shows that a workflow works, so say when there was none |
+| Markdown                                           | Read the result back, and check that every relative link and anchor you added or moved resolves                                                                                           |
+| A hook in `.claude/hooks/`                         | `bash -n` on the script, then pipe it a sample tool call as JSON and read what it prints                                                                                                  |
+| `.claude/settings.json`                            | Parse it as JSON, and read the permission lists back                                                                                                                                      |
 
 ## Rules
 

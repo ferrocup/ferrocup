@@ -1,0 +1,16 @@
+name: Check title
+description: "Fails when a title is not a scoped Conventional Commit: type(scope): subject"
+
+inputs:
+  title:
+    description: The title to check
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - run: bash "$GITHUB_ACTION_PATH/check-title.sh"
+      shell: bash
+      env:
+        # The title is anyone's text. It reaches the script as a value and is never part of a command.
+        TITLE: ${{ inputs.title }}

@@ -5,7 +5,7 @@
 export CARGO_BUILD_WARNINGS := "deny"
 
 # Run every default check
-check: check-format lint test docs dependencies
+check: check-format lint test docs dependencies test-title
 
 # Format every file
 format:
@@ -30,6 +30,10 @@ docs:
 # Check the licenses and the sources of the dependencies
 dependencies:
     cargo deny --locked check bans licenses sources
+
+# Test the check of a pull request's title
+test-title:
+    bash .github/actions/check-title/test.sh
 
 # Check the dependencies for security advisories, which needs the network
 advisories:

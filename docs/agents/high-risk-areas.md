@@ -15,6 +15,21 @@ area, and are not repeated here.
 
 The change that designs or builds a part of Ferrocup adds its area here.
 
+### CI and supply-chain configuration
+
+- **Covers:** the workflows and actions in `.github/`, `deny.toml`, `rust-toolchain.toml`, and the
+  recipes of the `justfile` that CI runs. Adding a dependency is not in this area: it needs its own
+  yes.
+- **Why:** this decides whose code runs in CI and on a developer's machine, and what a green result
+  means. A check that no longer checks still passes.
+- **A change must:** keep every action from outside this repository pinned to a full commit, with
+  its version in a comment, and read the commit from the action's own repository. Keep a workflow's
+  own permissions at none, and give each job only what it needs. Never use `pull_request_target`.
+  Never put text that anyone can write, such as a title or a branch's name, into a `run` step with
+  `${{ }}`: pass it through `env`. Pin each tool that CI installs to one version. Never loosen
+  `deny.toml` without a written reason and the maintainer's yes. Show that a check that was added or
+  changed fails when it should. Say in the PR what no run on GitHub has tried.
+
 ### The check of a download
 
 - **Covers:** the check of a downloaded or installed `ferr`, the public keys a checker carries, what

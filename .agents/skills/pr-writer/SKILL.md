@@ -23,6 +23,9 @@ doesn't authorize you to push or open the PR. Do those only when the human asks.
 - The subject states what changes, not the file name:
   `docs(agents): say when a change needs a second review`.
 
+CI checks the form of the title, with `.github/actions/check-title/check-title.sh`. A new type is
+added there and here.
+
 Base the title on the final diff against the base branch.
 
 ## Description

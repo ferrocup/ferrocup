@@ -34,7 +34,7 @@ docs/roadmap.md       the milestones, in order
 docs/agents/          agent guidance: provenance, high-risk areas, Rust, verification
 .agents/skills/       task playbooks any agent can follow (see "Skills" below)
 .claude/              Claude Code settings and hooks (other agents: ignore)
-.github/              the pull request template
+.github/              the pull request template, the CI workflows, the check of a title
 ```
 
 Update this map in the change that adds, moves or removes something it lists.
@@ -178,7 +178,7 @@ file before you start.
 
 - **PR titles and commit subjects** are scoped Conventional Commits, `type(scope): subject`. The
   subject states what changes, not the file. Example:
-  `docs(agents): say when a change needs a second review`.
+  `docs(agents): say when a change needs a second review`. CI checks a PR's title.
 - **Every commit stands alone.** Each one does one thing and passes the checks that apply to it.
   Nothing in it refers to something that only a later commit adds or documents. That covers a file,
   a command or a check, and equally a part of Ferrocup: a component, a feature, a behavior or a

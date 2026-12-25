@@ -1,0 +1,29 @@
+# Checks a pull request's title, again each time it is edited.
+name: Title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+# Each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: title-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: Pull request title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # zizmor asks for GitHub's newer `$/` in place of `./`. Both name the action in this repository.
+      - uses: ./.github/actions/check-title # zizmor: ignore[self-repository]
+        with:
+          title: ${{ github.event.pull_request.title }}
