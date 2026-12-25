@@ -34,6 +34,11 @@ lints can't say.
 - **Unit tests are in a `tests` module** in the file they test. Tests of a crate's public interface
   as a whole are in its `tests/` folder.
 - **A test's name says what must hold,** as in `a_number_outside_the_known_versions_is_refused`.
+- **A snapshot is an `expect![[...]]` of `expect-test`,** beside the test it belongs to. To write
+  the new output into every snapshot that differs, run
+  `UPDATE_EXPECT=1 CARGO_WORKSPACE_DIR="$PWD" cargo test --package <crate>` from the root. Then read
+  each one in the diff: a snapshot shows what the code does, and only a reader can say that it is
+  right.
 - **A test may panic.** In a `#[test]` function, and anywhere in a `#[cfg(test)]` module, `unwrap`,
   `expect`, `panic!` and indexing are allowed.
 - **Everything else needs an `#[expect]` with a reason,** on the test or on the test module:

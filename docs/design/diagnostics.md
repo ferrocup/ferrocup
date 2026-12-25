@@ -177,6 +177,9 @@ path:line:column: severity[rule-name]: message
 - The fourth is for a finding of the linter: the first shape, with the rule's name in brackets after
   the severity. No other code is shown in the text form.
 
+Proposed; not yet approved by the maintainer: a finding with no range has the second or the third
+shape, with the rule's name in brackets after the severity as in the fourth.
+
 A diagnostic with a range then shows the line of source its range starts on, and a marker:
 
 ```text
@@ -212,7 +215,9 @@ of the two characters between them.
 
 - A note without an excerpt is indented as if the line number had one digit.
 - A line feed in a note starts a new line of the note, indented under the note's text. A carriage
-  return does the same, and so does the pair. Empty lines are left out.
+  return does the same, and so does the pair. Empty lines are left out. Proposed; not yet approved
+  by the maintainer: so is a line of nothing but spaces, because it would be printed as an empty
+  one.
 - Two diagnostics are separated by one empty line, and none holds an empty line.
 - Every line ends with a line feed, on every platform. No line of the text form ends with a space or
   a tab: not a header, a gutter, a marker or a note, and not an excerpt. A line of source is printed
