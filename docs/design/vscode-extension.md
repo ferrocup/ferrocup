@@ -162,7 +162,7 @@ What the extension says when it cannot start the server:
 | Names a `ferr` that speaks a protocol version the extension does not work with | The path, the version of `ferr`, the protocol version it reported and the ones the extension works with, with both buttons            |
 
 Whether a file can be run is asked of the system before it is started. On Windows that says nothing,
-so there only starting it shows it. Proposed; not yet approved by the maintainer:
+so there only starting it shows it. For the other cases the table does not name:
 
 - An empty value counts as not set, and a value that is not text is shown as one that is not an
   absolute path.

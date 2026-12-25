@@ -179,10 +179,10 @@ a result or an error. The id of a request is a string or a whole number, as the 
 A request with another id is no request, and is answered with a null id.
 
 A body that is not JSON may have been a change to a document. The server cannot know which, so it
-lets go of all of them, as "Keeping open documents in step" describes. Proposed; not yet approved by
-the maintainer: it does the same for each other message that may hold a change it cannot make. Those
-are JSON that is no message, such as a batch, a `didOpen`, `didChange` or `didClose` that does not
-say which document it is about, and one of the three sent as a request, which is refused.
+lets go of all of them, as "Keeping open documents in step" describes. It does the same for each
+other message that may hold a change it cannot make. Those are JSON that is no message, such as a
+batch, a `didOpen`, `didChange` or `didClose` that does not say which document it is about, and one
+of the three sent as a request, which is refused.
 
 ### The opening exchange
 
@@ -319,8 +319,8 @@ and not one for each document. The maintainer decided both.
 **What a change costs.** Each change of a `didChange` copies the text and works out its lines again,
 on the loop. That is nothing for typing. A message with thousands of changes to a large file is
 slow: 1,000 changes to a text of 500 kB took 0.4 seconds in a release build on an Apple computer,
-and 10,000 took 4. Proposed; not yet approved by the maintainer: it stays so until the server's
-benchmarks, or a real editor's messages, give a reason to keep the lines up to date in place.
+and 10,000 took 4. It stays so until the server's benchmarks, or a real editor's messages, give a
+reason to keep the lines up to date in place.
 
 **Why:** an edit computed from text that differs from the editor's damages unsaved work. Formatting
 that stops and says so is the safer failure. For the same reason a change to this code, or to the
