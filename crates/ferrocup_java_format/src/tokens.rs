@@ -3,6 +3,8 @@
 use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_text::{SourceText, TextRange};
 
+use crate::lines::escape_at_end;
+
 /// The tokens of a file, whitespace and comments included, each named by its index. They are in
 /// order and cover the text with no gap.
 pub trait Tokens {
@@ -43,7 +45,11 @@ pub(crate) fn token_text(tokens: &(impl Tokens + ?Sized), token: u32) -> &str {
 pub(crate) fn role(tokens: &(impl Tokens + ?Sized), token: u32) -> Role {
     match tokens.kind(token) {
         // No whitespace is written with a backslash but in an escape.
-        Some(SyntaxKind::Whitespace) if token_text(tokens, token).contains('\\') => Role::Escaped,
+        Some(SyntaxKind::Whitespace)
+            if token_text(tokens, token).contains('\\') && !is_end_mark(tokens, token) =>
+        {
+            Role::Escaped
+        }
         // One that holds a byte of its own is written out, even when half of it is an escape.
         Some(SyntaxKind::LineTerminator) if !token_text(tokens, token).contains(['\r', '\n']) => {
             Role::Escaped
@@ -55,8 +61,22 @@ pub(crate) fn role(tokens: &(impl Tokens + ?Sized), token: u32) -> Role {
     }
 }
 
+/// Whether a token is the control character SUB, or Ctrl-Z, that ends the file, as an escape.
+///
+/// The character is ignored when it is the last of the file, and is an error anywhere else (JLS
+/// 3.5). The line ending that the printer writes would come after it, so it goes with the layout.
+fn is_end_mark(tokens: &(impl Tokens + ?Sized), token: u32) -> bool {
+    tokens.kind(token.saturating_add(1)) == Some(SyntaxKind::Eof)
+        && escape_at_end(token_text(tokens, token)).is_some_and(|unit| unit.is('\u{1A}'))
+}
+
 /// The characters of whitespace other than those of a line terminator (JLS 3.6).
 const WHITESPACE: [char; 3] = [' ', '\t', '\u{C}'];
+
+/// Text without the whitespace at its start that is written out.
+pub(crate) fn trim_start(text: &str) -> &str {
+    text.trim_start_matches(WHITESPACE)
+}
 
 /// Text without the whitespace at its end that is written out.
 pub(crate) fn trim_end(text: &str) -> &str {
@@ -82,6 +102,13 @@ pub(crate) fn is_comment(kind: SyntaxKind) -> bool {
     )
 }
 
+/// Whether a token is the `-` or the `sealed` of a `non-sealed`, which is three tokens of one kind
+/// with nothing between them.
+pub(crate) fn is_later_part(tokens: &(impl Tokens + ?Sized), token: u32) -> bool {
+    let is_part = |token| tokens.kind(token) == Some(SyntaxKind::NonSealedKw);
+    is_part(token) && token.checked_sub(1).is_some_and(is_part)
+}
+
 /// The tokens of a text, as the lexer gives them.
 #[cfg(test)]
 pub(crate) struct Lexed {
@@ -89,6 +116,8 @@ pub(crate) struct Lexed {
     tokens: Vec<ferrocup_java_lexer::Token>,
     /// Kinds that a parser gives, which the lexer cannot know.
     given: Vec<(u32, SyntaxKind)>,
+    /// Whether the lexer found nothing wrong.
+    pub(crate) is_right: bool,
 }
 
 #[cfg(test)]
@@ -103,6 +132,7 @@ impl Lexed {
             text,
             tokens: lexed.tokens,
             given: Vec::new(),
+            is_right: lexed.errors.is_empty(),
         }
     }
 
@@ -163,5 +193,9 @@ mod tests {
         assert_eq!(roles("a§000d§000ab"), [Text, Escaped, Text, Layout]);
         // Half escape and half byte.
         assert_eq!(roles("a§000d\nb"), [Text, Layout, Text, Layout]);
+        // A SUB that ends the file goes, however it is written.
+        assert_eq!(roles("a §001a"), [Text, Layout, Layout, Layout]);
+        assert_eq!(roles("a§0020\u{1A}"), [Text, Escaped, Layout, Layout]);
+        assert_eq!(roles("a§0020"), [Text, Escaped, Layout]);
     }
 }

@@ -72,19 +72,24 @@ impl RewriteKind {
             Self::Semicolon => is_one(SyntaxKind::Semi),
             Self::AnnotationParentheses => {
                 in_parentheses().is_some_and(|mut inside| inside.next().is_none())
+                    && is_after_annotation(tokens, range.start)
             }
             Self::LambdaParentheses => in_parentheses().is_some_and(|mut inside| {
                 let is_name = |token| {
                     let names = [SyntaxKind::Identifier, SyntaxKind::Underscore];
                     tokens.kind(token).is_some_and(|kind| names.contains(&kind))
                 };
-                inside.next().is_some_and(is_name) && inside.next().is_none()
+                let mut after = (range.end..tokens.count()).filter_map(|token| code(tokens, token));
+                inside.next().is_some_and(is_name)
+                    && inside.next().is_none()
+                    && after.next() == Some(SyntaxKind::Arrow)
             }),
             // What starts and ends as a statement that is no block does, a comment apart.
             Self::Braces => {
                 let last = tokens.kind(range.end.saturating_sub(1));
                 let is_end = matches!(last, Some(SyntaxKind::Semi | SyntaxKind::RBrace));
-                tokens.kind(range.start) != Some(SyntaxKind::LBrace)
+                let first = range.clone().find_map(|token| code(tokens, token));
+                first.is_some_and(|kind| kind != SyntaxKind::LBrace)
                     && (is_end || last.is_some_and(is_comment))
             }
             Self::LongSuffix => is_one(SyntaxKind::LongLiteral),
@@ -114,6 +119,28 @@ impl RewriteKind {
             | Self::Semicolon
             | Self::AnnotationParentheses
             | Self::LambdaParentheses => 0,
+        }
+    }
+}
+
+/// The kind of a token that is neither whitespace nor a comment.
+fn code(tokens: &(impl Tokens + ?Sized), token: u32) -> Option<SyntaxKind> {
+    tokens
+        .kind(token)
+        .filter(|&kind| role(tokens, token) == Role::Text && !is_comment(kind))
+}
+
+/// Whether an annotation's `@` and name are right before a token (JLS 9.7).
+fn is_after_annotation(tokens: &(impl Tokens + ?Sized), token: u32) -> bool {
+    let mut before = (0..token).rev().filter_map(|token| code(tokens, token));
+    loop {
+        if before.next() != Some(SyntaxKind::Identifier) {
+            return false;
+        }
+        match before.next() {
+            Some(SyntaxKind::At) => return true,
+            Some(SyntaxKind::Dot) => {}
+            _ => return false,
         }
     }
 }

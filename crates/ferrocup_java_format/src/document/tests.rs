@@ -137,10 +137,12 @@ fn rewrite(
     rule: impl FnOnce(&mut Builder<'_>, &[u32]),
 ) -> Result<Vec<Element>, InternalError> {
     build(text, |b, t| {
-        let [first, inner @ .., last] = t else {
+        // An annotation's name is before its parentheses.
+        let (first, rest) = t.split_at(if text.starts_with('@') { 2 } else { 1 });
+        let [inner @ .., last] = rest else {
             panic!("too few tokens")
         };
-        b.token(*first);
+        add_all(b, first);
         b.start_rewrite(kind, inner[0]..inner[inner.len() - 1] + 1);
         rule(b, inner);
         b.end();
@@ -166,7 +168,7 @@ type Case = (
     &'static [&'static [Add]],
 );
 
-const CASES: [Case; 27] = [
+const CASES: [Case; 33] = [
     (
         "{ static final int",
         RewriteKind::Modifiers,
@@ -211,25 +213,25 @@ const CASES: [Case; 27] = [
         &[&[T(0)], &[T(0), T(1)]],
     ),
     (
-        "{ ( ) }",
+        "@A ( ) }",
         RewriteKind::AnnotationParentheses,
         &[&[]],
         &[&[T(0), T(1)], &[T(0)]],
     ),
     (
-        "{ ( a ) }",
+        "@A ( a ) }",
         RewriteKind::AnnotationParentheses,
         &[],
         &[&[T(1)]],
     ),
     (
-        "{ ( /*a*/ ) }",
+        "@A ( /*a*/ ) }",
         RewriteKind::AnnotationParentheses,
         &[],
         &[&[T(1)]],
     ),
     (
-        "{ ( a ) }",
+        "{ ( a ) ->",
         RewriteKind::LambdaParentheses,
         &[&[T(1)]],
         &[
@@ -241,14 +243,14 @@ const CASES: [Case; 27] = [
         ],
     ),
     (
-        "{ ( a, b ) }",
+        "{ ( a, b ) ->",
         RewriteKind::LambdaParentheses,
         &[],
         &[&[T(1), T(2), T(3)]],
     ),
-    ("{ ( ) }", RewriteKind::LambdaParentheses, &[], &[&[]]),
+    ("{ ( ) ->", RewriteKind::LambdaParentheses, &[], &[&[]]),
     (
-        "{ ( /*a*/ ) }",
+        "{ ( /*a*/ ) ->",
         RewriteKind::LambdaParentheses,
         &[],
         &[&[T(1)]],
@@ -309,14 +311,19 @@ const CASES: [Case; 27] = [
         &[&[M("// a")]],
     ),
     (
-        "{ (§0020a) }",
+        "{ (§0020a) ->",
         RewriteKind::LambdaParentheses,
         &[&[T(1), T(2)]],
         &[&[T(2)]],
     ),
-    ("{ ( 1 ) }", RewriteKind::LambdaParentheses, &[], &[&[T(1)]]),
     (
-        "{ a ( b ) }",
+        "{ ( 1 ) ->",
+        RewriteKind::LambdaParentheses,
+        &[],
+        &[&[T(1)]],
+    ),
+    (
+        "{ a ( b ) ->",
         RewriteKind::LambdaParentheses,
         &[],
         &[&[T(0), T(2)]],
@@ -326,6 +333,12 @@ const CASES: [Case; 27] = [
         RewriteKind::Braces,
         &[],
         &[&[M("{"), T(0), T(1), T(2), M("}")]],
+    ),
+    (
+        "{ /*c*/ }",
+        RewriteKind::Braces,
+        &[],
+        &[&[M("{"), T(0), M("}")]],
     ),
     (
         "{ { } }",
@@ -338,6 +351,28 @@ const CASES: [Case; 27] = [
         RewriteKind::Braces,
         &[],
         &[&[M("{"), T(1), T(2), M("}")]],
+    ),
+    // The parentheses of a call are neither.
+    ("f ( ) ;", RewriteKind::AnnotationParentheses, &[], &[&[]]),
+    ("f ( x ) ;", RewriteKind::LambdaParentheses, &[], &[&[T(1)]]),
+    (
+        "{ ( _ ) ->",
+        RewriteKind::LambdaParentheses,
+        &[&[T(1)]],
+        &[],
+    ),
+    (
+        "{ /*c*/ { } }",
+        RewriteKind::Braces,
+        &[],
+        &[&[T(0), M("{"), T(1), T(2), M("}")]],
+    ),
+    // An escape may be where a comment may.
+    (
+        "{ a; //c§000a//d\n }",
+        RewriteKind::Braces,
+        &[&[M("{"), T(0), T(1), M("}"), T(2), T(3), T(4)]],
+        &[],
     ),
 ];
 
@@ -438,10 +473,61 @@ fn the_parts_of_a_non_sealed_stay_together() {
 }
 
 #[test]
+fn nothing_goes_between_the_parts_of_a_non_sealed() {
+    let tokens = Lexed::new("non-sealed class").with_kind(&[0, 1, 2], SyntaxKind::NonSealedKw);
+    let finish = |rule: fn(&mut Builder<'_>)| {
+        let mut builder = DocumentBuilder::new(&tokens);
+        rule(&mut builder);
+        builder.finish().map(|_| ())
+    };
+    let out_of_place = |token| Err(InternalError::TokenOutOfPlace { token });
+    let whole = |b: &mut Builder<'_>| {
+        add_all(b, &[0, 1, 2]);
+        b.space();
+        b.token(4);
+    };
+    assert_eq!(finish(whole), Ok(()));
+    assert_eq!(finish(|b| b.copy(0..5)), Ok(()));
+    let apart = |b: &mut Builder<'_>| {
+        b.token(0);
+        b.space();
+        add_all(b, &[1, 2, 4]);
+    };
+    assert_eq!(finish(apart), out_of_place(1));
+    let copied = |b: &mut Builder<'_>| {
+        b.copy(0..2);
+        b.copy(2..5);
+    };
+    assert_eq!(finish(copied), out_of_place(0));
+    let copied = |b: &mut Builder<'_>| {
+        b.token(0);
+        b.space();
+        b.copy(1..5);
+    };
+    assert_eq!(finish(copied), out_of_place(1));
+}
+
+#[test]
+fn an_annotation_may_have_a_long_name() {
+    for (text, allowed) in [("@a.b.C()", true), ("a.b.C()", false), ("@()", false)] {
+        let result = build(text, |b, t| {
+            let (name, parentheses) = t.split_at(t.len() - 2);
+            add_all(b, name);
+            b.start_rewrite(
+                RewriteKind::AnnotationParentheses,
+                parentheses[0]..parentheses[1] + 1,
+            );
+            b.end();
+        });
+        assert_eq!(result.is_ok(), allowed, "{text}");
+    }
+}
+
+#[test]
 fn a_copy_in_a_rewrite_is_counted_as_its_tokens_are() {
     // It holds the parenthesis that is to be removed.
     for copy in [1..3, 2..4, 1..4] {
-        let result = build("{ (a) }", |b, _| {
+        let result = build("{ (a) ->", |b, _| {
             b.token(0);
             b.start_rewrite(RewriteKind::LambdaParentheses, 2..5);
             b.copy(copy.start + 1..copy.end + 1);
@@ -1013,7 +1099,7 @@ fn whitespace_that_a_moved_comment_loses_has_no_width() {
 /// Groups, fills, rewrites and line comments, each inside the one before, and as many again side by
 /// side.
 fn many(size: usize) -> (Lexed, impl FnOnce(&Lexed)) {
-    let tokens = Lexed::new(&"a; //b\n".repeat(size));
+    let tokens = Lexed::new(&format!("{}a;", "a; //b\n".repeat(size)));
     let build = move |tokens: &Lexed| {
         let written = tokens.written();
         let last = written.last().unwrap() + 1;

@@ -9,7 +9,7 @@ use ferrocup_java_syntax::SyntaxKind;
 
 use crate::error::InternalError;
 use crate::rewrites::{MadeText, RewriteKind, is_modifier};
-use crate::tokens::{Role, Tokens, is_comment, role};
+use crate::tokens::{Role, Tokens, is_comment, is_later_part, role};
 
 /// The tokens that the file or a rewrite covers, and which of them were added.
 #[derive(Debug)]
@@ -176,10 +176,10 @@ impl Frame {
         if range.start < self.tokens.start || range.end > self.tokens.end {
             return out_of_place(range.start);
         }
-        // Between the two braces, but for a comment.
+        // Between the two braces, but for a comment or an escape.
         if self.kind == Some(RewriteKind::Braces)
             && self.made != 1
-            && !(range.len() == 1 && tokens.kind(range.start).is_some_and(is_comment))
+            && !(range.len() == 1 && is_nothing(tokens, range.start))
         {
             return out_of_place(range.start);
         }
@@ -280,12 +280,10 @@ impl Frame {
     /// Whether a token is the semicolon of a statement that is nothing else, and is put in braces.
     /// The two braces are then an empty block in its place.
     fn is_empty_statement(&self, tokens: &(impl Tokens + ?Sized), token: u32) -> bool {
-        let is_nothing =
-            |token| role(tokens, token) != Role::Text || tokens.kind(token).is_some_and(is_comment);
         self.kind == Some(RewriteKind::Braces)
             && tokens.kind(token) == Some(SyntaxKind::Semi)
-            && (self.tokens.start..token).all(is_nothing)
-            && (token.saturating_add(1)..self.tokens.end).all(is_nothing)
+            && (self.tokens.start..token).all(|token| is_nothing(tokens, token))
+            && (token.saturating_add(1)..self.tokens.end).all(|token| is_nothing(tokens, token))
     }
 }
 
@@ -308,9 +306,7 @@ fn places(tokens: &(impl Tokens + ?Sized), range: Range<u32>) -> Vec<Option<u32>
         .collect()
 }
 
-/// Whether a token is the `-` or the `sealed` of a `non-sealed`, which is three tokens of one kind
-/// with nothing between them.
-fn is_later_part(tokens: &(impl Tokens + ?Sized), token: u32) -> bool {
-    let is_part = |token| tokens.kind(token) == Some(SyntaxKind::NonSealedKw);
-    is_part(token) && token.checked_sub(1).is_some_and(is_part)
+/// Whether a token is nothing of a statement: a comment or whitespace.
+fn is_nothing(tokens: &(impl Tokens + ?Sized), token: u32) -> bool {
+    role(tokens, token) != Role::Text || tokens.kind(token).is_some_and(is_comment)
 }

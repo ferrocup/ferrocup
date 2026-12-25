@@ -5,17 +5,21 @@
 //! them: a document that drops a token, holds one twice or has two in the wrong order is not
 //! finished, and is an [`InternalError`].
 //!
+//! [`print()`] turns a document into text. It decides which lines break.
+//!
 //! The design document is `docs/design/formatter.md`.
 
 mod count;
 mod document;
 mod error;
 mod lines;
+mod printer;
 mod rewrites;
 mod tokens;
 
 pub use document::{Document, DocumentBuilder, IndentKind};
 pub use error::InternalError;
+pub use printer::{PrintOptions, TooLarge, print};
 pub use rewrites::{MadeText, RewriteKind};
 pub use tokens::Tokens;
 

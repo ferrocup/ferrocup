@@ -13,7 +13,7 @@ use crate::count::Count;
 use crate::error::InternalError;
 use crate::lines::lines;
 use crate::rewrites::{MadeText, RewriteKind};
-use crate::tokens::{Role, Tokens, is_line_comment, role, token_text, trim_end};
+use crate::tokens::{Role, Tokens, is_later_part, is_line_comment, role, token_text, trim_end};
 
 /// What an indent is for. The printer turns it into columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,7 +69,12 @@ pub(crate) enum Element {
     Separator { soft: bool, next: u32 },
     /// Its contents, flat if they fit. `width` is that of the contents and of what follows them up
     /// to the next place where a line can break. With a `forced` break in it, it is never flat.
-    Group { width: u32, forced: bool },
+    /// `starts_with_space` says whether the width starts with a space.
+    Group {
+        width: u32,
+        forced: bool,
+        starts_with_space: bool,
+    },
     /// Its contents, with the lines that start inside it indented.
     Indent(IndentKind),
     /// Items, with separators between them.
@@ -97,6 +102,8 @@ struct Open {
     start: u64,
     /// Whether it holds a break that is always made.
     forced: bool,
+    /// Whether a space is the first that has a width in it.
+    starts_with_space: bool,
     /// Which open container is the fill that a line element here separates items of: this one, or
     /// the one that holds this one through nothing but indents and rewrites.
     fill: Option<usize>,
@@ -177,7 +184,16 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     ///
     /// A block comment that spans lines is moved as a whole. Any other token that does is copied as
     /// it stands. Whitespace at the end of a line comment is left off.
+    ///
+    /// The three tokens of a `non-sealed` are added right after each other. With whitespace between
+    /// them, they are no modifier.
     pub fn token(&mut self, token: u32) {
+        let before = token.checked_sub(1);
+        if is_later_part(self.tokens, token)
+            && !matches!(self.elements.last(), Some(Element::Token { token, .. }) if Some(*token) == before)
+        {
+            self.count.mistake(InternalError::TokenOutOfPlace { token });
+        }
         self.count.add_token(token);
         if role(self.tokens, token) == Role::Escaped {
             return self.escaped(token);
@@ -241,6 +257,12 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     /// between them. The range is of indexes. It starts and ends with a token that is no
     /// whitespace.
     pub fn copy(&mut self, tokens: Range<u32>) {
+        for end in [tokens.start, tokens.end] {
+            if is_later_part(self.tokens, end) {
+                let token = tokens.start;
+                self.count.mistake(InternalError::TokenOutOfPlace { token });
+            }
+        }
         if self.count.add_range(tokens.clone()) {
             self.copied(tokens, CopyKind::AsWritten);
         }
@@ -328,6 +350,12 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     /// Counts a space, unless one is there already.
     fn flat_space(&mut self) {
         if !self.after_space {
+            // Each container is marked once, because no other space is at its start.
+            let position = self.position;
+            let starts_here = self.open.iter_mut().rev();
+            for open in starts_here.take_while(|open| open.start == position) {
+                open.starts_with_space = true;
+            }
             self.position += 1;
             self.after_space = true;
         }
@@ -438,6 +466,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         let element = Element::Group {
             width: 0,
             forced: false,
+            starts_with_space: false,
         };
         self.start(element, |_, _| None);
     }
@@ -476,6 +505,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             element: self.elements.len(),
             start: self.position,
             forced: false,
+            starts_with_space: false,
             fill: fill(around, self.open.len()),
             item: None,
         });
@@ -490,7 +520,12 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             return self.count.mistake(InternalError::Unbalanced);
         };
         match self.elements.get_mut(open.element) {
-            Some(Element::Group { width, forced }) => {
+            Some(Element::Group {
+                width,
+                forced,
+                starts_with_space,
+            }) => {
+                *starts_with_space = open.starts_with_space;
                 *width = narrow(self.text_end.saturating_sub(open.start));
                 *forced = open.forced;
             }
@@ -530,6 +565,8 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
 fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
     // The width from here to the next line element.
     let mut follows: u64 = 0;
+    // Whether that starts with a space.
+    let mut is_space_next = false;
     // For each container that this pass is in, what follows its end.
     let mut after_ends = Vec::new();
     for index in (0..elements.len()).rev() {
@@ -550,20 +587,34 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
         match element {
             Element::Token { width, .. } | Element::Made { width, .. } => {
                 follows += u64::from(*width);
+                is_space_next = false;
             }
             Element::Copied { width, breaks, .. } => {
                 follows = u64::from(*width) + if *breaks { 0 } else { follows };
+                is_space_next = false;
             }
             // A space before a line break prints nothing.
-            Element::Space => follows += u64::from(follows > 0),
+            Element::Space => {
+                follows += u64::from(follows > 0);
+                is_space_next = true;
+            }
             Element::Line
             | Element::SoftLine
             | Element::HardLine
             | Element::BlankLine
-            | Element::Separator { .. } => follows = 0,
-            Element::End => after_ends.push(after_end),
-            Element::Group { width, .. } => {
-                *width = narrow(u64::from(*width) + after_ends.pop().unwrap_or_default());
+            | Element::Separator { .. } => {
+                follows = 0;
+                is_space_next = false;
+            }
+            Element::End => after_ends.push((after_end, is_space_next)),
+            Element::Group {
+                width,
+                starts_with_space,
+                ..
+            } => {
+                let (after_end, is_space_after) = after_ends.pop().unwrap_or_default();
+                *starts_with_space |= *width == 0 && is_space_after;
+                *width = narrow(u64::from(*width) + after_end);
             }
             Element::Indent(_) | Element::Fill | Element::Rewrite { .. } => {
                 after_ends.pop();

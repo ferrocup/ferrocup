@@ -1,0 +1,602 @@
+//! The printer: from a document to text.
+
+use std::fmt;
+
+use ferrocup_java_syntax::SyntaxKind;
+use ferrocup_text::{Offset, TextRange, text_width};
+
+use crate::document::{CopyKind, Document, Element, IndentKind};
+use crate::lines::{escape_at_end, lines};
+use crate::tokens::{Tokens, is_line_comment, token_text, trim_end, trim_start};
+
+/// The options that the printer reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PrintOptions {
+    /// The columns of the indent of a block. A continuation line is indented by twice as many.
+    pub indent_width: u8,
+    /// The longest line, in the unit that [`text_width`] counts.
+    pub line_width: u16,
+    /// What ends each line: a line feed, a carriage return, or both, the carriage return first.
+    pub line_ending: &'static str,
+}
+
+/// The result would have more bytes than a `u32` can count. Nothing is formatted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooLarge;
+
+impl fmt::Display for TooLarge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the formatted text is too large")
+    }
+}
+
+impl std::error::Error for TooLarge {}
+
+/// Prints `document`, which was built from `tokens`.
+///
+/// Lines are broken where the document lets them, so that none is longer than the longest line. One
+/// that has no such place stays too long. A text that is not empty ends in one line ending.
+///
+/// # Errors
+///
+/// Refuses a result that is too large.
+pub fn print(
+    document: &Document,
+    tokens: &(impl Tokens + ?Sized),
+    options: PrintOptions,
+) -> Result<String, TooLarge> {
+    print_up_to(document, tokens, options, u32::MAX as usize)
+}
+
+/// Prints a document whose text has no more bytes than `most_bytes`.
+fn print_up_to(
+    document: &Document,
+    tokens: &(impl Tokens + ?Sized),
+    options: PrintOptions,
+    most_bytes: usize,
+) -> Result<String, TooLarge> {
+    let mut printer = Printer {
+        tokens,
+        options,
+        most_bytes,
+        output: String::new(),
+        ends_in_cr: false,
+        column: 0,
+        ahead: 0,
+        breaks: 0,
+        break_indent: 0,
+        line_breaks: 0,
+        space: false,
+        place: Place::FileStart,
+        last: None,
+        rewrites: Vec::new(),
+    };
+    printer.document(document)?;
+    Ok(printer.output)
+}
+
+/// Which text the last line has. Whitespace that is an escape is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    /// None, and no line before it has any.
+    FileStart,
+    /// None yet.
+    LineStart,
+    Text,
+}
+
+/// What the printer knows of a container that is open.
+#[derive(Clone, Copy, Debug)]
+struct Frame {
+    /// Whether it is on one line, so that no line in it breaks.
+    flat: bool,
+    /// The columns that a line starting in it is indented by.
+    indent: u32,
+    is_rewrite: bool,
+}
+
+/// The last text that was written.
+#[derive(Clone, Copy, Debug)]
+struct Last {
+    /// Where it ends in the file, unless it is not from there.
+    end: Option<Offset>,
+    tail: Tail,
+}
+
+/// How the last text ends.
+#[derive(Clone, Copy, Debug)]
+enum Tail {
+    /// In whitespace, which is written as an escape.
+    Whitespace,
+    /// In a line comment. `end` is where that ends in the file, if it is known.
+    LineComment { end: Option<Offset> },
+    /// In the `*/` of a comment.
+    BlockComment,
+    /// In this character, or in an escape, which can be any. `number` says whether the text starts
+    /// as a number does.
+    Text { last: Option<char>, number: bool },
+}
+
+#[derive(Debug)]
+struct Printer<'t, T: ?Sized> {
+    tokens: &'t T,
+    options: PrintOptions,
+    most_bytes: usize,
+    output: String,
+    /// Whether the output ends in a carriage return, as a byte or as an escape.
+    ends_in_cr: bool,
+    /// The column after the last text.
+    column: u64,
+    /// How much further the column would be if each comment on the line were on one line. The widths of
+    /// the groups count them so.
+    ahead: u64,
+    /// The line breaks to write before the next text, and the indent of the line after them.
+    breaks: u8,
+    break_indent: u32,
+    /// How many line breaks are right before the last line.
+    line_breaks: u8,
+    /// Whether a space is to be written before the next text. With a line break it is not.
+    space: bool,
+    place: Place,
+    /// The last text or escape, or `None` when nothing is written.
+    last: Option<Last>,
+    /// What each rewrite that is open replaces.
+    rewrites: Vec<TextRange>,
+}
+
+impl<T: Tokens + ?Sized> Printer<'_, T> {
+    fn document(&mut self, document: &Document) -> Result<(), TooLarge> {
+        let elements = &document.elements;
+        let mut top = Frame {
+            flat: false,
+            indent: 0,
+            is_rewrite: false,
+        };
+        let mut around = Vec::new();
+        for (index, element) in elements.iter().enumerate() {
+            #[cfg(test)]
+            crate::work::add(1);
+            match element {
+                Element::Token { token, len, width } => {
+                    self.token(*token, *len, *width, top.indent)?;
+                }
+                Element::Escaped { token } => self.escaped(*token, top.indent)?,
+                Element::Copied { tokens, kind, .. } => {
+                    self.copied(tokens.start, tokens.end, *kind, top.indent)?;
+                }
+                Element::Made { text, .. } => self.made(text.as_str(), top.indent)?,
+                Element::Space => self.ask_for_space(),
+                Element::Line if top.flat => self.ask_for_space(),
+                Element::SoftLine if top.flat => {}
+                Element::Line | Element::SoftLine | Element::HardLine => {
+                    self.break_line(1, top.indent);
+                }
+                Element::BlankLine => self.break_line(2, top.indent),
+                // The line breaks here already, or has just started.
+                Element::Separator { .. } if self.breaks > 0 || self.place != Place::Text => {}
+                Element::Separator { soft, next } => {
+                    // A space is counted when it is written: before text, and not twice.
+                    let is_new = !soft && !self.space && *next > 0;
+                    let fits = self.fits(u64::from(*next) + u64::from(is_new));
+                    self.check(fits, elements, index);
+                    if !top.flat && !fits {
+                        self.break_line(1, top.indent);
+                    } else if !soft {
+                        self.ask_for_space();
+                    }
+                }
+                Element::Group {
+                    width,
+                    forced,
+                    starts_with_space,
+                } => {
+                    // A space at the start of a line prints nothing.
+                    let is_at_start = self.breaks > 0 || self.place != Place::Text;
+                    let space = u64::from(*starts_with_space && is_at_start);
+                    let fits = !forced && self.fits(u64::from(*width).saturating_sub(space));
+                    self.check(fits, elements, index);
+                    around.push(top);
+                    top.flat |= fits;
+                    top.is_rewrite = false;
+                }
+                Element::Indent(kind) => {
+                    let steps = match kind {
+                        IndentKind::Block => 1,
+                        IndentKind::Continuation => 2,
+                    };
+                    let columns = u32::from(self.options.indent_width) * steps;
+                    around.push(top);
+                    top.indent = top.indent.saturating_add(columns);
+                    top.is_rewrite = false;
+                }
+                Element::Fill => {
+                    around.push(top);
+                    top.is_rewrite = false;
+                }
+                Element::Rewrite { range, .. } => {
+                    self.rewrites.push(*range);
+                    around.push(top);
+                    top.is_rewrite = true;
+                }
+                Element::End => {
+                    if top.is_rewrite {
+                        self.rewrites.pop();
+                    }
+                    // Every end in a document has a start.
+                    top = around.pop().unwrap_or(top);
+                }
+            }
+        }
+        if self.last.is_some() {
+            self.write(self.options.line_ending)?;
+        }
+        Ok(())
+    }
+
+    /// Checks whether the element at `index` fits against a slow count of its own, in the tests.
+    #[cfg(not(test))]
+    #[expect(clippy::unused_self, reason = "the one for the tests needs it")]
+    fn check(&self, _: bool, _: &[Element], _: usize) {}
+
+    /// Whether `width` more fits on the line, after what is to be written before it.
+    fn fits(&self, width: u64) -> bool {
+        let column = if self.place == Place::FileStart {
+            0
+        } else if self.breaks > 0 {
+            u64::from(self.break_indent)
+        } else {
+            // The space is only written before text.
+            self.column + self.ahead + u64::from(self.space && width > 0)
+        };
+        column + width <= u64::from(self.options.line_width)
+    }
+
+    /// Asks for line breaks before the next text. Those that meet are merged into the most of them,
+    /// and the line after them has the indent of the last. That includes the breaks before a line
+    /// that has only an escape so far, which keeps the indent it was written with.
+    fn break_line(&mut self, breaks: u8, indent: u32) {
+        let written = match self.place {
+            Place::LineStart => self.line_breaks,
+            Place::FileStart | Place::Text => 0,
+        };
+        self.breaks = self.breaks.max(breaks.saturating_sub(written));
+        self.break_indent = indent;
+    }
+
+    /// Asks for a space before the next text. One at the start of a line prints nothing.
+    fn ask_for_space(&mut self) {
+        self.space |= self.place == Place::Text;
+    }
+
+    fn token(&mut self, token: u32, len: u32, width: u32, indent: u32) -> Result<(), TooLarge> {
+        let text = token_text(self.tokens, token);
+        let text = text.get(..len as usize).unwrap_or(text);
+        let range = self.tokens.range(token);
+        self.start_text(text, range.map(TextRange::start), indent)?;
+        self.write(text)?;
+        self.column += u64::from(width);
+        let end = range.map(TextRange::end);
+        self.end_text(text, end, is_line_comment(self.tokens.kind(token)), end);
+        Ok(())
+    }
+
+    fn made(&mut self, text: &str, indent: u32) -> Result<(), TooLarge> {
+        self.start_text(text, None, indent)?;
+        self.write(text)?;
+        self.column += text_width(text) as u64;
+        let comment_end = self.rewrites.last().map(|range| range.end());
+        self.end_text(text, None, text.starts_with("//"), comment_end);
+        Ok(())
+    }
+
+    /// Writes whitespace that is an escape, right after the last text. What is to be written before
+    /// the next text goes after it.
+    fn escaped(&mut self, token: u32, indent: u32) -> Result<(), TooLarge> {
+        if self.place == Place::FileStart {
+            // Nothing is before the first text of the file, so this is not either.
+            self.breaks = 0;
+        }
+        let range = self.tokens.range(token);
+        let start = range.map(TextRange::start);
+        let needs_line = self.last.is_some_and(|last| match last.tail {
+            // It would be read as more of the comment. Only the terminator that ends the comment in
+            // the file stands right after it there.
+            Tail::LineComment { end } => end != start,
+            // It would be read as more of the whitespace before it.
+            Tail::Whitespace => {
+                last.end != start && self.tokens.kind(token) == Some(SyntaxKind::Whitespace)
+            }
+            Tail::BlockComment | Tail::Text { .. } => false,
+        });
+        if needs_line {
+            self.start_line(indent)?;
+        }
+        self.write(trim_end(trim_start(token_text(self.tokens, token))))?;
+        self.last = Some(Last {
+            end: range.map(TextRange::end),
+            tail: Tail::Whitespace,
+        });
+        Ok(())
+    }
+
+    /// Copies the text from the token `start` to the one before `end`. Each line terminator in it
+    /// that is written out becomes the line ending of the options.
+    fn copied(
+        &mut self,
+        start: u32,
+        end: u32,
+        kind: CopyKind,
+        indent: u32,
+    ) -> Result<(), TooLarge> {
+        let last = end.saturating_sub(1);
+        let (Some(first), Some(end)) = (self.tokens.range(start), self.tokens.range(last)) else {
+            return Ok(());
+        };
+        let Some(range) = TextRange::new(first.start(), end.end()) else {
+            return Ok(());
+        };
+        let source = self.tokens.text();
+        let text_of = |range: TextRange| source.as_str().get(range.to_usize()).unwrap_or_default();
+        let text = text_of(range);
+        self.start_text(text, Some(range.start()), indent)?;
+        let lines = lines(source, range);
+        let mut lines = lines.iter().map(|line| text_of(*line));
+        let first = lines.next().unwrap_or_default();
+        match kind {
+            CopyKind::AsWritten => {
+                self.write(first)?;
+                self.column += text_width(first) as u64;
+                for line in lines {
+                    self.write(self.options.line_ending)?;
+                    self.write(line)?;
+                    self.column = text_width(line) as u64;
+                    self.ahead = 0;
+                }
+            }
+            CopyKind::Comment => self.comment(first, &lines.collect::<Vec<_>>())?,
+        }
+        let ends_in_comment = is_line_comment(self.tokens.kind(last));
+        self.end_text(
+            token_text(self.tokens, last),
+            Some(range.end()),
+            ends_in_comment,
+            Some(range.end()),
+        );
+        Ok(())
+    }
+
+    /// Writes the lines of a block comment, with the later ones moved to its column.
+    ///
+    /// When each of them starts with `*`, the stars are under the first one. Otherwise the lines
+    /// move together, so that the least indented is at the comment's column. Whitespace that ends a
+    /// line is left off. The cases `comments/block-*` of the reference formatter show each rule.
+    fn comment(&mut self, first: &str, later: &[&str]) -> Result<(), TooLarge> {
+        let mut start = self.column;
+        let first = trim_end(first);
+        self.write(first)?;
+        self.column += text_width(first) as u64;
+        let on_one_line = self.column + self.ahead;
+        // Each character of this is one byte.
+        let leading = |line: &str| line.len() - trim_start(line).len();
+        let has_stars = later.iter().all(|line| trim_start(line).starts_with('*'));
+        let least = later
+            .iter()
+            .filter(|line| !trim_start(line).is_empty())
+            .map(|line| leading(line))
+            .min()
+            .unwrap_or_default();
+        // A space is written between a carriage return and an escaped line feed. All the lines get
+        // one, or the others would be the least indented the next time.
+        let is_apart = |line: &&str| !starts_with_escaped_lf(skip(line, least));
+        if start == 0 && self.options.line_ending == "\r" && !later.iter().all(is_apart) {
+            start = 1;
+        }
+        for line in later {
+            self.write(self.options.line_ending)?;
+            let (indent, text) = if has_stars {
+                (start + 1, trim_start(line))
+            } else {
+                (start, skip(line, least))
+            };
+            let text = trim_end(text);
+            if text.is_empty() {
+                self.column = 0;
+                continue;
+            }
+            self.spaces(indent)?;
+            self.write(text)?;
+            self.column = indent + text_width(text) as u64;
+        }
+        self.ahead = on_one_line.saturating_sub(self.column);
+        Ok(())
+    }
+
+    /// Writes what is to be before a text, which starts at `start` in the file if it is from there.
+    ///
+    /// Two things are written that no element asked for, because the text would otherwise be read
+    /// as something else: a line break after a line comment, and a space between two texts that
+    /// could run together.
+    fn start_text(
+        &mut self,
+        text: &str,
+        start: Option<Offset>,
+        indent: u32,
+    ) -> Result<(), TooLarge> {
+        if self.place == Place::FileStart {
+            self.place = Place::Text;
+            // Nothing is before the first text of the file.
+            self.breaks = 0;
+            self.space = false;
+            return Ok(());
+        }
+        let Some(last) = self.last else {
+            return Ok(());
+        };
+        if self.breaks > 0 || matches!(last.tail, Tail::LineComment { .. }) {
+            self.start_line(indent)?;
+            self.place = Place::Text;
+            return Ok(());
+        }
+        self.place = Place::Text;
+        let is_apart_in_file = start.is_none() || last.end != start;
+        if self.space || (is_apart_in_file && last.tail.could_run_into(text)) {
+            self.write(" ")?;
+            self.column += 1;
+        }
+        self.space = false;
+        Ok(())
+    }
+
+    /// Starts a line, with the breaks and the indent that were asked for. If none were, it is one
+    /// break and `indent`.
+    fn start_line(&mut self, indent: u32) -> Result<(), TooLarge> {
+        if self.breaks == 0 {
+            self.breaks = 1;
+            self.break_indent = indent;
+        }
+        if self.place == Place::FileStart {
+            // The first text is at the start of its line, whatever is before it.
+            self.break_indent = 0;
+        }
+        self.line_breaks = self.breaks;
+        for _ in 0..self.breaks {
+            self.write(self.options.line_ending)?;
+        }
+        if self.place == Place::Text {
+            self.place = Place::LineStart;
+        }
+        self.column = u64::from(self.break_indent);
+        self.ahead = 0;
+        self.spaces(self.column)?;
+        self.breaks = 0;
+        self.space = false;
+        Ok(())
+    }
+
+    /// Notes the last token that was written, whose text is `text` and which ends at `end` in the file if it is from there.
+    fn end_text(
+        &mut self,
+        text: &str,
+        end: Option<Offset>,
+        is_line_comment: bool,
+        comment_end: Option<Offset>,
+    ) {
+        let tail = if is_line_comment {
+            Tail::LineComment { end: comment_end }
+        } else if text.starts_with("/*") {
+            Tail::BlockComment
+        } else {
+            Tail::Text {
+                last: text
+                    .chars()
+                    .next_back()
+                    .filter(|_| escape_at_end(text).is_none()),
+                number: starts_number(text),
+            }
+        };
+        self.last = Some(Last { end, tail });
+    }
+
+    /// Writes spaces.
+    fn spaces(&mut self, count: u64) -> Result<(), TooLarge> {
+        let count = usize::try_from(count).map_err(|_| TooLarge)?;
+        if count > self.most_bytes.saturating_sub(self.output.len()) {
+            return Err(TooLarge);
+        }
+        self.output.extend(std::iter::repeat_n(' ', count));
+        self.ends_in_cr &= count == 0;
+        Ok(())
+    }
+
+    /// Writes text. All of the output but the spaces of an indent goes through here.
+    ///
+    /// A carriage return and the line feed after it are one line terminator, also when either is a
+    /// Unicode escape (JLS 3.4). So where the two would meet and are not from one terminator, a
+    /// space is written between them.
+    fn write(&mut self, text: &str) -> Result<(), TooLarge> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        let is_split = self.ends_in_cr && (text.starts_with('\n') || starts_with_escaped_lf(text));
+        let space = if is_split { " " } else { "" };
+        let len = self.output.len().checked_add(space.len() + text.len());
+        if len.is_none_or(|len| len > self.most_bytes) {
+            return Err(TooLarge);
+        }
+        self.output.push_str(space);
+        self.output.push_str(text);
+        self.ends_in_cr =
+            text.ends_with('\r') || escape_at_end(text).is_some_and(|unit| unit.is('\r'));
+        Ok(())
+    }
+}
+
+impl Tail {
+    /// Whether `next`, written right after this text, could be read together with it as other
+    /// tokens (JLS 3.2). It errs toward saying so, because a space between tokens changes nothing.
+    fn could_run_into(self, next: &str) -> bool {
+        let Self::Text { last, number } = self else {
+            return false;
+        };
+        let (Some(last), Some(next)) = (last, next.chars().next()) else {
+            // An escape can be any character.
+            return last.is_none();
+        };
+        next == '\\'
+            || (is_word(last) && is_word(next))
+            || (number && (next == '.' || is_word(next)))
+            || (last == '.' && (next == '.' || next.is_ascii_digit()))
+            || are_operator(last, next)
+            || (is_quote(last) && is_quote(next))
+    }
+}
+
+/// A line without its first bytes, or nothing if it has no more than those.
+fn skip(line: &str, bytes: usize) -> &str {
+    line.get(bytes..).unwrap_or_default()
+}
+
+/// Whether a character can be part of a name, a keyword or a number. One outside ASCII is taken for
+/// one that can, and some control characters are ignored in a name (JLS 3.8).
+fn is_word(character: char) -> bool {
+    character.is_ascii_alphanumeric()
+        || matches!(character, '_' | '$' | '\0'..='\u{8}' | '\u{E}'..='\u{1B}' | '\u{7F}')
+        || !character.is_ascii()
+}
+
+/// Whether two characters next to each other are in an operator or start a comment (JLS 3.7 and
+/// 3.12).
+///
+/// Two `>` are not among them. The lexer gives each as a token of its own, and two that stand apart
+/// in Java only end two lists of type arguments, which they do side by side too.
+fn are_operator(first: char, second: char) -> bool {
+    match second {
+        '=' => "=<>!+-*/&|^%".contains(first),
+        '&' | '|' | '+' | '-' | '<' | ':' | '/' => first == second,
+        '*' => first == '/',
+        '>' => first == '-',
+        _ => false,
+    }
+}
+
+fn is_quote(character: char) -> bool {
+    matches!(character, '"' | '\'')
+}
+
+/// Whether a text starts as a number does. One that starts with an escape is taken for one that
+/// does.
+fn starts_number(text: &str) -> bool {
+    text.strip_prefix('.')
+        .unwrap_or(text)
+        .starts_with(|first: char| first.is_ascii_digit() || first == '\\')
+}
+
+/// Whether a text starts with a line feed that is a Unicode escape (JLS 3.3).
+fn starts_with_escaped_lf(text: &str) -> bool {
+    text.strip_prefix("\\u")
+        .and_then(|rest| rest.trim_start_matches('u').get(..4))
+        .is_some_and(|digits| digits.eq_ignore_ascii_case("000a"))
+}
+
+#[cfg(test)]
+mod tests;

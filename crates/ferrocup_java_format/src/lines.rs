@@ -1,7 +1,7 @@
 //! The lines of text that is copied.
 
-use ferrocup_java_lexer::units;
-use ferrocup_text::{SourceText, TextRange};
+use ferrocup_java_lexer::{Unit, units};
+use ferrocup_text::{Offset, SourceText, TextRange};
 
 /// The lines of `range`, without what ends them. There is always one, and it may be empty.
 ///
@@ -33,10 +33,26 @@ pub(crate) fn lines(text: &SourceText, range: TextRange) -> Vec<TextRange> {
     lines
 }
 
+/// The character that a text ends in, when that is written as a Unicode escape.
+///
+/// The lexer says whether it is one, because that depends on what is before its backslash. Most
+/// texts do not look as if they ended in one, and are not read for it.
+pub(crate) fn escape_at_end(text: &str) -> Option<Unit> {
+    let (rest, digits) = text.split_at_checked(text.len().checked_sub(4)?)?;
+    let looks_like_one = digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+        && rest.ends_with('u')
+        && rest.trim_end_matches('u').ends_with('\\');
+    if !looks_like_one {
+        return None;
+    }
+    let text = SourceText::from_string(text.to_owned()).ok()?;
+    let end = Offset::from_usize(text.as_str().len())?;
+    let range = TextRange::new(Offset::new(0), end)?;
+    units(&text, range)?.last().filter(|unit| unit.is_escape)
+}
+
 #[cfg(test)]
 mod tests {
-    use ferrocup_text::Offset;
-
     use super::*;
 
     fn split(text: &str) -> Vec<String> {

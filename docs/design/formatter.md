@@ -230,11 +230,12 @@ Every token goes through one helper, which holds the index of the next token it 
 that arrives out of order, twice or not at all sets a mark, and so does a token left over at the
 end. Whitespace that the layout replaces is no such token, and a rule that names it sets the mark
 too. A rewrite names the shape of the tokens it is for, such as one semicolon, and one that is
-started of any others sets the mark. A kind whose tokens are whole declarations or directives, or
-the parts of a chain, comes with the change that builds it, because the count then has to know which
-tokens move together. Inside a rewrite, the helper allows what that kind of rewrite allows, and
-moves to the end of the rewrite's span when the container ends. A marked document is never printed:
-`format` returns `Internal`.
+started of any others sets the mark. What only the tree can tell is left to the rule and to `kept`:
+that a semicolon is redundant, and that what gets braces is one statement. A kind whose tokens are
+whole declarations or directives, or the parts of a chain, comes with the change that builds it,
+because the count then has to know which tokens move together. Inside a rewrite, the helper allows
+what that kind of rewrite allows, and moves to the end of the rewrite's span when the container
+ends. A marked document is never printed: `format` returns `Internal`.
 
 **Why:** this is the first of three guards that run on every file. `kept`, the check of property 5,
 runs in tests alone. It costs one comparison for each token. It turns the commonest mistakes in a
@@ -256,23 +257,37 @@ and printing is linear in the number of elements and the size of the output.
 - **Width** is counted in the unit the style names, once for each token. A Unicode escape counts as
   the characters written in the file.
 - **Indentation** is written when the first text of a line is written, so the printer never writes
-  whitespace before a line ending.
+  whitespace before a line ending, but for the one space that the last rule below asks for.
 - **Line endings** are the one the options name, for every line break the printer writes.
-- **The printer never fails.** A line goes over the longest line when nothing in its groups lets it
-  break.
+- **The printer never fails** but for a result that is `TooLarge`. A line goes over the longest line
+  when nothing in its groups lets it break.
 
-The printer keeps two rules of its own, whatever the layout rules asked for:
+The printer keeps three rules of its own, whatever the layout rules asked for:
 
 - **Text never follows a line comment on its line.** If a rule appends text after one with no line
   break, the printer writes the line break.
 - **Two pieces of text never run together into other tokens.** When two pieces are written side by
   side that were not side by side in the input, and the last character of one and the first of the
-  other could be read together, such as two `-`, two `>`, or a keyword and a name, the printer
-  writes a space between them. The test is a small table and errs toward the space.
+  other could be read together, such as two `-`, or a keyword and a name, the printer writes a space
+  between them. The test is a small table of characters. Where it cannot tell, as beside a Unicode
+  escape, it errs toward the space. Two `>` are not in it: the lexer gives each as a token of its
+  own, and two that stand apart in Java only end two lists of type arguments. A space there would
+  come from the spacing of the input, and no rule could take it away. Two pieces of whitespace
+  written as escapes get a line break between them, if they were apart in the file.
+- **Two line terminators never become one.** A carriage return and the line feed after it are one
+  terminator, also when either is a Unicode escape (section 3.4 of the Java Language Specification).
+  Where the printer would write a line feed right after an escaped carriage return, or an escaped
+  line feed right after a carriage return, it writes a space between them. That holds inside copied
+  text too, where the space ends or starts a line of a comment or of a text block. In a text block
+  it is on a line that is otherwise blank, so the value stays the same (section 3.10.6). Without the
+  space, the escape would be half of a line ending the next time, and be replaced with it.
 
-**Why these two:** they are the second guard. A line break or a space is allowed between any two
-tokens, so adding one cannot change a program, while leaving one out can. Both mistakes would pass
-the count above, because every token is still there.
+**Why these three:** they are the second guard. A line break or a space between two tokens cannot
+change a program, while leaving one out can. Such a mistake would pass the count above, because
+every token is still there. In two places whitespace makes a program that is none, and there a rule
+has to keep the tokens together. One is a `non-sealed`, which is three tokens: the builder sets the
+mark when anything is between them. The other is an operator such as `>>`, whose `>` are tokens of
+their own. No token says whether they are one operator, so that mistake is left to `kept`.
 
 ### Rules are organized by area of the language
 
@@ -343,11 +358,15 @@ on, and its last line sets the column after it.
 - **Whitespace written as a Unicode escape is text, not layout.** A whitespace token that holds a
   Unicode escape, or a line terminator token that is escaped as the design document for the lexer
   defines that, is written where it stands, straight after the text before it, and the layout's own
-  whitespace is written around it as if it were not there. Plain whitespace at either end of such a
-  token is layout. It takes part in no decision about layout. An escaped line terminator still ends
-  a line comment, as the lexer has read it, and the printer's line break follows it. Any other
-  escape after a line comment is written after that break, because it would be read as more of the
-  comment.
+  whitespace is written around it as if it were not there. Breaks before and after one that starts a
+  line are merged, and the first text of a file is at the start of its line. Plain whitespace at
+  either end of such a token is layout. It takes part in no decision about layout. An escaped line
+  terminator still ends a line comment, as the lexer has read it, and the printer's line break
+  follows it. Any other escape after a line comment is written after that break, because it would be
+  read as more of the comment.
+- **A Ctrl-Z that ends the file is layout,** also when it is written as an escape. It is ignored
+  when it is the last character of a file and is an error anywhere else (section 3.5 of the Java
+  Language Specification), and the line ending that the printer writes would come after it.
 - **A line terminator that is half escape and half bytes is layout.** The lexer calls such a token
   written out, so it is a line break like any other. Where the printer writes a line break there, it
   writes the line ending the options name, and the escaped half goes with the rest of the token. The
