@@ -346,11 +346,12 @@ comment's text.
 A name starts with a character of the class start and goes on through characters of the classes
 start, part and ignorable, by the table of the file's version (section 3.8).
 
-A name's **text for comparing** is its text with escapes translated and ignorable characters
-removed. The crate gives it as a function. The lexer takes a name for a reserved word, or for
-`true`, `false` or `null`, when its text for comparing is that word. So a keyword may be written
-with escapes, and with ignorable characters inside it. Two names are the same name when their texts
-for comparing are equal.
+A name's **text for comparing** is its text with escapes translated and the ignorable characters of
+the Basic Multilingual Plane removed. An ignorable character outside that plane, such as U+E0001, is
+part of the name like a letter _(proposed; not yet approved by the maintainer)_. The crate gives it
+as a function. The lexer takes a name for a reserved word, or for `true`, `false` or `null`, when
+its text for comparing is that word. So a keyword may be written with escapes, and with ignorable
+characters inside it. Two names are the same name when their texts for comparing are equal.
 
 The words that are keywords only in some places, such as `record`, `var`, `yield`, `sealed`,
 `permits` and `when`, are `Identifier` tokens. So is `_`, which is a keyword from Java 9. The crate
@@ -367,6 +368,11 @@ document decides where javac and the specification differ. Reading such a word a
 considered, on the ground that section 3.9 spells each keyword in ASCII. It loses because it would
 make Ferrocup reject a file javac accepts, for no gain to anyone. It is written down as a difference
 from the wording of section 3.9.
+
+`Character.isIdentifierIgnorable`, by which section 3.8 says what two names have in common, does not
+stop at the Basic Multilingual Plane. javac does: the javac of each JDK from 8 to 27 took `class`
+with U+E0001 inside it for a name, and two names that differ by that character for two names. The
+text for comparing follows javac here for the same reason.
 
 ### Literals
 

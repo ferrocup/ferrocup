@@ -1,8 +1,11 @@
 //! The characters of a name, at each Java version (JLS 3.8).
 
+use std::borrow::Cow;
+
 use ferrocup_java_version::JavaVersion;
 
 use crate::generated::identifier_tables::{COLUMNS, FIRST_VERSION, RANGES, ROWS};
+use crate::units::{Cursor, UnitValue};
 
 // A Java version without a column would read every name that is not ASCII as no name.
 const _: () = assert!(
@@ -65,6 +68,32 @@ fn class_from_table(character: char, version: JavaVersion) -> CharacterClass {
         .and_then(|row| row.get(column))
         .copied()
         .unwrap_or(CharacterClass::None)
+}
+
+/// The text of a name for comparing, as Java `version` reads it: Unicode escapes are translated,
+/// and the characters that a name ignores are left out.
+///
+/// javac ignores such a character only when it is in the Basic Multilingual Plane, though
+/// `Character.isIdentifierIgnorable`, by which JLS 3.8 defines a name, has more.
+///
+/// `written` is the text of an [`Identifier`](crate::TokenKind::Identifier) token. Two names are
+/// the same name when this gives the same text for both.
+pub fn name_text(written: &str, version: JavaVersion) -> Cow<'_, str> {
+    let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$');
+    if written.bytes().all(is_plain) {
+        return Cow::Borrowed(written);
+    }
+    let mut text = String::with_capacity(written.len());
+    let mut cursor = Cursor::new(written);
+    while let Some(unit) = cursor.bump() {
+        // No name holds a surrogate with no partner.
+        if let UnitValue::Character(character) = unit.value
+            && !(character <= '\u{FFFF}' && class(character, version) == CharacterClass::Ignorable)
+        {
+            text.push(character);
+        }
+    }
+    Cow::Owned(text)
 }
 
 #[cfg(test)]

@@ -1,7 +1,9 @@
 //! The lexer: a text cut into tokens (JLS chapter 3).
 
+use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
+use crate::identifiers::{CharacterClass, class, name_text};
 use crate::units::{Cursor, Unit, UnitValue, range};
 use crate::{LexError, LexErrorKind, TokenKind};
 
@@ -27,12 +29,12 @@ pub struct Lexed {
     pub errors: Vec<LexError>,
 }
 
-/// Cuts `text` into tokens.
+/// Cuts `text` into tokens, as Java `version` reads it.
 ///
 /// Any text gives tokens. A token that is wrong keeps the kind it was meant to be, and has an error
 /// beside it. Characters that start no token are a [`TokenKind::ErrorToken`].
-pub fn lex(text: &SourceText) -> Lexed {
-    let mut lexer = Lexer::new(text.as_str());
+pub fn lex(text: &SourceText, version: JavaVersion) -> Lexed {
+    let mut lexer = Lexer::new(text.as_str(), version);
     let mut tokens = Vec::new();
     loop {
         let start = lexer.cursor.offset();
@@ -54,6 +56,8 @@ pub fn lex(text: &SourceText) -> Lexed {
 
 /// The state of one run over a text.
 struct Lexer<'a> {
+    text: &'a str,
+    version: JavaVersion,
     cursor: Cursor<'a>,
     errors: Vec<LexError>,
 }
@@ -66,13 +70,16 @@ enum Start {
     LineTerminator,
     LineComment,
     BlockComment,
+    Name,
     /// No token.
     Unexpected,
 }
 
 impl<'a> Lexer<'a> {
-    fn new(text: &'a str) -> Self {
+    fn new(text: &'a str, version: JavaVersion) -> Self {
         Self {
+            text,
+            version,
             cursor: Cursor::new(text),
             errors: Vec::new(),
         }
@@ -89,6 +96,7 @@ impl<'a> Lexer<'a> {
             }
             Start::LineComment => self.line_comment(),
             Start::BlockComment => self.block_comment(),
+            Start::Name => self.name(),
             Start::Unexpected => self.unexpected(),
         }
     }
@@ -111,6 +119,9 @@ impl<'a> Lexer<'a> {
             // JLS 3.4.
             '\n' | '\r' => return Start::LineTerminator,
             _ => {}
+        }
+        if class(character, self.version) == CharacterClass::Start {
+            return Start::Name;
         }
         match ahead.bump() {
             // JLS 3.7.
@@ -236,6 +247,31 @@ impl<'a> Lexer<'a> {
         } else {
             TokenKind::BlockComment
         }
+    }
+
+    /// A name, a reserved word, or `true`, `false` or `null` (JLS 3.8, 3.9, 3.10.3, 3.10.8).
+    fn name(&mut self) -> TokenKind {
+        let start = self.cursor.offset();
+        self.bump();
+        loop {
+            let continues = self.cursor.peek().is_some_and(|unit| match unit.value {
+                UnitValue::Character(character) => {
+                    class(character, self.version) != CharacterClass::None
+                }
+                UnitValue::Surrogate(_) => false,
+            });
+            if !continues {
+                break;
+            }
+            self.bump();
+        }
+        // JLS 3.9 spells a reserved word in ASCII. javac compares words as it compares names, so one
+        // with a character in it that a name ignores is still the reserved word.
+        let written = self
+            .text
+            .get(start..self.cursor.offset())
+            .unwrap_or_default();
+        TokenKind::from_word(&name_text(written, self.version)).unwrap_or(TokenKind::Identifier)
     }
 
     /// The run of characters that start no token.

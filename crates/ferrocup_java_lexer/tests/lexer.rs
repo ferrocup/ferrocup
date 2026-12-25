@@ -8,7 +8,8 @@
 use std::fmt::Write as _;
 
 use expect_test::{Expect, expect};
-use ferrocup_java_lexer::{TokenKind, check, lex};
+use ferrocup_java_lexer::{TokenKind, check, lex, name_text};
+use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
 
 /// The text in which `§` stands for a backslash and a `u`, so that no Unicode escape is written in
@@ -18,9 +19,9 @@ fn java(text: &str) -> SourceText {
 }
 
 /// The tokens of a text with their texts, and then its errors. The end of the file is left out.
-fn show(text: &str) -> String {
+fn show(text: &str, version: JavaVersion) -> String {
     let text = java(text);
-    let lexed = lex(&text);
+    let lexed = lex(&text, version);
     check(&text, &lexed).expect("the lexer keeps what it promises");
     let part = |range: ferrocup_text::TextRange| {
         let part = text.as_str().get(range.to_usize()).unwrap();
@@ -38,9 +39,9 @@ fn show(text: &str) -> String {
     shown
 }
 
-/// Compares what the lexer gives.
+/// Compares what the newest version gives.
 fn assert_tokens(text: &str, expected: &Expect) {
-    expected.assert_eq(&show(text));
+    expected.assert_eq(&show(text, JavaVersion::NEWEST));
 }
 
 /// JLS 3.2: what starts no token is an error, and is one token for the run of it.
@@ -57,7 +58,7 @@ fn characters_that_start_no_token_are_one_token_with_an_error() {
 
 #[test]
 fn an_empty_text_is_the_end_of_the_file_alone() {
-    let lexed = lex(&java(""));
+    let lexed = lex(&java(""), JavaVersion::NEWEST);
     assert_eq!(lexed.tokens.len(), 1);
     assert_eq!(lexed.tokens[0].kind, TokenKind::Eof);
     assert!(lexed.tokens[0].range.is_empty());
@@ -70,10 +71,13 @@ fn a_malformed_escape_is_reported_once_with_its_digits() {
     assert_tokens(
         "§uu12\\§",
         &expect![[r#"
-            ErrorToken "§uu12\\§"
-            error: "§uu12": a Unicode escape needs four hexadecimal digits
-            error: "§uu12\\§": unexpected characters
-        "#]],
+        ErrorToken "\\"
+        Identifier "uuu12"
+        ErrorToken "\\\\"
+        Identifier "u"
+        error: "§uu12": a Unicode escape needs four hexadecimal digits
+        error: "\\\\": unexpected characters
+    "#]],
     );
 }
 
@@ -83,9 +87,12 @@ fn a_malformed_escape_among_other_characters_has_an_error_of_its_own() {
     assert_tokens(
         "#§#",
         &expect![[r##"
-        ErrorToken "#§#"
-        error: "#§#": unexpected characters
+        ErrorToken "#\\"
+        Identifier "u"
+        ErrorToken "#"
+        error: "#\\": unexpected characters
         error: "§": a Unicode escape needs four hexadecimal digits
+        error: "#": unexpected characters
     "##]],
     );
 }
@@ -297,4 +304,177 @@ fn a_block_comment_with_no_end_goes_up_to_the_end_of_the_file() {
         error: "/*": this comment has no closing `*/`
     "#]],
     );
+}
+
+/// JLS 3.8 and 3.9.
+#[test]
+fn a_word_is_a_reserved_word_or_a_name() {
+    assert_tokens(
+        "class Class classes $ _ _a a1 été 中 𝐀",
+        &expect![[r#"
+        ClassKw "class"
+        Whitespace " "
+        Identifier "Class"
+        Whitespace " "
+        Identifier "classes"
+        Whitespace " "
+        Identifier "$"
+        Whitespace " "
+        Identifier "_"
+        Whitespace " "
+        Identifier "_a"
+        Whitespace " "
+        Identifier "a1"
+        Whitespace " "
+        Identifier "été"
+        Whitespace " "
+        Identifier "中"
+        Whitespace " "
+        Identifier "𝐀"
+    "#]],
+    );
+}
+
+/// JLS 3.9: a contextual keyword is a name to the lexer.
+#[test]
+fn a_contextual_keyword_is_a_name() {
+    assert_tokens(
+        "record var non",
+        &expect![[r#"
+        Identifier "record"
+        Whitespace " "
+        Identifier "var"
+        Whitespace " "
+        Identifier "non"
+    "#]],
+    );
+}
+
+/// JLS 3.10.3 and 3.10.8.
+#[test]
+fn true_false_and_null_have_kinds_of_their_own() {
+    assert_tokens(
+        "true false null True",
+        &expect![[r#"
+        True "true"
+        Whitespace " "
+        False "false"
+        Whitespace " "
+        Null "null"
+        Whitespace " "
+        Identifier "True"
+    "#]],
+    );
+}
+
+/// JLS 3.3 and 3.9.
+#[test]
+fn a_name_and_a_keyword_may_be_written_with_escapes() {
+    assert_tokens(
+        "§0063la§uu0073s §D835§DC00b §0061",
+        &expect![[r#"
+        ClassKw "§0063la§uu0073s"
+        Whitespace " "
+        Identifier "§D835§DC00b"
+        Whitespace " "
+        Identifier "§0061"
+    "#]],
+    );
+}
+
+/// JLS 3.8. A mark and an ignorable character start no name.
+#[test]
+fn a_name_starts_with_a_letter() {
+    assert_tokens(
+        "\u{301}a\n\u{200B}b\n\u{0}c",
+        &expect![[r#"
+        ErrorToken "\u{301}"
+        Identifier "a"
+        LineTerminator "\n"
+        ErrorToken "\u{200b}"
+        Identifier "b"
+        LineTerminator "\n"
+        ErrorToken "\0"
+        Identifier "c"
+        error: "\u{301}": unexpected characters
+        error: "\u{200b}": unexpected characters
+        error: "\0": unexpected characters
+    "#]],
+    );
+}
+
+/// JLS 3.8. javac 8 and 27 were seen to read the first as the keyword.
+#[test]
+fn a_keyword_may_hold_ignorable_characters() {
+    assert_tokens(
+        "cl\u{200B}ass if\u{0} tr§00ADue a\u{1A}b",
+        &expect![[r#"
+            ClassKw "cl\u{200b}ass"
+            Whitespace " "
+            IfKw "if\0"
+            Whitespace " "
+            True "tr§00ADue"
+            Whitespace " "
+            Identifier "a\u{1a}b"
+        "#]],
+    );
+}
+
+/// JLS 3.8. The javac of each JDK from 8 to 27 keeps an ignorable character outside the Basic
+/// Multilingual Plane, so this word is no keyword, and the name is not `ab`.
+#[test]
+fn a_name_keeps_an_ignorable_character_outside_the_basic_multilingual_plane() {
+    for word in ["cl\u{E0001}ass", "cl§DB40§DC01ass"] {
+        for version in JavaVersion::all() {
+            let lexed = lex(&java(word), version);
+            assert_eq!(lexed.tokens[0].kind, TokenKind::Identifier, "{word}");
+            assert_eq!(lexed.tokens.len(), 2);
+        }
+    }
+    let text = name_text("a\u{E0001}b", JavaVersion::NEWEST);
+    assert_eq!(text, "a\u{E0001}b");
+}
+
+/// JLS 3.3: a malformed escape ends a name.
+#[test]
+fn a_malformed_escape_is_no_part_of_a_name() {
+    assert_tokens(
+        "ab§12",
+        &expect![[r#"
+        Identifier "ab"
+        ErrorToken "\\"
+        Identifier "u12"
+        error: "§12": a Unicode escape needs four hexadecimal digits
+    "#]],
+    );
+}
+
+/// JLS 3.8. U+20BF is a currency symbol from Unicode 10.0, which Java 11 follows.
+#[test]
+fn a_name_follows_the_unicode_version_of_java() {
+    let java_10 = expect![[r#"
+        Identifier "a"
+        ErrorToken "₿"
+        error: "₿": unexpected characters
+    "#]];
+    java_10.assert_eq(&show("a\u{20BF}", JavaVersion::JAVA_10));
+    let java_11 = expect![[r#"
+        Identifier "a₿"
+    "#]];
+    java_11.assert_eq(&show("a\u{20BF}", JavaVersion::JAVA_11));
+}
+
+#[test]
+fn two_names_with_the_same_text_for_comparing_are_the_same_name() {
+    let text = |written: &str, version| {
+        let written = java(written);
+        name_text(written.as_str(), version).into_owned()
+    };
+    for written in ["abc", "a§0062c", "a\u{200B}b\u{0}c", "§uu0061§00ADbc"] {
+        assert_eq!(text(written, JavaVersion::JAVA_8), "abc", "{written}");
+    }
+    assert_eq!(text("§D835§DC00", JavaVersion::JAVA_8), "𝐀");
+    // U+180E is in no name at Java 8, and is ignored in one from Java 9.
+    assert_eq!(text("a\u{180E}", JavaVersion::JAVA_8), "a\u{180E}");
+    assert_eq!(text("a\u{180E}", JavaVersion::JAVA_9), "a");
 }
