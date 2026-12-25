@@ -144,12 +144,15 @@ them in that order whatever order it is given:
 2. by where the range starts;
 3. by where the range ends, the shorter first;
 4. by severity, errors first;
-5. by the code, one with none first;
+5. by the code, one with none first, and of two with the same code the finding last;
 6. by the message;
 7. by the notes.
 
 Two diagnostics that sort as equal are equal. Both are still shown: removing a repeat is for whoever
 made them.
+
+Proposed; not yet approved by the maintainer: that a finding comes after another diagnostic with the
+same code. Without it the two would sort as equal and not be equal.
 
 **Why:** the text for one file must be the same bytes on every run, and the order problems are found
 in can differ. An order that depends only on what each diagnostic says cannot. The crate sorts so

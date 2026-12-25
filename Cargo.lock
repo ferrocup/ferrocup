@@ -47,6 +47,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrocup_diagnostics"
+version = "0.0.1"
+dependencies = [
+ "ferrocup_text",
+ "proptest",
+]
+
+[[package]]
 name = "ferrocup_java_version"
 version = "0.0.1"
 
