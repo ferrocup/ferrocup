@@ -51,7 +51,8 @@ fn text() -> impl Strategy<Value = SourceText> {
 
 proptest! {
     /// Every byte is in exactly one token, no token ends inside a character or an escape, and the
-    /// errors are in order.
+    /// errors are in order. With debug assertions on, `lex` compares the fast paths with the cursor
+    /// too.
     #[test]
     fn the_result_for_any_text_keeps_what_the_lexer_promises(
         text in text(),

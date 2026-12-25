@@ -1130,3 +1130,22 @@ fn a_whole_file_is_lexed() {
         "#]],
     );
 }
+
+/// JLS 3.3. The `a` ends the run of backslashes, however it is read, so the escape is one.
+#[test]
+fn an_escape_after_a_backslash_and_a_letter_is_read() {
+    assert_tokens(
+        "//\\a§000ab",
+        &expect![[r#"
+        LineComment "//\\a"
+        LineTerminator "§000a"
+        Identifier "b"
+    "#]],
+    );
+    assert_tokens(
+        "/*\\a§002a/",
+        &expect![[r#"
+        BlockComment "/*\\a§002a/"
+    "#]],
+    );
+}

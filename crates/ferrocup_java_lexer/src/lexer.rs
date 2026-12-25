@@ -34,7 +34,20 @@ pub struct Lexed {
 /// Any text gives tokens. A token that is wrong keeps the kind it was meant to be, and has an error
 /// beside it. Characters that start no token are a [`TokenKind::ErrorToken`].
 pub fn lex(text: &SourceText, version: JavaVersion) -> Lexed {
-    let mut lexer = Lexer::new(text.as_str(), version);
+    let lexed = run::<true>(text.as_str(), version);
+    // A fast path is a second copy of a rule, so where debug assertions are on, every text is a
+    // test that it agrees with the first.
+    debug_assert_eq!(
+        lexed,
+        run::<false>(text.as_str(), version),
+        "the fast paths read this text in another way than the cursor does"
+    );
+    lexed
+}
+
+/// Lexes a text, with the fast paths or with every unit read through the cursor.
+pub(crate) fn run<const FAST: bool>(text: &str, version: JavaVersion) -> Lexed {
+    let mut lexer = Lexer::<FAST>::new(text, version);
     let mut tokens = Vec::new();
     loop {
         let start = lexer.cursor.offset();
@@ -56,7 +69,7 @@ pub fn lex(text: &SourceText, version: JavaVersion) -> Lexed {
 
 /// The kind of the number that a whole text is, or `None` when it is no number or a wrong one.
 pub(crate) fn number_token(text: &str) -> Option<TokenKind> {
-    let mut lexer = Lexer::new(text, JavaVersion::NEWEST);
+    let mut lexer = Lexer::<true>::new(text, JavaVersion::NEWEST);
     let Start::Number = lexer.start() else {
         return None;
     };
@@ -65,7 +78,10 @@ pub(crate) fn number_token(text: &str) -> Option<TokenKind> {
 }
 
 /// The state of one run over a text.
-pub(crate) struct Lexer<'a> {
+///
+/// With `FAST`, runs of ordinary characters are read as bytes. Without it, every character is read
+/// through the cursor, which is the definition of what the lexer does.
+pub(crate) struct Lexer<'a, const FAST: bool> {
     text: &'a str,
     pub(crate) version: JavaVersion,
     pub(crate) cursor: Cursor<'a>,
@@ -93,7 +109,7 @@ enum Start {
     Unexpected,
 }
 
-impl<'a> Lexer<'a> {
+impl<'a, const FAST: bool> Lexer<'a, FAST> {
     fn new(text: &'a str, version: JavaVersion) -> Self {
         Self {
             text,
@@ -152,7 +168,7 @@ impl<'a> Lexer<'a> {
         if class(character, self.version) == CharacterClass::Start {
             return Start::Name;
         }
-        let [second, third] = next_two(ahead);
+        let [second, third] = next_two::<FAST>(ahead);
         match (character, second, third) {
             // JLS 3.7.
             ('/', '/', _) => Start::LineComment,
@@ -205,6 +221,17 @@ impl<'a> Lexer<'a> {
         is_next
     }
 
+    /// With the fast paths, moves past the ASCII characters that come next, are written as
+    /// themselves, are no backslash and are kept by `keep`, and gives them. What it leaves is read
+    /// through the cursor.
+    pub(crate) fn skip_plain(&mut self, keep: impl Fn(u8) -> bool) -> &'a str {
+        if FAST {
+            self.cursor.skip_plain(keep)
+        } else {
+            ""
+        }
+    }
+
     /// Reports what is wrong between two offsets.
     pub(crate) fn error(&mut self, kind: LexErrorKind, start: usize, end: usize) {
         self.errors.push(LexError {
@@ -227,6 +254,7 @@ impl<'a> Lexer<'a> {
 
     /// Moves past spaces, tabs and form feeds, if there are any.
     pub(crate) fn blanks(&mut self) {
+        self.skip_plain(|byte| matches!(byte, b' ' | b'\t' | b'\x0C'));
         while self.at(' ') || self.at('\t') || self.at('\u{C}') {
             self.bump();
         }
@@ -247,6 +275,7 @@ impl<'a> Lexer<'a> {
         self.bump_times(2);
         let is_doc = self.at('/');
         loop {
+            self.skip_plain(|byte| !matches!(byte, b'\n' | b'\r'));
             if self.at_line_terminator() || self.bump().is_none() {
                 break;
             }
@@ -269,6 +298,7 @@ impl<'a> Lexer<'a> {
         let is_doc = ahead.bump().is_some_and(|unit| unit.is('*'))
             && !ahead.peek().is_some_and(|unit| unit.is('/'));
         loop {
+            self.skip_plain(|byte| byte != b'*');
             let Some(unit) = self.bump() else {
                 self.error(LexErrorKind::UnclosedComment, start, opening_end);
                 break;
@@ -289,6 +319,7 @@ impl<'a> Lexer<'a> {
         let start = self.cursor.offset();
         self.bump();
         loop {
+            self.skip_plain(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$'));
             let continues = self.cursor.peek().is_some_and(|unit| match unit.value {
                 UnitValue::Character(character) => {
                     class(character, self.version) != CharacterClass::None
@@ -328,7 +359,10 @@ impl<'a> Lexer<'a> {
 
 /// The two characters at a cursor. Where there is none, U+0000 stands for it, which no token that is
 /// told by its first characters holds.
-fn next_two(mut cursor: Cursor<'_>) -> [char; 2] {
+fn next_two<const FAST: bool>(mut cursor: Cursor<'_>) -> [char; 2] {
+    if FAST && let Some(bytes) = cursor.two_plain_bytes() {
+        return bytes.map(char::from);
+    }
     let mut next = || match cursor.bump().map(|unit| unit.value) {
         Some(UnitValue::Character(character)) => character,
         _ => '\0',
@@ -393,4 +427,72 @@ fn fixed(characters: [char; 3]) -> Start {
         _ => return Start::Unexpected,
     };
     Start::Fixed(kind, length)
+}
+
+#[cfg(test)]
+mod tests {
+    use ferrocup_java_version::JavaVersion;
+
+    use super::run;
+    use crate::units::work;
+
+    /// The most bytes that are read for each byte of a text. A unit is read a few times, to tell
+    /// what starts at it, whether the token before it goes on, and to move past it.
+    const MOST_READS: usize = 20;
+
+    /// Pieces that make the lexer look ahead when they are repeated: an escape sequence of a quote,
+    /// quotes that nothing closes, and escapes that are long or have a partner to look for.
+    #[test]
+    fn the_work_grows_with_the_text_and_no_faster() {
+        let backslash = '\\';
+        let escape = |digits: &str| format!("{backslash}u{digits}");
+        let pieces = [
+            r"\'".to_owned(),
+            r"'a\'".to_owned(),
+            "'".to_owned(),
+            "'a".to_owned(),
+            "\"".to_owned(),
+            "\"\"\"\n".to_owned(),
+            "\\\"\"\"".to_owned(),
+            "\\".to_owned(),
+            "u".to_owned(),
+            "*".to_owned(),
+            "/".to_owned(),
+            "/*".to_owned(),
+            ">".to_owned(),
+            ".".to_owned(),
+            "0x".to_owned(),
+            "_".to_owned(),
+            "#".to_owned(),
+            "é".to_owned(),
+            " ".to_owned(),
+            "\r".to_owned(),
+            escape("0027"),
+            escape("005c"),
+            escape("d83d"),
+            escape(""),
+            escape("00"),
+        ];
+        let starts = [
+            "", "'", "'a", "\"", "\"\"\"\n", "\"\"\"", "/*", "//", "a", "0",
+        ];
+        for start in starts.map(str::to_owned).into_iter().chain([escape("")]) {
+            for piece in &pieces {
+                for end in ["", "\n", "'", "0041"] {
+                    let text = format!("{start}{}{end}", piece.repeat(1_000));
+                    let version = JavaVersion::OLDEST;
+                    for reads in [
+                        work::of(|| drop(run::<true>(&text, version))),
+                        work::of(|| drop(run::<false>(&text, version))),
+                    ] {
+                        assert!(
+                            reads <= MOST_READS * text.len(),
+                            "{reads} reads of {} bytes: {start:?}, {piece:?}, {end:?}",
+                            text.len()
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

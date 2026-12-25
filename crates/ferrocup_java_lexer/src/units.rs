@@ -105,6 +105,29 @@ fn strip_escaped_backslash(text: &str) -> Option<&str> {
     before.strip_suffix('\\')
 }
 
+/// The count of the bytes that a thread's cursors have read, for the tests that the lexer's work
+/// grows with the text and no faster.
+#[cfg(test)]
+pub(crate) mod work {
+    use std::cell::Cell;
+
+    thread_local! {
+        static BYTES: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// Counts `bytes` more.
+    pub(crate) fn add(bytes: usize) {
+        BYTES.set(BYTES.get() + bytes);
+    }
+
+    /// How many bytes `run` reads.
+    pub(crate) fn of(run: impl FnOnce()) -> usize {
+        let before = BYTES.get();
+        run();
+        BYTES.get() - before
+    }
+}
+
 /// A place in a text, and what the units before it say about a backslash there.
 ///
 /// It is small and is copied to look ahead.
@@ -167,9 +190,49 @@ impl<'a> Cursor<'a> {
             }
         }
         self.at = unit.range.end().to_usize();
+        #[cfg(test)]
+        work::add(character.len_utf8());
         self.after_escape = unit.is_escape;
         self.odd_backslashes = unit.is('\\') && !self.odd_backslashes;
         Some(unit)
+    }
+
+    /// Moves past the ASCII characters that come next, are written as themselves, are no backslash
+    /// and are kept by `keep`, and gives them.
+    ///
+    /// A byte that is ASCII and no backslash is the unit it is written as, whatever is before it.
+    pub(crate) fn skip_plain(&mut self, keep: impl Fn(u8) -> bool) -> &'a str {
+        let rest = self.text.get(self.at..).unwrap_or_default();
+        let length = rest
+            .bytes()
+            .take_while(|&byte| byte.is_ascii() && byte != b'\\' && keep(byte))
+            .count();
+        #[cfg(test)]
+        work::add(length + 1);
+        if length > 0 {
+            self.at += length;
+            self.after_escape = false;
+            self.odd_backslashes = false;
+        }
+        rest.get(..length).unwrap_or_default()
+    }
+
+    /// The next two characters as bytes, or `None` when a backslash, which may start an escape, is
+    /// one of them. A byte is zero where the text has ended or the character is not ASCII, and so is
+    /// the byte after that one.
+    pub(crate) fn two_plain_bytes(&self) -> Option<[u8; 2]> {
+        #[cfg(test)]
+        work::add(2);
+        let mut bytes = [0; 2];
+        for (index, byte) in bytes.iter_mut().enumerate() {
+            match self.text.as_bytes().get(self.at + index) {
+                Some(b'\\') => return None,
+                Some(next) if next.is_ascii() => *byte = *next,
+                // Nothing after it can belong to a token that starts before it.
+                _ => break,
+            }
+        }
+        Some(bytes)
     }
 
     /// What the escape that ends at `end` makes, and where that ends: a character, or a surrogate.
@@ -220,11 +283,15 @@ fn escape(text: &str, start: usize) -> Escape {
             .and_then(|&byte| char::from(byte).to_digit(16))
             .and_then(|digit| u16::try_from(digit).ok());
         let Some(digit) = digit else {
+            #[cfg(test)]
+            work::add(end + 1 - start);
             return Escape::Malformed { end };
         };
         value = value << 4 | digit;
         end += 1;
     }
+    #[cfg(test)]
+    work::add(end - start);
     Escape::Unit { value, end }
 }
 

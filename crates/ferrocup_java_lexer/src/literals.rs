@@ -24,7 +24,7 @@ struct Part {
     misplaced_underscore: bool,
 }
 
-impl Lexer<'_> {
+impl<const FAST: bool> Lexer<'_, FAST> {
     /// A number (JLS 3.10.1, 3.10.2). It is one token as far as the digits, the underscores, the
     /// point, the exponent and the suffix of a number run, and has at most one error.
     pub(crate) fn number(&mut self) -> TokenKind {
@@ -141,8 +141,18 @@ impl Lexer<'_> {
         };
         let mut part = Part::default();
         let mut after_underscore = false;
-        while let Some(UnitValue::Character(character)) = self.cursor.peek().map(|unit| unit.value)
-        {
+        loop {
+            let plain = self.skip_plain(|byte| char::from(byte).is_digit(radix));
+            if !plain.is_empty() {
+                part.count += plain.len();
+                let digits = plain.chars().filter_map(|digit| digit.to_digit(radix));
+                part.largest = digits.fold(part.largest, u32::max);
+                after_underscore = false;
+            }
+            let Some(UnitValue::Character(character)) = self.cursor.peek().map(|unit| unit.value)
+            else {
+                break;
+            };
             if character == '_' {
                 part.misplaced_underscore |= part.count == 0;
                 after_underscore = true;
@@ -238,6 +248,7 @@ impl Lexer<'_> {
         let start = self.cursor.offset();
         self.bump();
         loop {
+            self.skip_plain(|byte| !matches!(byte, b'"' | b'\n' | b'\r'));
             if self.eat('"') {
                 break;
             }
@@ -262,6 +273,7 @@ impl Lexer<'_> {
         self.blanks();
         self.rest_of_opening_line(start, opening_end);
         loop {
+            self.skip_plain(|byte| byte != b'"');
             if self.at_text_block_delimiter() {
                 self.bump_times(3);
                 break;
