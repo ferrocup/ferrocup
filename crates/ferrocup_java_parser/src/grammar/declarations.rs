@@ -2,17 +2,19 @@
 
 use ferrocup_java_syntax::{SyntaxKind, TokenSet};
 use ferrocup_java_version::JavaVersion;
+use ferrocup_text::TextRange;
 
 use super::annotations::{annotations, annotations_end, at_annotation};
 use super::expressions::arguments;
-use super::types::{at_type, type_, type_name, type_parameters};
-use super::{Items, bracketed, list, name, name_part};
+use super::members::{Body, BodyKind, at_receiver, members, no_static_in_inner_class, receiver};
+use super::types::{at_type, dimensions, type_, type_name, type_parameters};
+use super::{Items, bracketed, list, lone_comma, name, name_part};
 use crate::Construct;
 use crate::errors::{Expected, Rule};
 use crate::parser::{Marker, Parser};
 
 /// The words that are modifiers wherever they stand.
-const MODIFIERS: TokenSet = TokenSet::new(&[
+pub(crate) const MODIFIERS: TokenSet = TokenSet::new(&[
     SyntaxKind::PublicKw,
     SyntaxKind::ProtectedKw,
     SyntaxKind::PrivateKw,
@@ -38,49 +40,91 @@ pub(crate) const DECLARATION_START: TokenSet = MODIFIERS
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Modifiers {
     is_sealed: bool,
+    pub(crate) is_final: bool,
+    /// Where `static` is, if it is there.
+    pub(crate) is_static: Option<TextRange>,
+    /// Where `private` is, if it is there.
+    pub(crate) is_private: Option<TextRange>,
     /// Whether an annotation comes first.
-    starts_with_annotation: bool,
-    /// Whether there is any that is no annotation.
-    has_keyword: bool,
+    pub(crate) starts_with_annotation: bool,
+    /// How many runs of annotations are among them.
+    pub(crate) annotations: usize,
+    /// How many of them are no annotation.
+    pub(crate) count: usize,
 }
 
 /// Whether a declaration of a type starts at the next token, or a modifier.
 pub(crate) fn at_declaration(parser: &Parser) -> bool {
-    parser.at_set(DECLARATION_START) || at_sealed(parser) || at_record(parser)
+    parser.at_set(DECLARATION_START) || at_sealed(parser) || at_record(parser, false)
 }
 
-/// Whether `record` starts a declaration here. It is a name unless a name comes after it.
-fn at_record(parser: &Parser) -> bool {
-    parser.at(SyntaxKind::RecordKw) && parser.nth_at(1, SyntaxKind::Identifier)
+/// Whether `record` starts a declaration here. It is a name unless a name and then a `(` or a `<` come
+/// after it, or in a file, where nothing else can start with a name, a name alone.
+///
+/// Before Java 16 a member such as `record a() {}` is a method whose type is a class `record`, as the
+/// javac of each version but 14 reads it. That of 14 takes it for a record, which was a preview
+/// feature then.
+fn at_record(parser: &Parser, is_member: bool) -> bool {
+    if !parser.at(SyntaxKind::RecordKw) || !parser.nth_at(1, SyntaxKind::Identifier) {
+        return false;
+    }
+    if !is_member {
+        return true;
+    }
+    if !parser.nth_at(2, SyntaxKind::LParen) {
+        return parser.nth_at(2, SyntaxKind::Lt);
+    }
+    let is_read_as_method =
+        parser.version() < JavaVersion::JAVA_16 && parser.version() != JavaVersion::JAVA_14;
+    // No method has `implements`.
+    !is_read_as_method
+        || parser
+            .closer(2)
+            .is_some_and(|closer| parser.nth_at(closer + 1, SyntaxKind::ImplementsKw))
 }
+
+/// What comes after `sealed` or `non-sealed` as a modifier, but for an annotation.
+const AFTER_SEALED: TokenSet = TokenSet::new(&[
+    SyntaxKind::PublicKw,
+    SyntaxKind::ProtectedKw,
+    SyntaxKind::PrivateKw,
+    SyntaxKind::AbstractKw,
+    SyntaxKind::StaticKw,
+    SyntaxKind::FinalKw,
+    SyntaxKind::StrictfpKw,
+    SyntaxKind::ClassKw,
+    SyntaxKind::InterfaceKw,
+    SyntaxKind::EnumKw,
+    SyntaxKind::SealedKw,
+    SyntaxKind::NonSealedKw,
+]);
 
 /// Whether `sealed` or `non-sealed` is a modifier here. Each is one only before what may come between
 /// it and the keyword of a declaration, as javac's parser has it: no `record`, and no `@interface`
 /// after `sealed`.
 fn at_sealed(parser: &Parser) -> bool {
-    const AFTER: TokenSet = TokenSet::new(&[
-        SyntaxKind::PublicKw,
-        SyntaxKind::ProtectedKw,
-        SyntaxKind::PrivateKw,
-        SyntaxKind::AbstractKw,
-        SyntaxKind::StaticKw,
-        SyntaxKind::FinalKw,
-        SyntaxKind::StrictfpKw,
-        SyntaxKind::ClassKw,
-        SyntaxKind::InterfaceKw,
-        SyntaxKind::EnumKw,
-        SyntaxKind::SealedKw,
-        SyntaxKind::NonSealedKw,
-    ]);
     if parser.at(SyntaxKind::SealedKw) {
-        // Before javac tried sealed classes out, `sealed @A []` was a type.
-        let is_type = parser.version() < JavaVersion::JAVA_15
-            && parser.nth_at(annotations_end(parser, 1), SyntaxKind::LBracket);
-        parser.nth_at_set(1, AFTER) || (at_annotation(parser, 1) && !is_type)
+        let is_type = parser.version() < JavaVersion::JAVA_15 && is_sealed_a_type(parser);
+        !is_type && (parser.nth_at_set(1, AFTER_SEALED) || at_annotation(parser, 1))
     } else {
         parser.at(SyntaxKind::NonSealedKw)
-            && (parser.nth_at_set(3, AFTER) || parser.nth_at(3, SyntaxKind::At))
+            && (parser.nth_at_set(3, AFTER_SEALED) || parser.nth_at(3, SyntaxKind::At))
     }
+}
+
+/// Whether a `sealed` that a modifier or an annotation follows is a type all the same, as in `sealed @A
+/// [] a;` and `sealed sealed;`. Up to Java 14 it can be, before javac tried sealed classes out.
+fn is_sealed_a_type(parser: &Parser) -> bool {
+    const BRACKET: TokenSet = TokenSet::new(&[SyntaxKind::LBracket, SyntaxKind::Ellipsis]);
+    if parser.nth_at(1, SyntaxKind::SealedKw) {
+        // The second is the name, and only brackets can have an annotation after it.
+        return if at_annotation(parser, 2) {
+            parser.nth_at(annotations_end(parser, 2), SyntaxKind::LBracket)
+        } else {
+            !parser.nth_at_set(2, AFTER_SEALED)
+        };
+    }
+    at_annotation(parser, 1) && parser.nth_at_set(annotations_end(parser, 1), BRACKET)
 }
 
 /// The modifiers of a declaration, in any order (JLS 8.1.1, 8.3.1 and 8.4.3). There may be none.
@@ -95,6 +139,7 @@ pub(crate) fn modifiers(parser: &mut Parser) -> Modifiers {
         if at_annotation(parser, 0) {
             // One may be there twice, which only its declaration can forbid (JLS 9.7.5).
             annotations(parser);
+            found.annotations += 1;
             continue;
         }
         let kind = if at_sealed(parser) {
@@ -113,8 +158,14 @@ pub(crate) fn modifiers(parser: &mut Parser) -> Modifiers {
             parser.invalid(parser.range(), Rule::RepeatedModifier);
         }
         seen = seen.with(kind);
-        found.has_keyword = true;
-        found.is_sealed |= kind == SyntaxKind::SealedKw;
+        found.count += 1;
+        match kind {
+            SyntaxKind::SealedKw => found.is_sealed = true,
+            SyntaxKind::FinalKw => found.is_final = true,
+            SyntaxKind::StaticKw => found.is_static = Some(parser.range()),
+            SyntaxKind::PrivateKw => found.is_private = Some(parser.range()),
+            _ => {}
+        }
         parser.bump(kind);
         if kind == SyntaxKind::NonSealedKw {
             // It is three tokens.
@@ -132,8 +183,8 @@ pub(crate) fn declaration(parser: &mut Parser) {
     let start = parser.range();
     let node = parser.start();
     let modifiers = modifiers(parser);
-    if at_type_declaration(parser) {
-        type_declaration(parser, node, modifiers);
+    if at_type_declaration(parser, false) {
+        type_declaration(parser, node, modifiers, None);
         return;
     }
     if is_first && modifiers.starts_with_annotation && parser.at(SyntaxKind::Eof) {
@@ -143,20 +194,27 @@ pub(crate) fn declaration(parser: &mut Parser) {
     node.finish(parser, SyntaxKind::Error);
 }
 
-/// Whether the keyword of a declaration of a type is next.
-fn at_type_declaration(parser: &Parser) -> bool {
+/// Whether the keyword of a declaration of a type is next, in a file or as a member.
+pub(crate) fn at_type_declaration(parser: &Parser, is_member: bool) -> bool {
     const KEYWORDS: TokenSet = TokenSet::new(&[
         SyntaxKind::ClassKw,
         SyntaxKind::InterfaceKw,
         SyntaxKind::EnumKw,
     ]);
     parser.at_set(KEYWORDS)
-        || at_record(parser)
+        || at_record(parser, is_member)
         || (parser.at(SyntaxKind::At) && parser.nth_at(1, SyntaxKind::InterfaceKw))
 }
 
-/// A declaration of a type after its modifiers. [`at_type_declaration`] says yes.
-fn type_declaration(parser: &mut Parser, node: Marker, modifiers: Modifiers) {
+/// A declaration of a type after its modifiers, with the body that it is a member of, if it is one.
+/// [`at_type_declaration`] says yes.
+pub(crate) fn type_declaration(
+    parser: &mut Parser,
+    node: Marker,
+    modifiers: Modifiers,
+    around: Option<&Body>,
+) {
+    let keyword = parser.range();
     let kind = if parser.eat(SyntaxKind::ClassKw) {
         SyntaxKind::ClassDecl
     } else if parser.eat(SyntaxKind::InterfaceKw) {
@@ -171,6 +229,28 @@ fn type_declaration(parser: &mut Parser, node: Marker, modifiers: Modifiers) {
         parser.bump(SyntaxKind::RecordKw);
         SyntaxKind::RecordDecl
     };
+    let body = Body {
+        kind: match kind {
+            SyntaxKind::InterfaceDecl => BodyKind::Interface,
+            SyntaxKind::AnnotationInterfaceDecl => BodyKind::AnnotationInterface,
+            SyntaxKind::RecordDecl => BodyKind::Record,
+            _ => BodyKind::Class,
+        },
+        name: Some(parser.name()),
+        // Every other kind is static, and so is every member of an interface (JLS 8.5.1 and 9.5).
+        is_inner: kind == SyntaxKind::ClassDecl
+            && modifiers.is_static.is_none()
+            && around.is_some_and(|around| !around.kind.is_of_interface()),
+    };
+    if let Some(around) = around {
+        let is_static = match kind {
+            SyntaxKind::ClassDecl => modifiers.is_static,
+            // A record is newer than the rule.
+            SyntaxKind::RecordDecl => None,
+            _ => Some(keyword),
+        };
+        no_static_in_inner_class(parser, is_static, around);
+    }
     type_name(parser);
     if kind != SyntaxKind::EnumDecl && parser.at(SyntaxKind::Lt) {
         type_parameters(parser);
@@ -201,9 +281,9 @@ fn type_declaration(parser: &mut Parser, node: Marker, modifiers: Modifiers) {
     parser.skip_until(BODY, Expected::Token(SyntaxKind::LBrace));
     if parser.at(SyntaxKind::LBrace) {
         if kind == SyntaxKind::EnumDecl {
-            enum_body(parser);
+            enum_body(parser, &body);
         } else {
-            class_body(parser);
+            class_body(parser, &body);
         }
     } else {
         parser.missing(Expected::Token(SyntaxKind::LBrace));
@@ -276,7 +356,7 @@ fn record_header(parser: &mut Parser) {
 fn record_component(parser: &mut Parser) {
     let node = parser.start();
     let place = parser.range();
-    if modifiers(parser).has_keyword {
+    if modifiers(parser).count > 0 {
         parser.invalid(place, Rule::ModifierOfComponent);
     }
     let is_void = parser.at(SyntaxKind::VoidKw);
@@ -284,10 +364,16 @@ fn record_component(parser: &mut Parser) {
         parser.missing(Expected::Type);
     }
     let arity = parser.range();
-    // javac's parser takes `void...`, but no annotation between the two.
-    let is_variable = !(is_void && at_annotation(parser, 0)) && variable_arity(parser);
-    if parser.at(SyntaxKind::Identifier) {
+    let is_variable = variable_arity(parser, is_void);
+    if at_receiver(parser) {
+        // It is none, and the error says so.
+        receiver(parser, false, is_variable.then_some(arity));
+    } else if parser.at(SyntaxKind::Identifier) {
         name_part(parser);
+        // javac's parser takes brackets after the name only if the first pair has an annotation.
+        if at_annotation(parser, 0) {
+            dimensions(parser);
+        }
     } else {
         parser.missing(Expected::Name);
     }
@@ -297,8 +383,12 @@ fn record_component(parser: &mut Parser) {
     node.finish(parser, SyntaxKind::RecordComponent);
 }
 
-/// `...`, with any annotations before it (JLS 8.4.1). Gives whether it is there.
-fn variable_arity(parser: &mut Parser) -> bool {
+/// `...` after a type, with any annotations before it (JLS 8.4.1). Gives whether it is there. javac's
+/// parser takes `void...`, but no annotation between the two.
+pub(crate) fn variable_arity(parser: &mut Parser, is_void: bool) -> bool {
+    if is_void && at_annotation(parser, 0) {
+        return false;
+    }
     let is_there = parser.nth_at(annotations_end(parser, 0), SyntaxKind::Ellipsis);
     if is_there {
         let node = parser.start();
@@ -310,42 +400,19 @@ fn variable_arity(parser: &mut Parser) -> bool {
 }
 
 /// `{ A }` (JLS 8.1.7 and 9.1.5). A `{` is next.
-pub(crate) fn class_body(parser: &mut Parser) {
+pub(crate) fn class_body(parser: &mut Parser, body: &Body) {
     let node = parser.start();
     parser.bump_any();
-    members(parser);
+    members(parser, body);
     parser.expect(SyntaxKind::RBrace);
     node.finish(parser, SyntaxKind::ClassBody);
 }
 
-/// Declarations up to a `}`, as children of the node that is open.
-fn members(parser: &mut Parser) {
-    const START: TokenSet = DECLARATION_START
-        .with(SyntaxKind::Semi)
-        .with(SyntaxKind::RBrace);
-    let mut progress = Parser::progress();
-    while !parser.at(SyntaxKind::RBrace) && progress.goes_on(parser) {
-        if at_declaration(parser) {
-            declaration(parser);
-        } else if !parser.eat(SyntaxKind::Semi) {
-            parser.skip_until(START, Expected::Declaration);
-            // It ends what was skipped, and does not stand alone.
-            parser.eat(SyntaxKind::Semi);
-        }
-    }
-}
-
 /// `{ A, B; class C {} }` (JLS 8.9.1). A `{` is next.
-fn enum_body(parser: &mut Parser) {
+fn enum_body(parser: &mut Parser, body: &Body) {
     let node = parser.start();
     parser.bump_any();
-    // A `,` may stand alone (JLS 8.9.1).
-    if parser.at(SyntaxKind::Comma) {
-        if !parser.nth_at(1, SyntaxKind::Semi) && !parser.nth_at(1, SyntaxKind::RBrace) {
-            parser.missing(Expected::EnumConstant);
-        }
-        parser.bump(SyntaxKind::Comma);
-    }
+    lone_comma(parser, Expected::EnumConstant);
     list(
         parser,
         SyntaxKind::RBrace,
@@ -357,7 +424,7 @@ fn enum_body(parser: &mut Parser) {
         },
     );
     if parser.eat(SyntaxKind::Semi) {
-        members(parser);
+        members(parser, body);
     }
     parser.expect(SyntaxKind::RBrace);
     node.finish(parser, SyntaxKind::EnumBody);
@@ -379,7 +446,13 @@ fn enum_constant(parser: &mut Parser) {
             arguments(parser);
         }
         if parser.at(SyntaxKind::LBrace) {
-            class_body(parser);
+            // It is the body of a class without a name (JLS 8.9.1).
+            let body = Body {
+                kind: BodyKind::Class,
+                name: None,
+                is_inner: true,
+            };
+            class_body(parser, &body);
         }
     } else {
         parser.missing(Expected::Name);

@@ -1,0 +1,78 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error method-without-a-type-in-an-interface.java
+E 15 15 15 compiler.err.expected
+T 0 9 INTERFACE
+T 10 11 IDENTIFIER
+T 12 13 LBRACE
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error method-without-a-type-in-an-interface.java
+E 15 15 15 compiler.err.expected
+T 0 9 INTERFACE
+T 10 11 IDENTIFIER
+T 12 13 LBRACE
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error method-without-a-type-in-an-interface.java
+E 15 15 15 compiler.err.expected
+T 0 9 INTERFACE
+T 10 11 IDENTIFIER
+T 12 13 LBRACE
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error method-without-a-type-in-an-interface.java
+E 15 15 15 compiler.err.expected
+T 0 9 INTERFACE
+T 10 11 IDENTIFIER
+T 12 13 LBRACE
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error method-without-a-type-in-an-interface.java
+E 15 15 15 compiler.err.expected
+T 0 9 INTERFACE
+T 10 11 IDENTIFIER
+T 12 13 LBRACE
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error method-without-a-type-in-an-interface.java
+E 15 15 15 compiler.err.expected
+T 0 9 INTERFACE
+T 10 11 IDENTIFIER
+T 12 13 LBRACE
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE

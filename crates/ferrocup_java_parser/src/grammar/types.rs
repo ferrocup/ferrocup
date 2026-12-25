@@ -2,6 +2,7 @@
 
 use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
 use ferrocup_java_version::JavaVersion;
+use ferrocup_text::TextRange;
 
 use super::annotations::{annotations, annotations_end, at_annotation};
 use super::{Items, list, name_part};
@@ -67,6 +68,40 @@ fn class_type(parser: &mut Parser) -> Option<Finished> {
         is_first = false;
     }
     node.finish(parser, SyntaxKind::ClassType)
+}
+
+/// A class in a `throws` clause (JLS 8.4.6), which has no type arguments. As in javac's parser, any
+/// word that is a name may stand here.
+pub(crate) fn thrown_type(parser: &mut Parser) {
+    let node = parser.start();
+    let mut is_first = true;
+    while is_first || parser.eat(SyntaxKind::Dot) {
+        let part = parser.start();
+        annotations(parser);
+        if parser.at(SyntaxKind::Identifier) {
+            name_part(parser);
+        } else {
+            parser.missing(Expected::Type);
+        }
+        part.finish(parser, SyntaxKind::ClassTypePart);
+        is_first = false;
+    }
+    node.finish(parser, SyntaxKind::ClassType);
+}
+
+/// A word that cannot name a type and stands before brackets with an annotation, where [`type_`] takes
+/// it, with the error for it (JLS 3.9). As the type of a field, javac's parser refuses it from Java 17,
+/// which the last value says, and before that where there are several names, or brackets right after
+/// the name. It always
+/// reads `var` in the second way.
+pub(crate) fn restricted_before_annotated_bracket(
+    parser: &Parser,
+) -> Option<(TextRange, Rule, bool)> {
+    let word = restricted_type_name(parser)?;
+    let is_it =
+        at_annotation(parser, 1) && parser.nth_at(annotations_end(parser, 1), SyntaxKind::LBracket);
+    let is_refused = parser.version() >= JavaVersion::JAVA_17 && word != SyntaxKind::VarKw;
+    is_it.then(|| (parser.range(), Rule::RestrictedTypeName(word), is_refused))
 }
 
 /// The name and the arguments of a part of a type, after its annotations.
@@ -198,12 +233,13 @@ fn arguments_of_an_array(parser: &mut Parser) {
 }
 
 /// Whether a pair of brackets is next, with any annotations before it.
-fn at_dimension(parser: &Parser) -> bool {
+pub(crate) fn at_dimension(parser: &Parser) -> bool {
     parser.nth_at(annotations_end(parser, 0), SyntaxKind::LBracket)
 }
 
-/// Pairs of brackets (JLS 4.3), as children of the node that is open.
-fn dimensions(parser: &mut Parser) {
+/// Pairs of brackets (JLS 4.3), as children of the node that is open. Gives whether there are any.
+pub(crate) fn dimensions(parser: &mut Parser) -> bool {
+    let is_there = at_dimension(parser);
     let mut progress = Parser::progress();
     while at_dimension(parser) && progress.goes_on(parser) {
         let node = parser.start();
@@ -212,6 +248,7 @@ fn dimensions(parser: &mut Parser) {
         parser.expect(SyntaxKind::RBracket);
         node.finish(parser, SyntaxKind::Dimension);
     }
+    is_there
 }
 
 /// `<A, B>` (JLS 4.5.1). A `<` is next.

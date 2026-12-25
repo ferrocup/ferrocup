@@ -4,6 +4,7 @@
 mod annotations;
 mod declarations;
 mod expressions;
+mod members;
 mod types;
 
 use ferrocup_java_syntax::{SyntaxKind, TokenSet};
@@ -109,7 +110,10 @@ fn end_of_declaration(parser: &mut Parser) {
     }
 }
 
-/// `a.b.c` (JLS 6.5), up to a `.` with a `*` after it. Gives whether there is a name at all, and reads
+/// What after a `.` is no part of the name before it.
+const AFTER_NAME: TokenSet = TokenSet::new(&[SyntaxKind::Star, SyntaxKind::ThisKw]);
+
+/// `a.b.c` (JLS 6.5), up to a `.` with a `*` or `this` after it. Gives whether there is a name at all, and reads
 /// nothing if not.
 fn name(parser: &mut Parser) -> bool {
     if !parser.at(SyntaxKind::Identifier) {
@@ -117,7 +121,7 @@ fn name(parser: &mut Parser) -> bool {
     }
     let node = parser.start();
     name_part(parser);
-    while parser.at(SyntaxKind::Dot) && !parser.nth_at(1, SyntaxKind::Star) {
+    while parser.at(SyntaxKind::Dot) && !parser.nth_at_set(1, AFTER_NAME) {
         parser.bump(SyntaxKind::Dot);
         if parser.at(SyntaxKind::Identifier) {
             name_part(parser);
@@ -166,14 +170,26 @@ const LIST_END: TokenSet = TokenSet::new(&[
 fn bracketed(parser: &mut Parser, closer: SyntaxKind, items: &Items) {
     let end = parser.closer(0).map(|tokens| parser.position() + tokens);
     parser.bump_any();
-    if items.may_end_in_comma && parser.at(SyntaxKind::Comma) && parser.nth_at(1, closer) {
-        parser.bump(SyntaxKind::Comma);
+    if items.may_end_in_comma {
+        lone_comma(parser, items.expected);
     }
     list(parser, closer, items);
     if let Some(end) = end {
         parser.skip_to(end, Expected::Token(closer));
     }
     parser.expect(closer);
+}
+
+/// A `,` alone where a list of constants or of values would be, which may be there (JLS 8.9.1, 9.7.1
+/// and 10.6).
+fn lone_comma(parser: &mut Parser, expected: Expected) {
+    const AFTER: TokenSet = TokenSet::new(&[SyntaxKind::Semi, SyntaxKind::RBrace]);
+    if parser.at(SyntaxKind::Comma) {
+        if !parser.nth_at_set(1, AFTER) {
+            parser.missing(expected);
+        }
+        parser.bump(SyntaxKind::Comma);
+    }
 }
 
 /// Items with commas between them, up to a closing token, which is left to be read. There may be

@@ -1,0 +1,108 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok field-of-type-sealed-named-sealed.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 16 IDENTIFIER
+T 17 23 IDENTIFIER
+T 23 24 SEMI
+T 25 26 RBRACE
+N 0 0 26 COMPILATION_UNIT
+N 1 0 26 CLASS
+N 2 - - MODIFIERS
+N 2 10 24 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 16 IDENTIFIER
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok field-of-type-sealed-named-sealed.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 16 IDENTIFIER
+T 17 23 IDENTIFIER
+T 23 24 SEMI
+T 25 26 RBRACE
+N 0 0 26 COMPILATION_UNIT
+N 1 0 26 CLASS
+N 2 - - MODIFIERS
+N 2 10 24 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 16 IDENTIFIER
+J 14.0.2+12 Azul Systems, Inc.
+V 14
+F ok field-of-type-sealed-named-sealed.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 16 IDENTIFIER
+T 17 23 IDENTIFIER
+T 23 24 SEMI
+T 25 26 RBRACE
+N 0 0 26 COMPILATION_UNIT
+N 1 0 26 CLASS
+N 2 - - MODIFIERS
+N 2 10 24 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 16 IDENTIFIER
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F error field-of-type-sealed-named-sealed.java
+E 10 10 10 compiler.err.preview.feature.disabled.plural
+E 23 23 23 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 16 IDENTIFIER
+T 17 23 IDENTIFIER
+T 23 24 SEMI
+T 25 26 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error field-of-type-sealed-named-sealed.java
+E 17 23 17 compiler.err.restricted.type.not.allowed.here
+E 23 23 23 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 16 IDENTIFIER
+T 17 23 IDENTIFIER
+T 23 24 SEMI
+T 25 26 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error field-of-type-sealed-named-sealed.java
+E 17 23 17 compiler.err.restricted.type.not.allowed.here
+E 23 23 23 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 16 IDENTIFIER
+T 17 23 IDENTIFIER
+T 23 24 SEMI
+T 25 26 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error field-of-type-sealed-named-sealed.java
+E 17 23 17 compiler.err.restricted.type.not.allowed.here
+E 23 23 23 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 16 IDENTIFIER
+T 17 23 IDENTIFIER
+T 23 24 SEMI
+T 25 26 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error field-of-type-sealed-named-sealed.java
+E 17 23 17 compiler.err.restricted.type.not.allowed.here
+E 23 23 23 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 16 IDENTIFIER
+T 17 23 IDENTIFIER
+T 23 24 SEMI
+T 25 26 RBRACE

@@ -1,0 +1,112 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error receiver-with-brackets.java
+E 23 23 23 compiler.err.array.and.receiver
+E 24 25 24 compiler.err.illegal.start.of.type
+E 25 25 25 compiler.err.expected
+E 26 26 26 compiler.err.expected
+E - 30 30 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 23 THIS
+T 23 24 LBRACKET
+T 24 25 RBRACKET
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+T 30 31 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error receiver-with-brackets.java
+E 23 23 23 compiler.err.array.and.receiver
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 23 THIS
+T 23 24 LBRACKET
+T 24 25 RBRACKET
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+T 30 31 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error receiver-with-brackets.java
+E 23 23 23 compiler.err.array.and.receiver
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 23 THIS
+T 23 24 LBRACKET
+T 24 25 RBRACKET
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+T 30 31 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error receiver-with-brackets.java
+E 23 23 23 compiler.err.array.and.receiver
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 23 THIS
+T 23 24 LBRACKET
+T 24 25 RBRACKET
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+T 30 31 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error receiver-with-brackets.java
+E 23 23 23 compiler.err.array.and.receiver
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 23 THIS
+T 23 24 LBRACKET
+T 24 25 RBRACKET
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+T 30 31 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error receiver-with-brackets.java
+E 23 23 23 compiler.err.array.and.receiver
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 23 THIS
+T 23 24 LBRACKET
+T 24 25 RBRACKET
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+T 30 31 RBRACE

@@ -63,6 +63,10 @@ pub enum Expected {
     ElementValue,
     /// An expression.
     Expression,
+    /// What a variable starts with.
+    Initializer,
+    /// The body of a method, or the `;` in its place.
+    MethodBody,
     /// A constant of an enum.
     EnumConstant,
     /// A declaration.
@@ -96,6 +100,29 @@ pub enum Rule {
     RepeatedModifier,
     /// Only a sealed class or interface has a `permits` clause (JLS 8.1.6 and 9.1.4).
     PermitsWithoutSealed,
+    /// Only a constructor has no type before its name, and its name is that of its class (JLS 8.4
+    /// and 8.8).
+    MethodWithoutType,
+    /// A field of a record that is not one of its components is `static` (JLS 8.10.3).
+    InstanceFieldInRecord,
+    /// A record has no initializer but `static` ones (JLS 8.10.4).
+    InitializerInRecord,
+    /// An interface has no initializer (JLS 9.1.5).
+    InitializerInInterface,
+    /// An initializer has no modifier but one `static` (JLS 8.6 and 8.7).
+    ModifierOfInitializer,
+    /// A parameter has no modifier but `final` and annotations (JLS 8.4.1).
+    ModifierOfParameter,
+    /// A parameter has a `...` or brackets after its name, and not both (JLS 8.4.1).
+    VariableArityWithBrackets,
+    /// The receiver of a method is one object, with no `...` before it and no brackets after it (JLS
+    /// 8.4).
+    ReceiverAsArray,
+    /// A parameter with a `.` in its name is a receiver, which ends in its only `this` (JLS 8.4).
+    /// javac's parser accepts some that do not.
+    ReceiverWithoutThis,
+    /// A receiver is the first parameter (JLS 8.4).
+    ReceiverNotFirst,
     /// A component of a record has no modifier but annotations (JLS 8.10.1).
     ModifierOfComponent,
     /// Only the last parameter, or the last component of a record, has a `...` (JLS 8.4.1 and 8.10.1).
@@ -144,6 +171,8 @@ impl fmt::Display for Expected {
             Self::Type => f.write_str("a type"),
             Self::ElementValue => f.write_str("a value"),
             Self::Expression => f.write_str("an expression"),
+            Self::Initializer => f.write_str("a value for the variable"),
+            Self::MethodBody => f.write_str("a body or `;`"),
             Self::EnumConstant => f.write_str("a constant of the enum"),
             Self::Declaration => f.write_str("a declaration"),
             Self::Other => f.write_str("something else"),
@@ -187,6 +216,20 @@ impl fmt::Display for Rule {
             Self::ArgumentsOfAnArray => "an array type has no type arguments",
             Self::RepeatedModifier => "this modifier is there twice",
             Self::PermitsWithoutSealed => "only a sealed class or interface has `permits`",
+            Self::MethodWithoutType => {
+                "a method needs a return type, and a constructor has the name of its class"
+            }
+            Self::InstanceFieldInRecord => "a field declared in a record must be static",
+            Self::InitializerInRecord => "a record can only have static initializers",
+            Self::InitializerInInterface => "an interface cannot have an initializer",
+            Self::ModifierOfInitializer => "an initializer has no modifier but `static`",
+            Self::ModifierOfParameter => "a parameter has no modifier but `final`",
+            Self::VariableArityWithBrackets => {
+                "a parameter with a `...` cannot have brackets after its name"
+            }
+            Self::ReceiverAsArray => "`this` cannot be an array as a parameter",
+            Self::ReceiverWithoutThis => "a parameter with a `.` in its name must end in `this`",
+            Self::ReceiverNotFirst => "`this` can only be the first parameter of a method",
             Self::ModifierOfComponent => "a component of a record has no modifiers",
             Self::VariableArityNotLast => "only the last one can have a `...`",
             Self::ModifiersAlone => "a file cannot hold modifiers and nothing that they belong to",
@@ -243,6 +286,14 @@ mod tests {
                 "expected an expression",
             ),
             (
+                expected(Expected::Initializer, None),
+                "expected a value for the variable",
+            ),
+            (
+                expected(Expected::MethodBody, None),
+                "expected a body or `;`",
+            ),
+            (
                 expected(Expected::EnumConstant, None),
                 "expected a constant of the enum",
             ),
@@ -258,6 +309,46 @@ mod tests {
             (
                 Rule::PermitsWithoutSealed,
                 "only a sealed class or interface has `permits`",
+            ),
+            (
+                Rule::MethodWithoutType,
+                "a method needs a return type, and a constructor has the name of its class",
+            ),
+            (
+                Rule::InstanceFieldInRecord,
+                "a field declared in a record must be static",
+            ),
+            (
+                Rule::InitializerInRecord,
+                "a record can only have static initializers",
+            ),
+            (
+                Rule::InitializerInInterface,
+                "an interface cannot have an initializer",
+            ),
+            (
+                Rule::ModifierOfInitializer,
+                "an initializer has no modifier but `static`",
+            ),
+            (
+                Rule::ModifierOfParameter,
+                "a parameter has no modifier but `final`",
+            ),
+            (
+                Rule::VariableArityWithBrackets,
+                "a parameter with a `...` cannot have brackets after its name",
+            ),
+            (
+                Rule::ReceiverAsArray,
+                "`this` cannot be an array as a parameter",
+            ),
+            (
+                Rule::ReceiverNotFirst,
+                "`this` can only be the first parameter of a method",
+            ),
+            (
+                Rule::ReceiverWithoutThis,
+                "a parameter with a `.` in its name must end in `this`",
             ),
             (
                 Rule::ModifierOfComponent,

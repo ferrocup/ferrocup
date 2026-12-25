@@ -48,6 +48,7 @@ const NESTED: &[[&str; 5]] = &[
     ["", "class A { ", "", "}", ""],
     ["", "enum A { B { ", "", "} }", ""],
     ["class A extends B", "<C", "", ">", " {}"],
+    ["class A { int[] a = ", "{", "", "}", "; }"],
 ];
 
 #[test]
@@ -94,6 +95,13 @@ fn long_code_is_not_deep() {
             ["enum A { B", ", B(1)", "}"],
             ["enum A { B(1", ", 1", ") }"],
             ["record A(int b", ", int b", ") {}"],
+            ["class A { ", "int a; {} void b() {} ", "}"],
+            ["class A { int a", ", b = 1", "; }"],
+            ["class A { int a", " @B []", "; }"],
+            ["class A { int[] a = {1", ", 1", "}; }"],
+            ["class A { void a(int b", ", int b", ") {} }"],
+            ["class A { void a(A b", ".b", ".this) {} }"],
+            ["class A { void a() throws B", ", B", " {} }"],
         ] {
             let of = |count: usize| parsed(&format!("{before}{}{after}", repeated.repeat(count)));
             let long = of(100_000);

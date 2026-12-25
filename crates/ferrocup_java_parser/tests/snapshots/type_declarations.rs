@@ -190,6 +190,7 @@ fn a_header_that_has_too_much() {
             "record A(int b[]) {}",
             "record A(int... b, int c) {}",
             "record A(void @B ... c) {}",
+            "record A(A b.c, A this) {}",
             "record A(int b = 1) {}",
         ],
         &expect![[r#"
@@ -248,6 +249,10 @@ fn a_header_that_has_too_much() {
               RecordDecl(RecordKw:record A RecordHeader(( RecordComponent(VoidType(void)) RecordComponent(Modifiers(Annotation(@ Name(B))) VariableArity(...) c) )) ClassBody({ }))
               13..13: expected a name
               16..16: expected a type
+            record A(A b.c, A this) {}
+              RecordDecl(RecordKw:record A RecordHeader(( RecordComponent(ClassType(ClassTypePart(A)) Error(b . c)) , RecordComponent(ClassType(ClassTypePart(A)) Error(this)) )) ClassBody({ }))
+              11..12: a parameter with a `.` in its name must end in `this`
+              18..22: `this` can only be the first parameter of a method
             record A(int b = 1) {}
               RecordDecl(RecordKw:record A RecordHeader(( RecordComponent(PrimitiveType(int) b) Error(= 1) )) ClassBody({ }))
               15..16: expected `)`, found `=`
@@ -316,8 +321,8 @@ fn a_body_that_is_wrong() {
               8..8: expected a constant of the enum
               10..10: expected a constant of the enum
             enum A { B; C }
-              EnumDecl(enum A EnumBody({ EnumConstant(B) ; Error(C) }))
-              12..13: expected a declaration, found a name
+              EnumDecl(enum A EnumBody({ EnumConstant(B) ; FieldDecl(ClassType(ClassTypePart(C))) }))
+              13..13: expected a name
             enum A { @B }
               EnumDecl(enum A EnumBody({ EnumConstant(Modifiers(Annotation(@ Name(B)))) }))
               11..11: expected a name

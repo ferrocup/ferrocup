@@ -1,0 +1,114 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error parameter-with-variable-arity-and-brackets.java
+E 25 25 25 compiler.err.varargs.and.old.array.syntax
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 20 INT
+T 20 23 ELLIPSIS
+T 24 25 IDENTIFIER
+T 25 26 LBRACKET
+T 26 27 RBRACKET
+T 27 28 RPAREN
+T 29 30 LBRACE
+T 30 31 RBRACE
+T 32 33 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error parameter-with-variable-arity-and-brackets.java
+E 25 25 25 compiler.err.varargs.and.old.array.syntax
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 20 INT
+T 20 23 ELLIPSIS
+T 24 25 IDENTIFIER
+T 25 26 LBRACKET
+T 26 27 RBRACKET
+T 27 28 RPAREN
+T 29 30 LBRACE
+T 30 31 RBRACE
+T 32 33 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error parameter-with-variable-arity-and-brackets.java
+E 25 25 25 compiler.err.varargs.and.old.array.syntax
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 20 INT
+T 20 23 ELLIPSIS
+T 24 25 IDENTIFIER
+T 25 26 LBRACKET
+T 26 27 RBRACKET
+T 27 28 RPAREN
+T 29 30 LBRACE
+T 30 31 RBRACE
+T 32 33 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error parameter-with-variable-arity-and-brackets.java
+E 25 25 25 compiler.err.varargs.and.old.array.syntax
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 20 INT
+T 20 23 ELLIPSIS
+T 24 25 IDENTIFIER
+T 25 26 LBRACKET
+T 26 27 RBRACKET
+T 27 28 RPAREN
+T 29 30 LBRACE
+T 30 31 RBRACE
+T 32 33 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error parameter-with-variable-arity-and-brackets.java
+E 25 25 25 compiler.err.varargs.and.old.array.syntax
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 20 INT
+T 20 23 ELLIPSIS
+T 24 25 IDENTIFIER
+T 25 26 LBRACKET
+T 26 27 RBRACKET
+T 27 28 RPAREN
+T 29 30 LBRACE
+T 30 31 RBRACE
+T 32 33 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error parameter-with-variable-arity-and-brackets.java
+E 25 25 25 compiler.err.varargs.and.old.array.syntax
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 20 INT
+T 20 23 ELLIPSIS
+T 24 25 IDENTIFIER
+T 25 26 LBRACKET
+T 26 27 RBRACKET
+T 27 28 RPAREN
+T 29 30 LBRACE
+T 30 31 RBRACE
+T 32 33 RBRACE

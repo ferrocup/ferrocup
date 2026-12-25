@@ -8,9 +8,10 @@
 //! - What repeats at one level is a loop, and not a function that calls itself.
 
 use std::iter::Peekable;
+use std::sync::Arc;
 use std::vec::IntoIter;
 
-use ferrocup_java_lexer::{LexErrorKind, Lexed};
+use ferrocup_java_lexer::{LexErrorKind, Lexed, name_text};
 use ferrocup_java_syntax::{SyntaxKind, TokenSet};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextRange};
@@ -21,6 +22,7 @@ use crate::tokens::Tokens;
 use crate::{Construct, NESTING_LIMIT};
 
 pub(crate) struct Parser {
+    text: Arc<SourceText>,
     tokens: Tokens,
     version: JavaVersion,
     events: Vec<Event>,
@@ -31,6 +33,8 @@ pub(crate) struct Parser {
     lex_errors: Peekable<IntoIter<TextRange>>,
     /// The end of the last token that was read.
     previous_end: Offset,
+    /// Its kind.
+    previous: Option<SyntaxKind>,
     /// For each open node, how many levels its tallest finished child has.
     open: Vec<usize>,
     /// Whether an error was reported and no token was read in the ordinary way since. No other is
@@ -49,7 +53,7 @@ pub(crate) struct Output {
 }
 
 impl Parser {
-    pub(crate) fn new(text: &SourceText, lexed: &Lexed, version: JavaVersion) -> Self {
+    pub(crate) fn new(text: &Arc<SourceText>, lexed: &Lexed, version: JavaVersion) -> Self {
         let mut errors = Vec::new();
         let mut newer = Vec::new();
         let mut reported = Vec::new();
@@ -73,6 +77,7 @@ impl Parser {
         }
         errors.extend(escaped_ctrl_z(text, lexed, version));
         Self {
+            text: Arc::clone(text),
             tokens: Tokens::new(text, lexed, version),
             version,
             events: Vec::new(),
@@ -80,6 +85,7 @@ impl Parser {
             newer,
             lex_errors: reported.into_iter().peekable(),
             previous_end: Offset::default(),
+            previous: None,
             open: Vec::new(),
             recovering: false,
             is_stopped: false,
@@ -130,6 +136,17 @@ impl Parser {
     /// Whether the next token has one of some kinds. A contextual keyword is an `Identifier` here.
     pub(crate) fn at_set(&self, set: TokenSet) -> bool {
         set.contains(self.tokens.kind(0))
+    }
+
+    /// Whether the last token that was read has a kind.
+    pub(crate) fn is_after(&self, kind: SyntaxKind) -> bool {
+        self.previous == Some(kind)
+    }
+
+    /// The name that the next token spells, for comparing it with another.
+    pub(crate) fn name(&self) -> String {
+        let written = self.text.as_str().get(self.range().to_usize());
+        name_text(written.unwrap_or_default(), self.version).into_owned()
     }
 
     /// How many tokens were read.
@@ -192,6 +209,7 @@ impl Parser {
 
     fn read(&mut self, kind: SyntaxKind) {
         self.previous_end = self.tokens.range().end();
+        self.previous = Some(kind);
         self.events.push(Event::Token(kind));
         self.tokens.advance();
         while self
@@ -345,13 +363,15 @@ impl Parser {
     /// Reports a construct that the file's version does not have, unless it was reported before. The
     /// next token is the one that shows it.
     pub(crate) fn needs_version(&mut self, construct: Construct) {
+        self.needs_version_at(self.range(), construct);
+    }
+
+    /// Like [`Parser::needs_version`], for a construct that a token shows which was read already.
+    pub(crate) fn needs_version_at(&mut self, range: TextRange, construct: Construct) {
         let version = construct.first_version();
         if self.version < version
             && !self.newer.contains(&construct)
-            && self.report(
-                self.range(),
-                SyntaxErrorKind::NeedsVersion { construct, version },
-            )
+            && self.report(range, SyntaxErrorKind::NeedsVersion { construct, version })
         {
             self.newer.push(construct);
         }

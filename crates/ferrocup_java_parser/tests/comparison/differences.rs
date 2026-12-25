@@ -27,6 +27,17 @@ pub(crate) enum Difference {
     /// javac's parser takes type arguments after an array type, as in `A[]<B>`. No production has them
     /// there (JLS 10.1).
     ArgumentsOfAnArray,
+    /// javac's parser takes some parameters with a `.` in their name that do not end in their only
+    /// `this`, and no production has them (JLS 8.4). The javac of Java 8 to 10 takes `A b.c` as the
+    /// first one, that of Java 11 to 27 takes it as a later one, and as a component of a record, and each
+    /// takes `A b.this.c.this`.
+    ReceiverWithoutThis,
+    /// The parser of javac 8 takes a `private` method in an interface, which is new in Java 9 (JEP
+    /// 213). The maintainer decided that Ferrocup reports what a file's text shows.
+    PrivateInterfaceMethod,
+    /// The javac of Java 8 to 15 finds a `static` member of an inner class only after parsing (JLS
+    /// 8.1.3, JEP 395). The maintainer decided the same.
+    StaticMemberOfInnerClass,
 }
 
 /// An input that shows a difference, the versions whose answers show it, and how often each does.
@@ -40,6 +51,9 @@ impl Difference {
         Self::ModifiersAlone,
         Self::MemberOfNoClass,
         Self::ArgumentsOfAnArray,
+        Self::ReceiverWithoutThis,
+        Self::PrivateInterfaceMethod,
+        Self::StaticMemberOfInnerClass,
     ];
 
     /// What a report calls it.
@@ -51,6 +65,9 @@ impl Difference {
             Self::ModifiersAlone => "modifiers-alone",
             Self::MemberOfNoClass => "member-of-no-class",
             Self::ArgumentsOfAnArray => "arguments-of-an-array",
+            Self::ReceiverWithoutThis => "receiver-without-this",
+            Self::PrivateInterfaceMethod => "private-method-of-an-interface",
+            Self::StaticMemberOfInnerClass => "static-member-of-an-inner-class",
         }
     }
 
@@ -79,6 +96,14 @@ impl Difference {
             Self::ModifiersAlone => &[("modifiers-alone", 8..=27, 1)],
             Self::MemberOfNoClass => &[("member-of-no-class", 8..=27, 2)],
             Self::ArgumentsOfAnArray => &[("arguments-of-an-array", 8..=27, 1)],
+            Self::ReceiverWithoutThis => &[
+                ("receiver-without-this", 8..=10, 1),
+                ("later-parameter-with-a-dot", 11..=27, 1),
+                ("receiver-with-this-twice", 8..=27, 1),
+                ("component-with-a-dot", 16..=27, 1),
+            ],
+            Self::PrivateInterfaceMethod => &[("private-method-of-an-interface", 8..=8, 1)],
+            Self::StaticMemberOfInnerClass => &[("static-member-of-an-inner-class", 8..=15, 1)],
         }
     }
 }

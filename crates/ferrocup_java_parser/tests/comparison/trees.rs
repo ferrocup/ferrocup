@@ -4,13 +4,14 @@
 
 use ferrocup_java_lexer::units;
 use ferrocup_java_syntax::ast::{
-    Annotation, AnnotationArgument, AnnotationArguments, Arguments, ClassBody, ClassTypePart,
-    CompilationUnit, Dimension, ElementValue, EnumBody, EnumConstant, Expr, ExtendsClause,
-    ImplementsClause, ImportDecl, LiteralExpr, Member, Modifiers, Name, PackageDecl, PermitsClause,
-    PrimitiveType, RecordComponent, RecordHeader, Type, TypeArgument, TypeArguments, TypeBound,
-    TypeDecl, TypeParameter, TypeParameters, TypedNode as _, VariableArity, Wildcard,
+    Annotation, AnnotationArgument, AnnotationArguments, Arguments, Block, ClassBody,
+    ClassTypePart, CompilationUnit, DefaultValue, Dimension, ElementValue, EnumBody, EnumConstant,
+    Expr, ExtendsClause, FieldDecl, ImplementsClause, ImportDecl, LiteralExpr, Member, MethodDecl,
+    Modifiers, Name, PackageDecl, Parameters, PermitsClause, PrimitiveType, RecordComponent,
+    RecordDecl, RecordHeader, ThrowsClause, Type, TypeArgument, TypeArguments, TypeBound, TypeDecl,
+    TypeParameter, TypeParameters, TypedNode as _, VariableArity, VariableInitializer, Wildcard,
 };
-use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxToken, SyntaxTree};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
@@ -216,10 +217,7 @@ impl Writer<'_> {
 
     fn header(&mut self, header: &Header<'_>) {
         self.modifiers(header.modifiers, header.at);
-        let parameters = header.parameters.into_iter();
-        for parameter in parameters.flat_map(TypeParameters::type_parameters) {
-            self.type_parameter(parameter);
-        }
+        self.type_parameters(header.parameters);
         for extended in header.extends.into_iter().flat_map(ExtendsClause::types) {
             self.type_(extended);
         }
@@ -256,6 +254,217 @@ impl Writer<'_> {
     fn member(&mut self, member: Member<'_>) {
         match member {
             Member::TypeDecl(declaration) => self.declaration(declaration),
+            Member::FieldDecl(field) => self.field(field),
+            Member::MethodDecl(method) => self.method(method),
+            Member::ConstructorDecl(constructor) => {
+                self.tree("METHOD", constructor.syntax().range(), |writer| {
+                    let parameters = constructor.type_parameters();
+                    writer.method_modifiers(constructor.modifiers(), parameters, &[]);
+                    writer.type_parameters(parameters);
+                    writer.parameters(constructor.parameters());
+                    writer.throws(constructor.throws_clause());
+                    writer.block(constructor.block());
+                    writer.default_value(constructor.default_value());
+                });
+            }
+            Member::CompactConstructorDecl(constructor) => {
+                self.tree("METHOD", constructor.syntax().range(), |writer| {
+                    let parameters = constructor.type_parameters();
+                    writer.method_modifiers(constructor.modifiers(), parameters, &[]);
+                    writer.type_parameters(parameters);
+                    let record = constructor.syntax().parent().and_then(SyntaxNode::parent);
+                    let header = record
+                        .and_then(RecordDecl::cast)
+                        .and_then(RecordDecl::record_header);
+                    for component in header.into_iter().flat_map(RecordHeader::record_components) {
+                        writer.copied_component(component);
+                    }
+                    writer.block(constructor.block());
+                });
+            }
+            // The `static` before the block has no tree of its own.
+            Member::Initializer(initializer) => {
+                self.tree("BLOCK", initializer.syntax().range(), |_| {});
+            }
+        }
+    }
+
+    /// The parameter that javac makes for a component of a record in a constructor without a header. It
+    /// has the places of the component, but for where it ends.
+    fn copied_component(&mut self, component: RecordComponent<'_>) {
+        let first = self.records.len();
+        self.component(component);
+        // Up to JDK 26 what is inside it has its ends.
+        let without_ends = if self.version >= JavaVersion::JAVA_27 {
+            self.records.len()
+        } else {
+            first + 1
+        };
+        for copied in &mut self.records[first..without_ends] {
+            copied.end = None;
+        }
+    }
+
+    /// `int a, b = 1;`: a variable for each, from the start of the declaration to the `,` or the `;`
+    /// after it, with the modifiers and the type of the whole declaration.
+    fn field(&mut self, field: FieldDecl<'_>) {
+        let declared = field.declared_type().expect("a field has a type");
+        let start = field.syntax().range().start();
+        let ends: Vec<_> = field
+            .syntax()
+            .children_with_tokens()
+            .filter(|child| matches!(child.kind(), SyntaxKind::Comma | SyntaxKind::Semi))
+            .map(|child| child.range().end())
+            .collect();
+        let variables: Vec<_> = field.variable_declarators().collect();
+        assert_eq!(ends.len(), variables.len());
+        for (variable, end) in variables.into_iter().zip(ends) {
+            let range = TextRange::new(start, end).expect("a field has an order");
+            self.tree("VARIABLE", range, |writer| {
+                writer.modifiers(field.modifiers(), None);
+                writer.type_of_variable(declared, variable.dimensions().collect());
+                if let Some(initializer) = variable.initializer() {
+                    writer.initializer(initializer);
+                }
+            });
+        }
+    }
+
+    /// The type of a field. javac takes a word such as `var` before brackets with an annotation for
+    /// a type that is inferred, where it does not refuse it.
+    fn type_of_variable(&mut self, type_: Type<'_>, dimensions: Vec<Dimension<'_>>) {
+        let word = type_.syntax().first_token();
+        let first = match (word.kind(), word.text()) {
+            (SyntaxKind::Identifier, "var") => JavaVersion::JAVA_10,
+            (SyntaxKind::Identifier, "yield") => JavaVersion::JAVA_14,
+            (SyntaxKind::Identifier, "record") => JavaVersion::JAVA_16,
+            _ => return self.type_with(type_, None, dimensions),
+        };
+        let is_alone = match type_ {
+            Type::ArrayType(array) => matches!(array.element(), Some(Type::ClassType(class))
+                if class.syntax().last_token() == word),
+            _ => false,
+        };
+        if !is_alone || self.version < first {
+            self.type_with(type_, None, dimensions);
+        } else if self.version >= JavaVersion::JAVA_27 {
+            let range = type_.syntax().range();
+            let end = dimensions
+                .last()
+                .map_or(range.end(), |last| last.syntax().range().end());
+            let range = TextRange::new(range.start(), end).expect("the brackets are after it");
+            self.tree("VAR_TYPE", range, |_| {});
+        }
+    }
+
+    fn initializer(&mut self, initializer: VariableInitializer<'_>) {
+        match initializer {
+            VariableInitializer::Expr(expression) => self.expression(expression),
+            VariableInitializer::ArrayInitializer(array) => {
+                self.tree("NEW_ARRAY", array.syntax().range(), |writer| {
+                    for value in array.values() {
+                        writer.initializer(value);
+                    }
+                });
+            }
+        }
+    }
+
+    fn method(&mut self, method: MethodDecl<'_>) {
+        self.tree("METHOD", method.syntax().range(), |writer| {
+            let parameters = method.type_parameters();
+            let annotations: Vec<_> = method.annotations().collect();
+            writer.method_modifiers(method.modifiers(), parameters, &annotations);
+            let returned = method.return_type().expect("a method has a type");
+            writer.type_with(returned, None, method.dimensions().collect());
+            writer.type_parameters(parameters);
+            writer.parameters(method.parameters());
+            writer.throws(method.throws_clause());
+            writer.block(method.block());
+            writer.default_value(method.default_value());
+        });
+    }
+
+    fn default_value(&mut self, default: Option<DefaultValue<'_>>) {
+        if let Some(default) = default {
+            self.element_value(default.value().expect("a default has a value"));
+        }
+    }
+
+    /// The modifiers of a method, with the annotations after its type parameters. A method that has no
+    /// modifiers before its type parameters has an empty range for them where it starts.
+    fn method_modifiers(
+        &mut self,
+        modifiers: Option<Modifiers<'_>>,
+        parameters: Option<TypeParameters<'_>>,
+        annotations: &[Annotation<'_>],
+    ) {
+        let (None, Some(parameters)) = (modifiers, parameters) else {
+            self.modifiers(modifiers, None);
+            self.depth += 1;
+            for annotation in annotations {
+                self.annotation(*annotation);
+            }
+            self.depth -= 1;
+            return;
+        };
+        let (start, _) = self.range(parameters.syntax().range());
+        self.tree_at("MODIFIERS", Some(start), Some(start), |writer| {
+            for annotation in annotations {
+                writer.annotation(*annotation);
+            }
+        });
+    }
+
+    fn type_parameters(&mut self, parameters: Option<TypeParameters<'_>>) {
+        let parameters = parameters.into_iter();
+        for parameter in parameters.flat_map(TypeParameters::type_parameters) {
+            self.type_parameter(parameter);
+        }
+    }
+
+    /// The parameters of a method, with the receiver after the others.
+    fn parameters(&mut self, parameters: Option<Parameters<'_>>) {
+        let parameters = parameters.expect("a method has parameters");
+        for parameter in parameters.parameters() {
+            self.tree("VARIABLE", parameter.syntax().range(), |writer| {
+                writer.modifiers(parameter.modifiers(), None);
+                let declared = parameter.declared_type().expect("a parameter has a type");
+                let dimensions = parameter.dimensions().collect();
+                writer.type_with(declared, parameter.variable_arity(), dimensions);
+            });
+        }
+        let Some(receiver) = parameters.receiver_parameter() else {
+            return;
+        };
+        self.tree("VARIABLE", receiver.syntax().range(), |writer| {
+            writer.modifiers(receiver.modifiers(), None);
+            writer.type_(receiver.declared_type().expect("a receiver has a type"));
+            let this = receiver.syntax().last_token().range();
+            let Some(name) = receiver.name() else {
+                writer.tree("IDENTIFIER", this, |_| {});
+                return;
+            };
+            let range = TextRange::new(name.syntax().range().start(), this.end());
+            writer.tree(
+                "MEMBER_SELECT",
+                range.expect("a name is before it"),
+                |writer| {
+                    writer.name(name);
+                },
+            );
+        });
+    }
+
+    fn throws(&mut self, throws: Option<ThrowsClause<'_>>) {
+        for thrown in throws.into_iter().flat_map(ThrowsClause::types) {
+            self.class_type(&thrown.parts().collect::<Vec<_>>());
+        }
+    }
+
+    fn block(&mut self, block: Option<Block<'_>>) {
+        if let Some(block) = block {
+            self.tree("BLOCK", block.syntax().range(), |_| {});
         }
     }
 
@@ -276,7 +485,8 @@ impl Writer<'_> {
         self.tree("VARIABLE", component.syntax().range(), |writer| {
             writer.modifiers(component.modifiers(), None);
             let declared = component.declared_type().expect("a component has a type");
-            writer.variable_type(declared, component.variable_arity());
+            let dimensions = component.dimensions().collect();
+            writer.type_with(declared, component.variable_arity(), dimensions);
         });
     }
 
@@ -340,6 +550,27 @@ impl Writer<'_> {
 
     fn type_(&mut self, type_: Type<'_>) {
         self.variable_type(type_, None);
+    }
+
+    /// The type of a variable or of a method that has more brackets after its name. Those are outside
+    /// the ones of the type.
+    fn type_with(
+        &mut self,
+        type_: Type<'_>,
+        arity: Option<VariableArity<'_>>,
+        dimensions: Vec<Dimension<'_>>,
+    ) {
+        let Some(last) = dimensions.last() else {
+            self.variable_type(type_, arity);
+            return;
+        };
+        let range = TextRange::new(type_.syntax().range().start(), last.syntax().range().end())
+            .expect("the brackets are after the type");
+        let layers: Vec<Vec<_>> = dimensions
+            .into_iter()
+            .map(|dimension| dimension.annotations().collect())
+            .collect();
+        self.array(range, &layers, |writer| writer.variable_type(type_, arity));
     }
 
     /// The type of a variable, for which a `...` is one more pair of brackets inside all others.

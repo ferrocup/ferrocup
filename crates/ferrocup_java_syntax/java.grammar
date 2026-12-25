@@ -437,8 +437,59 @@ node PermitsClause = 'permits' Name (',' Name)*
 /// What is between the braces of a class, an interface or a record (JLS 8.1.7 and 9.1.5).
 node ClassBody = '{' (Member | ';')* '}'
 
-/// A declaration in the body of a class or of an interface (JLS 8.1.7).
-enum Member = TypeDecl
+/// A declaration in the body of a class or of an interface (JLS 8.1.7 and 9.1.5).
+enum Member =
+    TypeDecl | FieldDecl | MethodDecl | ConstructorDecl | CompactConstructorDecl | Initializer
+
+/// `final int a, b = 1;` (JLS 8.3).
+node FieldDecl = Modifiers? declared_type:Type VariableDeclarator (',' VariableDeclarator)* ';'
+
+/// `a`, `b[]` or `c = 1` in a declaration of variables (JLS 8.3).
+node VariableDeclarator = name:NamePart Dimension* ('=' initializer:VariableInitializer)?
+
+/// What a variable starts with (JLS 8.3).
+enum VariableInitializer = Expr | ArrayInitializer
+
+/// `{1, {2}}` as the value of an array (JLS 10.6).
+node ArrayInitializer =
+    '{' (values:VariableInitializer (',' values:VariableInitializer)*)? ','? '}'
+
+/// `int a(int b) throws C {}` (JLS 8.4). javac's parser takes a default value in any class, and
+/// refuses it later.
+node MethodDecl =
+    Modifiers? TypeParameters? Annotation* return_type:Type name:NamePart Parameters Dimension*
+    ThrowsClause? (Block | DefaultValue? ';')
+
+/// `default 1`, the value of an element of an annotation that leaves it out (JLS 9.6.2).
+node DefaultValue = 'default' value:ElementValue
+
+/// `A(int b) {}` in a class `A` (JLS 8.8). javac's parser takes one without a body, and a default
+/// value, and refuses both later.
+node ConstructorDecl =
+    Modifiers? TypeParameters? name:NamePart Parameters ThrowsClause? (Block | DefaultValue? ';')
+
+/// `A {}` in a record `A` (JLS 8.10.4.2). javac's parser takes type parameters here, and refuses them
+/// later.
+node CompactConstructorDecl = Modifiers? TypeParameters? name:NamePart Block
+
+/// `{}` or `static {}` in a class (JLS 8.6 and 8.7). `static` is its one modifier.
+node Initializer = Modifiers? Block
+
+/// `(A this, int b)` (JLS 8.4.1).
+node Parameters = '(' ((ReceiverParameter | Parameter) (',' Parameter)*)? ')'
+
+/// `final int a`, `A... b` or `int c[]` (JLS 8.4.1).
+node Parameter = Modifiers? declared_type:Type VariableArity? name:NamePart Dimension*
+
+/// `A this` or `A A.this`, the object that a method is called on (JLS 8.4). javac's parser takes a
+/// name with dots before `.this`, and refuses it later.
+node ReceiverParameter = Modifiers? declared_type:Type (Name '.')? 'this'
+
+/// `throws A, B` (JLS 8.4.6).
+node ThrowsClause = 'throws' types:ClassType (',' types:ClassType)*
+
+/// `{}` as the body of a method, a constructor or an initializer (JLS 14.2).
+node Block = '{' '}'
 
 /// `{ A, B; class C {} }` (JLS 8.9.1).
 node EnumBody = '{' (EnumConstant (',' EnumConstant)*)? ','? (';' (Member | ';')*)? '}'
@@ -449,8 +500,9 @@ node EnumConstant = Modifiers? name:NamePart Arguments? ClassBody?
 /// `(int a, B... c)` after the name of a record (JLS 8.10.1).
 node RecordHeader = '(' (RecordComponent (',' RecordComponent)*)? ')'
 
-/// `@A int b` in the header of a record (JLS 8.10.1).
-node RecordComponent = Modifiers? declared_type:Type VariableArity? name:NamePart
+/// `@A int b` in the header of a record (JLS 8.10.1). javac's parser takes brackets after the name when
+/// they have an annotation.
+node RecordComponent = Modifiers? declared_type:Type VariableArity? name:NamePart Dimension*
 
 /// `...`, with any annotations before it (JLS 8.4.1 and 8.10.1).
 node VariableArity = Annotation* '...'

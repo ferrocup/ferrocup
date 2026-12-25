@@ -461,6 +461,49 @@ pub enum SyntaxKind {
     /// What is between the braces of a class, an interface or a record (JLS 8.1.7 and 9.1.5).
     ClassBody,
 
+    /// `final int a, b = 1;` (JLS 8.3).
+    FieldDecl,
+
+    /// `a`, `b[]` or `c = 1` in a declaration of variables (JLS 8.3).
+    VariableDeclarator,
+
+    /// `{1, {2}}` as the value of an array (JLS 10.6).
+    ArrayInitializer,
+
+    /// `int a(int b) throws C {}` (JLS 8.4). javac's parser takes a default value in any class, and
+    /// refuses it later.
+    MethodDecl,
+
+    /// `default 1`, the value of an element of an annotation that leaves it out (JLS 9.6.2).
+    DefaultValue,
+
+    /// `A(int b) {}` in a class `A` (JLS 8.8). javac's parser takes one without a body, and a default
+    /// value, and refuses both later.
+    ConstructorDecl,
+
+    /// `A {}` in a record `A` (JLS 8.10.4.2). javac's parser takes type parameters here, and refuses them
+    /// later.
+    CompactConstructorDecl,
+
+    /// `{}` or `static {}` in a class (JLS 8.6 and 8.7). `static` is its one modifier.
+    Initializer,
+
+    /// `(A this, int b)` (JLS 8.4.1).
+    Parameters,
+
+    /// `final int a`, `A... b` or `int c[]` (JLS 8.4.1).
+    Parameter,
+
+    /// `A this` or `A A.this`, the object that a method is called on (JLS 8.4). javac's parser takes a
+    /// name with dots before `.this`, and refuses it later.
+    ReceiverParameter,
+
+    /// `throws A, B` (JLS 8.4.6).
+    ThrowsClause,
+
+    /// `{}` as the body of a method, a constructor or an initializer (JLS 14.2).
+    Block,
+
     /// `{ A, B; class C {} }` (JLS 8.9.1).
     EnumBody,
 
@@ -470,7 +513,8 @@ pub enum SyntaxKind {
     /// `(int a, B... c)` after the name of a record (JLS 8.10.1).
     RecordHeader,
 
-    /// `@A int b` in the header of a record (JLS 8.10.1).
+    /// `@A int b` in the header of a record (JLS 8.10.1). javac's parser takes brackets after the name when
+    /// they have an annotation.
     RecordComponent,
 
     /// `...`, with any annotations before it (JLS 8.4.1 and 8.10.1).
@@ -679,6 +723,19 @@ impl SyntaxKind {
         Self::ImplementsClause,
         Self::PermitsClause,
         Self::ClassBody,
+        Self::FieldDecl,
+        Self::VariableDeclarator,
+        Self::ArrayInitializer,
+        Self::MethodDecl,
+        Self::DefaultValue,
+        Self::ConstructorDecl,
+        Self::CompactConstructorDecl,
+        Self::Initializer,
+        Self::Parameters,
+        Self::Parameter,
+        Self::ReceiverParameter,
+        Self::ThrowsClause,
+        Self::Block,
         Self::EnumBody,
         Self::EnumConstant,
         Self::RecordHeader,
@@ -1141,9 +1198,124 @@ impl SyntaxKind {
                     | Self::EnumDecl
                     | Self::RecordDecl
                     | Self::AnnotationInterfaceDecl
+                    | Self::FieldDecl
+                    | Self::MethodDecl
+                    | Self::ConstructorDecl
+                    | Self::CompactConstructorDecl
+                    | Self::Initializer
                     | Self::Semi
                     | Self::RBrace
             ),
+            Self::FieldDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::VariableDeclarator
+                    | Self::Comma
+                    | Self::Semi
+            ),
+            Self::VariableDeclarator => matches!(
+                child,
+                Self::Identifier
+                    | Self::Underscore
+                    | Self::Dimension
+                    | Self::Eq
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ArrayInitializer
+            ),
+            Self::ArrayInitializer => matches!(
+                child,
+                Self::LBrace
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ArrayInitializer
+                    | Self::Comma
+                    | Self::RBrace
+            ),
+            Self::MethodDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::TypeParameters
+                    | Self::Annotation
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::Parameters
+                    | Self::Dimension
+                    | Self::ThrowsClause
+                    | Self::Block
+                    | Self::DefaultValue
+                    | Self::Semi
+            ),
+            Self::DefaultValue => matches!(
+                child,
+                Self::DefaultKw
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::Annotation
+                    | Self::ElementArray
+            ),
+            Self::ConstructorDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::TypeParameters
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::Parameters
+                    | Self::ThrowsClause
+                    | Self::Block
+                    | Self::DefaultValue
+                    | Self::Semi
+            ),
+            Self::CompactConstructorDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::TypeParameters
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::Block
+            ),
+            Self::Initializer => matches!(child, Self::Modifiers | Self::Block),
+            Self::Parameters => matches!(
+                child,
+                Self::LParen
+                    | Self::ReceiverParameter
+                    | Self::Parameter
+                    | Self::Comma
+                    | Self::RParen
+            ),
+            Self::Parameter | Self::RecordComponent => matches!(
+                child,
+                Self::Modifiers
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::VariableArity
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::Dimension
+            ),
+            Self::ReceiverParameter => matches!(
+                child,
+                Self::Modifiers
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Name
+                    | Self::Dot
+                    | Self::ThisKw
+            ),
+            Self::ThrowsClause => matches!(child, Self::ThrowsKw | Self::ClassType | Self::Comma),
+            Self::Block => matches!(child, Self::LBrace | Self::RBrace),
             Self::EnumBody => matches!(
                 child,
                 Self::LBrace
@@ -1155,6 +1327,11 @@ impl SyntaxKind {
                     | Self::EnumDecl
                     | Self::RecordDecl
                     | Self::AnnotationInterfaceDecl
+                    | Self::FieldDecl
+                    | Self::MethodDecl
+                    | Self::ConstructorDecl
+                    | Self::CompactConstructorDecl
+                    | Self::Initializer
                     | Self::RBrace
             ),
             Self::EnumConstant => matches!(
@@ -1168,17 +1345,6 @@ impl SyntaxKind {
             Self::RecordHeader => matches!(
                 child,
                 Self::LParen | Self::RecordComponent | Self::Comma | Self::RParen
-            ),
-            Self::RecordComponent => matches!(
-                child,
-                Self::Modifiers
-                    | Self::PrimitiveType
-                    | Self::VoidType
-                    | Self::ClassType
-                    | Self::ArrayType
-                    | Self::VariableArity
-                    | Self::Identifier
-                    | Self::Underscore
             ),
             Self::VariableArity => matches!(child, Self::Annotation | Self::Ellipsis),
             Self::PrimitiveType => matches!(

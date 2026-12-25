@@ -1,0 +1,103 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok field-of-type-yield.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 15 IDENTIFIER
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+T 19 20 RBRACE
+N 0 0 20 COMPILATION_UNIT
+N 1 0 20 CLASS
+N 2 - - MODIFIERS
+N 2 10 18 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 15 IDENTIFIER
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok field-of-type-yield.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 15 IDENTIFIER
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+T 19 20 RBRACE
+N 0 0 20 COMPILATION_UNIT
+N 1 0 20 CLASS
+N 2 - - MODIFIERS
+N 2 10 18 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 15 IDENTIFIER
+J 13.0.14+5-MTS Azul Systems, Inc.
+V 13
+F ok field-of-type-yield.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 15 IDENTIFIER
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+T 19 20 RBRACE
+N 0 0 20 COMPILATION_UNIT
+N 1 0 20 CLASS
+N 2 - - MODIFIERS
+N 2 10 18 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 15 IDENTIFIER
+J 14.0.2+12 Azul Systems, Inc.
+V 14
+F error field-of-type-yield.java
+E 10 15 10 compiler.err.restricted.type.not.allowed.here
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 15 IDENTIFIER
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+T 19 20 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error field-of-type-yield.java
+E 10 15 10 compiler.err.restricted.type.not.allowed.here
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 15 IDENTIFIER
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+T 19 20 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error field-of-type-yield.java
+E 10 15 10 compiler.err.restricted.type.not.allowed.here
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 15 IDENTIFIER
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+T 19 20 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error field-of-type-yield.java
+E 10 15 10 compiler.err.restricted.type.not.allowed.here
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 15 IDENTIFIER
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+T 19 20 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error field-of-type-yield.java
+E 10 15 10 compiler.err.restricted.type.not.allowed.here
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 15 IDENTIFIER
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+T 19 20 RBRACE

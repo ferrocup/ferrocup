@@ -27,7 +27,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ferrocup_java_lexer::{LexErrorKind, lex};
-use ferrocup_java_parser::{Rule, SyntaxError, SyntaxErrorKind, parse};
+use ferrocup_java_parser::{Construct, Rule, SyntaxError, SyntaxErrorKind, parse};
 use ferrocup_java_syntax::{SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
@@ -118,7 +118,7 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
         (true, None) => compare_accepted(&text, &parsed.tree, answer, &mut applied)?,
         (true, Some(_)) if parsed.errors.iter().all(|error| listed(error).is_some()) => {
             applied.extend(parsed.errors.iter().filter_map(listed));
-            compare_listed(&text, answer, &mut applied)?;
+            compare_listed(&text, &parsed.tree, answer, &mut applied)?;
         }
         (true, Some(error)) => {
             let before = text_before_ctrl_z(&text, error, answer.version)
@@ -161,17 +161,29 @@ fn listed(error: &SyntaxError) -> Option<Difference> {
         SyntaxErrorKind::Invalid(Rule::ModifiersAlone) => Some(Difference::ModifiersAlone),
         SyntaxErrorKind::Invalid(Rule::MemberOfNoClass) => Some(Difference::MemberOfNoClass),
         SyntaxErrorKind::Invalid(Rule::ArgumentsOfAnArray) => Some(Difference::ArgumentsOfAnArray),
+        SyntaxErrorKind::Invalid(Rule::ReceiverWithoutThis) => {
+            Some(Difference::ReceiverWithoutThis)
+        }
+        SyntaxErrorKind::NeedsVersion { construct, .. } => match construct {
+            Construct::PrivateInterfaceMethod => Some(Difference::PrivateInterfaceMethod),
+            Construct::StaticMemberOfInnerClass => Some(Difference::StaticMemberOfInnerClass),
+            _ => None,
+        },
         _ => None,
     }
 }
 
-/// Compares the tokens of a text that only javac accepts. Ferrocup's tree has an error where javac's
-/// has what the difference is about, so the trees are not compared.
+/// Compares a text that only javac accepts. Where Ferrocup's tree has an error in place of what the
+/// difference is about, only the tokens are compared.
 fn compare_listed(
     text: &SourceText,
+    tree: &SyntaxTree,
     answer: &Answer<'_>,
     applied: &mut Vec<Difference>,
 ) -> Result<(), String> {
+    if !tree.has_errors() {
+        return compare_accepted(text, tree, answer, applied);
+    }
     let lexed = lex(text, answer.version);
     let given = tokens::in_javac_terms(text, &lexed, answer.version);
     compare_tokens(text, answer.version, &given, &answer.tokens, applied)?;

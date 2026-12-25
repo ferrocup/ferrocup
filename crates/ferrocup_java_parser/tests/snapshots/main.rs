@@ -9,6 +9,7 @@
     reason = "expect-test writes a snapshot like this"
 )]
 
+mod members;
 mod type_declarations;
 
 use std::fmt::Write as _;
@@ -446,6 +447,8 @@ fn uses(construct: Construct) -> &'static str {
     match construct {
         Construct::TextBlock => "\"\"\"\na\"\"\"",
         Construct::SpaceEscape => "\"\\s\"",
+        Construct::PrivateInterfaceMethod => "interface A { private void b() {} }",
+        Construct::StaticMemberOfInnerClass => "class A { class B { static void c() {} } }",
         Construct::Record => "record A() {}",
         Construct::SealedClass => "sealed class A permits B {}",
         Construct::ModuleImport => "import module a;",

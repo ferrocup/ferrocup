@@ -1,0 +1,78 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error compact-constructor-of-another-name.java
+E - 7 0 compiler.err.expected3
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 11 12 LBRACE
+T 13 14 IDENTIFIER
+T 15 16 LBRACE
+T 16 17 RBRACE
+T 18 19 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error compact-constructor-of-another-name.java
+E - 7 0 compiler.err.expected3
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 11 12 LBRACE
+T 13 14 IDENTIFIER
+T 15 16 LBRACE
+T 16 17 RBRACE
+T 18 19 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error compact-constructor-of-another-name.java
+E 13 13 13 compiler.err.invalid.meth.decl.ret.type.req
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 11 12 LBRACE
+T 13 14 IDENTIFIER
+T 15 16 LBRACE
+T 16 17 RBRACE
+T 18 19 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error compact-constructor-of-another-name.java
+E 13 13 13 compiler.err.invalid.meth.decl.ret.type.req
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 11 12 LBRACE
+T 13 14 IDENTIFIER
+T 15 16 LBRACE
+T 16 17 RBRACE
+T 18 19 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error compact-constructor-of-another-name.java
+E 13 13 13 compiler.err.invalid.meth.decl.ret.type.req
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 11 12 LBRACE
+T 13 14 IDENTIFIER
+T 15 16 LBRACE
+T 16 17 RBRACE
+T 18 19 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error compact-constructor-of-another-name.java
+E 13 13 13 compiler.err.invalid.meth.decl.ret.type.req
+T 0 6 IDENTIFIER
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 11 12 LBRACE
+T 13 14 IDENTIFIER
+T 15 16 LBRACE
+T 16 17 RBRACE
+T 18 19 RBRACE

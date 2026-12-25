@@ -1,0 +1,123 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error throws-type-arguments.java
+E 27 27 27 compiler.err.expected
+E 31 31 31 compiler.err.illegal.start.of.type
+E 32 33 32 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 RPAREN
+T 19 25 THROWS
+T 26 27 IDENTIFIER
+T 27 28 LT
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 31 32 LBRACE
+T 32 33 RBRACE
+T 34 35 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error throws-type-arguments.java
+E 27 27 27 compiler.err.expected
+E 31 31 31 compiler.err.illegal.start.of.type
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 RPAREN
+T 19 25 THROWS
+T 26 27 IDENTIFIER
+T 27 28 LT
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 31 32 LBRACE
+T 32 33 RBRACE
+T 34 35 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error throws-type-arguments.java
+E 27 27 27 compiler.err.expected
+E 31 31 31 compiler.err.illegal.start.of.type
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 RPAREN
+T 19 25 THROWS
+T 26 27 IDENTIFIER
+T 27 28 LT
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 31 32 LBRACE
+T 32 33 RBRACE
+T 34 35 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error throws-type-arguments.java
+E 27 27 27 compiler.err.expected
+E 31 31 31 compiler.err.illegal.start.of.type
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 RPAREN
+T 19 25 THROWS
+T 26 27 IDENTIFIER
+T 27 28 LT
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 31 32 LBRACE
+T 32 33 RBRACE
+T 34 35 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error throws-type-arguments.java
+E 27 27 27 compiler.err.expected2
+E 31 31 31 compiler.err.illegal.start.of.expr
+E 35 35 35 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 RPAREN
+T 19 25 THROWS
+T 26 27 IDENTIFIER
+T 27 28 LT
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 31 32 LBRACE
+T 32 33 RBRACE
+T 34 35 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error throws-type-arguments.java
+E 27 27 27 compiler.err.expected2
+E 30 30 30 compiler.err.expected
+E 35 35 35 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 VOID
+T 15 16 IDENTIFIER
+T 16 17 LPAREN
+T 17 18 RPAREN
+T 19 25 THROWS
+T 26 27 IDENTIFIER
+T 27 28 LT
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 31 32 LBRACE
+T 32 33 RBRACE
+T 34 35 RBRACE

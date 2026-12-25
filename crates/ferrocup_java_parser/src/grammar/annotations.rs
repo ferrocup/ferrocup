@@ -84,12 +84,12 @@ fn annotation_argument(parser: &mut Parser) {
 }
 
 /// Whether the value of an element of an annotation starts at the next token.
-fn at_element_value(parser: &Parser) -> bool {
+pub(crate) fn at_element_value(parser: &Parser) -> bool {
     parser.at(SyntaxKind::LBrace) || at_annotation(parser, 0) || at_expression(parser)
 }
 
 /// An expression, an annotation, or several of them in braces (JLS 9.7.1).
-fn element_value(parser: &mut Parser) {
+pub(crate) fn element_value(parser: &mut Parser) {
     if parser.at(SyntaxKind::LBrace) {
         let node = parser.start();
         bracketed(

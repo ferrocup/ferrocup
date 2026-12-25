@@ -686,6 +686,530 @@ impl<'t> ClassBody<'t> {
     }
 }
 
+/// `final int a, b = 1;` (JLS 8.3).
+///
+/// ```text
+/// FieldDecl = Modifiers? declared_type:Type VariableDeclarator (',' VariableDeclarator)* ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FieldDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for FieldDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::FieldDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> FieldDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Type`] of the role `declared_type`.
+    pub fn declared_type(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`VariableDeclarator`] of the role `variable_declarators`.
+    pub fn variable_declarators(self) -> TypedNodes<'t, VariableDeclarator<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `a`, `b[]` or `c = 1` in a declaration of variables (JLS 8.3).
+///
+/// ```text
+/// VariableDeclarator = name:NamePart Dimension* ('=' initializer:VariableInitializer)?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VariableDeclarator<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for VariableDeclarator<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::VariableDeclarator
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> VariableDeclarator<'t> {
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// Each [`Dimension`] of the role `dimensions`.
+    pub fn dimensions(self) -> TypedNodes<'t, Dimension<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The [`VariableInitializer`] of the role `initializer`.
+    pub fn initializer(self) -> Option<VariableInitializer<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `{1, {2}}` as the value of an array (JLS 10.6).
+///
+/// ```text
+/// ArrayInitializer = '{' (values:VariableInitializer (',' values:VariableInitializer)*)? ','? '}'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ArrayInitializer<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ArrayInitializer<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ArrayInitializer
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ArrayInitializer<'t> {
+    /// Each [`VariableInitializer`] of the role `values`.
+    pub fn values(self) -> TypedNodes<'t, VariableInitializer<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `int a(int b) throws C {}` (JLS 8.4). javac's parser takes a default value in any class, and
+/// refuses it later.
+///
+/// ```text
+/// MethodDecl = Modifiers? TypeParameters? Annotation* return_type:Type name:NamePart Parameters Dimension* ThrowsClause? (Block | DefaultValue? ';')
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MethodDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for MethodDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::MethodDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> MethodDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`TypeParameters`] of the role `type_parameters`.
+    pub fn type_parameters(self) -> Option<TypeParameters<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The [`Type`] of the role `return_type`.
+    pub fn return_type(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`Parameters`] of the role `parameters`.
+    pub fn parameters(self) -> Option<Parameters<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`Dimension`] of the role `dimensions`.
+    pub fn dimensions(self) -> TypedNodes<'t, Dimension<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The [`ThrowsClause`] of the role `throws_clause`.
+    pub fn throws_clause(self) -> Option<ThrowsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Block`] of the role `block`.
+    pub fn block(self) -> Option<Block<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`DefaultValue`] of the role `default_value`.
+    pub fn default_value(self) -> Option<DefaultValue<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `default 1`, the value of an element of an annotation that leaves it out (JLS 9.6.2).
+///
+/// ```text
+/// DefaultValue = 'default' value:ElementValue
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DefaultValue<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for DefaultValue<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::DefaultValue
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> DefaultValue<'t> {
+    /// The [`ElementValue`] of the role `value`.
+    pub fn value(self) -> Option<ElementValue<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `A(int b) {}` in a class `A` (JLS 8.8). javac's parser takes one without a body, and a default
+/// value, and refuses both later.
+///
+/// ```text
+/// ConstructorDecl = Modifiers? TypeParameters? name:NamePart Parameters ThrowsClause? (Block | DefaultValue? ';')
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ConstructorDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ConstructorDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ConstructorDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ConstructorDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`TypeParameters`] of the role `type_parameters`.
+    pub fn type_parameters(self) -> Option<TypeParameters<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`Parameters`] of the role `parameters`.
+    pub fn parameters(self) -> Option<Parameters<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ThrowsClause`] of the role `throws_clause`.
+    pub fn throws_clause(self) -> Option<ThrowsClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Block`] of the role `block`.
+    pub fn block(self) -> Option<Block<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`DefaultValue`] of the role `default_value`.
+    pub fn default_value(self) -> Option<DefaultValue<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `A {}` in a record `A` (JLS 8.10.4.2). javac's parser takes type parameters here, and refuses them
+/// later.
+///
+/// ```text
+/// CompactConstructorDecl = Modifiers? TypeParameters? name:NamePart Block
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CompactConstructorDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for CompactConstructorDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::CompactConstructorDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> CompactConstructorDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`TypeParameters`] of the role `type_parameters`.
+    pub fn type_parameters(self) -> Option<TypeParameters<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`Block`] of the role `block`.
+    pub fn block(self) -> Option<Block<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `{}` or `static {}` in a class (JLS 8.6 and 8.7). `static` is its one modifier.
+///
+/// ```text
+/// Initializer = Modifiers? Block
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Initializer<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Initializer<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Initializer
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Initializer<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Block`] of the role `block`.
+    pub fn block(self) -> Option<Block<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `(A this, int b)` (JLS 8.4.1).
+///
+/// ```text
+/// Parameters = '(' ((ReceiverParameter | Parameter) (',' Parameter)*)? ')'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Parameters<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Parameters<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Parameters
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Parameters<'t> {
+    /// The [`ReceiverParameter`] of the role `receiver_parameter`.
+    pub fn receiver_parameter(self) -> Option<ReceiverParameter<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`Parameter`] of the role `parameters`.
+    pub fn parameters(self) -> TypedNodes<'t, Parameter<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `final int a`, `A... b` or `int c[]` (JLS 8.4.1).
+///
+/// ```text
+/// Parameter = Modifiers? declared_type:Type VariableArity? name:NamePart Dimension*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Parameter<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Parameter<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Parameter
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Parameter<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Type`] of the role `declared_type`.
+    pub fn declared_type(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`VariableArity`] of the role `variable_arity`.
+    pub fn variable_arity(self) -> Option<VariableArity<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// Each [`Dimension`] of the role `dimensions`.
+    pub fn dimensions(self) -> TypedNodes<'t, Dimension<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `A this` or `A A.this`, the object that a method is called on (JLS 8.4). javac's parser takes a
+/// name with dots before `.this`, and refuses it later.
+///
+/// ```text
+/// ReceiverParameter = Modifiers? declared_type:Type (Name '.')? 'this'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ReceiverParameter<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ReceiverParameter<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ReceiverParameter
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ReceiverParameter<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Type`] of the role `declared_type`.
+    pub fn declared_type(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Name`] of the role `name`.
+    pub fn name(self) -> Option<Name<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `throws A, B` (JLS 8.4.6).
+///
+/// ```text
+/// ThrowsClause = 'throws' types:ClassType (',' types:ClassType)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ThrowsClause<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ThrowsClause<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ThrowsClause
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ThrowsClause<'t> {
+    /// Each [`ClassType`] of the role `types`.
+    pub fn types(self) -> TypedNodes<'t, ClassType<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `{}` as the body of a method, a constructor or an initializer (JLS 14.2).
+///
+/// ```text
+/// Block = '{' '}'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Block<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Block<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Block
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
 /// `{ A, B; class C {} }` (JLS 8.9.1).
 ///
 /// ```text
@@ -793,10 +1317,11 @@ impl<'t> RecordHeader<'t> {
     }
 }
 
-/// `@A int b` in the header of a record (JLS 8.10.1).
+/// `@A int b` in the header of a record (JLS 8.10.1). javac's parser takes brackets after the name when
+/// they have an annotation.
 ///
 /// ```text
-/// RecordComponent = Modifiers? declared_type:Type VariableArity? name:NamePart
+/// RecordComponent = Modifiers? declared_type:Type VariableArity? name:NamePart Dimension*
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RecordComponent<'t>(SyntaxNode<'t>);
@@ -834,6 +1359,11 @@ impl<'t> RecordComponent<'t> {
     /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
     pub fn name(self) -> Option<SyntaxToken<'t>> {
         ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// Each [`Dimension`] of the role `dimensions`.
+    pub fn dimensions(self) -> TypedNodes<'t, Dimension<'t>> {
+        ast::nodes(self.0, None, &[])
     }
 }
 
@@ -1407,11 +1937,21 @@ impl<'t> TypedNode<'t> for TypeDecl<'t> {
     }
 }
 
-/// A declaration in the body of a class or of an interface (JLS 8.1.7).
+/// A declaration in the body of a class or of an interface (JLS 8.1.7 and 9.1.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Member<'t> {
     /// [`TypeDecl`]
     TypeDecl(TypeDecl<'t>),
+    /// [`FieldDecl`]
+    FieldDecl(FieldDecl<'t>),
+    /// [`MethodDecl`]
+    MethodDecl(MethodDecl<'t>),
+    /// [`ConstructorDecl`]
+    ConstructorDecl(ConstructorDecl<'t>),
+    /// [`CompactConstructorDecl`]
+    CompactConstructorDecl(CompactConstructorDecl<'t>),
+    /// [`Initializer`]
+    Initializer(Initializer<'t>),
 }
 
 impl<'t> TypedNode<'t> for Member<'t> {
@@ -1423,16 +1963,63 @@ impl<'t> TypedNode<'t> for Member<'t> {
                 | SyntaxKind::EnumDecl
                 | SyntaxKind::RecordDecl
                 | SyntaxKind::AnnotationInterfaceDecl
+                | SyntaxKind::FieldDecl
+                | SyntaxKind::MethodDecl
+                | SyntaxKind::ConstructorDecl
+                | SyntaxKind::CompactConstructorDecl
+                | SyntaxKind::Initializer
         )
     }
 
     fn cast(node: SyntaxNode<'t>) -> Option<Self> {
-        TypeDecl::cast(node).map(Self::TypeDecl)
+        TypeDecl::cast(node)
+            .map(Self::TypeDecl)
+            .or_else(|| FieldDecl::cast(node).map(Self::FieldDecl))
+            .or_else(|| MethodDecl::cast(node).map(Self::MethodDecl))
+            .or_else(|| ConstructorDecl::cast(node).map(Self::ConstructorDecl))
+            .or_else(|| CompactConstructorDecl::cast(node).map(Self::CompactConstructorDecl))
+            .or_else(|| Initializer::cast(node).map(Self::Initializer))
     }
 
     fn syntax(self) -> SyntaxNode<'t> {
         match self {
             Self::TypeDecl(view) => view.syntax(),
+            Self::FieldDecl(view) => view.syntax(),
+            Self::MethodDecl(view) => view.syntax(),
+            Self::ConstructorDecl(view) => view.syntax(),
+            Self::CompactConstructorDecl(view) => view.syntax(),
+            Self::Initializer(view) => view.syntax(),
+        }
+    }
+}
+
+/// What a variable starts with (JLS 8.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum VariableInitializer<'t> {
+    /// [`Expr`]
+    Expr(Expr<'t>),
+    /// [`ArrayInitializer`]
+    ArrayInitializer(ArrayInitializer<'t>),
+}
+
+impl<'t> TypedNode<'t> for VariableInitializer<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::NameExpr | SyntaxKind::LiteralExpr | SyntaxKind::ArrayInitializer
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Expr::cast(node)
+            .map(Self::Expr)
+            .or_else(|| ArrayInitializer::cast(node).map(Self::ArrayInitializer))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Expr(view) => view.syntax(),
+            Self::ArrayInitializer(view) => view.syntax(),
         }
     }
 }

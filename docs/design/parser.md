@@ -231,7 +231,7 @@ The parser has one grammar, which holds the constructs of every supported versio
 a construct newer than its version is read as that construct, and gets the error below.
 
 The file's version changes how code is read only where the same text is valid at two versions and
-means two things. The list of such places is closed, and today it has three entries:
+means two things. The list of such places is closed, and today it has four entries:
 
 - **`yield`.** Before Java 14, `yield(1);` calls a method and `yield x;` declares a variable. From
   Java 14 both are `yield` statements. javac 27.0.1.1 reads them so at 13 and at 14, and accepts all
@@ -275,6 +275,15 @@ means two things. The list of such places is closed, and today it has three entr
     `int _;` and `int _[] = null;` are errors. The javac of JDK 23, 24, 25 and 27 each did this. JDK
     22 was not run, and a hand-written input there confirms it.
 
+- **`record` in the body of a class or an interface.** Before Java 16, `record a() {}` is a method
+  whose type is a class named `record`. From Java 16 it is a record. The javac of each version from
+  8 to 27 was run on it: each reads it so, but for that of Java 14, where records were a preview
+  feature. That one takes it for a record and refuses it, and Ferrocup reports there that a record
+  needs Java 16. A member with type parameters after its name or with `implements` after its `)`
+  cannot be a method, so it is read as a record at every version, and gets that error too. In a
+  file, outside every class, nothing else starts like a record. _(Proposed; not yet approved by the
+  maintainer.)_
+
 A new entry needs an input that javac reads without error in two ways at two versions, and a test on
 each side of the change.
 
@@ -291,7 +300,9 @@ javac of each version from 8 to 27 refuses `var` as the type of a field from Jav
 14, `record` from 16, and `sealed` and `permits` from 17, alone or with brackets, and as a type
 argument or a bound, and as the name of a type parameter. It accepts one with type arguments of its
 own, as in `yield<A>`, one in a longer name, as in `yield.A` and `a.yield`, and one before brackets
-that have an annotation.
+that have an annotation. A field is the exception to the last: the javac of each version from 17
+refuses `yield @B [] a;`, and `var @B [] a, b;` and `var @B [] a[];`, with nothing between the name
+and the bracket, are refused from the version on that restricts the word. Ferrocup does the same.
 
 Two texts that no production of the specification has are read by javac's parser and refused by
 javac later: type arguments after an array type, as in `A[]<B>`, and a name after a primitive type
@@ -304,6 +315,12 @@ at 17 and at 27, and accepts it too. No production has modifiers without a decla
 after an import, or one that starts with another modifier, is refused by javac as well. Ferrocup
 reports each of them, the first with an error of its own, `ModifiersAlone`. _(Proposed; not yet
 approved by the maintainer.)_
+
+A parameter with a `.` in its name is a receiver, and ends in its only `this`. Section 8.4 has one
+name before the `.`, and javac's parser takes several, so Ferrocup does. That parser also accepts
+three others: `A b.c` as the first parameter up to Java 10, `A b.c` as a later one from Java 11 and
+as a component of a record, and `A b.this.c.this` as the first one at every version. Ferrocup
+reports each as `ReceiverWithoutThis`. _(Proposed; not yet approved by the maintainer.)_
 
 `sealed` and `non-sealed` are modifiers only before what javac's parser takes after them: another
 modifier that a class may have, an annotation, `class`, `interface` or `enum`, and after
