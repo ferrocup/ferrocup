@@ -124,6 +124,9 @@ value as written, the closest key. The place is a range of the text, or nothing 
 about the whole file. The crate also turns a problem into the one form of `ferrocup_diagnostics`, so
 the command line and an editor show the same words.
 
+The place of a mistake in the TOML is moved back when the parser puts it between a carriage return
+and the line feed after it: that is no place in a `SourceText`, and the end of the line is meant.
+
 The problems of milestone 3:
 
 | Problem                                                                     | Its place                |
@@ -141,14 +144,29 @@ The problems of milestone 3:
 | A pattern that can never match, or that is blank or a comment               | The entry                |
 | A pattern that holds a line break                                           | The entry                |
 
-Each is an error, and no warning exists yet. A message says what is wrong, names the key, and shows
-one line that would be right. A blank pattern or a comment is an error here, though a `.gitignore`
-file allows both: in a list of strings it does nothing, so it is a mistake.
+Each is an error, and no warning exists yet. A message says what is wrong and names the key. The
+help after it shows a line that would be right, or says what to do with a key that is not known. A
+mistake in the TOML has the parser's words and no help. A blank pattern or a comment is an error
+here, though a `.gitignore` file allows both: in a list of strings it does nothing, so it is a
+mistake.
 
 Each problem also has a code, which an editor shows beside the message. The maintainer decided its
 form: a short name in lower case with its words joined by hyphens, that says what is wrong. People
-search for a code and refer to it, so once released it stays as it is. The names themselves are an
-open question below.
+search for a code and refer to it, so once released it stays as it is. The maintainer approved this
+list:
+
+| Code                         | Its problems                                                                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-toml`               | The text is not valid TOML                                                                                                    |
+| `missing-key`                | No Java version, or no version of Ferrocup                                                                                    |
+| `unknown-key`                | A key that is not known where it is written                                                                                   |
+| `wrong-type`                 | A value of the wrong type, `formatter` or `linter` that is not a table, or an entry of a pattern list that is not a string    |
+| `invalid-value`              | A value of the right type that the key does not take, where no code below says it more closely. No key of milestone 3 has one |
+| `unsupported-java-version`   | A Java version older than 8, or newer than this Ferrocup knows                                                                |
+| `wrong-ferrocup-version`     | A version of Ferrocup that is not the running `ferr`'s                                                                        |
+| `invalid-ferrocup-version`   | A version of Ferrocup that is not one exact version                                                                           |
+| `misplaced-ferrocup-version` | A line that sets the version of Ferrocup in another form than the one below, or after a line that another reader takes for it |
+| `invalid-pattern`            | A pattern that can never match, that is blank or a comment, or that holds a line break                                        |
 
 ### An unknown key names the closest known key
 
@@ -217,7 +235,8 @@ ferrocup-version = "0.3.0"
 - **The key is the first line of the file that has this form.** `ferr` runs the same expression over
   the text. It reports an error of that `ferrocup.toml` when the first match is not the place where
   its TOML parser found the top-level key. That covers a quoted key, a literal string, a key under a
-  table, and a line of this form inside a multi-line string.
+  table, and a line of this form inside a multi-line string. When the file has no top-level key,
+  that it is missing is the error, whatever the expression finds.
 
 This is the expression, which the extension and each build tool copy from here:
 
@@ -507,8 +526,7 @@ above as to be confirmed.
 
 ## Open questions
 
-| Question                                                                          | Decided in                           | Recommendation                                                                                                                                                               |
-| --------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What is the code of each problem in the table of problems?                        | Milestone 3, Configuration and files | One code for each kind of mistake, such as `invalid-toml`, `missing-key` and `unknown-key`. The maintainer approves the full list before the change that builds the problems |
-| What are the keys of the `linter` table?                                          | Milestone 7, Linter                  | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default                                                               |
-| Which keys does a project need, and may a setting differ by path within one file? | Milestone 8, Project analysis        | None yet                                                                                                                                                                     |
+| Question                                                                          | Decided in                    | Recommendation                                                                                                 |
+| --------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| What are the keys of the `linter` table?                                          | Milestone 7, Linter           | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default |
+| Which keys does a project need, and may a setting differ by path within one file? | Milestone 8, Project analysis | None yet                                                                                                       |

@@ -39,6 +39,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 name = "ferrocup_config"
 version = "0.0.1"
 dependencies = [
+ "ferrocup_diagnostics",
  "ferrocup_java_version",
  "ferrocup_text",
  "regex",
@@ -105,6 +106,7 @@ name = "ferrocup_tool_fuzz"
 version = "0.0.1"
 dependencies = [
  "ferrocup_config",
+ "ferrocup_diagnostics",
  "ferrocup_java_doc",
  "ferrocup_java_lexer",
  "ferrocup_java_parser",

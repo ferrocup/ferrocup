@@ -1,14 +1,17 @@
-//! Reading the text of a `ferrocup.toml` into settings.
+//! Reading the text of a `ferrocup.toml` into settings, or into every problem it has.
 
 use std::borrow::Cow;
 use std::ops::Range;
 
+use ferrocup_diagnostics::Severity;
 use ferrocup_java_version::JavaVersion;
-use ferrocup_text::{Offset, SourceText, TextRange};
+use ferrocup_text::{ColumnUnit, Offset, SourceText, TextRange};
 use toml::Spanned;
 use toml::de::{DeInteger, DeTable, DeValue};
 
+use crate::closest::closest;
 use crate::keys::{DefaultValue, Key, Table};
+use crate::problem::{KeyAdvice, Problem, ProblemKind};
 use crate::settings::{Entry, Origin, Setting, Settings};
 use crate::version_line::{FERROCUP_VERSION, first_line_of_the_form, is_exact};
 
@@ -16,31 +19,46 @@ use crate::version_line::{FERROCUP_VERSION, first_line_of_the_form, is_exact};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfigFile {
     settings: Option<Settings>,
+    problems: Vec<Problem>,
 }
 
 impl ConfigFile {
-    /// The settings, when the text has no mistake.
+    /// The settings, when the text has no error.
     pub fn settings(&self) -> Option<&Settings> {
         self.settings.as_ref()
     }
+
+    /// Every problem, ordered by place. One about the whole file comes first.
+    pub fn problems(&self) -> &[Problem] {
+        &self.problems
+    }
 }
 
-/// Reads the text of one `ferrocup.toml`. It never fails: a text with a mistake gives a
-/// [`ConfigFile`] with no settings.
+/// Reads the text of one `ferrocup.toml`. It never fails: what is wrong is in the result.
 ///
-/// A text that names another version of Ferrocup than [the running one](crate::FERROCUP_VERSION)
-/// has a mistake, whatever else it says.
+/// Every problem is found in one reading, but for two that are reported alone. A mistake in the TOML
+/// leaves no key to check. A file that names another version of Ferrocup than
+/// [the running one](crate::FERROCUP_VERSION) may have keys that this version does not know.
 ///
 /// An entry of `include` or `exclude` may be any string. What it matches, and whether it can match at
 /// all, is not looked at.
 pub fn read(text: &SourceText) -> ConfigFile {
     let mut reader = Reader {
-        text: text.as_str(),
-        has_mistake: false,
+        source: text,
+        problems: Vec::new(),
     };
     let settings = reader.file();
+    let mut problems = reader.problems;
+    // Two at one place stay in the order they were found, which follows from the text alone.
+    problems.sort_by_key(Problem::range);
+    // The parser can report one mistake twice, when it reads a piece of text again to go on.
+    problems.dedup();
+    let has_error = problems
+        .iter()
+        .any(|problem| problem.severity() == Severity::Error);
     ConfigFile {
-        settings: settings.filter(|_| !reader.has_mistake),
+        settings: settings.filter(|_| !has_error),
+        problems,
     }
 }
 
@@ -50,8 +68,8 @@ type Name<'a> = Spanned<Cow<'a, str>>;
 type Value<'a> = Spanned<DeValue<'a>>;
 
 struct Reader<'t> {
-    text: &'t str,
-    has_mistake: bool,
+    source: &'t SourceText,
+    problems: Vec<Problem>,
 }
 
 /// The value of each key that a file sets and that is right.
@@ -94,51 +112,81 @@ fn default_list(key: Key) -> Setting<Vec<Entry>> {
 }
 
 impl Reader<'_> {
-    fn mistake(&mut self) {
-        self.has_mistake = true;
+    fn problem(&mut self, kind: ProblemKind, span: Range<usize>) {
+        let range = Some(self.range(span));
+        self.problems.push(Problem { kind, range });
     }
 
     fn file(&mut self) -> Option<Settings> {
-        let (top_level, mistakes) = DeTable::parse_recoverable(self.text);
+        let (top_level, mistakes) = DeTable::parse_recoverable(self.source.as_str());
         if !mistakes.is_empty() {
-            self.mistake();
+            for mistake in mistakes {
+                let message = mistake.message().to_owned();
+                let range = mistake.span().map(|span| self.range(span));
+                self.problems.push(Problem {
+                    kind: ProblemKind::InvalidToml { message },
+                    range,
+                });
+            }
             return None;
         }
         let top_level = top_level.get_ref();
-        if names_another_version(top_level) {
-            self.mistake();
+        if let Some((version, span)) = other_version(top_level) {
+            let named = version.to_owned();
+            self.problem(ProblemKind::OtherFerrocupVersion { named }, span);
             return None;
         }
         let mut values = Values::default();
-        self.table(Table::TopLevel, top_level, &mut values);
+        self.table(top_level, Table::TopLevel, top_level, &mut values);
         for key in Key::ALL {
             let definition = key.definition();
-            if definition.default == DefaultValue::Required
-                && !top_level
-                    .keys()
-                    .any(|name| name.get_ref() == definition.name)
-            {
-                self.mistake();
+            if definition.default == DefaultValue::Required && !sets(top_level, definition.name) {
+                self.problems.push(Problem {
+                    kind: ProblemKind::MissingKey {
+                        key: definition.name,
+                        example: definition.example,
+                    },
+                    range: None,
+                });
             }
         }
         values.into_settings()
     }
 
-    /// Reads the keys of one table.
-    fn table(&mut self, table: Table, keys: &DeTable<'_>, values: &mut Values) {
+    /// Reads the keys of one table of the file whose top level is `top_level`.
+    fn table(
+        &mut self,
+        top_level: &DeTable<'_>,
+        table: Table,
+        keys: &DeTable<'_>,
+        values: &mut Values,
+    ) {
         for (name, value) in keys {
             if let Some(key) = Key::named(table, name.get_ref()) {
                 self.key(key, name, value, values);
             } else if table == Table::TopLevel
-                && let Some(inner) = Table::named(name.get_ref())
+                && let Some((its_name, inner)) = Table::named(name.get_ref())
             {
-                match value.get_ref() {
+                if let DeValue::Table(keys) = value.get_ref() {
                     // This goes no deeper, because only the top level holds a table.
-                    DeValue::Table(keys) => self.table(inner, keys, values),
-                    _ => self.mistake(),
+                    self.table(top_level, inner, keys, values);
+                } else {
+                    let kind = ProblemKind::WrongType {
+                        key: its_name,
+                        is_entry: false,
+                        expected: "a table",
+                        found: type_of(value.get_ref()),
+                        example: format!("[{its_name}]"),
+                    };
+                    self.problem(kind, value.span());
                 }
             } else {
-                self.mistake();
+                let kind = ProblemKind::UnknownKey {
+                    key: name.get_ref().clone().into_owned(),
+                    table: table.name(),
+                    advice: advice(top_level, table, name.get_ref()),
+                };
+                self.problem(kind, name.span());
             }
         }
     }
@@ -146,8 +194,8 @@ impl Reader<'_> {
     /// Reads the value of one key.
     fn key(&mut self, key: Key, name: &Name<'_>, value: &Value<'_>, values: &mut Values) {
         let origin = Origin::File {
-            key: range(name.span()),
-            value: range(value.span()),
+            key: self.range(name.span()),
+            value: self.range(value.span()),
         };
         match key {
             Key::JavaVersion => {
@@ -156,10 +204,10 @@ impl Reader<'_> {
                     .map(|value| Setting { value, origin });
             }
             Key::Include => {
-                values.include = self.list(value).map(|value| Setting { value, origin });
+                values.include = self.list(key, value).map(|value| Setting { value, origin });
             }
             Key::Exclude => {
-                values.exclude = self.list(value).map(|value| Setting { value, origin });
+                values.exclude = self.list(key, value).map(|value| Setting { value, origin });
             }
             Key::FerrocupVersion => {
                 values.ferrocup_version = self
@@ -169,20 +217,46 @@ impl Reader<'_> {
         }
     }
 
-    fn java_version(&mut self, value: &Value<'_>) -> Option<JavaVersion> {
-        let version = match value.get_ref() {
-            DeValue::Integer(integer) => number(integer).and_then(JavaVersion::new),
-            _ => None,
+    /// Reports the value of a key, or one entry of its list, as being of the wrong type.
+    fn wrong_type(&mut self, key: Key, is_entry: bool, expected: &'static str, value: &Value<'_>) {
+        let definition = key.definition();
+        let kind = ProblemKind::WrongType {
+            key: definition.name,
+            is_entry,
+            expected,
+            found: type_of(value.get_ref()),
+            example: format!("{} = {}", definition.name, definition.example),
         };
+        self.problem(kind, value.span());
+    }
+
+    fn java_version(&mut self, value: &Value<'_>) -> Option<JavaVersion> {
+        let DeValue::Integer(integer) = value.get_ref() else {
+            self.wrong_type(Key::JavaVersion, false, "a whole number", value);
+            return None;
+        };
+        let version = number(integer).and_then(JavaVersion::new);
         if version.is_none() {
-            self.mistake();
+            let written = self.source.as_str().get(value.span());
+            let written = written.unwrap_or_default().to_owned();
+            // A number too large to hold is newer than any version, unless it is below zero.
+            let is_newer = match number(integer) {
+                Some(number) => number > JavaVersion::NEWEST.number(),
+                None => !integer.as_str().starts_with('-'),
+            };
+            let kind = if is_newer {
+                ProblemKind::JavaVersionTooNew { written }
+            } else {
+                ProblemKind::JavaVersionTooOld { written }
+            };
+            self.problem(kind, value.span());
         }
         version
     }
 
-    fn list(&mut self, value: &Value<'_>) -> Option<Vec<Entry>> {
+    fn list(&mut self, key: Key, value: &Value<'_>) -> Option<Vec<Entry>> {
         let DeValue::Array(array) = value.get_ref() else {
-            self.mistake();
+            self.wrong_type(key, false, "a list of strings", value);
             return None;
         };
         let mut entries = Vec::new();
@@ -190,48 +264,128 @@ impl Reader<'_> {
             if let DeValue::String(text) = item.get_ref() {
                 entries.push(Entry {
                     text: text.clone().into_owned(),
-                    range: Some(range(item.span())),
+                    range: Some(self.range(item.span())),
                 });
             } else {
-                self.mistake();
+                self.wrong_type(key, true, "a string", item);
             }
         }
         Some(entries)
     }
 
     fn ferrocup_version(&mut self, name: &Name<'_>, value: &Value<'_>) -> Option<String> {
+        // Another reader must find the same key, and so the same version.
+        let first = first_line_of_the_form(self.source.as_str());
+        if let Some(first) = &first
+            && first.start < name.span().start
+        {
+            let line = self.line(first.start);
+            self.problem(ProblemKind::FerrocupVersionHidden { line }, name.span());
+        }
         let DeValue::String(version) = value.get_ref() else {
-            self.mistake();
+            self.wrong_type(Key::FerrocupVersion, false, "a string", value);
             return None;
         };
-        // Another reader must find the same key, and so the same version.
-        if !is_exact(version) || first_line_of_the_form(self.text) != Some(name.span()) {
-            self.mistake();
+        if !is_exact(version) {
+            let written = version.clone().into_owned();
+            self.problem(
+                ProblemKind::InexactFerrocupVersion { written },
+                value.span(),
+            );
             return None;
+        }
+        // With no such line before the key, the key's own line is the first if it has the form.
+        if first.is_none_or(|first| first.start > name.span().start) {
+            self.problem(ProblemKind::FerrocupVersionForm, name.span());
         }
         Some(version.clone().into_owned())
     }
+
+    /// The number, from 1, of the line that holds the byte at `at`.
+    fn line(&self, at: usize) -> u64 {
+        self.source
+            .line_column(self.place(at), ColumnUnit::Utf8)
+            .map_or(1, |place| u64::from(place.line) + 1)
+    }
+
+    /// A stretch of the text as the parser gives it.
+    fn range(&self, span: Range<usize>) -> TextRange {
+        let start = self.place(span.start);
+        TextRange::new(start, self.place(span.end)).unwrap_or(TextRange::empty(start))
+    }
+
+    /// The last place in the text that is not after `at`.
+    ///
+    /// The parser reports a mistake at the end of a line at its line feed. After a carriage return,
+    /// that is inside the line ending, which is no place in a [`SourceText`].
+    fn place(&self, at: usize) -> Offset {
+        let text = self.source.as_str();
+        let mut at = text.floor_char_boundary(at);
+        let bytes = text.as_bytes();
+        if bytes.get(at) == Some(&b'\n') && at > 0 && bytes.get(at - 1) == Some(&b'\r') {
+            at -= 1;
+        }
+        // A `SourceText` has no more bytes than a `u32` counts.
+        Offset::from_usize(at).unwrap_or(Offset::new(u32::MAX))
+    }
 }
 
-/// Whether the file names one exact version of Ferrocup that is not the running one.
-fn names_another_version(top_level: &DeTable<'_>) -> bool {
-    top_level.iter().any(|(name, value)| {
-        Key::named(Table::TopLevel, name.get_ref()) == Some(Key::FerrocupVersion)
-            && matches!(
-                value.get_ref(),
-                DeValue::String(version) if is_exact(version) && version != FERROCUP_VERSION
-            )
-    })
+/// The version of Ferrocup that the file names, and its place, when it is one exact version and not
+/// the running one.
+fn other_version<'a>(top_level: &'a DeTable<'_>) -> Option<(&'a str, Range<usize>)> {
+    let name = Key::FerrocupVersion.definition().name;
+    let (_, value) = top_level.iter().find(|(key, _)| key.get_ref() == name)?;
+    match value.get_ref() {
+        DeValue::String(version) if is_exact(version) && version != FERROCUP_VERSION => {
+            Some((version, value.span()))
+        }
+        _ => None,
+    }
 }
 
-/// The number an integer stands for, or `None` when it does not fit.
+/// Whether a table has a key with this name.
+fn sets(table: &DeTable<'_>, name: &str) -> bool {
+    table.keys().any(|key| key.get_ref() == name)
+}
+
+/// What to say of a key that is not known in `table`.
+fn advice(top_level: &DeTable<'_>, table: Table, name: &str) -> KeyAdvice {
+    let elsewhere = Table::ALL
+        .into_iter()
+        .find(|other| *other != table && other.key_names().any(|known| known == name));
+    let Some(elsewhere) = elsewhere else {
+        return closest(name, table.key_names()).map_or(KeyAdvice::NoKeys, KeyAdvice::Closest);
+    };
+    let is_set_there = match elsewhere.name() {
+        None => sets(top_level, name),
+        Some(its_name) => top_level.iter().any(|(key, value)| {
+            key.get_ref() == its_name
+                && matches!(value.get_ref(), DeValue::Table(keys) if sets(keys, name))
+        }),
+    };
+    if is_set_there {
+        KeyAdvice::SetWhereItBelongs
+    } else if let Some((its_name, _)) = Table::named(name) {
+        KeyAdvice::IsATable(its_name)
+    } else {
+        KeyAdvice::BelongsIn(elsewhere.name())
+    }
+}
+
+/// The type of a value, for a message.
+fn type_of(value: &DeValue<'_>) -> &'static str {
+    match value {
+        DeValue::String(_) => "a string",
+        DeValue::Integer(_) => "a whole number",
+        DeValue::Float(_) => "a floating-point number",
+        DeValue::Boolean(_) => "a boolean",
+        DeValue::Datetime(_) => "a date or a time",
+        DeValue::Array(_) => "a list",
+        DeValue::Table(_) => "a table",
+    }
+}
+
+/// The number that an integer stands for, or `None` when it does not fit.
 fn number(integer: &DeInteger<'_>) -> Option<u8> {
     u8::from_str_radix(integer.as_str(), integer.radix()).ok()
-}
-
-/// A place in a [`SourceText`], which has no more bytes than a `u32` counts, as the parser gives it.
-fn range(span: Range<usize>) -> TextRange {
-    let offset = |at| Offset::from_usize(at).unwrap_or(Offset::new(u32::MAX));
-    let start = offset(span.start);
-    TextRange::new(start, offset(span.end)).unwrap_or(TextRange::empty(start))
 }

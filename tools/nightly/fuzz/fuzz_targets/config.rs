@@ -1,6 +1,8 @@
 //! Fuzzes the reading of a `ferrocup.toml`. No text may make it panic or hang, and for every text:
 //!
 //! - each place in the settings is in the text and on the boundaries of characters;
+//! - there are settings, or problems, and never both;
+//! - the problems are in order, and each can be shown at its place;
 //! - the expression that other readers use finds the version in a file that is accepted.
 //!
 //! The first byte of an input says how the rest is read. An odd one makes it the text itself. An
@@ -14,8 +16,10 @@
 )]
 
 use ferrocup_config::{
-    Entry, FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION, Origin, Setting, Settings, read,
+    ConfigFile, Entry, FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION, Origin, Problem, Setting,
+    Settings, read,
 };
+use ferrocup_diagnostics::{Diagnostic, Severity, Subject, to_text};
 use ferrocup_text::{SourceText, TextRange};
 use libfuzzer_sys::fuzz_target;
 
@@ -111,9 +115,31 @@ fn check_settings(settings: &Settings, text: &str) {
     assert_eq!(found.as_ref(), Some(settings.ferrocup_version().value()));
 }
 
+fn check_problems(file: &ConfigFile, text: &SourceText) {
+    let problems = file.problems();
+    let has_error = problems
+        .iter()
+        .any(|problem| problem.severity() == Severity::Error);
+    assert_eq!(file.settings().is_none(), has_error);
+    assert!(problems.is_sorted_by_key(Problem::range));
+    assert!(problems.iter().is_sorted_by(|one, next| one != next));
+    for problem in problems {
+        if let Some(range) = problem.range() {
+            check_range(range, text.as_str());
+        }
+    }
+    let diagnostics: Vec<Diagnostic> = problems.iter().map(Problem::to_diagnostic).collect();
+    let subject = Subject::Text {
+        path: "ferrocup.toml",
+        text,
+    };
+    assert!(to_text(subject, &diagnostics, 0).is_ok());
+}
+
 fuzz_target!(|data: &[u8]| {
     if let Some(text) = text(data) {
         let file = read(&text);
+        check_problems(&file, &text);
         if let Some(settings) = file.settings() {
             check_settings(settings, text.as_str());
         }

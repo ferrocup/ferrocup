@@ -1,6 +1,7 @@
 //! What a `ferrocup.toml` sets, and which ones set nothing.
 
-use ferrocup_config::{FERROCUP_VERSION, Origin, Settings, read};
+use ferrocup_config::{FERROCUP_VERSION, Origin, Problem, Settings, read};
+use ferrocup_diagnostics::{Severity, Subject, to_text};
 use ferrocup_text::{SourceText, TextRange};
 use proptest::prelude::*;
 use proptest::test_runner::Config;
@@ -177,19 +178,60 @@ fn line() -> impl Strategy<Value = &'static str> {
     ])
 }
 
+/// Lines, each with a line ending.
+fn text() -> impl Strategy<Value = String> {
+    let ending = prop::sample::select(vec!["\n", "\r\n"]);
+    prop::collection::vec((line(), ending), 0..=9).prop_map(|lines| {
+        let text: String = lines
+            .into_iter()
+            .flat_map(|(line, ending)| [line, ending])
+            .collect();
+        text.replace("VERSION", FERROCUP_VERSION)
+    })
+}
+
+/// A character that means something in TOML, or that is hard to place.
+fn character() -> impl Strategy<Value = char> {
+    prop::sample::select(
+        "a1é😀 \t\r\n\"'=.,#\\-_[]{}\u{2028}\u{7}"
+            .chars()
+            .collect::<Vec<_>>(),
+    )
+}
+
 proptest! {
     #![proptest_config(Config { cases: 4_000, failure_persistence: None, ..Config::default() })]
 
     #[test]
     fn the_expression_gives_the_version_of_every_file_that_is_accepted(
-        lines in prop::collection::vec((line(), prop::sample::select(vec!["\n", "\r\n"])), 0..=9),
+        text in text(),
     ) {
-        let text: String = lines.into_iter().flat_map(|(line, ending)| [line, ending]).collect();
-        let text = text.replace("VERSION", FERROCUP_VERSION);
         if let Some(settings) = settings(&text) {
             let expression = regex::Regex::new(ferrocup_config::FERROCUP_VERSION_EXPRESSION).unwrap();
             let found = expression.captures(&text).map(|captures| captures[1].to_owned());
             prop_assert_eq!(found.as_ref(), Some(settings.ferrocup_version().value()));
+        }
+    }
+
+    #[test]
+    fn a_file_has_settings_or_problems_and_each_problem_has_a_place(
+        start in text(),
+        end in prop::collection::vec(character(), 0..=12),
+    ) {
+        let text = start + &end.into_iter().collect::<String>();
+        let source = SourceText::from_string(text).unwrap();
+        let file = read(&source);
+        let has_error = file.problems().iter().any(|problem| problem.severity() == Severity::Error);
+        prop_assert_eq!(file.settings().is_none(), has_error);
+        prop_assert!(file.problems().is_sorted_by_key(Problem::range));
+        prop_assert!(file.problems().windows(2).all(|pair| pair[0] != pair[1]));
+        let diagnostics: Vec<_> = file.problems().iter().map(Problem::to_diagnostic).collect();
+        let subject = Subject::Text { path: "ferrocup.toml", text: &source };
+        prop_assert!(to_text(subject, &diagnostics, 0).is_ok());
+        for problem in file.problems() {
+            if let Some(range) = problem.range() {
+                prop_assert!(source.as_str().get(range.to_usize()).is_some());
+            }
         }
     }
 }

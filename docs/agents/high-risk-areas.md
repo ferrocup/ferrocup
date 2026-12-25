@@ -63,16 +63,16 @@ The change that designs or builds a part of Ferrocup adds its area here.
 ### The configuration file
 
 - **Covers:** what a `ferrocup.toml` means: its keys, the values each takes, its defaults, the form
-  of the line that sets `ferrocup-version` and the expression that finds it.
-  [The design document for the configuration](../design/config.md) describes them.
+  of the line that sets `ferrocup-version` and the expression that finds it, and the code of each
+  problem. [The design document for the configuration](../design/config.md) describes them.
 - **Why:** a key is a contract with every project that sets it. A key that changes its meaning
   breaks a project without a word: a file is left out, or read as another Java version, and the
   result still looks right. An editor's extension and a build tool hold copies of the expression.
 - **A change must:** change the design document first when a key, a value, a default or the
   expression changes, with the maintainer's yes. Keep what an accepted file means: a text that was
   read before is read the same way, or is reported as an error that says what to do. Report a
-  mistake, and never pass over it. Keep the settings a function of the text alone. Run the fuzz
-  target for the text of the file.
+  mistake, and never pass over it. Keep each code as it is once it is released. Keep the settings a
+  function of the text alone. Run the fuzz target for the text of the file.
 
 ### The check of a download
 

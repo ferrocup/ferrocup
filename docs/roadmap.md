@@ -127,11 +127,9 @@ are answered in [the design document for the benchmarks](design/benchmarks.md).
 
 **Decides first**
 
-- The code that an editor shows for each problem of a `ferrocup.toml`. The form of a code is decided
-  in [the design document for the configuration](design/config.md), and the list of them is not.
-
-What is done when a write to a file stops part way is answered in
-[the design document for the workspace](design/workspace.md).
+The codes that an editor shows for the problems of a `ferrocup.toml` are in
+[the design document for the configuration](design/config.md). What is done when a write to a file
+stops part way is answered in [the design document for the workspace](design/workspace.md).
 
 **Builds**
 
