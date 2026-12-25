@@ -239,7 +239,7 @@ const WORDS: [&str; 64] = [
     "for",
     "while",
     "try",
-    "do",
+    "when",
 ];
 
 /// How many pairs of brackets a byte that asks for deep code makes. The target checks that it is past

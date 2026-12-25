@@ -99,6 +99,14 @@ const NESTED: &[[&str; 5]] = &[
     ["class A { int a = ", "(b) -> ", "c", "", "; }"],
     ["class A { int a = ", "b -> { a = ", "c", "; }", "; }"],
     ["class A { int a = ", "b(c -> ", "d", ")", "; }"],
+    ["class A { int a = b instanceof ", "C(", "D d", ")", "; }"],
+    [
+        "class A { { switch (a) { case ",
+        "B(",
+        "C c",
+        ")",
+        ": } } }",
+    ],
     ["class A { int a = ", "switch (", "b", ") { }", "; }"],
     [
         "class A { int a = ",
@@ -160,6 +168,8 @@ const LONG: &[[&str; 3]] = &[
     ["class A { int a = new int[1]", "[1]", "; }"],
     ["class A { int a = int[]", "[]", ".class; }"],
     ["class A { int a = b", "::c", "; }"],
+    ["class A { int a = b instanceof C(D d", ", E e", "); }"],
+    ["class A { { switch (a) { case B b", ", C c", ": } } }"],
     ["class A { int a = b", "::<C>d.e", "; }"],
     ["class A { int a = (b", ", b", ") -> c; }"],
     ["class A { int a = (int b", ", int b", ") -> c; }"],

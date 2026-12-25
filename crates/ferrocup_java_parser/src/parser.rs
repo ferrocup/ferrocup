@@ -199,6 +199,11 @@ impl Parser {
         self.tokens.keyword(0)
     }
 
+    /// The kind of a contextual keyword at a token ahead, if its word is one.
+    pub(crate) fn nth_keyword(&self, ahead: usize) -> Option<SyntaxKind> {
+        self.tokens.keyword(ahead)
+    }
+
     /// Which token closes the bracket that a token is, if one does. 0 is the next one.
     pub(crate) fn closer(&self, ahead: usize) -> Option<usize> {
         self.tokens.closer(ahead)

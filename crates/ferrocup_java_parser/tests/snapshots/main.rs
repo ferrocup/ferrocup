@@ -12,6 +12,7 @@
 mod expressions;
 mod lambdas;
 mod members;
+mod patterns;
 mod statements;
 mod type_declarations;
 
@@ -455,6 +456,10 @@ fn uses(construct: Construct) -> &'static str {
         Construct::ResourceThatIsAVariable => "class A { { try (a) {} } }",
         Construct::VarLambdaParameter => "class A { B a = (var b) -> c; }",
         Construct::SwitchExpression => "class A { int a = switch (b) { default: yield 1; }; }",
+        Construct::PatternAfterInstanceof => "class A { boolean a = b instanceof C c; }",
+        Construct::RecordPattern => "class A { boolean a = b instanceof C(D d); }",
+        Construct::PatternInSwitch => "class A { { switch (a) { case B b: } } }",
+        Construct::CaseNull => "class A { { switch (a) { case null: } } }",
         Construct::SwitchRule => "class A { { switch (a) { case 1 -> {} } } }",
         Construct::SeveralConstants => "class A { { switch (a) { case 1, 2: } } }",
         Construct::Record => "record A() {}",

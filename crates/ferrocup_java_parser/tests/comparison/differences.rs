@@ -75,6 +75,23 @@ pub(crate) enum Difference {
     /// The javac of Java 8 to 10 takes some receivers as the parameter of a lambda, as in
     /// `(A a.this) -> b`. Only a method has one (JLS 8.4 and 15.27.1).
     ReceiverOfALambda,
+    /// `case a():`, which is a record pattern (JLS 14.30.1). The javac of Java 8 to 18 reads a call, which
+    /// no label can have (JLS 14.11.1 and 15.29).
+    CallInALabel,
+    /// `case a<b> c:`, which is a type pattern (JLS 14.30.1). The javac of Java 8 to 16 reads two
+    /// comparisons, the second of a truth value, which no version has (JLS 15.20.1).
+    ComparisonInALabel,
+    /// A constant that javac takes a part of for a pattern, from Java 17 or 19 on, and refuses: one with a call
+    /// or with comparisons, as in `case a() + 1:` and `case a < b ? c > d ? 1 : 2 : 3:`. The second is a
+    /// constant (JLS 15.29), which javac is wrong to refuse.
+    ConstantLikeAPattern,
+    /// A type pattern or a record pattern whose type has a `.` or brackets after type arguments, as in
+    /// `case a<b>[] c:`. JLS 14.30.1 has both. The javac of Java 21 to 23 refuses the first, and that of
+    /// Java 21 to 26 the second, unless a modifier comes before the type.
+    TypeOfAPatternInALabel,
+    /// `null` in a label (JLS 14.11.1). javac's parser takes it at every version, and it is refused
+    /// after parsing before Java 21.
+    CaseNull,
     /// javac's parser takes `var` for a parameter of a lambda with dots or brackets that have an
     /// annotation, as in `(var a @B []) -> c`, and refuses them without one. No such parameter has
     /// either (JLS 15.27.1).
@@ -123,6 +140,11 @@ impl Difference {
         Self::AnnotatedExpression,
         Self::LambdaInLabel,
         Self::ReceiverOfALambda,
+        Self::CallInALabel,
+        Self::ComparisonInALabel,
+        Self::ConstantLikeAPattern,
+        Self::TypeOfAPatternInALabel,
+        Self::CaseNull,
         Self::InferredWithAnnotatedBrackets,
         Self::BracketsAfterALambdaParameter,
         Self::CountOfBackslashes,
@@ -154,6 +176,11 @@ impl Difference {
             Self::AnnotatedExpression => "annotated-expression",
             Self::LambdaInLabel => "lambda-in-a-label",
             Self::ReceiverOfALambda => "receiver-of-a-lambda",
+            Self::CallInALabel => "call-in-a-label",
+            Self::ComparisonInALabel => "comparison-in-a-label",
+            Self::ConstantLikeAPattern => "constant-like-a-pattern",
+            Self::TypeOfAPatternInALabel => "type-of-a-pattern-in-a-label",
+            Self::CaseNull => "case-null",
             Self::InferredWithAnnotatedBrackets => "inferred-with-annotated-brackets",
             Self::BracketsAfterALambdaParameter => "brackets-after-a-lambda-parameter",
             Self::CountOfBackslashes => "count-of-backslashes",
@@ -232,18 +259,6 @@ impl Difference {
                     1,
                 ),
             ],
-            Self::LambdaInLabel => &[
-                (
-                    "lambda-without-parameters-in-the-parentheses-of-a-label",
-                    8..=27,
-                    1,
-                ),
-                ("lambda-in-the-index-of-a-label", 8..=11, 1),
-                ("lambda-in-the-middle-of-a-label", 8..=11, 1),
-                ("lambda-with-types-in-a-label", 8..=16, 1),
-                ("lambda-in-the-parentheses-of-a-label", 8..=11, 1),
-                ("lambda-without-parameters-in-a-label", 8..=19, 1),
-            ],
             Self::ReceiverOfALambda => &[
                 ("receiver-of-a-lambda", 8..=8, 1),
                 ("receiver-of-a-lambda-with-a-modifier", 8..=10, 1),
@@ -264,7 +279,50 @@ impl Difference {
             Self::EmptyStringWithEscapedQuote => {
                 &[("empty-string-with-an-escaped-quote", 13..=14, 1)]
             }
+            Self::LambdaInLabel
+            | Self::CallInALabel
+            | Self::ComparisonInALabel
+            | Self::ConstantLikeAPattern
+            | Self::TypeOfAPatternInALabel
+            | Self::CaseNull => self.shown_by_a_label(),
             Self::ExponentAlone => &[("large-exponent-of-a-small-number", 8..=8, 1)],
+        }
+    }
+
+    /// The same for what is in a label of a `switch`.
+    fn shown_by_a_label(self) -> &'static [Shown] {
+        match self {
+            Self::LambdaInLabel => &[
+                (
+                    "lambda-without-parameters-in-the-parentheses-of-a-label",
+                    8..=27,
+                    1,
+                ),
+                ("lambda-in-the-index-of-a-label", 8..=11, 1),
+                ("lambda-in-the-middle-of-a-label", 8..=11, 1),
+                ("lambda-with-types-in-a-label", 8..=16, 1),
+                ("lambda-in-the-parentheses-of-a-label", 8..=11, 1),
+                ("lambda-without-parameters-in-a-label", 8..=19, 1),
+            ],
+            Self::CallInALabel => &[
+                ("record-pattern-without-components", 8..=18, 1),
+                ("record-pattern-without-components-inside", 8..=18, 1),
+            ],
+            Self::ComparisonInALabel => &[("pattern-with-type-arguments", 8..=16, 1)],
+            Self::ConstantLikeAPattern => &[
+                ("call-in-the-parentheses-of-a-label", 19..=27, 1),
+                ("call-with-type-arguments-in-a-label", 17..=27, 1),
+                ("operation-on-a-call-in-a-label", 19..=27, 1),
+                ("comparisons-around-a-question-mark", 17..=27, 1),
+                ("comparisons-and-parentheses", 19..=27, 1),
+                ("comparison-before-parentheses", 19..=27, 1),
+            ],
+            Self::TypeOfAPatternInALabel => &[
+                ("pattern-of-an-array-with-type-arguments", 21..=26, 1),
+                ("pattern-of-an-inner-class-with-type-arguments", 21..=23, 1),
+            ],
+            Self::CaseNull => &[("null-in-a-label", 8..=20, 1)],
+            _ => &[],
         }
     }
 }

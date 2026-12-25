@@ -14,6 +14,7 @@ use super::members::{
     Names, at_receiver, declarators, receiver, unnamed_brackets, unnamed_variable,
 };
 use super::name_part;
+use super::patterns::{at_pattern, ends_pattern, switch_pattern};
 use super::types::{
     at_type, dimensions, named_type, restricted_before_annotated_bracket, restricted_type_name,
     scan_type, type_,
@@ -482,16 +483,63 @@ fn switch_label(parser: &mut Parser) {
     let node = parser.start();
     if !parser.eat(SyntaxKind::DefaultKw) {
         parser.bump(SyntaxKind::CaseKw);
+        let mut last = CaseItem::Constant;
         loop {
-            parser.with_label(Label::Outside, need_expression);
+            last = case_item(parser, last);
             if !parser.at(SyntaxKind::Comma) {
                 break;
             }
             parser.needs_version(Construct::SeveralConstants);
             parser.bump(SyntaxKind::Comma);
         }
+        if parser.keyword() == Some(SyntaxKind::WhenKw) {
+            if last != CaseItem::Pattern {
+                parser.invalid(parser.range(), Rule::GuardWithoutPattern);
+            }
+            let guard = parser.start();
+            parser.bump(SyntaxKind::WhenKw);
+            parser.with_label(Label::Outside, need_expression);
+            guard.finish(parser, SyntaxKind::Guard);
+        }
     }
     node.finish(parser, SyntaxKind::SwitchLabel);
+}
+
+/// What a part of a label of a `switch` is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CaseItem {
+    Pattern,
+    /// `null` alone, which a `default` may come after.
+    Null,
+    /// Any other constant, or a `default`.
+    Constant,
+}
+
+/// `a`, `A a`, `null`, or the `default` right after a `null` (JLS 14.11.1).
+fn case_item(parser: &mut Parser, before: CaseItem) -> CaseItem {
+    if parser.at(SyntaxKind::DefaultKw) {
+        if before != CaseItem::Null {
+            parser.invalid(parser.range(), Rule::DefaultInCase);
+        }
+        let node = parser.start();
+        parser.bump(SyntaxKind::DefaultKw);
+        node.finish(parser, SyntaxKind::CaseDefault);
+        return CaseItem::Constant;
+    }
+    if at_pattern(parser) {
+        switch_pattern(parser);
+        return CaseItem::Pattern;
+    }
+    let is_null = parser.at(SyntaxKind::Null) && ends_pattern(parser, 1);
+    if is_null {
+        parser.needs_version(Construct::CaseNull);
+    }
+    parser.with_label(Label::Outside, need_expression);
+    if is_null {
+        CaseItem::Null
+    } else {
+        CaseItem::Constant
+    }
 }
 
 /// `while (a) b;` (JLS 14.12).

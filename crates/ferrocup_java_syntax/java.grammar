@@ -567,8 +567,33 @@ node SwitchRule = SwitchLabel '->' body:SwitchRuleBody
 /// be of any kind.
 enum SwitchRuleBody = ExprStmt | Block | ThrowStmt
 
-/// `case a, b` or `default` (JLS 14.11.1).
-node SwitchLabel = 'case' Expr (',' Expr)* | 'default'
+/// `case a, b`, `case A a when b` or `default` (JLS 14.11.1).
+node SwitchLabel = 'case' items:CaseItem (',' items:CaseItem)* Guard? | 'default'
+
+/// A part of a label of a `switch`: a constant, a pattern, or the `default` of `case null, default`
+/// (JLS 14.11.1).
+enum CaseItem = Expr | Pattern | CaseDefault
+
+/// The `default` in `case null, default` (JLS 14.11.1).
+node CaseDefault = 'default'
+
+/// `when a` (JLS 14.11.1).
+node Guard = 'when' condition:Expr
+
+/// What a value is matched with (JLS 14.30).
+enum Pattern = TypePattern | RecordPattern | UnnamedPattern
+
+/// `final A a` or, in a record pattern, `var a` (JLS 14.30.1).
+node TypePattern = Modifiers? declared_type:Type name:NamePart
+
+/// `A(B b, _)` (JLS 14.30.1).
+node RecordPattern = record_type:Type ComponentPatterns
+
+/// `(B b, _)` in a record pattern (JLS 14.30.1).
+node ComponentPatterns = '(' (Pattern (',' Pattern)*)? ')'
+
+/// `_`, which matches everything (JLS 14.30.1).
+node UnnamedPattern = Modifiers? '_'
 
 /// `while (a) b();` (JLS 14.12).
 node WhileStmt = 'while' '(' condition:Expr ')' body:Stmt
@@ -830,8 +855,11 @@ tokens BinaryOperator =
 /// `a + b - c`: a run of operators of one precedence (JLS 15.17 to 15.24).
 node BinaryExpr = operands:Expr (operators:BinaryOperator+ operands:Expr)+
 
-/// `a instanceof B` (JLS 15.20.2).
-node InstanceofExpr = value:Expr 'instanceof' tested:Type
+/// `a instanceof B` or `a instanceof B b` (JLS 15.20.2).
+node InstanceofExpr = value:Expr 'instanceof' tested:TypeTest
+
+/// What comes after an `instanceof` (JLS 15.20.2).
+enum TypeTest = Type | Pattern
 
 /// `a ? b : c` (JLS 15.25).
 node ConditionalExpr = condition:Expr '?' when_true:Expr ':' when_false:Expr

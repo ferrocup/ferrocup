@@ -24,6 +24,14 @@ pub enum Construct {
     VarLambdaParameter,
     /// A `switch` that has a value (JLS 15.28, JEP 361).
     SwitchExpression,
+    /// A pattern after an `instanceof` (JLS 15.20.2, JEP 394).
+    PatternAfterInstanceof,
+    /// A record pattern (JLS 14.30.1, JEP 440).
+    RecordPattern,
+    /// Any other pattern in a label of a `switch` (JLS 14.11.1, JEP 441).
+    PatternInSwitch,
+    /// `null` in a label of a `switch`, alone or before a `default` (JLS 14.11.1, JEP 441).
+    CaseNull,
     /// `case a -> b;` in a `switch` (JLS 14.11.1, JEP 361).
     SwitchRule,
     /// `case a, b` in a `switch` (JLS 14.11.1, JEP 361).
@@ -57,6 +65,10 @@ impl Construct {
         Self::InferredAnonymousClass,
         Self::VarLambdaParameter,
         Self::SwitchExpression,
+        Self::PatternAfterInstanceof,
+        Self::RecordPattern,
+        Self::PatternInSwitch,
+        Self::CaseNull,
         Self::SwitchRule,
         Self::SeveralConstants,
         Self::Record,
@@ -80,11 +92,13 @@ impl Construct {
             Self::SwitchExpression | Self::SwitchRule | Self::SeveralConstants => {
                 JavaVersion::JAVA_14
             }
-            Self::Record
+            Self::PatternAfterInstanceof
+            | Self::Record
             | Self::StaticMemberOfInnerClass
             | Self::LocalEnum
             | Self::LocalInterface => JavaVersion::JAVA_16,
             Self::SealedClass => JavaVersion::JAVA_17,
+            Self::RecordPattern | Self::PatternInSwitch | Self::CaseNull => JavaVersion::JAVA_21,
             Self::UnnamedVariable => JavaVersion::JAVA_22,
             Self::ModuleImport | Self::StatementBeforeConstructorCall => JavaVersion::JAVA_25,
         }
@@ -115,6 +129,10 @@ impl fmt::Display for Construct {
             }
             Self::VarLambdaParameter => f.write_str("`var` for a parameter of a lambda"),
             Self::SwitchExpression => f.write_str("a `switch` with a value"),
+            Self::PatternAfterInstanceof => f.write_str("a pattern after `instanceof`"),
+            Self::RecordPattern => f.write_str("a record pattern"),
+            Self::PatternInSwitch => f.write_str("a pattern in a `switch`"),
+            Self::CaseNull => f.write_str("`case null`"),
             Self::SwitchRule => f.write_str("`->` in a `switch`"),
             Self::SeveralConstants => f.write_str("a `case` with several constants"),
             Self::LocalEnum => f.write_str("an enum in a block"),

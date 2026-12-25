@@ -3,7 +3,7 @@
 use ferrocup_java_syntax::ast::{
     ArrayCreationExpr, BinaryExpr, CastType, ChainExpr, ChainStart, ChainStep, ConstructorCallExpr,
     Expr, InferredParameter, LambdaBody, LambdaExpr, LambdaParameter, LambdaParameterList,
-    LiteralExpr, NewExpr, PrefixExpr, TypeArguments, TypedNode as _,
+    LiteralExpr, NewExpr, PrefixExpr, TypeArguments, TypeTest, TypedNode as _,
 };
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 use ferrocup_java_version::JavaVersion;
@@ -56,7 +56,10 @@ impl Writer<'_> {
             Expr::BinaryExpr(run) => self.run(run),
             Expr::InstanceofExpr(test) => self.tree("INSTANCE_OF", range, |writer| {
                 writer.expression(test.value().expect("it has a value"));
-                writer.type_(test.tested().expect("it has a type"));
+                match test.tested().expect("it has a type") {
+                    TypeTest::Type(type_) => writer.type_(type_),
+                    TypeTest::Pattern(pattern) => writer.pattern(pattern),
+                }
             }),
             Expr::LambdaExpr(lambda) => self.lambda(lambda),
             Expr::SwitchExpr(switch) => self.tree("SWITCH_EXPRESSION", range, |writer| {

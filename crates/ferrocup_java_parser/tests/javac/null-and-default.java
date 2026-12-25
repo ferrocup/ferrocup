@@ -1,0 +1,1 @@
+class A { { switch (a) { case null, default -> b(); case null, default: b(); case c, null, default: b(); case B b, null, default: c(); case null, default, B b: c(); case null, default, null: b(); } } }

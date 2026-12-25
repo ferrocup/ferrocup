@@ -1805,10 +1805,10 @@ impl<'t> SwitchRule<'t> {
     }
 }
 
-/// `case a, b` or `default` (JLS 14.11.1).
+/// `case a, b`, `case A a when b` or `default` (JLS 14.11.1).
 ///
 /// ```text
-/// SwitchLabel = 'case' Expr (',' Expr)* | 'default'
+/// SwitchLabel = 'case' items:CaseItem (',' items:CaseItem)* Guard? | 'default'
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SwitchLabel<'t>(SyntaxNode<'t>);
@@ -1828,9 +1828,196 @@ impl<'t> TypedNode<'t> for SwitchLabel<'t> {
 }
 
 impl<'t> SwitchLabel<'t> {
-    /// Each [`Expr`] of the role `exprs`.
-    pub fn exprs(self) -> TypedNodes<'t, Expr<'t>> {
+    /// Each [`CaseItem`] of the role `items`.
+    pub fn items(self) -> TypedNodes<'t, CaseItem<'t>> {
         ast::nodes(self.0, None, &[])
+    }
+
+    /// The [`Guard`] of the role `guard`.
+    pub fn guard(self) -> Option<Guard<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// The `default` in `case null, default` (JLS 14.11.1).
+///
+/// ```text
+/// CaseDefault = 'default'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CaseDefault<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for CaseDefault<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::CaseDefault
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+/// `when a` (JLS 14.11.1).
+///
+/// ```text
+/// Guard = 'when' condition:Expr
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Guard<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Guard<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Guard
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Guard<'t> {
+    /// The [`Expr`] of the role `condition`.
+    pub fn condition(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `final A a` or, in a record pattern, `var a` (JLS 14.30.1).
+///
+/// ```text
+/// TypePattern = Modifiers? declared_type:Type name:NamePart
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TypePattern<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for TypePattern<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::TypePattern
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> TypePattern<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Type`] of the role `declared_type`.
+    pub fn declared_type(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+}
+
+/// `A(B b, _)` (JLS 14.30.1).
+///
+/// ```text
+/// RecordPattern = record_type:Type ComponentPatterns
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RecordPattern<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for RecordPattern<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::RecordPattern
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> RecordPattern<'t> {
+    /// The [`Type`] of the role `record_type`.
+    pub fn record_type(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ComponentPatterns`] of the role `component_patterns`.
+    pub fn component_patterns(self) -> Option<ComponentPatterns<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `(B b, _)` in a record pattern (JLS 14.30.1).
+///
+/// ```text
+/// ComponentPatterns = '(' (Pattern (',' Pattern)*)? ')'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ComponentPatterns<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ComponentPatterns<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ComponentPatterns
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ComponentPatterns<'t> {
+    /// Each [`Pattern`] of the role `patterns`.
+    pub fn patterns(self) -> TypedNodes<'t, Pattern<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `_`, which matches everything (JLS 14.30.1).
+///
+/// ```text
+/// UnnamedPattern = Modifiers? '_'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UnnamedPattern<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for UnnamedPattern<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::UnnamedPattern
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> UnnamedPattern<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
     }
 }
 
@@ -3751,10 +3938,10 @@ impl<'t> BinaryExpr<'t> {
     }
 }
 
-/// `a instanceof B` (JLS 15.20.2).
+/// `a instanceof B` or `a instanceof B b` (JLS 15.20.2).
 ///
 /// ```text
-/// InstanceofExpr = value:Expr 'instanceof' tested:Type
+/// InstanceofExpr = value:Expr 'instanceof' tested:TypeTest
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct InstanceofExpr<'t>(SyntaxNode<'t>);
@@ -3779,8 +3966,8 @@ impl<'t> InstanceofExpr<'t> {
         ast::nodes(self.0, None, &[]).next()
     }
 
-    /// The [`Type`] of the role `tested`.
-    pub fn tested(self) -> Option<Type<'t>> {
+    /// The [`TypeTest`] of the role `tested`.
+    pub fn tested(self) -> Option<TypeTest<'t>> {
         ast::nodes(self.0, None, &[]).next()
     }
 }
@@ -4262,6 +4449,98 @@ impl<'t> TypedNode<'t> for SwitchRuleBody<'t> {
             Self::ExprStmt(view) => view.syntax(),
             Self::Block(view) => view.syntax(),
             Self::ThrowStmt(view) => view.syntax(),
+        }
+    }
+}
+
+/// A part of a label of a `switch`: a constant, a pattern, or the `default` of `case null, default`
+/// (JLS 14.11.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CaseItem<'t> {
+    /// [`Expr`]
+    Expr(Expr<'t>),
+    /// [`Pattern`]
+    Pattern(Pattern<'t>),
+    /// [`CaseDefault`]
+    CaseDefault(CaseDefault<'t>),
+}
+
+impl<'t> TypedNode<'t> for CaseItem<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::NameExpr
+                | SyntaxKind::LiteralExpr
+                | SyntaxKind::ThisExpr
+                | SyntaxKind::ParenExpr
+                | SyntaxKind::ClassLiteralExpr
+                | SyntaxKind::CallExpr
+                | SyntaxKind::ConstructorCallExpr
+                | SyntaxKind::NewExpr
+                | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::LambdaExpr
+                | SyntaxKind::SwitchExpr
+                | SyntaxKind::ChainExpr
+                | SyntaxKind::PrefixExpr
+                | SyntaxKind::CastExpr
+                | SyntaxKind::BinaryExpr
+                | SyntaxKind::InstanceofExpr
+                | SyntaxKind::ConditionalExpr
+                | SyntaxKind::AssignExpr
+                | SyntaxKind::TypePattern
+                | SyntaxKind::RecordPattern
+                | SyntaxKind::UnnamedPattern
+                | SyntaxKind::CaseDefault
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Expr::cast(node)
+            .map(Self::Expr)
+            .or_else(|| Pattern::cast(node).map(Self::Pattern))
+            .or_else(|| CaseDefault::cast(node).map(Self::CaseDefault))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Expr(view) => view.syntax(),
+            Self::Pattern(view) => view.syntax(),
+            Self::CaseDefault(view) => view.syntax(),
+        }
+    }
+}
+
+/// What a value is matched with (JLS 14.30).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Pattern<'t> {
+    /// [`TypePattern`]
+    TypePattern(TypePattern<'t>),
+    /// [`RecordPattern`]
+    RecordPattern(RecordPattern<'t>),
+    /// [`UnnamedPattern`]
+    UnnamedPattern(UnnamedPattern<'t>),
+}
+
+impl<'t> TypedNode<'t> for Pattern<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::TypePattern | SyntaxKind::RecordPattern | SyntaxKind::UnnamedPattern
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        TypePattern::cast(node)
+            .map(Self::TypePattern)
+            .or_else(|| RecordPattern::cast(node).map(Self::RecordPattern))
+            .or_else(|| UnnamedPattern::cast(node).map(Self::UnnamedPattern))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::TypePattern(view) => view.syntax(),
+            Self::RecordPattern(view) => view.syntax(),
+            Self::UnnamedPattern(view) => view.syntax(),
         }
     }
 }
@@ -4881,6 +5160,44 @@ impl<'t> TypedNode<'t> for CastType<'t> {
         match self {
             Self::Type(view) => view.syntax(),
             Self::IntersectionType(view) => view.syntax(),
+        }
+    }
+}
+
+/// What comes after an `instanceof` (JLS 15.20.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TypeTest<'t> {
+    /// [`Type`]
+    Type(Type<'t>),
+    /// [`Pattern`]
+    Pattern(Pattern<'t>),
+}
+
+impl<'t> TypedNode<'t> for TypeTest<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::PrimitiveType
+                | SyntaxKind::VoidType
+                | SyntaxKind::VarType
+                | SyntaxKind::ClassType
+                | SyntaxKind::ArrayType
+                | SyntaxKind::TypePattern
+                | SyntaxKind::RecordPattern
+                | SyntaxKind::UnnamedPattern
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Type::cast(node)
+            .map(Self::Type)
+            .or_else(|| Pattern::cast(node).map(Self::Pattern))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Type(view) => view.syntax(),
+            Self::Pattern(view) => view.syntax(),
         }
     }
 }

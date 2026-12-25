@@ -1,0 +1,1 @@
+class A { { switch (a) { case B b -> c(); case B b, C c -> { } case B(C c) -> d(); case B(C c, var d), E(F(G g)) -> h(); case B() -> c(); case B.C() -> d(); case B(C()) -> d(); case B<C>() -> d(); case B<C>(D d) -> e(); case B[]() -> c(); case B(C[] c, D<E> f) -> g(); case B(int c) -> d(); case B(final C c, @D E e) -> f(); case when(B b) -> c(); } } }

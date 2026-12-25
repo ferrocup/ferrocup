@@ -1,9 +1,9 @@
 //! Ferrocup's statements in the terms of javac's (JLS 14).
 
 use ferrocup_java_syntax::ast::{
-    CatchClause, CatchParameter, Expr, ExprList, FinallyClause, ForStmt, IfStmt, LocalVariableDecl,
-    Resource, Resources, Stmt, SwitchBlock, SwitchCase, SwitchLabel, SwitchRuleBody, TryStmt,
-    TypedNode as _,
+    CaseItem, CatchClause, CatchParameter, Expr, ExprList, FinallyClause, ForStmt, IfStmt,
+    LocalVariableDecl, Pattern, Resource, Resources, Stmt, SwitchBlock, SwitchCase, SwitchLabel,
+    SwitchRuleBody, TryStmt, TypedNode as _,
 };
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind};
 use ferrocup_java_version::JavaVersion;
@@ -178,19 +178,60 @@ impl Writer<'_> {
     fn switch_label(&mut self, label: Option<SwitchLabel<'_>>) {
         let label = label.expect("it has a label");
         let has_labels = self.version >= JavaVersion::JAVA_19;
-        for constant in label.exprs() {
-            if has_labels {
-                self.tree("CONSTANT_CASE_LABEL", constant.syntax().range(), |writer| {
-                    writer.expression(constant);
-                });
-            } else {
-                self.expression(constant);
+        for item in label.items() {
+            let range = item.syntax().range();
+            match item {
+                CaseItem::Expr(constant) if has_labels => {
+                    self.tree("CONSTANT_CASE_LABEL", range, |writer| {
+                        writer.expression(constant);
+                    });
+                }
+                CaseItem::Expr(constant) => self.expression(constant),
+                CaseItem::Pattern(pattern) => {
+                    self.tree("PATTERN_CASE_LABEL", range, |writer| {
+                        writer.pattern(pattern);
+                    });
+                }
+                CaseItem::CaseDefault(_) => self.tree("DEFAULT_CASE_LABEL", range, |_| {}),
             }
         }
-        let default = label.syntax().children_with_tokens();
-        let default = default.filter(|child| child.kind() == SyntaxKind::DefaultKw);
-        for default in default.filter(|_| has_labels) {
+        let default = label.syntax().first_token();
+        if default.kind() == SyntaxKind::DefaultKw && has_labels {
             self.tree("DEFAULT_CASE_LABEL", default.range(), |_| {});
+        }
+        if let Some(guard) = label.guard() {
+            self.expression(guard.condition().expect("it has a condition"));
+        }
+    }
+
+    pub(crate) fn pattern(&mut self, pattern: Pattern<'_>) {
+        let range = pattern.syntax().range();
+        match pattern {
+            Pattern::TypePattern(typed) => self.tree("BINDING_PATTERN", range, |writer| {
+                writer.tree("VARIABLE", range, |writer| {
+                    writer.modifiers(typed.modifiers(), None);
+                    let declared = typed.declared_type().expect("it has a type");
+                    writer.type_of_variable(declared, Vec::new());
+                });
+            }),
+            Pattern::RecordPattern(record) => {
+                self.tree("DECONSTRUCTION_PATTERN", range, |writer| {
+                    writer.type_(record.record_type().expect("it has a type"));
+                    let components = record.component_patterns().expect("it has components");
+                    for component in components.patterns() {
+                        writer.pattern(component);
+                    }
+                });
+            }
+            // It starts where the token after it does.
+            Pattern::UnnamedPattern(unnamed) => {
+                let word = unnamed.syntax().last_token();
+                let mut after = std::iter::successors(word.next(), |token| token.next());
+                let next = after.find(|token| !token.kind().is_skipped());
+                let start = self.range(next.expect("a token comes after it").range()).0;
+                let end = self.range(word.range()).1;
+                self.tree_at("ANY_PATTERN", Some(start), Some(end), |_| {});
+            }
         }
     }
 

@@ -556,8 +556,26 @@ pub enum SyntaxKind {
     /// `case a -> b();` (JLS 14.11.1).
     SwitchRule,
 
-    /// `case a, b` or `default` (JLS 14.11.1).
+    /// `case a, b`, `case A a when b` or `default` (JLS 14.11.1).
     SwitchLabel,
+
+    /// The `default` in `case null, default` (JLS 14.11.1).
+    CaseDefault,
+
+    /// `when a` (JLS 14.11.1).
+    Guard,
+
+    /// `final A a` or, in a record pattern, `var a` (JLS 14.30.1).
+    TypePattern,
+
+    /// `A(B b, _)` (JLS 14.30.1).
+    RecordPattern,
+
+    /// `(B b, _)` in a record pattern (JLS 14.30.1).
+    ComponentPatterns,
+
+    /// `_`, which matches everything (JLS 14.30.1).
+    UnnamedPattern,
 
     /// `while (a) b();` (JLS 14.12).
     WhileStmt,
@@ -741,7 +759,7 @@ pub enum SyntaxKind {
     /// `a + b - c`: a run of operators of one precedence (JLS 15.17 to 15.24).
     BinaryExpr,
 
-    /// `a instanceof B` (JLS 15.20.2).
+    /// `a instanceof B` or `a instanceof B b` (JLS 15.20.2).
     InstanceofExpr,
 
     /// `a ? b : c` (JLS 15.25).
@@ -938,6 +956,12 @@ impl SyntaxKind {
         Self::SwitchGroup,
         Self::SwitchRule,
         Self::SwitchLabel,
+        Self::CaseDefault,
+        Self::Guard,
+        Self::TypePattern,
+        Self::RecordPattern,
+        Self::ComponentPatterns,
+        Self::UnnamedPattern,
         Self::WhileStmt,
         Self::DoStmt,
         Self::ForStmt,
@@ -1923,9 +1947,67 @@ impl SyntaxKind {
                     | Self::InstanceofExpr
                     | Self::ConditionalExpr
                     | Self::AssignExpr
+                    | Self::TypePattern
+                    | Self::RecordPattern
+                    | Self::UnnamedPattern
+                    | Self::CaseDefault
                     | Self::Comma
+                    | Self::Guard
                     | Self::DefaultKw
             ),
+            Self::CaseDefault => matches!(child, Self::DefaultKw),
+            Self::Guard => matches!(
+                child,
+                Self::WhenKw
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+            ),
+            Self::TypePattern => matches!(
+                child,
+                Self::Modifiers
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Identifier
+                    | Self::Underscore
+            ),
+            Self::RecordPattern => matches!(
+                child,
+                Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::ComponentPatterns
+            ),
+            Self::ComponentPatterns => matches!(
+                child,
+                Self::LParen
+                    | Self::TypePattern
+                    | Self::RecordPattern
+                    | Self::UnnamedPattern
+                    | Self::Comma
+                    | Self::RParen
+            ),
+            Self::UnnamedPattern => matches!(child, Self::Modifiers | Self::Underscore),
             Self::WhileStmt => matches!(
                 child,
                 Self::WhileKw
@@ -2805,6 +2887,9 @@ impl SyntaxKind {
                     | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
+                    | Self::TypePattern
+                    | Self::RecordPattern
+                    | Self::UnnamedPattern
             ),
             Self::ConditionalExpr => matches!(
                 child,

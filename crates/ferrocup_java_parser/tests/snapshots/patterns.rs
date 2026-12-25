@@ -1,0 +1,389 @@
+//! Patterns after an `instanceof` and in the labels of a `switch` (JLS 14.11.1, 14.30 and 15.20.2).
+
+use std::fmt::Write as _;
+
+use expect_test::{Expect, expect};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind};
+use ferrocup_java_version::JavaVersion;
+
+use super::expressions::have_shapes;
+use super::{errors, parsed, shape};
+
+/// Compares the shapes of labels of a `switch`, and their errors, at the newest version.
+fn labels_have_shapes(labels: &[&str], expected: &Expect) {
+    let mut all = String::new();
+    for label in labels {
+        let text = format!("class A {{ {{ switch (a) {{ {label}: }} }} }}");
+        writeln!(all, "{label}").unwrap();
+        let tree = parsed(&text, JavaVersion::NEWEST).tree;
+        let node = tree
+            .root()
+            .descendants()
+            .find(|node| node.kind() == SyntaxKind::SwitchLabel)
+            .unwrap();
+        writeln!(all, "  {}", shape(SyntaxElement::Node(node))).unwrap();
+        for error in errors(&text, JavaVersion::NEWEST).lines() {
+            writeln!(all, "  {error}").unwrap();
+        }
+    }
+    expected.assert_eq(&all);
+}
+
+#[test]
+fn a_type_test_with_a_pattern() {
+    have_shapes(
+        &[
+            "b instanceof C",
+            "b instanceof @D C",
+            "b instanceof C c",
+            "b instanceof final @D C c",
+            "b instanceof C<D>[] c",
+            "b instanceof C _ && d",
+            "b instanceof C(D d, _)",
+            "b instanceof C<D>.E(var f, G(_))",
+            "b instanceof C()",
+        ],
+        &expect![[r#"
+            b instanceof C
+              InstanceofExpr(NameExpr(b) instanceof ClassType(ClassTypePart(C)))
+            b instanceof @D C
+              InstanceofExpr(NameExpr(b) instanceof ClassType(ClassTypePart(Annotation(@ Name(D)) C)))
+            b instanceof C c
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(ClassType(ClassTypePart(C)) c))
+            b instanceof final @D C c
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(final Annotation(@ Name(D))) ClassType(ClassTypePart(C)) c))
+            b instanceof C<D>[] c
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(ArrayType(ClassType(ClassTypePart(C TypeArguments(< ClassType(ClassTypePart(D)) >))) Dimension([ ])) c))
+            b instanceof C _ && d
+              BinaryExpr(InstanceofExpr(NameExpr(b) instanceof TypePattern(ClassType(ClassTypePart(C)) Underscore:_)) && NameExpr(d))
+            b instanceof C(D d, _)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(D)) d) , UnnamedPattern(Underscore:_) ))))
+            b instanceof C<D>.E(var f, G(_))
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C TypeArguments(< ClassType(ClassTypePart(D)) >)) . ClassTypePart(E)) ComponentPatterns(( TypePattern(VarType(VarKw:var) f) , RecordPattern(ClassType(ClassTypePart(G)) ComponentPatterns(( UnnamedPattern(Underscore:_) ))) ))))
+            b instanceof C()
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( ))))
+        "#]],
+    );
+}
+
+#[test]
+fn a_pattern_that_is_wrong() {
+    have_shapes(
+        &[
+            "b instanceof static C c",
+            "b instanceof final C",
+            "b instanceof C c[]",
+            "b instanceof C _[]",
+            "b instanceof var c",
+            "b instanceof var",
+            "b instanceof final C(D d)",
+            "b instanceof @E C(D d)",
+            "b instanceof C.@E D(F f)",
+            "b instanceof C(D d) e",
+            "b instanceof C(1)",
+            "b instanceof C(D)",
+            "b instanceof C(D d,)",
+            "b instanceof C(D... d)",
+            "b instanceof (C c)",
+            "b instanceof _",
+            "b instanceof final _",
+            "b instanceof C<@E D>(F f)",
+            "b instanceof C(_ d)",
+            "b instanceof",
+        ],
+        &expect![[r#"
+            b instanceof static C c
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(static) ClassType(ClassTypePart(C)) c))
+              31..37: a pattern has no modifier but `final`
+            b instanceof final C
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(final) ClassType(ClassTypePart(C))))
+              38..38: expected a name
+            b instanceof C c[]
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(ClassType(ClassTypePart(C)) c))
+              34..34: expected `;`
+            b instanceof C _[]
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(ClassType(ClassTypePart(C)) Underscore:_))
+              34..34: expected `;`
+            b instanceof var c
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(ClassType(ClassTypePart(var)) c))
+              31..34: `var` cannot be the name of a type
+            b instanceof var
+              InstanceofExpr(NameExpr(b) instanceof ClassType(ClassTypePart(var)))
+              31..34: `var` cannot be the name of a type
+            b instanceof final C(D d)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(Error(Modifiers(final)) ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(D)) d) ))))
+              31..36: a record pattern has no modifiers and no annotations
+            b instanceof @E C(D d)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(Error(Modifiers(Annotation(@ Name(E)))) ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(D)) d) ))))
+              31..32: a record pattern has no modifiers and no annotations
+            b instanceof C.@E D(F f)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C) . ClassTypePart(Annotation(@ Name(E)) D)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(F)) f) ))))
+              31..32: a record pattern has no modifiers and no annotations
+            b instanceof C(D d) e
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(D)) d) ))))
+              37..37: expected `;`
+            b instanceof C(1)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( Error(1) ))))
+              33..34: expected a pattern, found a number
+            b instanceof C(D)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(D))) ))))
+              34..34: expected a name
+            b instanceof C(D d,)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(D)) d) , ))))
+              37..37: expected a pattern
+            b instanceof C(D... d)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(D))) Error(... d) ))))
+              34..34: expected a name
+            b instanceof (C c)
+              InstanceofExpr(NameExpr(b) instanceof)
+              30..30: expected a type
+            b instanceof _
+              InstanceofExpr(NameExpr(b) instanceof ClassType(ClassTypePart(Underscore:_)))
+              31..32: `_` is a keyword, and cannot be a name
+            b instanceof final _
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(final) ClassType(ClassTypePart(Underscore:_))))
+              37..38: `_` is a keyword, and cannot be a name
+              38..38: expected a name
+            b instanceof C<@E D>(F f)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C TypeArguments(< ClassType(ClassTypePart(Annotation(@ Name(E)) D)) >))) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(F)) f) ))))
+              31..32: a record pattern has no modifiers and no annotations
+            b instanceof C(_ d)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( UnnamedPattern(Underscore:_) TypePattern(ClassType(ClassTypePart(d))) ))))
+              34..34: expected `,`
+              36..36: expected a name
+            b instanceof
+              InstanceofExpr(NameExpr(b) instanceof)
+              30..30: expected a type
+        "#]],
+    );
+}
+
+#[test]
+fn a_label_with_patterns() {
+    labels_have_shapes(
+        &[
+            "case B b",
+            "case final B b, C c when d",
+            "case B(C c, _) when c",
+            "case B()",
+            "case null, default",
+            "case 1, null",
+            "case _ when b",
+            "case b",
+            "case b(c)",
+            "case b < c",
+            "case b < c & d > e",
+            "case b < c ? d > e ? 1 : 2 : 3",
+            "case b<?> c",
+            "case b<@C ?> d",
+            "case b<c> d",
+            "case b().c",
+            "default",
+        ],
+        &expect![[r#"
+            case B b
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(B)) b))
+            case final B b, C c when d
+              SwitchLabel(case TypePattern(Modifiers(final) ClassType(ClassTypePart(B)) b) , TypePattern(ClassType(ClassTypePart(C)) c) Guard(WhenKw:when NameExpr(d)))
+            case B(C c, _) when c
+              SwitchLabel(case RecordPattern(ClassType(ClassTypePart(B)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(C)) c) , UnnamedPattern(Underscore:_) ))) Guard(WhenKw:when NameExpr(c)))
+            case B()
+              SwitchLabel(case RecordPattern(ClassType(ClassTypePart(B)) ComponentPatterns(( ))))
+            case null, default
+              SwitchLabel(case LiteralExpr(null) , CaseDefault(default))
+            case 1, null
+              SwitchLabel(case LiteralExpr(1) , LiteralExpr(null))
+            case _ when b
+              SwitchLabel(case UnnamedPattern(Underscore:_) Guard(WhenKw:when NameExpr(b)))
+            case b
+              SwitchLabel(case NameExpr(b))
+            case b(c)
+              SwitchLabel(case CallExpr(b Arguments(( NameExpr(c) ))))
+            case b < c
+              SwitchLabel(case BinaryExpr(NameExpr(b) < NameExpr(c)))
+            case b < c & d > e
+              SwitchLabel(case BinaryExpr(BinaryExpr(NameExpr(b) < NameExpr(c)) & BinaryExpr(NameExpr(d) > NameExpr(e))))
+            case b < c ? d > e ? 1 : 2 : 3
+              SwitchLabel(case ConditionalExpr(BinaryExpr(NameExpr(b) < NameExpr(c)) ? ConditionalExpr(BinaryExpr(NameExpr(d) > NameExpr(e)) ? LiteralExpr(1) : LiteralExpr(2)) : LiteralExpr(3)))
+            case b<?> c
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(b TypeArguments(< Wildcard(?) >))) c))
+            case b<@C ?> d
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(b TypeArguments(< Wildcard(Annotation(@ Name(C)) ?) >))) d))
+            case b<c> d
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(b TypeArguments(< ClassType(ClassTypePart(c)) >))) d))
+            case b().c
+              SwitchLabel(case ChainExpr(CallExpr(b Arguments(( ))) FieldStep(. c)))
+            default
+              SwitchLabel(default)
+        "#]],
+    );
+}
+
+#[test]
+fn a_when_is_a_name_or_a_guard() {
+    labels_have_shapes(
+        &[
+            "case when",
+            "case B when",
+            "case when b",
+            "case B when when c",
+            "case B b when when",
+            "case when.b",
+            "case when + 1",
+        ],
+        &expect![[r#"
+            case when
+              SwitchLabel(case NameExpr(when))
+            case B when
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(B)) when))
+            case when b
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(when)) b))
+            case B when when c
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(B)) when) Guard(WhenKw:when NameExpr(c)))
+            case B b when when
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(B)) b) Guard(WhenKw:when NameExpr(when)))
+            case when.b
+              SwitchLabel(case ChainExpr(NameExpr(when) FieldStep(. b)))
+            case when + 1
+              SwitchLabel(case BinaryExpr(NameExpr(when) + LiteralExpr(1)))
+        "#]],
+    );
+}
+
+#[test]
+fn a_label_that_is_wrong() {
+    labels_have_shapes(
+        &[
+            "case 1 when b",
+            "case null when b",
+            "case null, default when b",
+            "default when b",
+            "case B b when",
+            "case B b when c, D d",
+            "case default",
+            "case 1, default",
+            "case null, 1, default",
+            "case var b",
+            "case final B(C c)",
+            "case B(c, D d)",
+            "case B(D d, c)",
+            "case (B b)",
+            "case _",
+            "case b, _",
+            "case B b,",
+            "case B b && c",
+        ],
+        &expect![[r#"
+            case 1 when b
+              SwitchLabel(case LiteralExpr(1) Guard(WhenKw:when NameExpr(b)))
+              32..36: only a pattern can have a `when` after it
+            case null when b
+              SwitchLabel(case LiteralExpr(null) Guard(WhenKw:when NameExpr(b)))
+              35..39: only a pattern can have a `when` after it
+            case null, default when b
+              SwitchLabel(case LiteralExpr(null) , CaseDefault(default) Guard(WhenKw:when NameExpr(b)))
+              44..48: only a pattern can have a `when` after it
+            default when b
+              SwitchLabel(default)
+              32..32: expected `:`
+            case B b when
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(B)) b) Guard(WhenKw:when))
+              38..38: expected an expression
+            case B b when c, D d
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(B)) b) Guard(WhenKw:when NameExpr(c)))
+              40..40: expected `:`
+            case default
+              SwitchLabel(case CaseDefault(default))
+              30..37: a `default` in a `case` can only come right after `null`
+            case 1, default
+              SwitchLabel(case LiteralExpr(1) , CaseDefault(default))
+              33..40: a `default` in a `case` can only come right after `null`
+            case null, 1, default
+              SwitchLabel(case LiteralExpr(null) , LiteralExpr(1) , CaseDefault(default))
+              39..46: a `default` in a `case` can only come right after `null`
+            case var b
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(var)) b))
+              30..33: `var` cannot be the name of a type
+            case final B(C c)
+              SwitchLabel(case RecordPattern(Error(Modifiers(final)) ClassType(ClassTypePart(B)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(C)) c) ))))
+              30..35: a record pattern has no modifiers and no annotations
+            case B(c, D d)
+              SwitchLabel(case CallExpr(B Arguments(( NameExpr(c) , NameExpr(D) NameExpr(d) ))))
+              36..36: expected `,`
+            case B(D d, c)
+              SwitchLabel(case RecordPattern(ClassType(ClassTypePart(B)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(D)) d) , TypePattern(ClassType(ClassTypePart(c))) ))))
+              38..38: expected a name
+            case (B b)
+              SwitchLabel(case ParenExpr(( NameExpr(B) Error(b) )))
+              33..34: expected `)`, found a name
+            case _
+              SwitchLabel(case NameExpr(Underscore:_))
+              30..31: `_` is a keyword, and cannot be a name
+            case b, _
+              SwitchLabel(case NameExpr(b) , NameExpr(Underscore:_))
+              33..34: `_` is a keyword, and cannot be a name
+            case B b,
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(B)) b) ,)
+              34..34: expected an expression
+            case B b && c
+              SwitchLabel(case TypePattern(ClassType(ClassTypePart(B)) b))
+              33..33: expected `:`
+        "#]],
+    );
+}
+
+#[test]
+fn a_pattern_in_a_label_is_read_so_at_every_version() {
+    // The javac of older versions reads a call and two comparisons.
+    for label in ["b()", "b<c> d", "b(c.d())"] {
+        let text = format!("class A {{ {{ switch (a) {{ case {label}: }} }} }}");
+        for version in JavaVersion::all() {
+            let tree = parsed(&text, version).tree;
+            let is_pattern = shape(SyntaxElement::Node(tree.root())).contains("Pattern(");
+            assert!(is_pattern, "{label} at {version}");
+        }
+    }
+}
+
+#[test]
+fn a_pattern_needs_a_version() {
+    for (text, first) in [
+        (
+            "class A { boolean a = b instanceof C c; }",
+            JavaVersion::JAVA_16,
+        ),
+        (
+            "class A { boolean a = b instanceof final C c; }",
+            JavaVersion::JAVA_16,
+        ),
+        (
+            "class A { boolean a = b instanceof C(D d); }",
+            JavaVersion::JAVA_21,
+        ),
+        (
+            "class A { boolean a = b instanceof C _; }",
+            JavaVersion::JAVA_22,
+        ),
+        (
+            "class A { { switch (a) { case B b: } } }",
+            JavaVersion::JAVA_21,
+        ),
+        (
+            "class A { { switch (a) { case null: } } }",
+            JavaVersion::JAVA_21,
+        ),
+        (
+            "class A { { switch (a) { case B(C _): } } }",
+            JavaVersion::JAVA_22,
+        ),
+        (
+            "class A { { switch (a) { case _ when b: } } }",
+            JavaVersion::JAVA_22,
+        ),
+    ] {
+        for version in JavaVersion::all() {
+            let is_accepted = parsed(text, version).errors.is_empty();
+            assert_eq!(is_accepted, version >= first, "{text} at {version}");
+        }
+    }
+}

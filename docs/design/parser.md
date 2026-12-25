@@ -216,7 +216,7 @@ test.
 | A name followed by `<` in an expression            | Type arguments or a less-than                                           | Ask the table where the type arguments end. They are type arguments if `::`, `.` or `[` `]` follows, as before a method reference (15.13). Otherwise it is a less-than. After `.`, `::` or `new`, a `<` always starts type arguments (15.12, 15.9)                                                                                                                        |
 | The start of a statement in a block                | A local variable declaration (14.4) or an expression statement (14.8)   | A modifier or an annotation means a declaration. Otherwise scan the shape of a type. If a name or `_` follows it, a declaration                                                                                                                                                                                                                                           |
 | `yield` at the start of a statement, from Java 14  | A `yield` statement (14.21) or a name                                   | By the token after it, as the paragraphs below the table say                                                                                                                                                                                                                                                                                                              |
-| After `case` (14.11.1)                             | A constant, which is an expression, or a pattern (14.30)                | Scan the shape of a type. A name or `_` after it means a type pattern. A `(` after it means a record pattern or a call, told apart by whether the first thing inside is itself a pattern. What the grammar leaves open, such as empty parentheses, is settled by running javac                                                                                            |
+| After `case` (14.11.1)                             | A constant, which is an expression, or a pattern (14.30)                | Scan the shape of a type. A name or `_` after it means a type pattern. A `(` after it means a record pattern or a call, told apart by whether the first thing inside is itself a pattern. Empty parentheses are a record pattern's if a `,`, a `:`, a `->` or a `when` comes after them                                                                                   |
 | `->` in a `case` label or its guard                | The end of the label, or the start of a lambda                          | At the top level of the label or guard, the end. Inside arguments and bodies that open within it, a lambda may start                                                                                                                                                                                                                                                      |
 | A word that is a keyword only in some places (3.9) | The keyword or a name                                                   | A keyword only where the grammar has that keyword and the next tokens confirm it. `non-sealed` is `non`, `-` and `sealed` with nothing between them                                                                                                                                                                                                                       |
 
@@ -276,6 +276,29 @@ parentheses, in an index or in the middle of a `? :`, and parentheses that can o
 parameters, are the error `LambdaInLabel`. Inside arguments, array values, annotations and bodies a
 lambda is read. At Java 8 to 11, `case a -> b:` is a label with a lambda to javac, and Ferrocup
 reports a rule that needs Java 14. _(Proposed; not yet approved by the maintainer.)_
+
+A label is read in one way at every version, though before Java 21 no pattern can be in it. The
+javac of Java 8 to 18 reads `case a():` as a call, and that of 8 to 16 reads `case a<b> c:` as two
+comparisons. Ferrocup reads a pattern, and reports the version that it needs. Neither is a constant
+(15.29), so no program that compiles has one. A label that goes on in a way no pattern does, as
+`case a(b(), c):`, may get another error too. An `&` in what looks like type arguments, or a `?`
+that starts none of them, as in `case a < b & c > d:`, makes it comparisons (4.5.1). At Java 8 `_`
+is a name, so `case a(_):` is a call there. _(Proposed; not yet approved by the maintainer.)_
+
+From Java 17 on javac takes some constants for the start of a pattern and refuses the rest of them,
+such as `case (a()):`, `case a() + 1:`, `case a.<B>c():` and `case (a), B b:`. No program that
+compiles has those, but `case a < b ? c > d ? 1 : 2 : 3:` is a constant (15.29), and javac is wrong
+to refuse it. Ferrocup reads each at every version. The other way around, the javac of Java 21 to 23
+refuses `case a<b>.c d:`, and that of 21 to 26 `case a<b>[] c:`, though 14.30.1 has both and javac
+reads them after a `final`. Ferrocup reads them. _(Proposed; not yet approved by the maintainer.)_
+
+These errors of patterns are found while parsing, as javac's parser finds them: a modifier that is
+not `final` (`ModifierOfPattern`), a modifier or an annotation of a record pattern
+(`ModifierOfRecordPattern`), a `when` after anything but a pattern (`GuardWithoutPattern`), and a
+`default` in a `case` that does not come right after a `null` (`DefaultInCase`). A label that mixes
+constants with patterns, or has a `null` that is not first, is refused by javac only after parsing,
+and Ferrocup accepts it from Java 21. So it does `var<A> b`, `var[] b` and `var(A b)` in a record
+pattern, where javac's tree has no such type and Ferrocup's has a class named `var`.
 
 Annotations before a method reference are on its type (15.13). javac's parser accepts them up to
 Java 25 before anything that has a `::` after it, as in `@A b()::c`, and before `int[].class::a` at

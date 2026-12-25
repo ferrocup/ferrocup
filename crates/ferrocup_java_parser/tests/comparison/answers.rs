@@ -11,6 +11,8 @@ pub(crate) struct Answer<'a> {
     pub(crate) status: Status<'a>,
     /// The code of each error of its parse.
     pub(crate) errors: Vec<&'a str>,
+    /// Where the first of them is.
+    pub(crate) first_error: Option<u32>,
     pub(crate) tokens: Vec<Token<'a>>,
     pub(crate) trees: Vec<Tree<'a>>,
 }
@@ -77,6 +79,7 @@ pub(crate) fn read(text: &str) -> Vec<(&str, Answer<'_>)> {
                     version: version.expect(line),
                     status: self::status(status),
                     errors: Vec::new(),
+                    first_error: None,
                     tokens: Vec::new(),
                     trees: Vec::new(),
                 };
@@ -105,8 +108,11 @@ fn add<'a>(answer: &mut Answer<'a>, record: &str, fields: &[&'a str]) {
     match (record, fields) {
         ("E", [start, end, at, code]) => {
             // The places say where a person should look, and are not compared.
-            for place in [start, end, at] {
+            for place in [start, end] {
                 position(place);
+            }
+            if answer.errors.is_empty() {
+                answer.first_error = position(at);
             }
             answer.errors.push(code);
         }

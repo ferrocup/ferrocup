@@ -6,6 +6,7 @@ mod declarations;
 mod expressions;
 mod lambdas;
 mod members;
+mod patterns;
 mod statements;
 mod types;
 

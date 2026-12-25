@@ -1,0 +1,1 @@
+class A { { switch (a) { case B when -> c(); case B when: c(); case when b -> c(); case when when -> b(); case B when when c -> d(); case B when when when -> c(); case B b when when -> c(); case B b when c instanceof D when -> e(); case when.b c -> d(); } } }

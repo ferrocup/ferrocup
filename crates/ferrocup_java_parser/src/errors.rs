@@ -77,6 +77,8 @@ pub enum Expected {
     Resource,
     /// A constant of an enum.
     EnumConstant,
+    /// In a record pattern (JLS 14.30.1).
+    Pattern,
     /// A declaration.
     Declaration,
     /// Whatever the grammar has here. Only a mistake in the parser gives it.
@@ -108,6 +110,14 @@ pub enum Rule {
     TypeArgumentsBeforeEquals,
     /// Annotations stand before an index (JLS 15.10.3).
     AnnotatedIndex,
+    /// A pattern has a modifier other than `final` (JLS 14.30.1).
+    ModifierOfPattern,
+    /// A record pattern has a modifier, or its type an annotation (JLS 14.30.1).
+    ModifierOfRecordPattern,
+    /// A guard comes after a constant (JLS 14.11.1).
+    GuardWithoutPattern,
+    /// A `default` in a `case` does not come right after a `null` (JLS 14.11.1).
+    DefaultInCase,
     /// Annotations stand before an expression that is no type of a method reference (JLS 15.13).
     AnnotatedExpression,
     /// A lambda stands in the label of a `switch`, where a `->` ends the label (JLS 14.11.1).
@@ -237,6 +247,7 @@ impl fmt::Display for Expected {
             Self::RuleBody => f.write_str("an expression, a block or a `throw`"),
             Self::Resource => f.write_str("a resource"),
             Self::EnumConstant => f.write_str("a constant of the enum"),
+            Self::Pattern => f.write_str("a pattern"),
             Self::Declaration => f.write_str("a declaration"),
             Self::Other => f.write_str("something else"),
         }
@@ -283,6 +294,10 @@ impl fmt::Display for Rule {
                 "a call of a method named `yield` needs something before it, as in `this.yield()`"
             }
             Self::TypeArgumentsBeforeEquals => "a `>=` cannot end type arguments",
+            Self::ModifierOfPattern => "a pattern has no modifier but `final`",
+            Self::ModifierOfRecordPattern => "a record pattern has no modifiers and no annotations",
+            Self::GuardWithoutPattern => "only a pattern can have a `when` after it",
+            Self::DefaultInCase => "a `default` in a `case` can only come right after `null`",
             Self::AnnotatedExpression => {
                 "annotations here can only be on the type of a method reference"
             }
@@ -406,6 +421,7 @@ mod tests {
                 expected(Expected::EnumConstant, None),
                 "expected a constant of the enum",
             ),
+            (expected(Expected::Pattern, None), "expected a pattern"),
         ] {
             assert_eq!(kind.to_string(), words);
         }
@@ -530,6 +546,22 @@ mod tests {
             (
                 Rule::TypeArgumentsBeforeEquals,
                 "a `>=` cannot end type arguments",
+            ),
+            (
+                Rule::ModifierOfPattern,
+                "a pattern has no modifier but `final`",
+            ),
+            (
+                Rule::ModifierOfRecordPattern,
+                "a record pattern has no modifiers and no annotations",
+            ),
+            (
+                Rule::GuardWithoutPattern,
+                "only a pattern can have a `when` after it",
+            ),
+            (
+                Rule::DefaultInCase,
+                "a `default` in a `case` can only come right after `null`",
             ),
             (
                 Rule::AnnotatedExpression,

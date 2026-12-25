@@ -1,0 +1,1 @@
+class A { { switch (a) { case b(1) -> c(); case b(c) -> d(); case b(1, c()) -> d(); case b(c + d()) -> e(); case b(new C()) -> d(); case b((C) d) -> e(); case b(c < d) -> e(); case b(c::d) -> e(); case b(c[d]) -> e(); case new B(c) -> d(); case (b) -> c(); case (B) c -> d(); case b + c() -> d(); case !b() -> c(); case this.b() -> c(); case b[c()] -> d(); } } }

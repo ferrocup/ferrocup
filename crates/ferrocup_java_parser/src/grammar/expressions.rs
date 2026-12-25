@@ -9,6 +9,7 @@ use super::annotations::{annotations, annotations_end, at_annotation};
 use super::declarations::class_body;
 use super::lambdas::{at_lambda, lambda};
 use super::members::{Body, BodyKind, variable_initializer};
+use super::patterns::type_test;
 use super::statements::switch_parts;
 use super::types::{
     at_class, at_type_of_reference, created_class, created_primitive, dimensions, scan_dimensions,
@@ -264,9 +265,7 @@ fn binary(parser: &mut Parser, lowest: Precedence) -> Option<Operand> {
         let node = left.wrap(parser);
         if parser.at(SyntaxKind::InstanceofKw) {
             parser.bump(SyntaxKind::InstanceofKw);
-            if type_(parser).is_none() {
-                parser.missing(Expected::Type);
-            }
+            type_test(parser);
             left = Operand::new(node.finish(parser, SyntaxKind::InstanceofExpr));
             operator_after_type_test(parser, precedence);
             continue;

@@ -36,7 +36,7 @@ use ferrocup_text::{SourceText, TextRange};
 
 use answers::{Answer, Status, Token, Tree};
 use differences::Difference;
-use tokens::translated;
+use tokens::{javac_range, translated};
 
 /// The versions at which every input is compared.
 const COMPARED_VERSIONS: [u8; 6] = [8, 11, 17, 21, 25, 27];
@@ -166,6 +166,55 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
     })
 }
 
+/// The difference that is in a label of a `switch`, which javac refuses and Ferrocup accepts. The first error
+/// of javac has to be in the label. Those after it depend on where javac goes on.
+fn in_a_label(text: &SourceText, tree: &SyntaxTree, answer: &Answer<'_>) -> Option<Difference> {
+    let first_error = answer.first_error?;
+    let mut labels = tree.root().descendants();
+    let label = labels.find(|node| {
+        let (start, end) = javac_range(text, node.range(), answer.version);
+        node.kind() == SyntaxKind::SwitchLabel && (start..=end).contains(&first_error)
+    })?;
+    let number = answer.version.number();
+    label.children().find_map(|item| match item.kind() {
+        SyntaxKind::Guard => None,
+        SyntaxKind::TypePattern | SyntaxKind::RecordPattern => {
+            let mut types = item.descendants();
+            types
+                .any(|type_| number <= last_that_refuses(type_) && number >= 21)
+                .then_some(Difference::TypeOfAPatternInALabel)
+        }
+        _ => {
+            let tokens: Vec<_> = item.tokens().map(SyntaxToken::text).collect();
+            let has = |word: &str| tokens.contains(&word);
+            // Type arguments of a call, or two comparisons with a `?` between them.
+            let from_17 = tokens.windows(2).any(|pair| pair == [".", "<"])
+                || (has("<") && has("?") && has(">"));
+            (number >= if from_17 { 17 } else { 19 } && (from_17 || has("(")))
+                .then_some(Difference::ConstantLikeAPattern)
+        }
+    })
+}
+
+/// The last version whose javac refuses a type in a pattern without a modifier, or 0.
+fn last_that_refuses(type_: SyntaxNode<'_>) -> u8 {
+    let mut before = type_.parent().into_iter().flat_map(SyntaxNode::children);
+    if before.any(|node| node.kind() == SyntaxKind::Modifiers) {
+        return 0;
+    }
+    let mut parts: Vec<_> = type_.children().collect();
+    if type_.kind() == SyntaxKind::ClassType {
+        // Only what comes before a `.` counts.
+        parts.pop();
+    }
+    let has_arguments = parts.iter().any(|part| part.last_token().text() == ">");
+    match type_.kind() {
+        SyntaxKind::ArrayType if has_arguments => 26,
+        SyntaxKind::ClassType if has_arguments => 23,
+        _ => 0,
+    }
+}
+
 /// Whether the first parameter of a lambda has type arguments right before its name, and brackets after
 /// it, as in `(A<B> c[]) -> d`.
 fn has_late_brackets(parameters: SyntaxNode<'_>) -> bool {
@@ -189,6 +238,7 @@ fn refused_by_javac_alone(
     answer: &Answer<'_>,
 ) -> Option<Difference> {
     let has_only = |allowed: &[&str]| answer.errors.iter().all(|code| allowed.contains(code));
+    let source = text;
     let text = text.as_str();
     match answer.version.number() {
         8 if has_only(&["compiler.err.fp.number.too.large"]) => {
@@ -213,6 +263,9 @@ fn refused_by_javac_alone(
                 .then_some(Difference::EmptyStringWithEscapedQuote);
         }
         _ => {}
+    }
+    if let Some(difference) = in_a_label(source, tree, answer) {
+        return Some(difference);
     }
     let codes = [
         "compiler.err.expected",
@@ -296,6 +349,9 @@ fn listed(error: &SyntaxError) -> Option<Difference> {
             Construct::StaticMemberOfInnerClass => Some(Difference::StaticMemberOfInnerClass),
             Construct::LocalEnum => Some(Difference::LocalEnum),
             Construct::LocalInterface => Some(Difference::LocalInterface),
+            Construct::RecordPattern => Some(Difference::CallInALabel),
+            Construct::PatternInSwitch => Some(Difference::ComparisonInALabel),
+            Construct::CaseNull => Some(Difference::CaseNull),
             _ => None,
         },
         _ => None,
@@ -317,6 +373,8 @@ fn compare_listed(
             Difference::OperatorAfterTypeTest
                 | Difference::CloserWithAnEquals
                 | Difference::InferredWithAnnotatedBrackets
+                | Difference::CallInALabel
+                | Difference::ComparisonInALabel
         )
     });
     if !tree.has_errors() && is_like_javacs {
