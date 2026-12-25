@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::num::NonZeroUsize;
+use std::ops::ControlFlow;
 use std::path::Path;
 
 use ferrocup_config::{
@@ -9,7 +11,7 @@ use ferrocup_config::{
     left_out, read,
 };
 use ferrocup_text::SourceText;
-use ferrocup_workspace::{FilePath, StopFlag, WalkError, WalkErrorKind, Workspace};
+use ferrocup_workspace::{FilePath, Outcome, StopFlag, WalkError, WalkErrorKind, Workspace, run};
 use proptest::collection::vec;
 use proptest::option::weighted;
 use proptest::prelude::*;
@@ -88,6 +90,50 @@ fn a_walk_lists_no_folder_after_a_stop_was_asked_for() {
     // A path that can't be used would be an error if it were looked at.
     let named = [temp.path("nothing"), temp.path("a/A.java"), temp.path("")];
     assert_eq!(workspace.walk(&named).next(), None);
+}
+
+#[test]
+fn the_files_of_a_walk_are_read_on_any_number_of_threads() {
+    let temp = Temp::new();
+    for folder in ["a", "b", "b/c"] {
+        temp.file(&format!("{folder}/ferrocup.toml"), toml(17));
+        temp.file(&format!("{folder}/.gitignore"), "9.java\n");
+        for name in 0..20 {
+            temp.file(&format!("{folder}/{name}.java"), format!("{folder}/{name}"));
+        }
+    }
+    temp.link("a/.gitignore.java", "nothing");
+    let read = |threads: usize| {
+        let workspace = temp.workspace();
+        let mut results = BTreeSet::new();
+        let named = [temp.path("")];
+        let run = run(
+            workspace.walk(&named),
+            NonZeroUsize::new(threads).unwrap(),
+            256 * 1024,
+            |found| {
+                let found = found.unwrap();
+                let text = workspace.read(&found.path).unwrap();
+                (workspace.shown(&found.path), text.as_str().to_owned())
+            },
+            || {},
+            |outcome| {
+                let Outcome::Done((path, text)) = outcome else {
+                    panic!("a panic in the work");
+                };
+                assert_eq!(path, format!("{text}.java"));
+                assert!(results.insert(path));
+                ControlFlow::Continue(())
+            },
+        );
+        assert_eq!(run, Ok(()));
+        results
+    };
+    let one = read(1);
+    assert_eq!(one.len(), 3 * 19);
+    for threads in [2, 16] {
+        assert_eq!(read(threads), one);
+    }
 }
 
 #[test]

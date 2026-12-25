@@ -420,6 +420,7 @@ pub fn run<T, R: Send>(
     threads: NonZeroUsize,
     stack_size: usize,
     work: impl Fn(T) -> R + Sync,
+    caught: impl Fn() + Sync,
     each: impl FnMut(Outcome<R>) -> ControlFlow<()>,
 ) -> Result<(), SpawnError>;
 ```
@@ -440,7 +441,12 @@ pub fn run<T, R: Send>(
 - **A panic in the work is caught for its item.** An `Outcome` is the result of the work, or the
   fact that the work for that item panicked, which is a failure of Ferrocup's own. The other items
   are finished. What is shown and which exit code follows belong to the design document for the
-  command line.
+  command line. That document asks that whoever catches a panic says so on the thread that panicked,
+  before that thread does other work. So the caller gives `caught`, which `run` calls there and
+  then. Proposed; not yet approved by the maintainer.
+- **A panic while the next item is looked for is caught too.** It gives one outcome that says so,
+  and no other item is taken, because an iterator that panicked can't be trusted to go on. Proposed;
+  not yet approved by the maintainer.
 - **`each` can stop the run.** No new item is then taken. The items already started are finished,
   and their results still go to `each`, so a failure among them is still reported. A command that
   was interrupted stops the run in this way when it finds the stop flag set. A walk looks at the

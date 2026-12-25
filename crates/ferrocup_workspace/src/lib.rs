@@ -9,6 +9,8 @@
 //! and [writes](Workspace::write) a new text into a file. Once a [`StopFlag`] is set, a
 //! walk ends and no write starts.
 //!
+//! [`run`] shares out work on many files, such as those of a walk, between threads.
+//!
 //! No other crate that ships touches the file system, and the lints in `clippy.toml` hold that. Here
 //! one private module does.
 //!
@@ -18,6 +20,7 @@ mod disk;
 mod facts;
 mod folders;
 mod path;
+mod run;
 mod spelling;
 mod stop;
 mod walk;
@@ -27,6 +30,7 @@ mod write;
 pub use disk::current_folder;
 pub use facts::{FERROCUP_TOML, GITIGNORE};
 pub use path::{FilePath, PathError};
+pub use run::{Outcome, SpawnError, available_threads, run};
 pub use stop::StopFlag;
 pub use walk::{Found, Walk, WalkError, WalkErrorKind};
 pub use workspace::{ReadError, Workspace};
