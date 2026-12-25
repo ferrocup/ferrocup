@@ -5,7 +5,9 @@ use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
 use super::annotations::annotations_end;
 use super::declarations::{MODIFIERS, modifiers, modifiers_end};
 use super::members::unnamed_variable;
-use super::types::{at_type, restricted_type_name, scan_type, type_, unchecked_type};
+use super::types::{
+    at_type, restricted_type_name, scan_type, scan_type_or_name, type_, unchecked_type,
+};
 use super::{Items, bracketed, name_part};
 use crate::errors::{Expected, Rule};
 use crate::parser::Parser;
@@ -22,7 +24,7 @@ const AFTER_TYPE: TokenSet = TokenSet::new(&[
 pub(crate) fn type_test(parser: &mut Parser) {
     let start = modifiers_end(parser, 0);
     let is_pattern = has_modifier(parser, 0, start)
-        || scan_type(parser, start).is_some_and(|end| parser.nth_at_set(end, AFTER_TYPE));
+        || scan_type_or_name(parser, start).is_some_and(|end| parser.nth_at_set(end, AFTER_TYPE));
     if !is_pattern {
         if at_primitive_type(parser, 0) {
             parser.preview(PreviewConstruct::PrimitiveTypeTest);
@@ -164,7 +166,7 @@ fn record_pattern(parser: &mut Parser, place: Place) {
 
 /// Whether a type and then a `(` start at the next token, after any modifiers.
 fn is_record(parser: &Parser) -> bool {
-    scan_type(parser, modifiers_end(parser, 0))
+    scan_type_or_name(parser, modifiers_end(parser, 0))
         .is_some_and(|end| parser.nth_at(end, SyntaxKind::LParen))
 }
 
@@ -199,7 +201,7 @@ pub(crate) fn at_pattern(parser: &Parser) -> bool {
     if first > 0 {
         return true;
     }
-    let Some(end) = scan_type(parser, first) else {
+    let Some(end) = scan_type_or_name(parser, first) else {
         return false;
     };
     if !parser.nth_at(end, SyntaxKind::LParen) {
@@ -221,7 +223,7 @@ pub(crate) fn at_pattern(parser: &Parser) -> bool {
         if parser.nth_at(inside, SyntaxKind::Underscore) || modifiers_end(parser, inside) > inside {
             return true;
         }
-        let Some(after) = scan_type(parser, inside) else {
+        let Some(after) = scan_type_or_name(parser, inside) else {
             return false;
         };
         if !parser.nth_at(after, SyntaxKind::LParen) {

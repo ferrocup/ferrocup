@@ -1,0 +1,152 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error assignment-to-a-comparison-at-the-start-of-a-for.java
+E 23 23 23 compiler.err.expected
+E 17 23 19 compiler.err.not.stmt
+E 28 28 28 compiler.err.illegal.start.of.expr
+E 30 31 30 compiler.err.illegal.start.of.expr
+E 31 31 31 compiler.err.expected
+E - 38 38 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 LT
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 SEMI
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error assignment-to-a-comparison-at-the-start-of-a-for.java
+E 23 23 23 compiler.err.expected
+E 17 23 19 compiler.err.not.stmt
+E 28 28 28 compiler.err.illegal.start.of.expr
+E 30 30 30 compiler.err.illegal.start.of.expr
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 LT
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 SEMI
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error assignment-to-a-comparison-at-the-start-of-a-for.java
+E 23 23 23 compiler.err.expected
+E 17 23 19 compiler.err.not.stmt
+E 28 28 28 compiler.err.illegal.start.of.expr
+E 30 30 30 compiler.err.illegal.start.of.expr
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 LT
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 SEMI
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error assignment-to-a-comparison-at-the-start-of-a-for.java
+E 23 23 23 compiler.err.expected2
+E 17 23 19 compiler.err.not.stmt
+E 28 28 28 compiler.err.illegal.start.of.expr
+E 30 30 30 compiler.err.illegal.start.of.expr
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 LT
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 SEMI
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error assignment-to-a-comparison-at-the-start-of-a-for.java
+E 23 23 23 compiler.err.expected2
+E 17 23 19 compiler.err.not.stmt
+E 28 28 28 compiler.err.illegal.start.of.expr
+E 30 30 30 compiler.err.illegal.start.of.expr
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 LT
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 SEMI
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error assignment-to-a-comparison-at-the-start-of-a-for.java
+E 23 23 23 compiler.err.expected2
+E 17 23 19 compiler.err.not.stmt
+E 28 28 28 compiler.err.illegal.start.of.expr
+E 30 30 30 compiler.err.illegal.start.of.expr
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 LT
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 SEMI
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE

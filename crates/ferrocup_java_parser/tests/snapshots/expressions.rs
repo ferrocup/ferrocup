@@ -284,6 +284,9 @@ fn objects_and_arrays() {
             "new int[1][b][]",
             "new @A B @C [1] @D []",
             "new int[] {1, {2}, }",
+            "new <C>B[1]",
+            "new <C>[1]",
+            "new <[1]",
         ],
         &expect![[r#"
             new B(1)
@@ -300,6 +303,15 @@ fn objects_and_arrays() {
               ArrayCreationExpr(new ClassType(ClassTypePart(Annotation(@ Name(A)) B)) DimensionExpr(Annotation(@ Name(C)) [ LiteralExpr(1) ]) Dimension(Annotation(@ Name(D)) [ ]))
             new int[] {1, {2}, }
               ArrayCreationExpr(new PrimitiveType(int) Dimension([ ]) ArrayInitializer({ LiteralExpr(1) , ArrayInitializer({ LiteralExpr(2) }) , }))
+            new <C>B[1]
+              ArrayCreationExpr(new Error(TypeArguments(< ClassType(ClassTypePart(C)) >)) ClassType(ClassTypePart(B)) DimensionExpr([ LiteralExpr(1) ]))
+              22..23: type arguments cannot stand before the type of an array
+            new <C>[1]
+              ChainExpr(NewExpr(new TypeArguments(< ClassType(ClassTypePart(C)) >)) IndexStep([ LiteralExpr(1) ]))
+              25..25: expected a type
+            new <[1]
+              NewExpr(new TypeArguments(< Error([ 1 ])))
+              23..24: expected a type, found `[`
         "#]],
     );
 }

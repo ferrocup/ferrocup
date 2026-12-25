@@ -344,21 +344,37 @@ fn labeled_statement(parser: &mut Parser) {
 /// is what it does.
 fn expression_statement(parser: &mut Parser) -> Option<TextRange> {
     let node = parser.start();
-    let call = statement_expression(parser);
+    let call = statement_expression(parser, true);
     parser.expect(SyntaxKind::Semi);
     node.finish(parser, SyntaxKind::ExprStmt);
     call
 }
 
 /// An expression that is a statement, or stands for one in a `for` (JLS 14.8 and 14.14.1).
-fn statement_expression(parser: &mut Parser) -> Option<TextRange> {
+///
+/// Where a declaration may stand too, javac's parser reads type arguments after a name and a `<`. So
+/// `a < b = c` is no statement there, and it is none by JLS 15.26 either, as no variable is before the `=`.
+fn statement_expression(parser: &mut Parser, may_declare: bool) -> Option<TextRange> {
     let start = parser.range();
+    let is_comparison = may_declare && at_comparison(parser);
     match expression(parser) {
-        Some(expression) if expression.is_statement => return expression.constructor_call,
+        Some(expression) if expression.is_statement && !is_comparison => {
+            return expression.constructor_call;
+        }
         Some(_) => parser.invalid(start, Rule::NotAStatement),
         None => parser.missing(Expected::Expression),
     }
     None
+}
+
+/// Whether a name and a `<` are next.
+fn at_comparison(parser: &Parser) -> bool {
+    let mut ahead = 0;
+    while parser.nth_at(ahead, SyntaxKind::Identifier) && parser.nth_at(ahead + 1, SyntaxKind::Dot)
+    {
+        ahead += 2;
+    }
+    parser.nth_at(ahead, SyntaxKind::Identifier) && parser.nth_at(ahead + 1, SyntaxKind::Lt)
 }
 
 /// `(a)` after a keyword, as children of the node that is open.
@@ -604,7 +620,9 @@ fn for_statement(parser: &mut Parser) {
 fn expressions(parser: &mut Parser) {
     let node = parser.start();
     loop {
-        statement_expression(parser);
+        // Only the first in a `for` may be a declaration to javac.
+        let may_declare = parser.is_after(SyntaxKind::LParen);
+        statement_expression(parser, may_declare);
         if !parser.eat(SyntaxKind::Comma) {
             break;
         }

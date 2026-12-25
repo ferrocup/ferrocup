@@ -14,6 +14,25 @@ use crate::trees::Writer;
 
 impl Writer<'_> {
     pub(crate) fn expression(&mut self, expression: Expr<'_>) {
+        let first = self.records.len();
+        self.expression_as_written(expression);
+        let is_annotated = expression.syntax().first_token().kind() == SyntaxKind::At;
+        if is_annotated && self.version < JavaVersion::JAVA_26 {
+            // What starts with a method reference starts where that does, which is after its annotations.
+            let written = self.records[first].start;
+            let mut trees = self.records[first..].iter();
+            let reference = trees.position(|tree| tree.kind == "MEMBER_REFERENCE");
+            let reference = first + reference.expect("nothing else starts with an annotation");
+            let start = self.records[reference].start;
+            for tree in &mut self.records[first..reference] {
+                if tree.start == written {
+                    tree.start = start;
+                }
+            }
+        }
+    }
+
+    fn expression_as_written(&mut self, expression: Expr<'_>) {
         let range = expression.syntax().range();
         match expression {
             Expr::NameExpr(name) => self.identifier(name.name().expect("it has a name")),
@@ -134,6 +153,7 @@ impl Writer<'_> {
                 }
             }
         }
+        let count = operands.len();
         let is_outermost = !run.syntax().parent().is_some_and(|parent| {
             BinaryExpr::cast(parent).is_some() || is_inside_test(run, parent)
         });
@@ -157,10 +177,17 @@ impl Writer<'_> {
                 index = before;
             }
         }
-        self.nested_run(&operands, &operators);
+        // JDK 8 makes the trees of the run again when it joins strings, and has no end for some.
+        let is_made_again = self.version == JavaVersion::JAVA_8 && operands.len() < count;
+        self.nested_run(&operands, &operators, is_made_again);
     }
 
-    fn nested_run(&mut self, operands: &[Vec<Expr<'_>>], operators: &[String]) {
+    fn nested_run(
+        &mut self,
+        operands: &[Vec<Expr<'_>>],
+        operators: &[String],
+        is_made_again: bool,
+    ) {
         let (last, before) = operands.split_last().expect("a run has operands");
         let Some((operator, operators)) = operators.split_last() else {
             match last.as_slice() {
@@ -170,14 +197,14 @@ impl Writer<'_> {
             return;
         };
         let range = TextRange::new(over(&operands[0]).start(), over(last).end());
-        self.tree(
-            binary_kind(operator),
-            range.expect("a run has an order"),
-            |writer| {
-                writer.nested_run(before, operators);
-                writer.nested_run(std::slice::from_ref(last), &[]);
-            },
-        );
+        let (start, mut end) = self.range(range.expect("a run has an order"));
+        if is_made_again && ends_in_an_operand(last) {
+            end = 0;
+        }
+        self.tree_at(binary_kind(operator), Some(start), Some(end), |writer| {
+            writer.nested_run(before, operators, is_made_again);
+            writer.nested_run(std::slice::from_ref(last), &[], false);
+        });
     }
 
     /// Up to JDK 25 the annotations before the type of a method reference are not on the name in it, but
@@ -469,6 +496,21 @@ fn start_of_negated(chain: SyntaxNode<'_>) -> Offset {
 fn is_inside_test(run: BinaryExpr<'_>, parent: SyntaxNode<'_>) -> bool {
     parent.kind() == SyntaxKind::InstanceofExpr
         && parent.range().start() == run.syntax().range().start()
+}
+
+/// Whether the last operand of a `+` is one whose tree ends where that of its own last operand does.
+fn ends_in_an_operand(operand: &[Expr<'_>]) -> bool {
+    let [operand] = operand else {
+        return false;
+    };
+    match operand {
+        Expr::BinaryExpr(_) | Expr::CastExpr(_) => true,
+        Expr::PrefixExpr(prefix) => !prefix.operand().is_some_and(|operand| {
+            matches!(operand, Expr::LiteralExpr(literal) if is_negated(literal))
+                && prefix.operator().map(SyntaxToken::kind) == Some(SyntaxKind::Minus)
+        }),
+        _ => false,
+    }
 }
 
 fn is_string(expression: Expr<'_>) -> bool {

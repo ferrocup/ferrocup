@@ -98,6 +98,19 @@ pub(crate) enum Difference {
     /// A field outside every class that has brackets after its first name, as in `int a[];`, or that declares
     /// several at Java 25 and gives the first no value. JLS 7.3 and 8.3 have both, and javac's parser refuses them there alone.
     FieldsOutsideAClass,
+    /// A comma of a lambda's parameters with no parameter before it, as in `(, a) -> b`, which javac's parser
+    /// takes from Java 11 on. No production has it (JLS 15.27.1).
+    MissingLambdaParameter,
+    /// `a -> b c;`, where javac's parser takes the lambda for the type of a variable. It is no type (JLS
+    /// 14.4).
+    LambdaAsAType,
+    /// `this: a();`. A label is an identifier, and `this` is a keyword (JLS 3.9 and 14.7).
+    ThisAsALabel,
+    /// `a: b < c = d;`, which the javac of Java 8 takes after a label alone. No variable is before the `=` (JLS
+    /// 15.26).
+    ComparisonAfterALabel,
+    /// `default {}` in a class. An initializer has no modifier but `static` (JLS 8.6 and 8.7).
+    DefaultInitializer,
     /// `null` in a label (JLS 14.11.1). javac's parser takes it at every version, and it is refused
     /// after parsing before Java 21.
     CaseNull,
@@ -154,6 +167,11 @@ impl Difference {
         Self::ConstantLikeAPattern,
         Self::TypeOfAPatternInALabel,
         Self::CaseNull,
+        Self::MissingLambdaParameter,
+        Self::LambdaAsAType,
+        Self::ThisAsALabel,
+        Self::ComparisonAfterALabel,
+        Self::DefaultInitializer,
         Self::FieldsOutsideAClass,
         Self::PrimitiveTypeTest,
         Self::PrimitivePatternInSwitch,
@@ -193,6 +211,11 @@ impl Difference {
             Self::ConstantLikeAPattern => "constant-like-a-pattern",
             Self::TypeOfAPatternInALabel => "type-of-a-pattern-in-a-label",
             Self::CaseNull => "case-null",
+            Self::MissingLambdaParameter => "missing-lambda-parameter",
+            Self::LambdaAsAType => "lambda-as-a-type",
+            Self::ThisAsALabel => "this-as-a-label",
+            Self::ComparisonAfterALabel => "comparison-after-a-label",
+            Self::DefaultInitializer => "default-initializer",
             Self::FieldsOutsideAClass => "fields-outside-a-class",
             Self::PrimitiveTypeTest => "primitive-type-test",
             Self::PrimitivePatternInSwitch => "primitive-pattern-in-a-switch",
@@ -228,21 +251,6 @@ impl Difference {
                 ("ctrl-z-in-the-middle", 16..=26, 1),
             ],
             Self::ModifiersAlone => &[("modifiers-alone", 8..=27, 1)],
-            Self::MemberOfNoClass => &[
-                ("member-of-no-class", 8..=27, 2),
-                ("fields-outside-a-class-with-no-class", 25..=27, 2),
-            ],
-            Self::ArgumentsOfAnArray => &[("arguments-of-an-array", 8..=27, 1)],
-            Self::ReceiverWithoutThis => &[
-                ("receiver-without-this", 8..=10, 1),
-                ("later-parameter-with-a-dot", 11..=27, 1),
-                ("receiver-with-this-twice", 8..=27, 1),
-                ("component-with-a-dot", 16..=27, 1),
-                ("catch-parameter-with-a-dot", 11..=27, 1),
-                ("lambda-with-a-selected-name", 8..=8, 1),
-                ("lambda-with-a-selected-name", 11..=27, 1),
-                ("lambda-with-a-selected-name-alone", 11..=20, 1),
-            ],
             Self::PrivateInterfaceMethod => &[("private-method-of-an-interface", 8..=8, 1)],
             Self::StaticMemberOfInnerClass => &[("static-member-of-an-inner-class", 8..=15, 1)],
             Self::LocalEnum => &[("local-enum-with-a-modifier", 8..=15, 1)],
@@ -303,15 +311,23 @@ impl Difference {
             | Self::ConstantLikeAPattern
             | Self::TypeOfAPatternInALabel
             | Self::CaseNull
+            | Self::MemberOfNoClass
+            | Self::ArgumentsOfAnArray
+            | Self::ReceiverWithoutThis
             | Self::OperatorAfterTypeTest
+            | Self::MissingLambdaParameter
+            | Self::LambdaAsAType
+            | Self::ThisAsALabel
+            | Self::ComparisonAfterALabel
+            | Self::DefaultInitializer
             | Self::PrimitiveTypeTest
-            | Self::PrimitivePatternInSwitch => self.shown_by_a_test_or_a_label(),
+            | Self::PrimitivePatternInSwitch => self.shown_by_its_reading(),
             Self::ExponentAlone => &[("large-exponent-of-a-small-number", 8..=8, 1)],
         }
     }
 
-    /// The same for what is after an `instanceof` or in a label of a `switch`.
-    fn shown_by_a_test_or_a_label(self) -> &'static [Shown] {
+    /// The same for what javac reads as something else, most of it after an `instanceof` or in a label.
+    fn shown_by_its_reading(self) -> &'static [Shown] {
         match self {
             Self::LambdaInLabel => &[
                 (
@@ -320,6 +336,7 @@ impl Difference {
                     1,
                 ),
                 ("lambda-in-the-index-of-a-label", 8..=11, 1),
+                ("lambda-alone-in-a-label", 8..=11, 1),
                 ("lambda-in-the-middle-of-a-label", 8..=11, 1),
                 ("lambda-with-types-in-a-label", 8..=16, 1),
                 ("lambda-in-the-parentheses-of-a-label", 8..=11, 1),
@@ -329,7 +346,10 @@ impl Difference {
                 ("record-pattern-without-components", 8..=18, 1),
                 ("record-pattern-without-components-inside", 8..=18, 1),
             ],
-            Self::ComparisonInALabel => &[("pattern-with-type-arguments", 8..=16, 1)],
+            Self::ComparisonInALabel => &[
+                ("pattern-with-type-arguments", 8..=16, 1),
+                ("comparison-with-a-call-in-a-label", 8..=16, 1),
+            ],
             Self::ConstantLikeAPattern => &[
                 ("call-in-the-parentheses-of-a-label", 19..=27, 1),
                 ("call-with-type-arguments-in-a-label", 17..=27, 1),
@@ -351,6 +371,35 @@ impl Difference {
             Self::OperatorAfterTypeTest => &[
                 ("operator-after-a-type-test", 8..=13, 1),
                 ("assignment-to-a-type-test", 8..=14, 1),
+            ],
+            Self::MissingLambdaParameter => &[("lambda-with-parameters-missing", 11..=27, 2)],
+            Self::LambdaAsAType => &[
+                ("lambda-before-a-name", 8..=27, 1),
+                ("lambda-with-a-block-before-a-name", 8..=27, 1),
+                ("lambda-before-a-name-in-a-resource", 9..=27, 1),
+            ],
+            Self::ThisAsALabel => &[("this-as-a-label", 8..=27, 1)],
+            Self::ComparisonAfterALabel => {
+                &[("assignment-to-a-comparison-after-a-label", 8..=8, 1)]
+            }
+            Self::DefaultInitializer => &[("default-initializer", 8..=27, 1)],
+            Self::MemberOfNoClass => &[
+                ("member-of-no-class", 8..=27, 2),
+                ("fields-outside-a-class-with-no-class", 25..=27, 2),
+                ("patterns-with-no-class", 21..=27, 3),
+                ("type-tests-with-no-class", 16..=27, 2),
+                ("record-pattern-with-no-class", 21..=27, 1),
+            ],
+            Self::ArgumentsOfAnArray => &[("arguments-of-an-array", 8..=27, 1)],
+            Self::ReceiverWithoutThis => &[
+                ("receiver-without-this", 8..=10, 1),
+                ("later-parameter-with-a-dot", 11..=27, 1),
+                ("receiver-with-this-twice", 8..=27, 1),
+                ("component-with-a-dot", 16..=27, 1),
+                ("catch-parameter-with-a-dot", 11..=27, 1),
+                ("lambda-with-a-selected-name", 8..=8, 1),
+                ("lambda-with-a-selected-name", 11..=27, 1),
+                ("lambda-with-a-selected-name-alone", 11..=20, 1),
             ],
             _ => &[],
         }

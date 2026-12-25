@@ -1,0 +1,128 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok assignment-to-a-comparison-after-a-label.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 16 IDENTIFIER
+T 17 18 LT
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 SEMI
+T 26 27 RBRACE
+T 28 29 RBRACE
+N 0 0 29 COMPILATION_UNIT
+N 1 0 29 CLASS
+N 2 - - MODIFIERS
+N 2 10 27 BLOCK
+N 3 12 25 LABELED_STATEMENT
+N 4 15 25 EXPRESSION_STATEMENT
+N 5 15 24 ASSIGNMENT
+N 6 15 20 LESS_THAN
+N 7 15 16 IDENTIFIER
+N 7 19 20 IDENTIFIER
+N 6 23 24 IDENTIFIER
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error assignment-to-a-comparison-after-a-label.java
+E 21 21 21 compiler.err.expected
+E 15 21 17 compiler.err.not.stmt
+E 23 24 23 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 16 IDENTIFIER
+T 17 18 LT
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 SEMI
+T 26 27 RBRACE
+T 28 29 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error assignment-to-a-comparison-after-a-label.java
+E 21 21 21 compiler.err.expected
+E 15 21 17 compiler.err.not.stmt
+E 23 24 23 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 16 IDENTIFIER
+T 17 18 LT
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 SEMI
+T 26 27 RBRACE
+T 28 29 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error assignment-to-a-comparison-after-a-label.java
+E 21 21 21 compiler.err.expected2
+E 15 21 17 compiler.err.not.stmt
+E 23 24 23 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 16 IDENTIFIER
+T 17 18 LT
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 SEMI
+T 26 27 RBRACE
+T 28 29 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error assignment-to-a-comparison-after-a-label.java
+E 21 21 21 compiler.err.expected2
+E 15 21 17 compiler.err.not.stmt
+E 23 24 23 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 16 IDENTIFIER
+T 17 18 LT
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 SEMI
+T 26 27 RBRACE
+T 28 29 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error assignment-to-a-comparison-after-a-label.java
+E 21 21 21 compiler.err.expected2
+E 15 21 17 compiler.err.not.stmt
+E 23 24 23 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 16 IDENTIFIER
+T 17 18 LT
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 SEMI
+T 26 27 RBRACE
+T 28 29 RBRACE

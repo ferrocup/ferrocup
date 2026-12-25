@@ -31,7 +31,7 @@ use std::sync::Arc;
 
 use ferrocup_java_lexer::{LexErrorKind, lex};
 use ferrocup_java_parser::{
-    Construct, PreviewConstruct, Rule, SyntaxError, SyntaxErrorKind, parse,
+    Construct, Expected, Parsed, PreviewConstruct, Rule, SyntaxError, SyntaxErrorKind, parse,
 };
 use ferrocup_java_syntax::ast::{FieldDecl, TypedNode as _};
 use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
@@ -122,8 +122,8 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
     let mut applied = Vec::new();
     match (is_accepted, parsed.errors.first()) {
         (true, None) => compare_accepted(&text, &parsed.tree, answer, &mut applied)?,
-        (true, Some(_)) if parsed.errors.iter().all(|error| listed(error).is_some()) => {
-            applied.extend(parsed.errors.iter().filter_map(listed));
+        (true, Some(_)) if let Some(differences) = taken_by_javac(&parsed) => {
+            applied.extend(differences);
             compare_listed(&text, &parsed.tree, answer, &mut applied)?;
         }
         (true, Some(error)) => {
@@ -336,7 +336,92 @@ fn is_escape(text: &str, digits: &str) -> bool {
     text.starts_with(&format!("\\u{digits}"))
 }
 
-/// The difference that an error of Ferrocup's parser is, in a file that javac accepts.
+/// The differences that the errors of Ferrocup's parser are, in a file that javac accepts.
+fn taken_by_javac(parsed: &Parsed) -> Option<Vec<Difference>> {
+    let first = taken(&parsed.tree, parsed.errors.first()?)?;
+    if reads_another_way(&parsed.errors) {
+        return Some(vec![first]);
+    }
+    let errors = parsed.errors.iter();
+    errors.map(|error| taken(&parsed.tree, error)).collect()
+}
+
+/// Whether Ferrocup reads what the first error is about in another way than javac, so that the errors
+/// after it come from that one.
+fn reads_another_way(errors: &[SyntaxError]) -> bool {
+    errors.first().is_some_and(|error| {
+        matches!(
+            error.kind,
+            SyntaxErrorKind::Invalid(Rule::NotAStatement | Rule::NotAResource)
+                | SyntaxErrorKind::NeedsVersion {
+                    construct: Construct::SwitchRule | Construct::PatternInSwitch,
+                    ..
+                }
+        )
+    })
+}
+
+/// The difference that an error is, in a file that javac accepts.
+fn taken(tree: &SyntaxTree, error: &SyntaxError) -> Option<Difference> {
+    let start = error.range.start();
+    let at = |kind| {
+        let mut nodes = tree.root().descendants();
+        nodes.any(|node| node.kind() == kind && node.range().start() == start)
+    };
+    let mut rest = tree
+        .tokens()
+        .filter(|token| !token.kind().is_skipped() && token.range().start() >= start);
+    match error.kind {
+        SyntaxErrorKind::Expected {
+            expected: Expected::Type,
+            found: None,
+        } => {
+            let mut nodes = tree.root().descendants();
+            let is_in_lambda = nodes.any(|node| {
+                node.kind() == SyntaxKind::LambdaParameters
+                    && node.range().start() < start
+                    && start < node.range().end()
+            });
+            let is_it = is_in_lambda && rest.next()?.text() == ",";
+            is_it.then_some(Difference::MissingLambdaParameter)
+        }
+        SyntaxErrorKind::Invalid(Rule::NotAStatement | Rule::NotAResource)
+            if at(SyntaxKind::LambdaExpr) =>
+        {
+            Some(Difference::LambdaAsAType)
+        }
+        SyntaxErrorKind::Invalid(Rule::NotAStatement) => {
+            let mut nodes = tree.root().descendants();
+            let is_labeled = nodes.any(|node| {
+                let parent = node.parent().map(SyntaxNode::kind);
+                node.range().start() == start && parent == Some(SyntaxKind::LabeledStmt)
+            });
+            let first = rest.next()?.text();
+            if first == "this" {
+                return (rest.next()?.text() == ":").then_some(Difference::ThisAsALabel);
+            }
+            let is_it = is_labeled && rest.any(|token| token.text() == "<");
+            is_it.then_some(Difference::ComparisonAfterALabel)
+        }
+        SyntaxErrorKind::Invalid(Rule::ModifierOfInitializer) => {
+            let mut nodes = tree.root().descendants();
+            let is_default = |node: SyntaxNode<'_>| {
+                let mut before = node.tokens().take_while(|token| token.text() != "{");
+                before.any(|token| token.text() == "default")
+            };
+            let is_it = nodes.any(|node| {
+                node.kind() == SyntaxKind::Initializer
+                    && node.range().start() <= start
+                    && start < node.range().end()
+                    && is_default(node)
+            });
+            is_it.then_some(Difference::DefaultInitializer)
+        }
+        _ => listed(error),
+    }
+}
+
+/// The same, where the error alone shows it.
 fn listed(error: &SyntaxError) -> Option<Difference> {
     match error.kind {
         SyntaxErrorKind::Lex(LexErrorKind::LargeCharacterLiteral) => {
@@ -382,6 +467,8 @@ fn listed(error: &SyntaxError) -> Option<Difference> {
             Construct::RecordPattern => Some(Difference::CallInALabel),
             Construct::PatternInSwitch => Some(Difference::ComparisonInALabel),
             Construct::CaseNull => Some(Difference::CaseNull),
+            // It is the `->` of a lambda to javac there.
+            Construct::SwitchRule => Some(Difference::LambdaInLabel),
             _ => None,
         },
         _ => None,

@@ -772,23 +772,27 @@ fn creation(parser: &mut Parser, is_inner: bool) -> Operand {
 fn created(parser: &mut Parser, is_inner: bool) -> Operand {
     let node = parser.start();
     parser.bump(SyntaxKind::NewKw);
+    // An array has none, so what comes after them is read as an object.
+    let mut has_arguments = false;
     if parser.at(SyntaxKind::Lt) {
         if !is_inner && at_array_after_arguments(parser) {
             parser.invalid(parser.range(), Rule::ArrayWithTypeArguments);
             parser.error_node(type_arguments);
         } else {
             type_arguments(parser);
+            has_arguments = true;
         }
     }
     let name = annotations_end(parser, 0);
-    if !is_inner && parser.nth_at_set(name, token_sets::PRIMITIVE_TYPE_KEYWORD) {
+    let may_be_array = !is_inner && !has_arguments;
+    if may_be_array && parser.nth_at_set(name, token_sets::PRIMITIVE_TYPE_KEYWORD) {
         created_primitive(parser);
         array_creation(parser);
         let kind = SyntaxKind::ArrayCreationExpr;
         return Operand::new(node.finish(parser, kind));
     }
     let inferred = created_class(parser, is_inner);
-    if !is_inner && parser.nth_at(annotations_end(parser, 0), SyntaxKind::LBracket) {
+    if may_be_array && parser.nth_at(annotations_end(parser, 0), SyntaxKind::LBracket) {
         if let Some(inferred) = inferred {
             parser.invalid(inferred, Rule::ArrayOfInferred);
         }

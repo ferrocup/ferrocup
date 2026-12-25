@@ -1,0 +1,1 @@
+class A { { super: a(); } }
