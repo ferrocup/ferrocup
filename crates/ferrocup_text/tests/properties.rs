@@ -4,7 +4,8 @@
 //! test beside the code.
 
 use ferrocup_text::{
-    ColumnUnit, LineColumn, LineIndex, Offset, PositionError, SourceText, TextError, TextRange,
+    ColumnUnit, LineColumn, LineIndex, Offset, PositionError, SourceText, TextEdit, TextError,
+    TextRange, apply_edits,
 };
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -79,6 +80,84 @@ fn walk(text: &str) -> BTreeMap<usize, (u32, [u32; 2])> {
     }
     places.insert(text.len(), (line, columns));
     places
+}
+
+/// A text and edits to it, which may overlap: the same list in two orders. A place inside a
+/// character, or past the end, is rare, and an empty replacement is common.
+fn text_and_edits() -> impl Strategy<Value = (String, Vec<TextEdit>, Vec<TextEdit>)> {
+    text().prop_flat_map(|text| {
+        let places: Vec<usize> = walk(&text).into_keys().collect();
+        let place = prop_oneof![
+            30 => prop::sample::select(places),
+            1 => 0..=text.len() + 1,
+        ];
+        let replacement = prop_oneof![Just(String::new()), piece()];
+        let edits = prop::collection::vec((place.clone(), place, any::<bool>(), replacement), 0..6)
+            .prop_map(|edits| {
+                edits
+                    .into_iter()
+                    .filter_map(|(one, other, inserts, replacement)| {
+                        let start = Offset::from_usize(one.min(other))?;
+                        let end = Offset::from_usize(one.max(other))?;
+                        let range = TextRange::new(start, if inserts { start } else { end })?;
+                        Some(TextEdit::new(range, replacement))
+                    })
+                    .collect::<Vec<_>>()
+            });
+        edits.prop_flat_map(move |edits| {
+            (
+                Just(text.clone()),
+                Just(edits.clone()),
+                Just(edits).prop_shuffle(),
+            )
+        })
+    })
+}
+
+/// Whether two edits may not be in one list, found by looking at every byte and every place that
+/// each of them takes.
+fn overlap(one: TextRange, other: TextRange) -> bool {
+    let (a, b) = (one.to_usize(), other.to_usize());
+    match (one.is_empty(), other.is_empty()) {
+        (true, true) => a.start == b.start,
+        (true, false) => b.start < a.start && a.start < b.end,
+        (false, true) => a.start < b.start && b.start < a.end,
+        (false, false) => a.clone().any(|byte| b.contains(&byte)),
+    }
+}
+
+/// The result of edits that do not overlap, applied one at a time from the end of the text to its
+/// start.
+fn apply_backwards(text: &str, edits: &[TextEdit]) -> String {
+    let mut sorted = edits.to_vec();
+    sorted.sort_by_key(TextEdit::range);
+    let mut result = text.to_owned();
+    for edit in sorted.iter().rev() {
+        result.replace_range(edit.range().to_usize(), edit.replacement());
+    }
+    result
+}
+
+/// The edits that turn the result of `edits` back into `text`, or `None` when that needs two
+/// insertions at one place: two deletions that meet leave such a place.
+fn undo(text: &str, edits: &[TextEdit]) -> Option<Vec<TextEdit>> {
+    let mut sorted = edits.to_vec();
+    sorted.sort_by_key(TextEdit::range);
+    let mut undone: Vec<TextEdit> = Vec::new();
+    let (mut kept_until, mut start) = (0, 0);
+    for edit in &sorted {
+        let range = edit.range().to_usize();
+        start += range.start - kept_until;
+        kept_until = range.end;
+        let end = start + edit.replacement().len();
+        let new_range = TextRange::new(Offset::from_usize(start)?, Offset::from_usize(end)?)?;
+        if undone.iter().any(|other| overlap(other.range(), new_range)) {
+            return None;
+        }
+        undone.push(TextEdit::new(new_range, text.get(range)?));
+        start = end;
+    }
+    Some(undone)
 }
 
 /// Bytes that are not valid UTF-8 from the first one on, whatever comes after them.
@@ -219,6 +298,30 @@ proptest! {
             let offset = Offset::new(at);
             prop_assert_eq!(source.line_column(offset, unit), index.line_column(&text, offset, unit));
             prop_assert_eq!(source.offset(place, unit), index.offset(&text, place, unit));
+        }
+    }
+
+    #[test]
+    fn edits_give_one_result_in_any_order((text, edits, shuffled) in text_and_edits()) {
+        let applied = apply_edits(&text, &edits);
+        let ranges: Vec<_> = edits.iter().map(TextEdit::range).collect();
+        let refused = ranges.iter().enumerate().any(|(number, &range)| {
+            text.get(range.to_usize()).is_none()
+                || ranges.iter().skip(number + 1).any(|&other| overlap(range, other))
+        });
+        prop_assert_eq!(applied.is_err(), refused);
+        if let Ok(applied) = &applied {
+            prop_assert_eq!(applied, &apply_backwards(&text, &edits));
+        }
+        prop_assert_eq!(apply_edits(&text, &shuffled), applied);
+    }
+
+    #[test]
+    fn edits_and_then_the_edits_that_undo_them_change_nothing((text, edits, _) in text_and_edits()) {
+        if let Ok(applied) = apply_edits(&text, &edits)
+            && let Some(undone) = undo(&text, &edits)
+        {
+            prop_assert_eq!(apply_edits(&applied, &undone), Ok(text));
         }
     }
 }
