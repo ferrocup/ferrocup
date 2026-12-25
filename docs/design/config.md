@@ -220,7 +220,7 @@ workspace.
 
 A string that holds one exact version is compared with the running version in whatever form its line
 is written. So a file for another version gets the one message about the version, also where its
-line has not the form below. **Proposed; not yet approved by the maintainer.**
+line has not the form below.
 
 **A reader that is not `ferr` finds the key with a regular expression.** The maintainer decided that
 an editor's extension and a build tool read the version this way, so that neither needs a TOML
@@ -479,15 +479,14 @@ pub struct PathFacts<'a> {
 - **The facts name a folder in its matched form:** the folder of the `ferrocup.toml` that applies,
   which `PathFacts` holds also when that file has an error, and the folder of the `.gitignore` file
   that ignores the path. `ferrocup_workspace` gives the shown form of such a folder, so that
-  `ferr config` can print the path of the file. Proposed; not yet approved by the maintainer.
+  `ferr config` can print the path of the file.
 - **A path with no settings is still matched.** `left_out` is then given no settings. The
   `.gitignore` files are matched as they always are. The default of `include` is asked in place of
   the file's own, of the last name of the path alone. It needs no folder then, and a folder above
   the path that is named like a Java file has no say. Without that rule the answer would depend on
-  the base folder of the paths. Proposed; not yet approved by the maintainer. Nothing is excluded.
-  So whether a path is ignored, and whether it is a Java file at all, never waits for a `Settings`
-  value. This holds both where no `ferrocup.toml` applies and where the one that applies has an
-  error.
+  the base folder of the paths. Nothing is excluded. So whether a path is ignored, and whether it is
+  a Java file at all, never waits for a `Settings` value. This holds both where no `ferrocup.toml`
+  applies and where the one that applies has an error.
 - **The answers are used in one order,** which the design document for the engine gives: a path that
   a `.gitignore` file ignores is left out; then a path that `include` does not take is left out;
   then a path with no settings is reported; then a path that `exclude` matches is left out.
@@ -519,8 +518,7 @@ pub struct PathFacts<'a> {
 - **Each of these values gives its own subject:** the path, and the text where there is one, that
   its diagnostics are about. For a path with no `ferrocup.toml` that is the path asked about. So a
   caller cannot show a place in the wrong text. The refusal of a `ferrocup.toml` as text has no
-  code, because the list of codes is for the problems that `read` finds. Proposed; not yet approved
-  by the maintainer.
+  code, because the list of codes is for the problems that `read` finds.
 - **This crate does not know what a root is.** The caller passes the `.gitignore` texts that apply,
   and passes none when the skipping is turned off.
 - **That no `ferrocup.toml` applies is found by the caller.** `closest` gives `None`, or the search

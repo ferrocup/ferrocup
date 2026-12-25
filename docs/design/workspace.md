@@ -79,7 +79,7 @@ between.
 it: the settings for the path, or why it has none, the folder of the `ferrocup.toml` that applies,
 and what leaves it out. This crate fills it in and defines no such type of its own. The facts name a
 folder in its matched form, and this crate gives the shown form of a folder at or above the path
-from that. Proposed; not yet approved by the maintainer.
+from that.
 
 `facts` gives the facts, or a `FactsError`: a `ferrocup.toml`, a `.gitignore` file or a folder that
 the answer needs could not be read. `FactsError` is a type of `ferrocup_config` too. It holds the
@@ -120,8 +120,7 @@ A path that a person gives is made absolute by its text:
 - Nothing is asked of the file system. A link in the path is never replaced by where it leads, so a
   link's own place decides which `ferrocup.toml` and which root it has.
 - An empty text is an error, and not the current folder. A script that passes an empty variable
-  would otherwise format everything below the folder it runs in. Proposed; not yet approved by the
-  maintainer.
+  would otherwise format everything below the folder it runs in.
 
 From the absolute path come two texts:
 
@@ -131,8 +130,7 @@ From the absolute path come two texts:
   platform.
 - **The path as it is matched:** names joined by `/`, relative to a base folder, which is the form
   `ferrocup_config` takes. The base folder is the top of the file system, and on Windows the top of
-  the path's drive, so every path has one matched form. Proposed; not yet approved by the
-  maintainer.
+  the path's drive, so every path has one matched form.
 
 **Why text:** the decision is that a path is never resolved. It also keeps the answer for a path
 that does not exist the same as for one that does, which an editor's unsaved document and
@@ -204,8 +202,7 @@ Where a `ferrocup.toml`, a `.gitignore` file or a folder above cannot be read, n
 about the entries of a folder. The walk then gives that one error for each file and each folder in
 it, as `facts` does for a named one, also where the name is not a Java file's. It does not enter
 those folders, because the file that could not be read may leave them out. A named folder whose own
-facts cannot be given is one error and is not walked. A caller can show equal errors once. Proposed;
-not yet approved by the maintainer.
+facts cannot be given is one error and is not walked. A caller can show equal errors once.
 
 A path that no `ferrocup.toml` applies to cannot be judged by its `include`, and neither can a path
 under a `ferrocup.toml` with an error. The default of `include` is used then, for a walk and for a
@@ -262,7 +259,7 @@ unchecked, since Git reads it as bytes.
 - **Nothing else is read.** No walk lists or enters a folder named `.git`, and no file of a person's
   home folder is looked for. For a path that is named inside a `.git` folder, the `.gitignore` files
   in there are not read either. The closest `ferrocup.toml` is still looked for from the path's own
-  folder up. Proposed; not yet approved by the maintainer.
+  folder up.
 - **The search goes up to the top of the file system.** A test gives the `Workspace` a folder to
   stop at, so that a `.git` above its temporary folder cannot change its answer. The binary never
   sets one.
@@ -353,7 +350,7 @@ A failure to write has one of six kinds: the file is no longer there, permission
 something else than a file, another program holds it, which only Windows reports, there is no room
 for it on the disk, or anything else. A file on a disk that can only be read is one that permission
 is denied for. As for a read, a path that leads to a pipe or a device is told apart before it is
-opened. Proposed; not yet approved by the maintainer.
+opened.
 
 **Why check what the file holds:** a person may save the file in an editor between the read and the
 write. Writing over that save would lose their work, which is worse than asking them to run the
@@ -438,10 +435,9 @@ pub fn run<T, R: Send>(
   are finished. What is shown and which exit code follows belong to the design document for the
   command line. That document asks that whoever catches a panic says so on the thread that panicked,
   before that thread does other work. So the caller gives `caught`, which `run` calls there and
-  then. Proposed; not yet approved by the maintainer.
+  then.
 - **A panic while the next item is looked for is caught too.** It gives one outcome that says so,
-  and no other item is taken, because an iterator that panicked can't be trusted to go on. Proposed;
-  not yet approved by the maintainer.
+  and no other item is taken, because an iterator that panicked can't be trusted to go on.
 - **`each` can stop the run.** No new item is then taken. The items already started are finished,
   and their results still go to `each`, so a failure among them is still reported. A command that
   was interrupted stops the run in this way when it finds the stop flag set. A walk looks at the
