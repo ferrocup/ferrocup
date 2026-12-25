@@ -19,6 +19,11 @@ pub enum Construct {
     ResourceThatIsAVariable,
     /// `<>` in the creation of an object of an anonymous class (JEP 213).
     InferredAnonymousClass,
+    /// `var` as the type of a parameter of a lambda (JLS 15.27.1, JEP 323). Java 8 and 9 have a class of
+    /// that name there.
+    VarLambdaParameter,
+    /// A `switch` that has a value (JLS 15.28, JEP 361).
+    SwitchExpression,
     /// `case a -> b;` in a `switch` (JLS 14.11.1, JEP 361).
     SwitchRule,
     /// `case a, b` in a `switch` (JLS 14.11.1, JEP 361).
@@ -50,6 +55,8 @@ impl Construct {
         Self::PrivateInterfaceMethod,
         Self::ResourceThatIsAVariable,
         Self::InferredAnonymousClass,
+        Self::VarLambdaParameter,
+        Self::SwitchExpression,
         Self::SwitchRule,
         Self::SeveralConstants,
         Self::Record,
@@ -69,7 +76,10 @@ impl Construct {
             Self::PrivateInterfaceMethod
             | Self::ResourceThatIsAVariable
             | Self::InferredAnonymousClass => JavaVersion::JAVA_9,
-            Self::SwitchRule | Self::SeveralConstants => JavaVersion::JAVA_14,
+            Self::VarLambdaParameter => JavaVersion::JAVA_11,
+            Self::SwitchExpression | Self::SwitchRule | Self::SeveralConstants => {
+                JavaVersion::JAVA_14
+            }
             Self::Record
             | Self::StaticMemberOfInnerClass
             | Self::LocalEnum
@@ -103,6 +113,8 @@ impl fmt::Display for Construct {
             Self::StatementBeforeConstructorCall => {
                 f.write_str("a statement before `this(...)` or `super(...)`")
             }
+            Self::VarLambdaParameter => f.write_str("`var` for a parameter of a lambda"),
+            Self::SwitchExpression => f.write_str("a `switch` with a value"),
             Self::SwitchRule => f.write_str("`->` in a `switch`"),
             Self::SeveralConstants => f.write_str("a `case` with several constants"),
             Self::LocalEnum => f.write_str("an enum in a block"),

@@ -4,6 +4,7 @@
 mod annotations;
 mod declarations;
 mod expressions;
+mod lambdas;
 mod members;
 mod statements;
 mod types;
@@ -145,11 +146,11 @@ fn name_part(parser: &mut Parser) {
 }
 
 /// The items of a list with commas between them.
-struct Items {
+struct Items<'a> {
     /// Whether one starts at the next token.
     starts: fn(&Parser) -> bool,
     /// Reads one, which is at least one token.
-    item: fn(&mut Parser),
+    item: &'a dyn Fn(&mut Parser),
     /// What an error calls one.
     expected: Expected,
     /// Whether a comma may come after the last one.
@@ -168,7 +169,7 @@ const LIST_END: TokenSet = TokenSet::new(&[
 ///
 /// It ends at the bracket that the table of closers has, whatever is before that, because the grammar
 /// looks past brackets through that table.
-fn bracketed(parser: &mut Parser, closer: SyntaxKind, items: &Items) {
+fn bracketed(parser: &mut Parser, closer: SyntaxKind, items: &Items<'_>) {
     let end = parser.closer(0).map(|tokens| parser.position() + tokens);
     parser.bump_any();
     if items.may_end_in_comma {
@@ -195,7 +196,7 @@ fn lone_comma(parser: &mut Parser, expected: Expected) {
 
 /// Items with commas between them, up to a closing token, which is left to be read. There may be
 /// none.
-fn list(parser: &mut Parser, closer: SyntaxKind, items: &Items) {
+fn list(parser: &mut Parser, closer: SyntaxKind, items: &Items<'_>) {
     let mut end = LIST_END.with(closer);
     let mut closers = TokenSet::new(&[]).with(closer);
     if closer == SyntaxKind::Gt {

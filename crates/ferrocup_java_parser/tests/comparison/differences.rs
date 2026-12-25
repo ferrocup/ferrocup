@@ -64,6 +64,25 @@ pub(crate) enum Difference {
     /// javac's parser takes annotations before an index after most expressions, as in `a[1] @B [2]`, and
     /// leaves them out of its tree. No production has them (JLS 15.10.3).
     AnnotatedIndex,
+    /// javac's parser takes annotations before an expression that is no type and has a `::` after it, as
+    /// in `@A b()::c`, up to Java 25, and before a class literal there at every version. Only a type has
+    /// them (JLS 15.13).
+    AnnotatedExpression,
+    /// The javac of each version takes some lambdas as the constant of a label, as in `case (() -> a):`,
+    /// and refuses others, by how the parameters are written. No constant is a lambda (JLS 14.11.1 and
+    /// 15.29), and a `->` ends a label.
+    LambdaInLabel,
+    /// The javac of Java 8 to 10 takes some receivers as the parameter of a lambda, as in
+    /// `(A a.this) -> b`. Only a method has one (JLS 8.4 and 15.27.1).
+    ReceiverOfALambda,
+    /// javac's parser takes `var` for a parameter of a lambda with dots or brackets that have an
+    /// annotation, as in `(var a @B []) -> c`, and refuses them without one. No such parameter has
+    /// either (JLS 15.27.1).
+    InferredWithAnnotatedBrackets,
+    /// javac's parser refuses brackets after the name of a lambda's first parameter when type arguments
+    /// come right before the name, as in `(A<B> c[]) -> d`. JLS 15.27.1 has them, and javac takes the
+    /// same after a modifier, and for a later parameter.
+    BracketsAfterALambdaParameter,
     /// Three runs of backslashes that some versions of javac count in another way to find where a
     /// Unicode escape starts (JLS 3.3). `docs/design/lexer.md` has which, and Ferrocup counts as the
     /// newest edition says. The maintainer decided it.
@@ -101,6 +120,11 @@ impl Difference {
         Self::OperatorAfterTypeTest,
         Self::CloserWithAnEquals,
         Self::AnnotatedIndex,
+        Self::AnnotatedExpression,
+        Self::LambdaInLabel,
+        Self::ReceiverOfALambda,
+        Self::InferredWithAnnotatedBrackets,
+        Self::BracketsAfterALambdaParameter,
         Self::CountOfBackslashes,
         Self::LargeCharacterLiteral,
         Self::EmptyStringWithEscapedQuote,
@@ -127,6 +151,11 @@ impl Difference {
             Self::OperatorAfterTypeTest => "operator-after-a-type-test",
             Self::CloserWithAnEquals => "closer-with-an-equals",
             Self::AnnotatedIndex => "annotated-index",
+            Self::AnnotatedExpression => "annotated-expression",
+            Self::LambdaInLabel => "lambda-in-a-label",
+            Self::ReceiverOfALambda => "receiver-of-a-lambda",
+            Self::InferredWithAnnotatedBrackets => "inferred-with-annotated-brackets",
+            Self::BracketsAfterALambdaParameter => "brackets-after-a-lambda-parameter",
             Self::CountOfBackslashes => "count-of-backslashes",
             Self::LargeCharacterLiteral => "large-character-literal",
             Self::EmptyStringWithEscapedQuote => "empty-string-with-an-escaped-quote",
@@ -165,6 +194,9 @@ impl Difference {
                 ("receiver-with-this-twice", 8..=27, 1),
                 ("component-with-a-dot", 16..=27, 1),
                 ("catch-parameter-with-a-dot", 11..=27, 1),
+                ("lambda-with-a-selected-name", 8..=8, 1),
+                ("lambda-with-a-selected-name", 11..=27, 1),
+                ("lambda-with-a-selected-name-alone", 11..=20, 1),
             ],
             Self::PrivateInterfaceMethod => &[("private-method-of-an-interface", 8..=8, 1)],
             Self::StaticMemberOfInnerClass => &[("static-member-of-an-inner-class", 8..=15, 1)],
@@ -186,6 +218,43 @@ impl Difference {
             ],
             Self::CloserWithAnEquals => &[("closer-with-an-equals", 8..=27, 1)],
             Self::AnnotatedIndex => &[("annotated-index", 8..=27, 1)],
+            Self::AnnotatedExpression => &[
+                (
+                    "annotations-before-a-primitive-type-with-a-reference",
+                    8..=25,
+                    1,
+                ),
+                ("annotations-before-two-references", 8..=25, 1),
+                ("annotations-before-a-call-with-a-reference", 8..=25, 1),
+                (
+                    "annotations-before-a-class-literal-with-a-reference",
+                    8..=27,
+                    1,
+                ),
+            ],
+            Self::LambdaInLabel => &[
+                (
+                    "lambda-without-parameters-in-the-parentheses-of-a-label",
+                    8..=27,
+                    1,
+                ),
+                ("lambda-in-the-index-of-a-label", 8..=11, 1),
+                ("lambda-in-the-middle-of-a-label", 8..=11, 1),
+                ("lambda-with-types-in-a-label", 8..=16, 1),
+                ("lambda-in-the-parentheses-of-a-label", 8..=11, 1),
+                ("lambda-without-parameters-in-a-label", 8..=19, 1),
+            ],
+            Self::ReceiverOfALambda => &[
+                ("receiver-of-a-lambda", 8..=8, 1),
+                ("receiver-of-a-lambda-with-a-modifier", 8..=10, 1),
+            ],
+            Self::InferredWithAnnotatedBrackets => &[
+                ("lambda-with-var-and-annotated-brackets", 11..=27, 1),
+                ("lambda-with-var-and-annotated-dots", 11..=27, 1),
+            ],
+            Self::BracketsAfterALambdaParameter => {
+                &[("lambda-with-type-arguments-and-later-brackets", 8..=27, 1)]
+            }
             Self::CountOfBackslashes => &[
                 ("backslashes-after-a-surrogate", 16..=27, 1),
                 ("backslashes-after-an-escaped-one", 16..=16, 1),

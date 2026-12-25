@@ -386,7 +386,7 @@ pub(crate) fn variable_initializer(parser: &mut Parser) {
         SyntaxKind::RBrace,
         &Items {
             starts: at_initializer,
-            item: variable_initializer,
+            item: &variable_initializer,
             expected: Expected::Expression,
             // One may even stand alone.
             may_end_in_comma: true,
@@ -403,7 +403,7 @@ fn parameters(parser: &mut Parser) {
         SyntaxKind::RParen,
         &Items {
             starts: |parser| at_type(parser) || parser.at_set(MODIFIERS),
-            item: parameter,
+            item: &parameter,
             expected: Expected::Type,
             may_end_in_comma: false,
         },

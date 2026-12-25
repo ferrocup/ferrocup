@@ -10,6 +10,7 @@
 )]
 
 mod expressions;
+mod lambdas;
 mod members;
 mod statements;
 mod type_declarations;
@@ -444,7 +445,7 @@ fn an_error_of_the_lexer_is_not_reported_again() {
     );
 }
 
-/// Code that shows a construct.
+/// Code that shows a construct. `_` is a name at Java 8, and `var` at Java 8 and 9.
 fn uses(construct: Construct) -> &'static str {
     match construct {
         Construct::TextBlock => "\"\"\"\na\"\"\"",
@@ -452,13 +453,14 @@ fn uses(construct: Construct) -> &'static str {
         Construct::PrivateInterfaceMethod => "interface A { private void b() {} }",
         Construct::StaticMemberOfInnerClass => "class A { class B { static void c() {} } }",
         Construct::ResourceThatIsAVariable => "class A { { try (a) {} } }",
+        Construct::VarLambdaParameter => "class A { B a = (var b) -> c; }",
+        Construct::SwitchExpression => "class A { int a = switch (b) { default: yield 1; }; }",
         Construct::SwitchRule => "class A { { switch (a) { case 1 -> {} } } }",
         Construct::SeveralConstants => "class A { { switch (a) { case 1, 2: } } }",
         Construct::Record => "record A() {}",
         Construct::LocalEnum => "class A { { enum B {} } }",
         Construct::LocalInterface => "class A { { interface B {} } }",
         Construct::SealedClass => "sealed class A permits B {}",
-        // At Java 8 it is a name.
         Construct::UnnamedVariable => "class A { { int _ = 1; } }",
         Construct::ModuleImport => "import module a;",
         Construct::InferredAnonymousClass => "class A { B<C> a = new B<>() {}; }",
@@ -475,7 +477,11 @@ fn a_construct_needs_the_first_version_that_has_it() {
                 .into_iter()
                 .filter(|error| matches!(error.kind, SyntaxErrorKind::NeedsVersion { .. }))
                 .collect();
-            let is_name = construct == Construct::UnnamedVariable && version == JavaVersion::JAVA_8;
+            let is_name = match construct {
+                Construct::UnnamedVariable => version == JavaVersion::JAVA_8,
+                Construct::VarLambdaParameter => version < JavaVersion::JAVA_10,
+                _ => false,
+            };
             if is_name || version >= construct.first_version() {
                 assert_eq!(needed, [], "{construct:?} at {version}");
                 continue;

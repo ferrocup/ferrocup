@@ -1,0 +1,1 @@
+class A { { B b = c -> d; b = c -> d; b(c -> { e(); }); b.c(d::e).f(g -> h); return c -> d; for (B c = d -> e; ; ) ; try (B c = d -> e) {} catch (B c) {} throw b -> c; assert b -> c : d; a: b(c -> d); B<C> d = e -> { class F {} }, f = g::h; var h = b; } }

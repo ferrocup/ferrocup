@@ -217,7 +217,7 @@ test.
 | The start of a statement in a block                | A local variable declaration (14.4) or an expression statement (14.8)   | A modifier or an annotation means a declaration. Otherwise scan the shape of a type. If a name or `_` follows it, a declaration                                                                                                                                                                                                                                           |
 | `yield` at the start of a statement, from Java 14  | A `yield` statement (14.21) or a name                                   | By the token after it, as the paragraphs below the table say                                                                                                                                                                                                                                                                                                              |
 | After `case` (14.11.1)                             | A constant, which is an expression, or a pattern (14.30)                | Scan the shape of a type. A name or `_` after it means a type pattern. A `(` after it means a record pattern or a call, told apart by whether the first thing inside is itself a pattern. What the grammar leaves open, such as empty parentheses, is settled by running javac                                                                                            |
-| `->` in a `case` label or its guard                | The end of the label, or the start of a lambda                          | At the top level of the label or guard, the end. Inside brackets that open within it, a lambda may start                                                                                                                                                                                                                                                                  |
+| `->` in a `case` label or its guard                | The end of the label, or the start of a lambda                          | At the top level of the label or guard, the end. Inside arguments and bodies that open within it, a lambda may start                                                                                                                                                                                                                                                      |
 | A word that is a keyword only in some places (3.9) | The keyword or a name                                                   | A keyword only where the grammar has that keyword and the next tokens confirm it. `non-sealed` is `non`, `-` and `sealed` with nothing between them                                                                                                                                                                                                                       |
 
 The javac of each version from 14 to 27 was run on `yield` with each token after it. It starts a
@@ -262,6 +262,49 @@ _(Proposed; not yet approved by the maintainer.)_
   leaves them out. The error is `AnnotatedIndex`.
 - A `>=` that ends type arguments and assigns, as in `a instanceof B<C>=d`. It is one token (3.5).
   The error is `TypeArgumentsBeforeEquals`.
+
+A lambda is an operand, as javac's parser has it, though section 15.27 has it as a whole expression:
+`a + b -> c` and `b -> {}.d()` are read. A `switch` with a value is an operand too, and nothing but
+an operator can come after it, so `switch (a) {}.b()` is an error.
+
+No constant expression is a lambda (15.29), so a program that compiles has none in a label of a
+`switch`, outside a body or arguments. The javac of each version takes some there and refuses
+others, by how the parameters are written: `case (b -> c):` up to Java 11, `case (int b) -> c:` up
+to Java 16, `case () -> b:` up to Java 19, and `case (() -> b):` at every version. Ferrocup has one
+rule for every version. The first `->` that is in no brackets ends the label. A lambda before it, in
+parentheses, in an index or in the middle of a `? :`, and parentheses that can only be a lambda's
+parameters, are the error `LambdaInLabel`. Inside arguments, array values, annotations and bodies a
+lambda is read. At Java 8 to 11, `case a -> b:` is a label with a lambda to javac, and Ferrocup
+reports a rule that needs Java 14. _(Proposed; not yet approved by the maintainer.)_
+
+Annotations before a method reference are on its type (15.13). javac's parser accepts them up to
+Java 25 before anything that has a `::` after it, as in `@A b()::c`, and before `int[].class::a` at
+every version. Ferrocup takes them where a type comes directly before the only `::`, and else
+reports `AnnotatedExpression`. The other way around, section 15.13 has annotations after a `.` or
+after type arguments, as in `A.@B C::d`, `A<B>.@C D::e` and `A<B> @C []::new`. javac takes none of
+them as a value or an argument, and Ferrocup refuses them everywhere. The javac of Java 26 and 27
+stops with an exception at an annotation before a class that is named with its outer one, as in
+`@A B.C::d`, which Ferrocup reads. _(Proposed; not yet approved by the maintainer.)_
+
+A step after a method reference, as in `a::b.c()`, is in no production. javac's parser accepts it,
+but refuses it at the start of a statement after a type with arguments, as in `A<B>::c.d();`.
+Ferrocup accepts it everywhere, as the type of a method reference has to be found by a later step.
+_(Proposed; not yet approved by the maintainer.)_
+
+The parameters of a lambda follow the javac of each version, but for these, where javac's reading
+depends on what comes first in the parentheses. _(Proposed; not yet approved by the maintainer.)_
+
+- A receiver, as in `(A a.this) -> b` at Java 8 and `(final A this) -> b` up to Java 10. Only a
+  method has one, and the error is `ReceiverNotFirst`.
+- `var` with dots or brackets that have an annotation before them, as in `(var a @B []) -> c`.
+  Section 15.27.1 has neither, and the error is `InferredWithBrackets`, as it is without the
+  annotation.
+- Nothing before a comma, as in `(, a) -> b`, which javac accepts from Java 11.
+- A type argument that is `void`, as in `(A<void> a) -> b`, which the javac of Java 8 refuses in the
+  first parameter alone, and Ferrocup accepts, as every javac does elsewhere.
+- Brackets after the name of the first parameter, when type arguments come right before it, as in
+  `(A<B> c[]) -> d`. Section 15.27.1 has them, and Ferrocup reads them. No javac does, though it
+  reads the same after a `final`, and in the second parameter.
 
 ### One grammar, read as the file's version reads it
 
@@ -361,7 +404,8 @@ A parameter with a `.` in its name is a receiver, and ends in its only `this`. S
 name before the `.`, and javac's parser takes several, so Ferrocup does. That parser also accepts
 three others: `A b.c` as the first parameter up to Java 10, `A b.c` as a later one or as the
 parameter of a `catch` from Java 11 and as a component of a record, and `A b.this.c.this` as the
-first one at every version. Ferrocup reports each as `ReceiverWithoutThis`. _(Proposed; not yet
+first one at every version. In a lambda it accepts `(A b.c) -> d` at Java 8 and from Java 11, and
+`(b.c) -> d` at Java 11 to 20. Ferrocup reports each as `ReceiverWithoutThis`. _(Proposed; not yet
 approved by the maintainer.)_
 
 In a block the same words are refused a little differently, and Ferrocup follows the javac of each

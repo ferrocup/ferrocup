@@ -1,0 +1,1 @@
+class A { { switch (a) { case b -> c(); case (b) -> c(); case b ? c : d -> e(); case b + (c) -> d(); case (B) (c) -> d(); case b = c -> d(); case b, c -> d(); case b::c -> d(); case B<C>::d -> e(); } } }

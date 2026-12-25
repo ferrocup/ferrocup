@@ -5,17 +5,19 @@ use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
-use super::annotations::{annotations, annotations_end};
+use super::annotations::{annotations, annotations_end, at_annotation};
 use super::declarations::class_body;
+use super::lambdas::{at_lambda, lambda};
 use super::members::{Body, BodyKind, variable_initializer};
+use super::statements::switch_parts;
 use super::types::{
-    at_class, created_class, created_primitive, dimensions, scan_dimensions, scan_name, scan_type,
-    scan_type_or_name, type_, type_arguments, type_of_literal,
+    at_class, at_type_of_reference, created_class, created_primitive, dimensions, scan_dimensions,
+    scan_name, scan_type, scan_type_or_name, type_, type_arguments, unchecked_type,
 };
 use super::{Items, bracketed, name_part};
 use crate::Construct;
 use crate::errors::{Expected, Rule};
-use crate::parser::{Finished, Marker, Parser};
+use crate::parser::{Finished, Label, Marker, Parser};
 
 /// The tokens that start an expression, whatever comes after them.
 const EXPRESSION_START: TokenSet = token_sets::LITERAL
@@ -25,6 +27,7 @@ const EXPRESSION_START: TokenSet = token_sets::LITERAL
     .with(SyntaxKind::ThisKw)
     .with(SyntaxKind::SuperKw)
     .with(SyntaxKind::NewKw)
+    .with(SyntaxKind::SwitchKw)
     // The type arguments of `<A>this()`.
     .with(SyntaxKind::Lt);
 
@@ -37,18 +40,23 @@ const CAST_OPERAND_START: TokenSet = token_sets::LITERAL
     .with(SyntaxKind::ThisKw)
     .with(SyntaxKind::SuperKw)
     .with(SyntaxKind::NewKw)
+    .with(SyntaxKind::SwitchKw)
     .with(SyntaxKind::Bang)
     .with(SyntaxKind::Tilde);
 
 /// Whether an expression starts at the next token.
 pub(crate) fn at_expression(parser: &Parser) -> bool {
-    parser.at_set(EXPRESSION_START) || at_keyword_type(parser)
+    // The annotations are those of a type before a `::`.
+    parser.at_set(EXPRESSION_START) || at_annotation(parser, 0) || at_keyword_type(parser)
 }
 
-/// Whether a class literal starts at the next token with a keyword, as in `int[].class`.
+/// Whether a class literal or a method reference starts at the next token with a keyword, as in
+/// `int[].class` and `int[]::new`.
 fn at_keyword_type(parser: &Parser) -> bool {
     const KEYWORD: TokenSet = token_sets::PRIMITIVE_TYPE_KEYWORD.with(SyntaxKind::VoidKw);
-    parser.at_set(KEYWORD) && scan_type(parser, 0).is_some_and(|end| at_class(parser, end))
+    parser.at_set(KEYWORD)
+        && (at_type_of_reference(parser, 0, false)
+            || scan_type(parser, 0).is_some_and(|end| at_class(parser, end)))
 }
 
 /// What an expression that was read is, for the places that take only some.
@@ -128,18 +136,19 @@ fn need(parser: &mut Parser, operand: Option<&Operand>) {
 /// `(a, b)` (JLS 15.12). A `(` is next.
 pub(crate) fn arguments(parser: &mut Parser) {
     let node = parser.start();
-    bracketed(
-        parser,
-        SyntaxKind::RParen,
-        &Items {
-            starts: at_expression,
-            item: |parser| {
-                expression(parser);
-            },
-            expected: Expected::Expression,
-            may_end_in_comma: false,
+    let items = Items {
+        starts: at_expression,
+        item: &|parser| {
+            if expression(parser).is_none() {
+                parser.missing(Expected::Expression);
+            }
         },
-    );
+        expected: Expected::Expression,
+        may_end_in_comma: false,
+    };
+    parser.with_label(Label::None, |parser| {
+        bracketed(parser, SyntaxKind::RParen, &items);
+    });
     node.finish(parser, SyntaxKind::Arguments);
 }
 
@@ -197,7 +206,7 @@ fn conditional(parser: &mut Parser) -> Option<Operand> {
     }
     let node = condition.wrap(parser);
     parser.bump(SyntaxKind::Question);
-    let when_true = assignment(parser);
+    let when_true = parser.inside(assignment);
     need(parser, when_true.as_ref());
     if parser.expect(SyntaxKind::Colon) {
         let when_false = conditional(parser);
@@ -308,7 +317,7 @@ fn unary(parser: &mut Parser) -> Option<Operand> {
             };
             parser.bump_any();
             nodes.push((node, SyntaxKind::PrefixExpr, is));
-        } else if parser.at(SyntaxKind::LParen) && at_cast(parser) {
+        } else if parser.at(SyntaxKind::LParen) && !at_lambda(parser) && at_cast(parser) {
             let node = parser.start();
             parser.bump(SyntaxKind::LParen);
             cast_type(parser);
@@ -319,7 +328,11 @@ fn unary(parser: &mut Parser) -> Option<Operand> {
             break;
         }
     }
-    let mut operand = postfix(parser, is_after_minus);
+    let mut operand = if parser.at(SyntaxKind::SwitchKw) {
+        Some(switch_expression(parser))
+    } else {
+        postfix(parser, is_after_minus)
+    };
     while let Some((node, kind, is)) = nodes.pop() {
         need(parser, operand.as_ref());
         operand = Some(Operand::of(node.finish(parser, kind), is));
@@ -397,6 +410,19 @@ fn at_annotated_index(parser: &Parser) -> bool {
 /// An expression with the selections, calls and array accesses after it, and then `++` and `--` (JLS 15.8
 /// to 15.14).
 fn postfix(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
+    const STEP: TokenSet = token_sets::STEP_OPERATOR
+        .with(SyntaxKind::Dot)
+        .with(SyntaxKind::LBracket)
+        .with(SyntaxKind::ColonColon);
+    let is_annotated = at_annotation(parser, 0) && {
+        let end = annotations_end(parser, 0);
+        let is_type = at_type_of_reference(parser, end, true);
+        if !is_type {
+            parser.invalid(parser.range(), Rule::AnnotatedExpression);
+            parser.error_node(annotations);
+        }
+        is_type
+    };
     let (chain, mut is, mut before) =
         if parser.at(SyntaxKind::SuperKw) && !parser.nth_at(1, SyntaxKind::LParen) {
             let chain = parser.start();
@@ -406,11 +432,12 @@ fn postfix(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
             need_step(parser);
             (chain, Expression::default(), Before::Super)
         } else {
-            const STEP: TokenSet = token_sets::STEP_OPERATOR
-                .with(SyntaxKind::Dot)
-                .with(SyntaxKind::LBracket);
-            let is_name = parser.at(SyntaxKind::Identifier);
-            let start = primary(parser, is_after_minus)?;
+            let is_name = parser.at(SyntaxKind::Identifier) && !at_lambda(parser);
+            let start = if is_annotated {
+                Operand::new(unchecked_type(parser))
+            } else {
+                primary(parser, is_after_minus)?
+            };
             if !parser.at_set(STEP) && !at_annotated_index(parser) {
                 return Some(start);
             }
@@ -433,11 +460,17 @@ fn postfix(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
                 parser.error_node(annotations);
             }
             parser.bump(SyntaxKind::LBracket);
-            let index = assignment(parser);
+            let index = parser.inside(assignment);
             need(parser, index.as_ref());
             parser.expect(SyntaxKind::RBracket);
             node.finish(parser, SyntaxKind::IndexStep);
             (is, before) = (Expression::default(), Before::Other);
+        } else if parser.at(SyntaxKind::ColonColon) {
+            method_reference(parser);
+            (is, before) = (Expression::default(), Before::Other);
+            if is_annotated && parser.at_set(STEP) {
+                parser.invalid(parser.range(), Rule::AnnotatedExpression);
+            }
         } else {
             break;
         }
@@ -456,11 +489,35 @@ fn is_literal(parser: &Parser) -> bool {
     parser.is_after(SyntaxKind::ClassKw)
 }
 
-/// Reports `super` with nothing after it (JLS 15.11.2 and 15.12).
+/// Reports `super` with nothing after it (JLS 15.11.2, 15.12 and 15.13).
 fn need_step(parser: &mut Parser) {
-    if !parser.at(SyntaxKind::Dot) {
+    if !parser.at(SyntaxKind::Dot) && !parser.at(SyntaxKind::ColonColon) {
         parser.missing(Expected::Token(SyntaxKind::Dot));
     }
+}
+
+/// `::<A>b` or `::new` (JLS 15.13). A `::` is next.
+fn method_reference(parser: &mut Parser) {
+    let node = parser.start();
+    parser.bump(SyntaxKind::ColonColon);
+    if parser.at(SyntaxKind::Lt) {
+        type_arguments(parser);
+    }
+    if parser.at(SyntaxKind::Identifier) {
+        name_part(parser);
+    } else if !parser.eat(SyntaxKind::NewKw) {
+        parser.missing(Expected::Name);
+    }
+    node.finish(parser, SyntaxKind::MethodRefStep);
+}
+
+/// `switch (a) { case b -> c; }` with a value (JLS 15.28). A `switch` is next.
+fn switch_expression(parser: &mut Parser) -> Operand {
+    parser.needs_version(Construct::SwitchExpression);
+    let node = parser.start();
+    parser.bump(SyntaxKind::SwitchKw);
+    parser.with_label(Label::None, |parser| switch_parts(parser, true));
+    Operand::new(node.finish(parser, SyntaxKind::SwitchExpr))
 }
 
 /// A `.` in a chain, with what it selects. A `.` is next. Gives what the chain is with it.
@@ -581,13 +638,19 @@ fn constructor_call(parser: &mut Parser, before: Before) -> Expression {
 
 /// What a chain starts with, but for `super` (JLS 15.8). Reads nothing when it does not start here.
 fn primary(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
+    if at_lambda(parser) {
+        return Some(Operand::new(lambda(parser)));
+    }
+    if at_type_of_reference(parser, 0, false) {
+        return Some(Operand::new(unchecked_type(parser)));
+    }
     match parser.kind() {
         SyntaxKind::Identifier => return Some(name_or_call(parser)),
         SyntaxKind::LParen => {
             let node = parser.start();
             let end = parser.closer(0).map(|tokens| parser.position() + tokens);
             parser.bump(SyntaxKind::LParen);
-            let inside = assignment(parser);
+            let inside = parser.inside(assignment);
             need(parser, inside.as_ref());
             if let Some(end) = end {
                 parser.skip_to(end, Expected::Token(SyntaxKind::RParen));
@@ -685,7 +748,7 @@ fn class_literal(parser: &mut Parser) -> Operand {
         .is_some_and(|end| (0..end).any(|ahead| parser.nth_at(ahead, SyntaxKind::At)));
     // The javac of Java 8 takes them on the brackets of a primitive type.
     let is_taken = parser.version() == JavaVersion::JAVA_8 && !parser.at(SyntaxKind::Identifier);
-    type_of_literal(parser);
+    unchecked_type(parser);
     if annotated && !is_taken {
         parser.invalid(start, Rule::AnnotatedClassLiteral);
     }
@@ -704,6 +767,10 @@ fn class_literal(parser: &mut Parser) -> Operand {
 /// `new A(b) {}` or `new int[1]` (JLS 15.9 and 15.10.1). A `new` is next. After a `.` it is the object of
 /// an inner class, and no array.
 fn creation(parser: &mut Parser, is_inner: bool) -> Operand {
+    parser.with_label(Label::None, |parser| created(parser, is_inner))
+}
+
+fn created(parser: &mut Parser, is_inner: bool) -> Operand {
     let node = parser.start();
     parser.bump(SyntaxKind::NewKw);
     if parser.at(SyntaxKind::Lt) {

@@ -1070,7 +1070,7 @@ impl<'t> Parameters<'t> {
     }
 }
 
-/// `final int a`, `A... b` or `int c[]` (JLS 8.4.1).
+/// `final int a`, `A... b` or `int c[]`, of a method or a lambda (JLS 8.4.1 and 15.27.1).
 ///
 /// ```text
 /// Parameter = Modifiers? declared_type:Type VariableArity? name:NamePart Dimension*
@@ -3430,6 +3430,40 @@ impl<'t> ConstructorCallStep<'t> {
     }
 }
 
+/// `::<A>b` or `::new` (JLS 15.13).
+///
+/// ```text
+/// MethodRefStep = '::' TypeArguments? (name:NamePart | 'new')
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MethodRefStep<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for MethodRefStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::MethodRefStep
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> MethodRefStep<'t> {
+    /// The [`TypeArguments`] of the role `type_arguments`.
+    pub fn type_arguments(self) -> Option<TypeArguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+}
+
 /// `++` or `--` after what it changes (JLS 15.14).
 ///
 /// ```text
@@ -3456,6 +3490,133 @@ impl<'t> PostfixStep<'t> {
     /// The token of the role `operator`: `++`, `--`.
     pub fn operator(self) -> Option<SyntaxToken<'t>> {
         ast::tokens(self.0, token_sets::STEP_OPERATOR, None, &[]).next()
+    }
+}
+
+/// `(int a, int b) -> a + b`, `a -> {}` (JLS 15.27). javac's parser takes an operator or a step after one
+/// whose body is a block.
+///
+/// ```text
+/// LambdaExpr = parameters:LambdaParameterList '->' body:LambdaBody
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LambdaExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for LambdaExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::LambdaExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> LambdaExpr<'t> {
+    /// The [`LambdaParameterList`] of the role `parameters`.
+    pub fn parameters(self) -> Option<LambdaParameterList<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`LambdaBody`] of the role `body`.
+    pub fn body(self) -> Option<LambdaBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `(int a, var b)` or `(a, b)` before a `->` (JLS 15.27.1).
+///
+/// ```text
+/// LambdaParameters = '(' (LambdaParameter (',' LambdaParameter)*)? ')'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LambdaParameters<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for LambdaParameters<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::LambdaParameters
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> LambdaParameters<'t> {
+    /// Each [`LambdaParameter`] of the role `lambda_parameters`.
+    pub fn lambda_parameters(self) -> TypedNodes<'t, LambdaParameter<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// A parameter of a lambda that is only a name (JLS 15.27.1).
+///
+/// ```text
+/// InferredParameter = name:NamePart
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct InferredParameter<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for InferredParameter<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::InferredParameter
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> InferredParameter<'t> {
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+}
+
+/// `switch (a) { case b -> c; }` with a value (JLS 15.28).
+///
+/// ```text
+/// SwitchExpr = 'switch' '(' selector:Expr ')' SwitchBlock
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SwitchExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for SwitchExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::SwitchExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> SwitchExpr<'t> {
+    /// The [`Expr`] of the role `selector`.
+    pub fn selector(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`SwitchBlock`] of the role `switch_block`.
+    pub fn switch_block(self) -> Option<SwitchBlock<'t>> {
+        ast::nodes(self.0, None, &[]).next()
     }
 }
 
@@ -3888,6 +4049,8 @@ impl<'t> TypedNode<'t> for VariableInitializer<'t> {
                 | SyntaxKind::ConstructorCallExpr
                 | SyntaxKind::NewExpr
                 | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::LambdaExpr
+                | SyntaxKind::SwitchExpr
                 | SyntaxKind::ChainExpr
                 | SyntaxKind::PrefixExpr
                 | SyntaxKind::CastExpr
@@ -4067,7 +4230,8 @@ impl<'t> TypedNode<'t> for SwitchCase<'t> {
     }
 }
 
-/// What comes after the `->` of a `switch` (JLS 14.11.1).
+/// What comes after the `->` of a `switch` (JLS 14.11.1). Only in one that has a value may the expression
+/// be of any kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SwitchRuleBody<'t> {
     /// [`ExprStmt`]
@@ -4125,6 +4289,8 @@ impl<'t> TypedNode<'t> for Resource<'t> {
                 | SyntaxKind::ConstructorCallExpr
                 | SyntaxKind::NewExpr
                 | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::LambdaExpr
+                | SyntaxKind::SwitchExpr
                 | SyntaxKind::ChainExpr
                 | SyntaxKind::PrefixExpr
                 | SyntaxKind::CastExpr
@@ -4255,6 +4421,8 @@ impl<'t> TypedNode<'t> for AnnotationArgument<'t> {
                 | SyntaxKind::ConstructorCallExpr
                 | SyntaxKind::NewExpr
                 | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::LambdaExpr
+                | SyntaxKind::SwitchExpr
                 | SyntaxKind::ChainExpr
                 | SyntaxKind::PrefixExpr
                 | SyntaxKind::CastExpr
@@ -4305,6 +4473,8 @@ impl<'t> TypedNode<'t> for ElementValue<'t> {
                 | SyntaxKind::ConstructorCallExpr
                 | SyntaxKind::NewExpr
                 | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::LambdaExpr
+                | SyntaxKind::SwitchExpr
                 | SyntaxKind::ChainExpr
                 | SyntaxKind::PrefixExpr
                 | SyntaxKind::CastExpr
@@ -4354,6 +4524,10 @@ pub enum Expr<'t> {
     NewExpr(NewExpr<'t>),
     /// [`ArrayCreationExpr`]
     ArrayCreationExpr(ArrayCreationExpr<'t>),
+    /// [`LambdaExpr`]
+    LambdaExpr(LambdaExpr<'t>),
+    /// [`SwitchExpr`]
+    SwitchExpr(SwitchExpr<'t>),
     /// [`ChainExpr`]
     ChainExpr(ChainExpr<'t>),
     /// [`PrefixExpr`]
@@ -4383,6 +4557,8 @@ impl<'t> TypedNode<'t> for Expr<'t> {
                 | SyntaxKind::ConstructorCallExpr
                 | SyntaxKind::NewExpr
                 | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::LambdaExpr
+                | SyntaxKind::SwitchExpr
                 | SyntaxKind::ChainExpr
                 | SyntaxKind::PrefixExpr
                 | SyntaxKind::CastExpr
@@ -4404,6 +4580,8 @@ impl<'t> TypedNode<'t> for Expr<'t> {
             .or_else(|| ConstructorCallExpr::cast(node).map(Self::ConstructorCallExpr))
             .or_else(|| NewExpr::cast(node).map(Self::NewExpr))
             .or_else(|| ArrayCreationExpr::cast(node).map(Self::ArrayCreationExpr))
+            .or_else(|| LambdaExpr::cast(node).map(Self::LambdaExpr))
+            .or_else(|| SwitchExpr::cast(node).map(Self::SwitchExpr))
             .or_else(|| ChainExpr::cast(node).map(Self::ChainExpr))
             .or_else(|| PrefixExpr::cast(node).map(Self::PrefixExpr))
             .or_else(|| CastExpr::cast(node).map(Self::CastExpr))
@@ -4424,6 +4602,8 @@ impl<'t> TypedNode<'t> for Expr<'t> {
             Self::ConstructorCallExpr(view) => view.syntax(),
             Self::NewExpr(view) => view.syntax(),
             Self::ArrayCreationExpr(view) => view.syntax(),
+            Self::LambdaExpr(view) => view.syntax(),
+            Self::SwitchExpr(view) => view.syntax(),
             Self::ChainExpr(view) => view.syntax(),
             Self::PrefixExpr(view) => view.syntax(),
             Self::CastExpr(view) => view.syntax(),
@@ -4435,13 +4615,16 @@ impl<'t> TypedNode<'t> for Expr<'t> {
     }
 }
 
-/// What a chain starts with.
+/// What a chain starts with. A type is only before a `::`. One that is no more than a name is a
+/// `NameExpr`, because syntax cannot tell it from a variable (JLS 6.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChainStart<'t> {
     /// [`Expr`]
     Expr(Expr<'t>),
     /// [`SuperExpr`]
     SuperExpr(SuperExpr<'t>),
+    /// [`Type`]
+    Type(Type<'t>),
 }
 
 impl<'t> TypedNode<'t> for ChainStart<'t> {
@@ -4457,6 +4640,8 @@ impl<'t> TypedNode<'t> for ChainStart<'t> {
                 | SyntaxKind::ConstructorCallExpr
                 | SyntaxKind::NewExpr
                 | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::LambdaExpr
+                | SyntaxKind::SwitchExpr
                 | SyntaxKind::ChainExpr
                 | SyntaxKind::PrefixExpr
                 | SyntaxKind::CastExpr
@@ -4465,6 +4650,11 @@ impl<'t> TypedNode<'t> for ChainStart<'t> {
                 | SyntaxKind::ConditionalExpr
                 | SyntaxKind::AssignExpr
                 | SyntaxKind::SuperExpr
+                | SyntaxKind::PrimitiveType
+                | SyntaxKind::VoidType
+                | SyntaxKind::VarType
+                | SyntaxKind::ClassType
+                | SyntaxKind::ArrayType
         )
     }
 
@@ -4472,12 +4662,14 @@ impl<'t> TypedNode<'t> for ChainStart<'t> {
         Expr::cast(node)
             .map(Self::Expr)
             .or_else(|| SuperExpr::cast(node).map(Self::SuperExpr))
+            .or_else(|| Type::cast(node).map(Self::Type))
     }
 
     fn syntax(self) -> SyntaxNode<'t> {
         match self {
             Self::Expr(view) => view.syntax(),
             Self::SuperExpr(view) => view.syntax(),
+            Self::Type(view) => view.syntax(),
         }
     }
 }
@@ -4499,6 +4691,8 @@ pub enum ChainStep<'t> {
     SuperStep(SuperStep<'t>),
     /// [`ConstructorCallStep`]
     ConstructorCallStep(ConstructorCallStep<'t>),
+    /// [`MethodRefStep`]
+    MethodRefStep(MethodRefStep<'t>),
     /// [`PostfixStep`]
     PostfixStep(PostfixStep<'t>),
 }
@@ -4514,6 +4708,7 @@ impl<'t> TypedNode<'t> for ChainStep<'t> {
                 | SyntaxKind::ThisStep
                 | SyntaxKind::SuperStep
                 | SyntaxKind::ConstructorCallStep
+                | SyntaxKind::MethodRefStep
                 | SyntaxKind::PostfixStep
         )
     }
@@ -4527,6 +4722,7 @@ impl<'t> TypedNode<'t> for ChainStep<'t> {
             .or_else(|| ThisStep::cast(node).map(Self::ThisStep))
             .or_else(|| SuperStep::cast(node).map(Self::SuperStep))
             .or_else(|| ConstructorCallStep::cast(node).map(Self::ConstructorCallStep))
+            .or_else(|| MethodRefStep::cast(node).map(Self::MethodRefStep))
             .or_else(|| PostfixStep::cast(node).map(Self::PostfixStep))
     }
 
@@ -4539,7 +4735,116 @@ impl<'t> TypedNode<'t> for ChainStep<'t> {
             Self::ThisStep(view) => view.syntax(),
             Self::SuperStep(view) => view.syntax(),
             Self::ConstructorCallStep(view) => view.syntax(),
+            Self::MethodRefStep(view) => view.syntax(),
             Self::PostfixStep(view) => view.syntax(),
+        }
+    }
+}
+
+/// What is before the `->` of a lambda.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LambdaParameterList<'t> {
+    /// [`LambdaParameters`]
+    LambdaParameters(LambdaParameters<'t>),
+    /// [`InferredParameter`]
+    InferredParameter(InferredParameter<'t>),
+}
+
+impl<'t> TypedNode<'t> for LambdaParameterList<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::LambdaParameters | SyntaxKind::InferredParameter
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        LambdaParameters::cast(node)
+            .map(Self::LambdaParameters)
+            .or_else(|| InferredParameter::cast(node).map(Self::InferredParameter))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::LambdaParameters(view) => view.syntax(),
+            Self::InferredParameter(view) => view.syntax(),
+        }
+    }
+}
+
+/// A parameter of a lambda, with a type or without one (JLS 15.27.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LambdaParameter<'t> {
+    /// [`Parameter`]
+    Parameter(Parameter<'t>),
+    /// [`InferredParameter`]
+    InferredParameter(InferredParameter<'t>),
+}
+
+impl<'t> TypedNode<'t> for LambdaParameter<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(kind, SyntaxKind::Parameter | SyntaxKind::InferredParameter)
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Parameter::cast(node)
+            .map(Self::Parameter)
+            .or_else(|| InferredParameter::cast(node).map(Self::InferredParameter))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Parameter(view) => view.syntax(),
+            Self::InferredParameter(view) => view.syntax(),
+        }
+    }
+}
+
+/// What is after the `->` of a lambda (JLS 15.27.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LambdaBody<'t> {
+    /// [`Expr`]
+    Expr(Expr<'t>),
+    /// [`Block`]
+    Block(Block<'t>),
+}
+
+impl<'t> TypedNode<'t> for LambdaBody<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::NameExpr
+                | SyntaxKind::LiteralExpr
+                | SyntaxKind::ThisExpr
+                | SyntaxKind::ParenExpr
+                | SyntaxKind::ClassLiteralExpr
+                | SyntaxKind::CallExpr
+                | SyntaxKind::ConstructorCallExpr
+                | SyntaxKind::NewExpr
+                | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::LambdaExpr
+                | SyntaxKind::SwitchExpr
+                | SyntaxKind::ChainExpr
+                | SyntaxKind::PrefixExpr
+                | SyntaxKind::CastExpr
+                | SyntaxKind::BinaryExpr
+                | SyntaxKind::InstanceofExpr
+                | SyntaxKind::ConditionalExpr
+                | SyntaxKind::AssignExpr
+                | SyntaxKind::Block
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Expr::cast(node)
+            .map(Self::Expr)
+            .or_else(|| Block::cast(node).map(Self::Block))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Expr(view) => view.syntax(),
+            Self::Block(view) => view.syntax(),
         }
     }
 }

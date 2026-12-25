@@ -10,7 +10,7 @@ use super::{errors, is_refused_from, parsed, reports, shape};
 
 /// Compares the shapes of expressions, each read as the value of a variable, and their errors, at the
 /// newest version.
-fn have_shapes(expressions: &[&str], expected: &Expect) {
+pub(super) fn have_shapes(expressions: &[&str], expected: &Expect) {
     let mut all = String::new();
     for expression in expressions {
         let text = format!("class A {{ int a = {expression}; }}");

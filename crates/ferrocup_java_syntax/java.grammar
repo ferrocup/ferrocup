@@ -486,7 +486,7 @@ node Initializer = Modifiers? Block
 /// `(A this, int b)` (JLS 8.4.1).
 node Parameters = '(' ((ReceiverParameter | Parameter) (',' Parameter)*)? ')'
 
-/// `final int a`, `A... b` or `int c[]` (JLS 8.4.1).
+/// `final int a`, `A... b` or `int c[]`, of a method or a lambda (JLS 8.4.1 and 15.27.1).
 node Parameter = Modifiers? declared_type:Type VariableArity? name:NamePart Dimension*
 
 /// `A this` or `A A.this`, the object that a method is called on (JLS 8.4). javac's parser takes a
@@ -563,7 +563,8 @@ node SwitchGroup = SwitchLabel ':' Stmt*
 /// `case a -> b();` (JLS 14.11.1).
 node SwitchRule = SwitchLabel '->' body:SwitchRuleBody
 
-/// What comes after the `->` of a `switch` (JLS 14.11.1).
+/// What comes after the `->` of a `switch` (JLS 14.11.1). Only in one that has a value may the expression
+/// be of any kind.
 enum SwitchRuleBody = ExprStmt | Block | ThrowStmt
 
 /// `case a, b` or `default` (JLS 14.11.1).
@@ -692,8 +693,8 @@ node ElementArray = '{' (values:ElementValue (',' values:ElementValue)*)? ','? '
 /// An expression (JLS 15.2).
 enum Expr =
     NameExpr | LiteralExpr | ThisExpr | ParenExpr | ClassLiteralExpr | CallExpr
-    | ConstructorCallExpr | NewExpr | ArrayCreationExpr | ChainExpr | PrefixExpr | CastExpr
-    | BinaryExpr | InstanceofExpr | ConditionalExpr | AssignExpr
+    | ConstructorCallExpr | NewExpr | ArrayCreationExpr | LambdaExpr | SwitchExpr | ChainExpr
+    | PrefixExpr | CastExpr | BinaryExpr | InstanceofExpr | ConditionalExpr | AssignExpr
 
 /// `(a, 1)` in a call, or after what is created (JLS 15.12).
 node Arguments = '(' (Expr (',' Expr)*)? ')'
@@ -744,13 +745,14 @@ node DimensionExpr = Annotation* '[' length:Expr ']'
 /// after it (JLS 15.8 to 15.14). However long it is, it is one node.
 node ChainExpr = start:ChainStart steps:ChainStep+
 
-/// What a chain starts with.
-enum ChainStart = Expr | SuperExpr
+/// What a chain starts with. A type is only before a `::`. One that is no more than a name is a
+/// `NameExpr`, because syntax cannot tell it from a variable (JLS 6.5).
+enum ChainStart = Expr | SuperExpr | Type
 
 /// A part of a chain, after what it starts with.
 enum ChainStep =
     FieldStep | CallStep | IndexStep | NewStep | ThisStep | SuperStep | ConstructorCallStep
-    | PostfixStep
+    | MethodRefStep | PostfixStep
 
 /// `.a`: a field, or a part of a name that syntax cannot classify (JLS 6.5 and 15.11).
 node FieldStep = '.' name:NamePart
@@ -773,8 +775,33 @@ node SuperStep = '.' 'super'
 /// `.<A>super(b)` after the object that holds the new one (JLS 8.8.7.1).
 node ConstructorCallStep = '.' TypeArguments? 'super' Arguments
 
+/// `::<A>b` or `::new` (JLS 15.13).
+node MethodRefStep = '::' TypeArguments? (name:NamePart | 'new')
+
 /// `++` or `--` after what it changes (JLS 15.14).
 node PostfixStep = operator:StepOperator
+
+/// `(int a, int b) -> a + b`, `a -> {}` (JLS 15.27). javac's parser takes an operator or a step after one
+/// whose body is a block.
+node LambdaExpr = parameters:LambdaParameterList '->' body:LambdaBody
+
+/// What is before the `->` of a lambda.
+enum LambdaParameterList = LambdaParameters | InferredParameter
+
+/// `(int a, var b)` or `(a, b)` before a `->` (JLS 15.27.1).
+node LambdaParameters = '(' (LambdaParameter (',' LambdaParameter)*)? ')'
+
+/// A parameter of a lambda, with a type or without one (JLS 15.27.1).
+enum LambdaParameter = Parameter | InferredParameter
+
+/// A parameter of a lambda that is only a name (JLS 15.27.1).
+node InferredParameter = name:NamePart
+
+/// What is after the `->` of a lambda (JLS 15.27.2).
+enum LambdaBody = Expr | Block
+
+/// `switch (a) { case b -> c; }` with a value (JLS 15.28).
+node SwitchExpr = 'switch' '(' selector:Expr ')' SwitchBlock
 
 /// The operators that count something up or down (JLS 15.14 and 15.15).
 tokens StepOperator = '++' | '--'

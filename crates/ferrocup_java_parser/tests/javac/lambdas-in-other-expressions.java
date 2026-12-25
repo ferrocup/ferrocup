@@ -1,0 +1,27 @@
+class A {
+    Object[] a = {
+        b(c -> d),
+        b(c -> d, (e) -> f, () -> { }),
+        b.c(d -> e).f(g -> { }),
+        (B) c -> d,
+        (B & C) () -> d,
+        (B<C>) (c) -> d,
+        b ? c -> d : e -> f,
+        b ? c -> d : (e) -> f,
+        b = c -> d,
+        (b -> c),
+        new B(c -> d) { },
+        new B[] {c -> d, e -> f},
+        b + c -> d,
+        b && (c) -> d,
+        !b -> c,
+        b -> {} + 1,
+        b -> {}.c,
+        b -> {}.c(),
+        b -> {}[1],
+        b -> {}::c,
+        b -> {} instanceof C,
+        b -> {} = c,
+        b -> c instanceof D,
+    };
+}

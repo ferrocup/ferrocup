@@ -25,10 +25,10 @@ pub(crate) fn type_(parser: &mut Parser) -> Option<Finished> {
     any_type(parser, true)
 }
 
-/// The type of a class literal (JLS 15.8.2). As in javac's parser, any word that is a name may stand
-/// here.
-pub(crate) fn type_of_literal(parser: &mut Parser) {
-    any_type(parser, false);
+/// The type of a class literal or a method reference (JLS 15.8.2 and 15.13). As in javac's parser, any
+/// word that is a name may stand here.
+pub(crate) fn unchecked_type(parser: &mut Parser) -> Option<Finished> {
+    any_type(parser, false)
 }
 
 fn any_type(parser: &mut Parser, is_checked: bool) -> Option<Finished> {
@@ -159,6 +159,47 @@ pub(crate) fn scan_name(parser: &Parser, first: usize) -> Option<usize> {
     None
 }
 
+/// Whether a type and then a `::` start at a token (JLS 15.13). One that is only a name, which an
+/// expression could be too, counts only when it has annotations. javac's parser takes no annotation after
+/// a `.` or right after type arguments, though section 15.13 has it.
+pub(crate) fn at_type_of_reference(parser: &Parser, first: usize, is_annotated: bool) -> bool {
+    if parser.nth_at_set(first, token_sets::PRIMITIVE_TYPE_KEYWORD) {
+        let end = scan_dimensions(parser, first + 1);
+        let is_type = !is_annotated || end > first + 1;
+        return is_type && parser.nth_at(end, SyntaxKind::ColonColon);
+    }
+    let mut end = first;
+    let mut is_type = is_annotated;
+    loop {
+        if !parser.nth_at(end, SyntaxKind::Identifier) {
+            return false;
+        }
+        end += 1;
+        if parser.nth_at(end, SyntaxKind::Lt) {
+            let Some(closer) = parser.closer(end) else {
+                return false;
+            };
+            end = closer + 1;
+            is_type = true;
+            if parser.nth_at(end, SyntaxKind::At) {
+                return false;
+            }
+        }
+        if !parser.nth_at(end, SyntaxKind::Dot) {
+            break;
+        }
+        end += 1;
+    }
+    let brackets = scan_dimensions(parser, end);
+    // `void` is no type argument (JLS 4.5.1), and may only be in an annotation there, in `void.class`.
+    let has_void = || {
+        (first..end).any(|ahead| {
+            parser.nth_at(ahead, SyntaxKind::VoidKw) && !parser.nth_at(ahead + 1, SyntaxKind::Dot)
+        })
+    };
+    (is_type || brackets > end) && parser.nth_at(brackets, SyntaxKind::ColonColon) && !has_void()
+}
+
 /// Which token comes after pairs of brackets that start at a token. There may be none.
 pub(crate) fn scan_dimensions(parser: &Parser, mut end: usize) -> usize {
     loop {
@@ -259,7 +300,7 @@ pub(crate) fn type_parameters(parser: &mut Parser) {
         SyntaxKind::Gt,
         &Items {
             starts: |parser| parser.at(SyntaxKind::Identifier) || at_annotation(parser, 0),
-            item: type_parameter,
+            item: &type_parameter,
             expected: Expected::Name,
             may_end_in_comma: false,
         },
@@ -413,7 +454,7 @@ pub(crate) fn type_arguments(parser: &mut Parser) {
         SyntaxKind::Gt,
         &Items {
             starts: |parser| at_type(parser) || parser.at(SyntaxKind::Question),
-            item: type_argument,
+            item: &type_argument,
             expected: Expected::Type,
             may_end_in_comma: false,
         },

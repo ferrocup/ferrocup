@@ -5,7 +5,7 @@ use ferrocup_java_syntax::SyntaxKind;
 use super::expressions::{at_expression, conditional_expression};
 use super::{Items, bracketed, name, name_part};
 use crate::errors::Expected;
-use crate::parser::Parser;
+use crate::parser::{Label, Parser};
 
 /// Whether an annotation starts at a token. `@interface` declares a type.
 pub(crate) fn at_annotation(parser: &Parser, ahead: usize) -> bool {
@@ -47,16 +47,15 @@ fn annotation(parser: &mut Parser) {
     }
     if parser.at(SyntaxKind::LParen) {
         let arguments = parser.start();
-        bracketed(
-            parser,
-            SyntaxKind::RParen,
-            &Items {
-                starts: |parser| at_element_value(parser) || at_element_name(parser),
-                item: annotation_argument,
-                expected: Expected::ElementValue,
-                may_end_in_comma: false,
-            },
-        );
+        let items = Items {
+            starts: |parser| at_element_value(parser) || at_element_name(parser),
+            item: &annotation_argument,
+            expected: Expected::ElementValue,
+            may_end_in_comma: false,
+        };
+        parser.with_label(Label::None, |parser| {
+            bracketed(parser, SyntaxKind::RParen, &items);
+        });
         arguments.finish(parser, SyntaxKind::AnnotationArguments);
     }
     node.finish(parser, SyntaxKind::Annotation);
@@ -97,7 +96,7 @@ pub(crate) fn element_value(parser: &mut Parser) {
             SyntaxKind::RBrace,
             &Items {
                 starts: at_element_value,
-                item: element_value,
+                item: &element_value,
                 expected: Expected::ElementValue,
                 // One may even stand alone.
                 may_end_in_comma: true,

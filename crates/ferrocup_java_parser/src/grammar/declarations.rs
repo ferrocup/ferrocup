@@ -382,7 +382,7 @@ fn record_header(parser: &mut Parser) {
         SyntaxKind::RParen,
         &Items {
             starts: |parser| at_type(parser) || parser.at_set(MODIFIERS),
-            item: record_component,
+            item: &record_component,
             expected: Expected::Type,
             may_end_in_comma: false,
         },
@@ -456,7 +456,7 @@ fn enum_body(parser: &mut Parser, body: &Body) {
         SyntaxKind::RBrace,
         &Items {
             starts: at_enum_constant,
-            item: enum_constant,
+            item: &enum_constant,
             expected: Expected::EnumConstant,
             may_end_in_comma: true,
         },

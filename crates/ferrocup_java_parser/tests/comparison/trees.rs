@@ -7,7 +7,7 @@ use ferrocup_java_syntax::ast::{
     Annotation, AnnotationArgument, AnnotationArguments, Arguments, Block, ClassBody,
     ClassTypePart, CompilationUnit, DefaultValue, Dimension, ElementValue, EnumBody, EnumConstant,
     ExtendsClause, FieldDecl, ImplementsClause, ImportDecl, Member, MethodDecl, Modifiers, Name,
-    PackageDecl, Parameters, PermitsClause, PrimitiveType, RecordComponent, RecordDecl,
+    PackageDecl, Parameter, Parameters, PermitsClause, PrimitiveType, RecordComponent, RecordDecl,
     RecordHeader, ThrowsClause, Type, TypeArgument, TypeArguments, TypeBound, TypeDecl,
     TypeParameter, TypeParameters, TypedNode as _, VariableArity, VariableInitializer, Wildcard,
 };
@@ -438,12 +438,7 @@ impl Writer<'_> {
     fn parameters(&mut self, parameters: Option<Parameters<'_>>) {
         let parameters = parameters.expect("a method has parameters");
         for parameter in parameters.parameters() {
-            self.tree("VARIABLE", parameter.syntax().range(), |writer| {
-                writer.modifiers(parameter.modifiers(), None);
-                let declared = parameter.declared_type().expect("a parameter has a type");
-                let dimensions = parameter.dimensions().collect();
-                writer.type_with(declared, parameter.variable_arity(), dimensions);
-            });
+            self.parameter(parameter);
         }
         let Some(receiver) = parameters.receiver_parameter() else {
             return;
@@ -467,6 +462,28 @@ impl Writer<'_> {
         });
     }
 
+    /// A parameter of a method or a lambda, with its type.
+    pub(crate) fn parameter(&mut self, parameter: Parameter<'_>) {
+        let declared = parameter.declared_type().expect("a parameter has a type");
+        let mut range = parameter.syntax().range();
+        if let Type::VarType(var) = declared
+            && self.version < JavaVersion::JAVA_26
+        {
+            // It starts at the `var`, whatever modifiers it has.
+            let start = var.syntax().range().start();
+            range = TextRange::new(start, range.end()).expect("the modifiers are before it");
+        }
+        self.tree("VARIABLE", range, |writer| {
+            writer.modifiers(parameter.modifiers(), None);
+            let dimensions = parameter.dimensions().collect();
+            if let Type::VarType(_) = declared {
+                writer.type_of_variable(declared, dimensions);
+            } else {
+                writer.type_with(declared, parameter.variable_arity(), dimensions);
+            }
+        });
+    }
+
     fn throws(&mut self, throws: Option<ThrowsClause<'_>>) {
         for thrown in throws.into_iter().flat_map(ThrowsClause::types) {
             self.class_type(&thrown.parts().collect::<Vec<_>>());
@@ -479,7 +496,7 @@ impl Writer<'_> {
         }
     }
 
-    fn block_at(&mut self, range: TextRange, block: Block<'_>) {
+    pub(crate) fn block_at(&mut self, range: TextRange, block: Block<'_>) {
         self.tree("BLOCK", range, |writer| {
             for statement in block.stmts() {
                 writer.statement(statement);

@@ -1,0 +1,25 @@
+class A {
+    Object[] a = {
+        b -> c,
+        (b) -> c,
+        () -> c,
+        (b, c) -> d,
+        () -> {},
+        b -> { return c; },
+        b -> c -> d,
+        (int b) -> c,
+        (B b, C.D<E> c) -> d,
+        (final B b, @C int c) -> d,
+        (B... b) -> c,
+        (int b, C... c) -> d,
+        (B b[]) -> c,
+        (B<C> b, B<C> c[]) -> d,
+        (final B<C> b[]) -> c,
+        (B[] b[]) -> c,
+        b -> c = d,
+        b -> c ? d : e,
+        b -> (c),
+        b -> new C(),
+        b -> { { } },
+    };
+}

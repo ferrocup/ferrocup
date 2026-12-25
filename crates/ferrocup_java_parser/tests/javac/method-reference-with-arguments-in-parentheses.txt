@@ -1,0 +1,168 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error method-reference-with-arguments-in-parentheses.java
+E 43 43 43 compiler.err.illegal.start.of.expr
+E 45 45 45 compiler.err.expected
+E 46 47 46 compiler.err.illegal.start.of.type
+E 47 47 47 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 38 LPAREN
+T 38 39 IDENTIFIER
+T 39 40 LT
+T 40 41 IDENTIFIER
+T 41 42 GT
+T 42 43 RPAREN
+T 43 45 COLCOL
+T 45 46 IDENTIFIER
+T 46 47 COMMA
+T 52 53 RBRACE
+T 53 54 SEMI
+T 55 56 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error method-reference-with-arguments-in-parentheses.java
+E 43 43 43 compiler.err.illegal.start.of.expr
+E 46 46 46 compiler.err.expected
+E 47 47 47 compiler.err.expected
+E - 55 55 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 38 LPAREN
+T 38 39 IDENTIFIER
+T 39 40 LT
+T 40 41 IDENTIFIER
+T 41 42 GT
+T 42 43 RPAREN
+T 43 45 COLCOL
+T 45 46 IDENTIFIER
+T 46 47 COMMA
+T 52 53 RBRACE
+T 53 54 SEMI
+T 55 56 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error method-reference-with-arguments-in-parentheses.java
+E 43 43 43 compiler.err.illegal.start.of.expr
+E 46 46 46 compiler.err.expected
+E 47 47 47 compiler.err.expected
+E - 55 55 compiler.err.expected4
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 38 LPAREN
+T 38 39 IDENTIFIER
+T 39 40 LT
+T 40 41 IDENTIFIER
+T 41 42 GT
+T 42 43 RPAREN
+T 43 45 COLCOL
+T 45 46 IDENTIFIER
+T 46 47 COMMA
+T 52 53 RBRACE
+T 53 54 SEMI
+T 55 56 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error method-reference-with-arguments-in-parentheses.java
+E 43 43 43 compiler.err.illegal.start.of.expr
+E 46 46 46 compiler.err.expected
+E 47 47 47 compiler.err.expected
+E 55 55 55 compiler.err.expected4
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 38 LPAREN
+T 38 39 IDENTIFIER
+T 39 40 LT
+T 40 41 IDENTIFIER
+T 41 42 GT
+T 42 43 RPAREN
+T 43 45 COLCOL
+T 45 46 IDENTIFIER
+T 46 47 COMMA
+T 52 53 RBRACE
+T 53 54 SEMI
+T 55 56 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error method-reference-with-arguments-in-parentheses.java
+E 43 43 43 compiler.err.illegal.start.of.expr
+E 46 46 46 compiler.err.expected
+E 47 47 47 compiler.err.expected
+E 55 55 55 compiler.err.class.method.or.field.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 38 LPAREN
+T 38 39 IDENTIFIER
+T 39 40 LT
+T 40 41 IDENTIFIER
+T 41 42 GT
+T 42 43 RPAREN
+T 43 45 COLCOL
+T 45 46 IDENTIFIER
+T 46 47 COMMA
+T 52 53 RBRACE
+T 53 54 SEMI
+T 55 56 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error method-reference-with-arguments-in-parentheses.java
+E 43 43 43 compiler.err.illegal.start.of.expr
+E 46 46 46 compiler.err.expected
+E 47 47 47 compiler.err.expected
+E 55 55 55 compiler.err.class.method.or.field.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 38 LPAREN
+T 38 39 IDENTIFIER
+T 39 40 LT
+T 40 41 IDENTIFIER
+T 41 42 GT
+T 42 43 RPAREN
+T 43 45 COLCOL
+T 45 46 IDENTIFIER
+T 46 47 COMMA
+T 52 53 RBRACE
+T 53 54 SEMI
+T 55 56 RBRACE

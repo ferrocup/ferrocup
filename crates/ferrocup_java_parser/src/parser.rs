@@ -43,6 +43,19 @@ pub(crate) struct Parser {
     /// Whether the code was nested too deeply. The grammar is at the end of the file then, whatever it
     /// was reading: nothing more is read or reported, but the end itself.
     is_stopped: bool,
+    /// Whether a label of a `switch` is being read.
+    label: Label,
+}
+
+/// Whether a label of a `switch` is being read, where a `->` ends it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Label {
+    /// None is, or something is open in it that ends before the label does and has its own expressions.
+    None,
+    /// No bracket is open in it.
+    Outside,
+    /// Something of the label's own expression is open, such as parentheses.
+    Inside,
 }
 
 /// What the grammar gives: the events, and the errors with the lexer's among them, in order.
@@ -89,6 +102,7 @@ impl Parser {
             open: Vec::new(),
             recovering: false,
             is_stopped: false,
+            label: Label::None,
         }
     }
 
@@ -151,6 +165,28 @@ impl Parser {
     /// The name that the next token spells, for comparing it with another.
     pub(crate) fn name(&self) -> String {
         name_text(self.written(), self.version).into_owned()
+    }
+
+    /// Whether a label of a `switch` is being read.
+    pub(crate) fn label(&self) -> Label {
+        self.label
+    }
+
+    /// Reads something as a part of a label, or as none.
+    pub(crate) fn with_label<T>(&mut self, label: Label, read: impl FnOnce(&mut Self) -> T) -> T {
+        let before = std::mem::replace(&mut self.label, label);
+        let result = read(self);
+        self.label = before;
+        result
+    }
+
+    /// Reads something that is open in an expression, which may be that of a label.
+    pub(crate) fn inside<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
+        let label = match self.label {
+            Label::None => Label::None,
+            Label::Outside | Label::Inside => Label::Inside,
+        };
+        self.with_label(label, read)
     }
 
     /// How many tokens were read.

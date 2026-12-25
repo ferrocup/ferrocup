@@ -108,6 +108,12 @@ pub enum Rule {
     TypeArgumentsBeforeEquals,
     /// Annotations stand before an index (JLS 15.10.3).
     AnnotatedIndex,
+    /// Annotations stand before an expression that is no type of a method reference (JLS 15.13).
+    AnnotatedExpression,
+    /// A lambda stands in the label of a `switch`, where a `->` ends the label (JLS 14.11.1).
+    LambdaInLabel,
+    /// The parameters of a lambda are not all written in one way (JLS 15.27.1).
+    MixedLambdaParameters,
     /// A new array has neither a length nor values (JLS 15.10.1).
     ArrayWithoutLength,
     /// A new array has both a length and values (JLS 15.10.1).
@@ -277,6 +283,13 @@ impl fmt::Display for Rule {
                 "a call of a method named `yield` needs something before it, as in `this.yield()`"
             }
             Self::TypeArgumentsBeforeEquals => "a `>=` cannot end type arguments",
+            Self::AnnotatedExpression => {
+                "annotations here can only be on the type of a method reference"
+            }
+            Self::LambdaInLabel => "a lambda cannot stand in the label of a `switch`",
+            Self::MixedLambdaParameters => {
+                "the parameters of a lambda must all have a type, all have `var`, or all have neither"
+            }
             Self::AnnotatedIndex => "an index cannot have annotations",
             Self::OperatorAfterTypeTest => {
                 "an `instanceof` before this operator needs parentheses around it"
@@ -517,6 +530,18 @@ mod tests {
             (
                 Rule::TypeArgumentsBeforeEquals,
                 "a `>=` cannot end type arguments",
+            ),
+            (
+                Rule::AnnotatedExpression,
+                "annotations here can only be on the type of a method reference",
+            ),
+            (
+                Rule::LambdaInLabel,
+                "a lambda cannot stand in the label of a `switch`",
+            ),
+            (
+                Rule::MixedLambdaParameters,
+                "the parameters of a lambda must all have a type, all have `var`, or all have neither",
             ),
             (Rule::AnnotatedIndex, "an index cannot have annotations"),
             (

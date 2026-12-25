@@ -95,6 +95,25 @@ const NESTED: &[[&str; 5]] = &[
         "; }",
     ],
     ["class A { int a = new int[] ", "{", "", "}", "; }"],
+    ["class A { int a = ", "b -> ", "c", "", "; }"],
+    ["class A { int a = ", "(b) -> ", "c", "", "; }"],
+    ["class A { int a = ", "b -> { a = ", "c", "; }", "; }"],
+    ["class A { int a = ", "b(c -> ", "d", ")", "; }"],
+    ["class A { int a = ", "switch (", "b", ") { }", "; }"],
+    [
+        "class A { int a = ",
+        "switch (b) { default -> ",
+        "c",
+        "; }",
+        "; }",
+    ],
+    [
+        "class A { { switch (a) { case ",
+        "b(c -> ",
+        "d",
+        ")",
+        ": } } }",
+    ],
 ];
 
 /// Code that is long and not nested: what is before it, what is repeated, and what is after it.
@@ -140,6 +159,12 @@ const LONG: &[[&str; 3]] = &[
     ["class A { int a = b(1", ", c", "); }"],
     ["class A { int a = new int[1]", "[1]", "; }"],
     ["class A { int a = int[]", "[]", ".class; }"],
+    ["class A { int a = b", "::c", "; }"],
+    ["class A { int a = b", "::<C>d.e", "; }"],
+    ["class A { int a = (b", ", b", ") -> c; }"],
+    ["class A { int a = (int b", ", int b", ") -> c; }"],
+    ["class A { int a = B<C>", ".D<E>", "::new; }"],
+    ["class A { int a = switch (b) { ", "case 1 -> c; ", "}; }"],
     ["class A { A() { this(); ", "a(); ", " } }"],
 ];
 

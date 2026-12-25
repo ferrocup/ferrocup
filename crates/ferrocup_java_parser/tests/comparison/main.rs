@@ -30,7 +30,7 @@ use std::sync::Arc;
 
 use ferrocup_java_lexer::{LexErrorKind, lex};
 use ferrocup_java_parser::{Construct, Rule, SyntaxError, SyntaxErrorKind, parse};
-use ferrocup_java_syntax::{SyntaxToken, SyntaxTree};
+use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
@@ -138,7 +138,7 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
             compare_accepted(&before, &parsed.tree, answer, &mut applied)?;
         }
         (false, None) => {
-            if let Some(difference) = refused_by_javac_alone(&text, answer) {
+            if let Some(difference) = refused_by_javac_alone(&text, &parsed.tree, answer) {
                 // javac stops at a token that Ferrocup has no error in.
                 compare_rejected(&text, answer, &mut applied)?;
                 applied.push(difference);
@@ -166,8 +166,28 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
     })
 }
 
-/// The difference in what a token is that makes javac refuse a file which Ferrocup accepts.
-fn refused_by_javac_alone(text: &SourceText, answer: &Answer<'_>) -> Option<Difference> {
+/// Whether the first parameter of a lambda has type arguments right before its name, and brackets after
+/// it, as in `(A<B> c[]) -> d`.
+fn has_late_brackets(parameters: SyntaxNode<'_>) -> bool {
+    let first = parameters
+        .children()
+        .next()
+        .filter(|first| first.kind() == SyntaxKind::Parameter);
+    first.is_some_and(|first| {
+        let mut parts = first.children();
+        let has_arguments = parts.next().is_some_and(|type_| {
+            type_.kind() == SyntaxKind::ClassType && type_.last_token().text() == ">"
+        });
+        has_arguments && parts.any(|part| part.kind() == SyntaxKind::Dimension)
+    })
+}
+
+/// The difference that makes javac refuse a file which Ferrocup accepts.
+fn refused_by_javac_alone(
+    text: &SourceText,
+    tree: &SyntaxTree,
+    answer: &Answer<'_>,
+) -> Option<Difference> {
     let has_only = |allowed: &[&str]| answer.errors.iter().all(|code| allowed.contains(code));
     let text = text.as_str();
     match answer.version.number() {
@@ -193,6 +213,17 @@ fn refused_by_javac_alone(text: &SourceText, answer: &Answer<'_>) -> Option<Diff
                 .then_some(Difference::EmptyStringWithEscapedQuote);
         }
         _ => {}
+    }
+    let codes = [
+        "compiler.err.expected",
+        "compiler.err.dot.class.expected",
+        "compiler.err.illegal.start.of.type",
+    ];
+    if has_only(&codes) {
+        let mut nodes = tree.root().descendants();
+        return nodes
+            .any(|node| node.kind() == SyntaxKind::LambdaParameters && has_late_brackets(node))
+            .then_some(Difference::BracketsAfterALambdaParameter);
     }
     let codes = [
         "compiler.err.illegal.esc.char",
@@ -241,6 +272,14 @@ fn listed(error: &SyntaxError) -> Option<Difference> {
         SyntaxErrorKind::Invalid(Rule::TypeArgumentsWithoutCall) => {
             Some(Difference::TypeArgumentsWithoutCall)
         }
+        SyntaxErrorKind::Invalid(Rule::AnnotatedExpression) => {
+            Some(Difference::AnnotatedExpression)
+        }
+        SyntaxErrorKind::Invalid(Rule::InferredWithBrackets) => {
+            Some(Difference::InferredWithAnnotatedBrackets)
+        }
+        SyntaxErrorKind::Invalid(Rule::LambdaInLabel) => Some(Difference::LambdaInLabel),
+        SyntaxErrorKind::Invalid(Rule::ReceiverNotFirst) => Some(Difference::ReceiverOfALambda),
         SyntaxErrorKind::Invalid(Rule::AnnotatedIndex) => Some(Difference::AnnotatedIndex),
         SyntaxErrorKind::Invalid(Rule::TypeArgumentsBeforeEquals) => {
             Some(Difference::CloserWithAnEquals)
@@ -275,7 +314,9 @@ fn compare_listed(
     let is_like_javacs = !applied.iter().any(|difference| {
         matches!(
             difference,
-            Difference::OperatorAfterTypeTest | Difference::CloserWithAnEquals
+            Difference::OperatorAfterTypeTest
+                | Difference::CloserWithAnEquals
+                | Difference::InferredWithAnnotatedBrackets
         )
     });
     if !tree.has_errors() && is_like_javacs {
@@ -512,6 +553,22 @@ struct Report {
     applied: BTreeMap<Difference, usize>,
 }
 
+/// Says how much was compared at each version.
+fn print(reports: &BTreeMap<JavaVersion, Report>) {
+    for (version, report) in reports {
+        println!("Java {version}: {} inputs agree", report.agreed);
+        if report.partly > 0 {
+            println!("  {} of them only up to an error in a token", report.partly);
+        }
+        for (reason, count) in &report.left_out {
+            println!("  {count} left out: {reason}");
+        }
+        for (difference, count) in &report.applied {
+            println!("  {count} times: {}", difference.name());
+        }
+    }
+}
+
 #[test]
 fn every_input_is_read_as_the_javac_of_each_version_reads_it() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/javac");
@@ -578,24 +635,18 @@ fn every_input_is_read_as_the_javac_of_each_version_reads_it() {
             }
         }
     }
-    for (version, report) in &reports {
-        println!("Java {version}: {} inputs agree", report.agreed);
-        if report.partly > 0 {
-            println!("  {} of them only up to an error in a token", report.partly);
-        }
-        for (reason, count) in &report.left_out {
-            println!("  {count} left out: {reason}");
-        }
-        for (difference, count) in &report.applied {
-            println!("  {count} times: {}", difference.name());
-        }
-    }
+    print(&reports);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     assert!(reports.values().all(|report| report.agreed > 0));
 
-    // Ferrocup reads no text in these, and no other input may go without an answer.
+    // Ferrocup reads no text in the last two, and the javac of Java 26 and 27 throws on the first. No other
+    // input may go without an answer.
     assert!(
-        left_out.iter().eq(["byte-order-mark", "not-utf8"]),
+        left_out.iter().eq([
+            "annotated-method-reference-of-an-inner-class",
+            "byte-order-mark",
+            "not-utf8"
+        ]),
         "{left_out:?}"
     );
 

@@ -20,7 +20,7 @@ use super::types::{
 };
 use crate::Construct;
 use crate::errors::{Expected, Rule};
-use crate::parser::{Marker, Parser};
+use crate::parser::{Label, Marker, Parser};
 use crate::tokens::Commas;
 
 /// The modifiers that a declaration in a block may start with. Those of a member are none, though
@@ -414,23 +414,29 @@ fn assert_statement(parser: &mut Parser) {
 fn switch_statement(parser: &mut Parser) {
     let node = parser.start();
     parser.bump(SyntaxKind::SwitchKw);
-    condition(parser);
-    if parser.at(SyntaxKind::LBrace) {
-        switch_block(parser);
-    } else {
-        parser.missing(Expected::Token(SyntaxKind::LBrace));
-    }
+    switch_parts(parser, false);
     node.finish(parser, SyntaxKind::SwitchStmt);
 }
 
+/// What comes after the `switch` in a statement, or in an expression, which has a value (JLS 14.11 and
+/// 15.28), as children of the node that is open.
+pub(crate) fn switch_parts(parser: &mut Parser, has_value: bool) {
+    condition(parser);
+    if parser.at(SyntaxKind::LBrace) {
+        switch_block(parser, has_value);
+    } else {
+        parser.missing(Expected::Token(SyntaxKind::LBrace));
+    }
+}
+
 /// The labels of a `switch` and what each leads to (JLS 14.11.1). A `{` is next.
-fn switch_block(parser: &mut Parser) {
+fn switch_block(parser: &mut Parser, has_value: bool) {
     let node = parser.start();
     parser.bump(SyntaxKind::LBrace);
     let mut progress = Parser::progress();
     while !parser.at(SyntaxKind::RBrace) && progress.goes_on(parser) {
         if parser.at_set(LABEL) {
-            switch_case(parser);
+            switch_case(parser, has_value);
         } else {
             parser.skip_until(LABEL.with(SyntaxKind::RBrace), Expected::SwitchLabel);
         }
@@ -439,8 +445,9 @@ fn switch_block(parser: &mut Parser) {
     node.finish(parser, SyntaxKind::SwitchBlock);
 }
 
-/// `case a: b;` or `case a -> b;` (JLS 14.11.1).
-fn switch_case(parser: &mut Parser) {
+/// `case a: b;` or `case a -> b;` (JLS 14.11.1). In a `switch` that has a value, any expression may come
+/// after the `->`.
+fn switch_case(parser: &mut Parser, has_value: bool) {
     let node = parser.start();
     switch_label(parser);
     if !parser.at(SyntaxKind::Arrow) {
@@ -456,6 +463,11 @@ fn switch_case(parser: &mut Parser) {
         block(parser);
     } else if parser.at(SyntaxKind::ThrowKw) {
         throw_statement(parser);
+    } else if has_value && at_expression(parser) {
+        let node = parser.start();
+        need_expression(parser);
+        parser.expect(SyntaxKind::Semi);
+        node.finish(parser, SyntaxKind::ExprStmt);
     } else if at_expression(parser) {
         expression_statement(parser);
     } else {
@@ -471,7 +483,7 @@ fn switch_label(parser: &mut Parser) {
     if !parser.eat(SyntaxKind::DefaultKw) {
         parser.bump(SyntaxKind::CaseKw);
         loop {
-            need_expression(parser);
+            parser.with_label(Label::Outside, need_expression);
             if !parser.at(SyntaxKind::Comma) {
                 break;
             }
@@ -585,7 +597,11 @@ fn at_yield(parser: &Parser) -> bool {
     }
     if parser.nth_at(1, SyntaxKind::LParen) {
         // `yield (a);` is one, and `yield (a, b);` and `yield ();` could only call a method.
+        let is_lambda = parser
+            .closer(1)
+            .is_some_and(|closer| parser.nth_at(closer + 1, SyntaxKind::Arrow));
         return match parser.commas(1) {
+            _ if is_lambda => true,
             _ if parser.nth_at(2, SyntaxKind::RParen) => false,
             Commas::None => true,
             Commas::InTypeArguments => version >= JavaVersion::JAVA_23,

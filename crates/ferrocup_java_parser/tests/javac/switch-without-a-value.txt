@@ -1,0 +1,170 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error switch-without-a-value.java
+E 37 37 37 compiler.err.illegal.start.of.expr
+E 43 43 43 compiler.err.expected
+E 45 46 45 compiler.err.illegal.start.of.type
+E 46 46 46 compiler.err.expected
+E 48 48 48 compiler.err.expected
+E 57 59 57 compiler.err.illegal.start.of.type
+E - 64 64 compiler.err.expected3
+E - 73 73 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 43 SWITCH
+T 44 45 LPAREN
+T 45 46 RPAREN
+T 47 48 LBRACE
+T 49 56 DEFAULT
+T 57 59 ARROW
+T 60 61 IDENTIFIER
+T 61 62 SEMI
+T 63 64 RBRACE
+T 64 65 COMMA
+T 70 71 RBRACE
+T 71 72 SEMI
+T 73 74 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error switch-without-a-value.java
+E 37 37 37 compiler.err.illegal.start.of.expr
+E 49 49 49 compiler.err.orphaned
+E 56 56 56 compiler.err.expected
+E 57 57 57 compiler.err.illegal.start.of.expr
+E 60 61 60 compiler.err.not.stmt
+E 64 64 64 compiler.err.illegal.start.of.type
+E 65 65 65 compiler.err.expected
+E - 73 73 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 43 SWITCH
+T 44 45 LPAREN
+T 45 46 RPAREN
+T 47 48 LBRACE
+T 49 56 DEFAULT
+T 57 59 ARROW
+T 60 61 IDENTIFIER
+T 61 62 SEMI
+T 63 64 RBRACE
+T 64 65 COMMA
+T 70 71 RBRACE
+T 71 72 SEMI
+T 73 74 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error switch-without-a-value.java
+E 45 45 45 compiler.err.illegal.start.of.expr
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 43 SWITCH
+T 44 45 LPAREN
+T 45 46 RPAREN
+T 47 48 LBRACE
+T 49 56 DEFAULT
+T 57 59 ARROW
+T 60 61 IDENTIFIER
+T 61 62 SEMI
+T 63 64 RBRACE
+T 64 65 COMMA
+T 70 71 RBRACE
+T 71 72 SEMI
+T 73 74 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error switch-without-a-value.java
+E 45 45 45 compiler.err.illegal.start.of.expr
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 43 SWITCH
+T 44 45 LPAREN
+T 45 46 RPAREN
+T 47 48 LBRACE
+T 49 56 DEFAULT
+T 57 59 ARROW
+T 60 61 IDENTIFIER
+T 61 62 SEMI
+T 63 64 RBRACE
+T 64 65 COMMA
+T 70 71 RBRACE
+T 71 72 SEMI
+T 73 74 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error switch-without-a-value.java
+E 45 45 45 compiler.err.illegal.start.of.expr
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 43 SWITCH
+T 44 45 LPAREN
+T 45 46 RPAREN
+T 47 48 LBRACE
+T 49 56 DEFAULT
+T 57 59 ARROW
+T 60 61 IDENTIFIER
+T 61 62 SEMI
+T 63 64 RBRACE
+T 64 65 COMMA
+T 70 71 RBRACE
+T 71 72 SEMI
+T 73 74 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error switch-without-a-value.java
+E 45 45 45 compiler.err.illegal.start.of.expr
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 20 21 LBRACKET
+T 21 22 RBRACKET
+T 23 24 IDENTIFIER
+T 25 26 EQ
+T 27 28 LBRACE
+T 37 43 SWITCH
+T 44 45 LPAREN
+T 45 46 RPAREN
+T 47 48 LBRACE
+T 49 56 DEFAULT
+T 57 59 ARROW
+T 60 61 IDENTIFIER
+T 61 62 SEMI
+T 63 64 RBRACE
+T 64 65 COMMA
+T 70 71 RBRACE
+T 71 72 SEMI
+T 73 74 RBRACE

@@ -491,7 +491,7 @@ pub enum SyntaxKind {
     /// `(A this, int b)` (JLS 8.4.1).
     Parameters,
 
-    /// `final int a`, `A... b` or `int c[]` (JLS 8.4.1).
+    /// `final int a`, `A... b` or `int c[]`, of a method or a lambda (JLS 8.4.1 and 15.27.1).
     Parameter,
 
     /// `A this` or `A A.this`, the object that a method is called on (JLS 8.4). javac's parser takes a
@@ -710,8 +710,24 @@ pub enum SyntaxKind {
     /// `.<A>super(b)` after the object that holds the new one (JLS 8.8.7.1).
     ConstructorCallStep,
 
+    /// `::<A>b` or `::new` (JLS 15.13).
+    MethodRefStep,
+
     /// `++` or `--` after what it changes (JLS 15.14).
     PostfixStep,
+
+    /// `(int a, int b) -> a + b`, `a -> {}` (JLS 15.27). javac's parser takes an operator or a step after one
+    /// whose body is a block.
+    LambdaExpr,
+
+    /// `(int a, var b)` or `(a, b)` before a `->` (JLS 15.27.1).
+    LambdaParameters,
+
+    /// A parameter of a lambda that is only a name (JLS 15.27.1).
+    InferredParameter,
+
+    /// `switch (a) { case b -> c; }` with a value (JLS 15.28).
+    SwitchExpr,
 
     /// `-a` (JLS 15.15).
     PrefixExpr,
@@ -971,7 +987,12 @@ impl SyntaxKind {
         Self::ThisStep,
         Self::SuperStep,
         Self::ConstructorCallStep,
+        Self::MethodRefStep,
         Self::PostfixStep,
+        Self::LambdaExpr,
+        Self::LambdaParameters,
+        Self::InferredParameter,
+        Self::SwitchExpr,
         Self::PrefixExpr,
         Self::CastExpr,
         Self::IntersectionType,
@@ -1459,6 +1480,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1480,6 +1503,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1522,6 +1547,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1701,6 +1728,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1752,6 +1781,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1797,6 +1828,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1807,7 +1840,7 @@ impl SyntaxKind {
                     | Self::Colon
                     | Self::Semi
             ),
-            Self::SwitchStmt => matches!(
+            Self::SwitchStmt | Self::SwitchExpr => matches!(
                 child,
                 Self::SwitchKw
                     | Self::LParen
@@ -1820,6 +1853,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1879,6 +1914,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1902,6 +1939,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1973,6 +2012,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -1999,6 +2040,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2043,6 +2086,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2067,6 +2112,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2120,6 +2167,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2141,6 +2190,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2162,6 +2213,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2184,6 +2237,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2215,6 +2270,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2310,6 +2367,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2336,6 +2395,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2358,6 +2419,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2382,6 +2445,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2392,7 +2457,9 @@ impl SyntaxKind {
                     | Self::Comma
                     | Self::RParen
             ),
-            Self::NameExpr => matches!(child, Self::Identifier | Self::Underscore),
+            Self::NameExpr | Self::InferredParameter => {
+                matches!(child, Self::Identifier | Self::Underscore)
+            }
             Self::LiteralExpr => matches!(
                 child,
                 Self::IntLiteral
@@ -2420,6 +2487,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2479,6 +2548,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2499,6 +2570,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2507,6 +2580,11 @@ impl SyntaxKind {
                     | Self::ConditionalExpr
                     | Self::AssignExpr
                     | Self::SuperExpr
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
                     | Self::FieldStep
                     | Self::CallStep
                     | Self::IndexStep
@@ -2514,6 +2592,7 @@ impl SyntaxKind {
                     | Self::ThisStep
                     | Self::SuperStep
                     | Self::ConstructorCallStep
+                    | Self::MethodRefStep
                     | Self::PostfixStep
             ),
             Self::FieldStep => matches!(child, Self::Dot | Self::Identifier | Self::Underscore),
@@ -2537,6 +2616,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2553,7 +2634,48 @@ impl SyntaxKind {
                 child,
                 Self::Dot | Self::TypeArguments | Self::SuperKw | Self::Arguments
             ),
+            Self::MethodRefStep => matches!(
+                child,
+                Self::ColonColon
+                    | Self::TypeArguments
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::NewKw
+            ),
             Self::PostfixStep => matches!(child, Self::PlusPlus | Self::MinusMinus),
+            Self::LambdaExpr => matches!(
+                child,
+                Self::LambdaParameters
+                    | Self::InferredParameter
+                    | Self::Arrow
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Block
+            ),
+            Self::LambdaParameters => matches!(
+                child,
+                Self::LParen
+                    | Self::Parameter
+                    | Self::InferredParameter
+                    | Self::Comma
+                    | Self::RParen
+            ),
             Self::PrefixExpr => matches!(
                 child,
                 Self::PlusPlus
@@ -2571,6 +2693,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2598,6 +2722,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2626,6 +2752,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2662,6 +2790,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2687,6 +2817,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr
@@ -2708,6 +2840,8 @@ impl SyntaxKind {
                     | Self::ConstructorCallExpr
                     | Self::NewExpr
                     | Self::ArrayCreationExpr
+                    | Self::LambdaExpr
+                    | Self::SwitchExpr
                     | Self::ChainExpr
                     | Self::PrefixExpr
                     | Self::CastExpr

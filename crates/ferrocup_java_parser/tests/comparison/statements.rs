@@ -40,7 +40,7 @@ impl Writer<'_> {
             }),
             Stmt::SwitchStmt(switch) => self.tree("SWITCH", range, |writer| {
                 writer.condition(switch.selector());
-                writer.switch_block(switch.switch_block());
+                writer.switch_block(switch.switch_block(), false);
             }),
             Stmt::WhileStmt(loop_) => self.tree("WHILE_LOOP", range, |writer| {
                 writer.condition(loop_.condition());
@@ -145,7 +145,7 @@ impl Writer<'_> {
         self.depth = depth;
     }
 
-    pub(crate) fn switch_block(&mut self, block: Option<SwitchBlock<'_>>) {
+    pub(crate) fn switch_block(&mut self, block: Option<SwitchBlock<'_>>, has_value: bool) {
         for case in block.expect("it has a block").cases() {
             self.tree("CASE", case.syntax().range(), |writer| match case {
                 SwitchCase::SwitchGroup(group) => {
@@ -160,6 +160,10 @@ impl Writer<'_> {
                         SwitchRuleBody::Block(block) => writer.block(Some(block)),
                         SwitchRuleBody::ThrowStmt(thrown) => {
                             writer.statement(Stmt::ThrowStmt(thrown));
+                        }
+                        // It is the value, without its `;`.
+                        SwitchRuleBody::ExprStmt(value) if has_value => {
+                            writer.expression(value.expr().expect("it has a value"));
                         }
                         SwitchRuleBody::ExprStmt(expression) => {
                             writer.statement(Stmt::ExprStmt(expression));

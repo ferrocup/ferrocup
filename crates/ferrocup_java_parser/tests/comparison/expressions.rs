@@ -2,11 +2,14 @@
 
 use ferrocup_java_syntax::ast::{
     ArrayCreationExpr, BinaryExpr, CastType, ChainExpr, ChainStart, ChainStep, ConstructorCallExpr,
-    Expr, LiteralExpr, NewExpr, PrefixExpr, TypeArguments, TypedNode as _,
+    Expr, InferredParameter, LambdaBody, LambdaExpr, LambdaParameter, LambdaParameterList,
+    LiteralExpr, NewExpr, PrefixExpr, TypeArguments, TypedNode as _,
 };
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
+use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, TextRange};
 
+use crate::answers::Tree;
 use crate::trees::Writer;
 
 impl Writer<'_> {
@@ -54,6 +57,11 @@ impl Writer<'_> {
             Expr::InstanceofExpr(test) => self.tree("INSTANCE_OF", range, |writer| {
                 writer.expression(test.value().expect("it has a value"));
                 writer.type_(test.tested().expect("it has a type"));
+            }),
+            Expr::LambdaExpr(lambda) => self.lambda(lambda),
+            Expr::SwitchExpr(switch) => self.tree("SWITCH_EXPRESSION", range, |writer| {
+                writer.condition(switch.selector());
+                writer.switch_block(switch.switch_block(), true);
             }),
             Expr::ConditionalExpr(choice) => {
                 self.tree("CONDITIONAL_EXPRESSION", range, |writer| {
@@ -169,6 +177,91 @@ impl Writer<'_> {
         );
     }
 
+    /// Up to JDK 25 the annotations before the type of a method reference are not on the name in it, but
+    /// on an `ANNOTATED_TYPE` around the whole type, which ends where the reference does.
+    fn annotations_around_a_reference(&mut self, reference: usize) {
+        let mut trees = self.records.split_off(reference);
+        let written = trees[0].start;
+        let place = (1..trees.len())
+            .find(|&index| trees[index].kind == "ANNOTATED_TYPE" && trees[index].start == written)
+            .filter(|&index| trees[index + 1].start == written)
+            .or_else(|| (1..trees.len()).rfind(|&index| trees[index].kind == "ANNOTATED_TYPE"))
+            .expect("the name is annotated");
+        let depth = trees[place].depth;
+        let end = (place + 1..trees.len())
+            .find(|&index| {
+                trees[index].depth <= depth + 1 && trees[index].kind != "TYPE_ANNOTATION"
+            })
+            .expect("something is annotated");
+        let mut annotations: Vec<_> = trees.drain(place..end).skip(1).collect();
+        for tree in &mut trees[place..] {
+            if tree.depth <= depth {
+                break;
+            }
+            tree.depth -= 1;
+        }
+        let start = trees[place].start;
+        for tree in &mut trees {
+            if tree.start == written {
+                tree.start = start;
+            }
+        }
+        let inside = trees[0].depth + 1;
+        for tree in &mut trees[1..] {
+            tree.depth += 1;
+        }
+        for annotation in &mut annotations {
+            annotation.depth = annotation.depth + inside - depth;
+        }
+        let around = Tree {
+            depth: inside,
+            start: if matches!(trees[1].kind, "ARRAY_TYPE" | "MEMBER_SELECT") {
+                start
+            } else {
+                written
+            },
+            end: trees[0].end,
+            kind: "ANNOTATED_TYPE",
+        };
+        annotations.insert(0, around);
+        trees.splice(1..1, annotations);
+        self.records.extend(trees);
+    }
+
+    fn lambda(&mut self, lambda: LambdaExpr<'_>) {
+        let range = lambda.syntax().range();
+        self.tree("LAMBDA_EXPRESSION", range, |writer| {
+            match lambda.parameters().expect("it has parameters") {
+                LambdaParameterList::InferredParameter(parameter) => {
+                    writer.inferred_parameter(parameter);
+                }
+                LambdaParameterList::LambdaParameters(parameters) => {
+                    for parameter in parameters.lambda_parameters() {
+                        match parameter {
+                            LambdaParameter::InferredParameter(it) => writer.inferred_parameter(it),
+                            LambdaParameter::Parameter(it) => writer.parameter(it),
+                        }
+                    }
+                }
+            }
+            match lambda.body().expect("it has a body") {
+                LambdaBody::Expr(body) => writer.expression(body),
+                // JDK 8 has the block start where the lambda does.
+                LambdaBody::Block(block) if writer.version == JavaVersion::JAVA_8 => {
+                    let whole = TextRange::new(range.start(), block.syntax().range().end());
+                    writer.block_at(whole.expect("it is at the end"), block);
+                }
+                LambdaBody::Block(block) => writer.block(Some(block)),
+            }
+        });
+    }
+
+    fn inferred_parameter(&mut self, parameter: InferredParameter<'_>) {
+        self.tree("VARIABLE", parameter.syntax().range(), |writer| {
+            writer.modifiers(None, None);
+        });
+    }
+
     /// `<A>this(b)`, whose name starts at the type arguments.
     fn constructor_call(&mut self, call: ConstructorCallExpr<'_>) {
         let range = call.syntax().range();
@@ -198,6 +291,7 @@ impl Writer<'_> {
                     self.tree(literal_kind(literal), range, |_| {});
                 }
                 ChainStart::Expr(expression) => self.expression(expression),
+                ChainStart::Type(type_) => self.type_(type_),
                 ChainStart::SuperExpr(word) => {
                     self.tree("IDENTIFIER", word.syntax().range(), |_| {});
                 }
@@ -240,6 +334,17 @@ impl Writer<'_> {
             ChainStep::NewStep(step) => {
                 let new = step.new_expr().expect("it creates something");
                 self.new_object(range, Some((chain, before)), new);
+            }
+            ChainStep::MethodRefStep(step) => {
+                let first = self.records.len();
+                self.tree("MEMBER_REFERENCE", range, |writer| {
+                    writer.chain(chain, before);
+                    writer.arguments_of_types(step.type_arguments());
+                });
+                let is_annotated = chain.syntax().first_token().kind() == SyntaxKind::At;
+                if is_annotated && self.version < JavaVersion::JAVA_26 {
+                    self.annotations_around_a_reference(first);
+                }
             }
             ChainStep::PostfixStep(step) => {
                 let kind = match step.operator().map(SyntaxToken::kind) {
