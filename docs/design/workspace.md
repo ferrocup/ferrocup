@@ -230,10 +230,11 @@ there and cannot be read is an error too. Only "not found" ever means that somet
 only for the three names Ferrocup looks for.
 
 An error holds a kind of Ferrocup's own, chosen from the kind of error the system gives, and the
-caller's words are chosen from that kind. The system's own message is never kept or shown, because
-it differs by platform and by language, and the output must be the same bytes everywhere.
-`ferrocup.toml` is read the same way. A `.gitignore` file is read as bytes, up to the same size, and
-handed to `ferrocup_config` unchecked, since Git reads it as bytes.
+caller's words are chosen from that kind. The kinds are those that `ferrocup_config` has for a
+failure to read. The system's own message is never kept or shown, because it differs by platform and
+by language, and the output must be the same bytes everywhere. `ferrocup.toml` is read the same way.
+A `.gitignore` file is read as bytes, up to the same size, and handed to `ferrocup_config`
+unchecked, since Git reads it as bytes.
 
 ### A path's root, and the `.gitignore` files that are read
 

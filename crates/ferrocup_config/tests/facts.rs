@@ -171,6 +171,13 @@ fn facts_that_cannot_be_given() {
             "#]],
         ),
         (
+            "a/ferrocup.toml",
+            FactsErrorKind::Configuration(ReadFailure::InUse),
+            expect![[r#"
+                a/ferrocup.toml: error: cannot read this `ferrocup.toml`: another program holds it
+            "#]],
+        ),
+        (
             "a/A.java",
             FactsErrorKind::Folder(ReadFailure::WrongKind),
             expect![[r#"

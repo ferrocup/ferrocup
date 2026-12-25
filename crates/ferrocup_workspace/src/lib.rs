@@ -2,7 +2,7 @@
 //!
 //! A [`FilePath`] is the one form of a path. It is worked out from the text that a person gave, and
 //! gives the text that is shown and the text that patterns are matched against. [`current_folder`]
-//! gives the folder that a relative path starts from.
+//! gives the folder that a relative path starts from. A [`Workspace`] reads files as text.
 //!
 //! No other crate that ships touches the file system, and the lints in `clippy.toml` hold that. Here
 //! one private module does.
@@ -11,6 +11,8 @@
 
 mod disk;
 mod path;
+mod workspace;
 
 pub use disk::current_folder;
 pub use path::{FilePath, PathError};
+pub use workspace::{ReadError, Workspace};

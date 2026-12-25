@@ -503,11 +503,11 @@ pub struct PathFacts<'a> {
   that failed and the kind of failure, with the spelling on disk where one entry differs only in
   case. This crate words it, and the warning for a `.gitignore` that is a link, so every caller
   shows the same words.
-- **A failure to read has one of five kinds:** it is no longer there, permission is denied, it is
-  something else than a file or a folder where one should be, it is too large, or anything else.
-  "Too large" is for a `.gitignore` file alone, since a `ferrocup.toml` that is too large is refused
-  as text. Whoever reads chooses the kind from the system's error, and never passes on the system's
-  words, which differ by platform.
+- **A failure to read has one of six kinds:** it is no longer there, permission is denied, it is
+  something else than a file or a folder where one should be, another program holds it, which only
+  Windows reports, it is too large, or anything else. "Too large" is for a `.gitignore` file alone,
+  since a `ferrocup.toml` that is too large is refused as text. Whoever reads chooses the kind from
+  the system's error, and never passes on the system's words, which differ by platform.
 - **Each of these values gives its own subject:** the path, and the text where there is one, that
   its diagnostics are about. For a path with no `ferrocup.toml` that is the path asked about. So a
   caller cannot show a place in the wrong text. The refusal of a `ferrocup.toml` as text has no

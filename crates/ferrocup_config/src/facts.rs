@@ -152,6 +152,8 @@ pub enum ReadFailure {
     /// It is something else than it should be: a folder or a pipe in the place of a file, or a file
     /// in the place of a folder.
     WrongKind,
+    /// Another program holds it, and lets no other read it. Only Windows says so.
+    InUse,
     /// It has more bytes than Ferrocup reads. This is for a `.gitignore` file alone: a `ferrocup.toml`
     /// that is too large is [refused as text](NoSettings::Refused).
     TooLarge,
@@ -166,6 +168,7 @@ impl ReadFailure {
             Self::NotFound => "it is no longer there".to_owned(),
             Self::PermissionDenied => "permission is denied".to_owned(),
             Self::WrongKind => format!("it is not a {expected}"),
+            Self::InUse => "another program holds it".to_owned(),
             Self::TooLarge => "it is too large".to_owned(),
             Self::Other => "the system reports an error".to_owned(),
         }
