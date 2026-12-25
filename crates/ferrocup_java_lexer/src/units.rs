@@ -37,6 +37,12 @@ impl Unit {
     pub(crate) fn is_line_terminator(self) -> bool {
         self.is('\n') || self.is('\r')
     }
+
+    /// Whether the unit is a backslash that starts an escape sequence in a literal (JLS 3.10.7).
+    /// The one of a malformed Unicode escape does not: it has its error, and is read as itself.
+    pub(crate) fn starts_escape_sequence(self) -> bool {
+        self.is('\\') && self.malformed_end.is_none()
+    }
 }
 
 /// The units of `range` in `text`, in order, or `None` when the range goes past the end of the text

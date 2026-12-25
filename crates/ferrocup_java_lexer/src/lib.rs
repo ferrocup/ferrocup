@@ -20,10 +20,11 @@ mod generated {
 }
 mod identifiers;
 mod lexer;
+mod literals;
 mod units;
 
 pub use check::{BrokenPromise, check};
-pub use errors::{LexError, LexErrorKind};
+pub use errors::{LexError, LexErrorKind, NewerToken};
 pub use generated::token_kinds::{ContextualKeyword, TokenKind};
 pub use identifiers::name_text;
 pub use lexer::{Lexed, Token, lex};

@@ -55,11 +55,13 @@ pub fn lex(text: &SourceText, version: JavaVersion) -> Lexed {
 }
 
 /// The state of one run over a text.
-struct Lexer<'a> {
+pub(crate) struct Lexer<'a> {
     text: &'a str,
-    version: JavaVersion,
-    cursor: Cursor<'a>,
-    errors: Vec<LexError>,
+    pub(crate) version: JavaVersion,
+    pub(crate) cursor: Cursor<'a>,
+    pub(crate) errors: Vec<LexError>,
+    /// Up to where a search has found that no `'` closes a character literal.
+    pub(crate) no_quote_before: usize,
 }
 
 /// What starts at a place in the text.
@@ -71,6 +73,10 @@ enum Start {
     LineComment,
     BlockComment,
     Name,
+    Number,
+    Character,
+    String,
+    TextBlock,
     /// No token.
     Unexpected,
 }
@@ -82,6 +88,7 @@ impl<'a> Lexer<'a> {
             version,
             cursor: Cursor::new(text),
             errors: Vec::new(),
+            no_quote_before: 0,
         }
     }
 
@@ -97,6 +104,10 @@ impl<'a> Lexer<'a> {
             Start::LineComment => self.line_comment(),
             Start::BlockComment => self.block_comment(),
             Start::Name => self.name(),
+            Start::Number => self.number(),
+            Start::Character => self.character(),
+            Start::String => self.string(),
+            Start::TextBlock => self.text_block(),
             Start::Unexpected => self.unexpected(),
         }
     }
@@ -118,21 +129,29 @@ impl<'a> Lexer<'a> {
             SUB if ahead.peek().is_none() => return Start::Whitespace,
             // JLS 3.4.
             '\n' | '\r' => return Start::LineTerminator,
+            '0'..='9' => return Start::Number,
+            '\'' => return Start::Character,
             _ => {}
         }
         if class(character, self.version) == CharacterClass::Start {
             return Start::Name;
         }
-        match ahead.bump() {
+        let [second, third] = next_two(ahead);
+        match (character, second, third) {
             // JLS 3.7.
-            Some(second) if character == '/' && second.is('/') => Start::LineComment,
-            Some(second) if character == '/' && second.is('*') => Start::BlockComment,
+            ('/', '/', _) => Start::LineComment,
+            ('/', '*', _) => Start::BlockComment,
+            // JLS 3.10.2.
+            ('.', '0'..='9', _) => Start::Number,
+            // JLS 3.10.5 and 3.10.6.
+            ('"', '"', '"') => Start::TextBlock,
+            ('"', _, _) => Start::String,
             _ => Start::Unexpected,
         }
     }
 
     /// Moves past the next unit, and reports the malformed escape that starts at it.
-    fn bump(&mut self) -> Option<Unit> {
+    pub(crate) fn bump(&mut self) -> Option<Unit> {
         let unit = self.cursor.bump()?;
         if let Some(end) = unit.malformed_end {
             self.error(
@@ -145,24 +164,24 @@ impl<'a> Lexer<'a> {
     }
 
     /// Moves past `count` units.
-    fn bump_times(&mut self, count: usize) {
+    pub(crate) fn bump_times(&mut self, count: usize) {
         for _ in 0..count {
             self.bump();
         }
     }
 
     /// Whether the next unit is `character`.
-    fn at(&self, character: char) -> bool {
+    pub(crate) fn at(&self, character: char) -> bool {
         self.cursor.peek().is_some_and(|unit| unit.is(character))
     }
 
     /// Whether the next unit starts a line terminator.
-    fn at_line_terminator(&self) -> bool {
+    pub(crate) fn at_line_terminator(&self) -> bool {
         self.cursor.peek().is_some_and(Unit::is_line_terminator)
     }
 
     /// Moves past the next unit when it is `character`.
-    fn eat(&mut self, character: char) -> bool {
+    pub(crate) fn eat(&mut self, character: char) -> bool {
         let is_next = self.at(character);
         if is_next {
             self.bump();
@@ -171,7 +190,7 @@ impl<'a> Lexer<'a> {
     }
 
     /// Reports what is wrong between two offsets.
-    fn error(&mut self, kind: LexErrorKind, start: usize, end: usize) {
+    pub(crate) fn error(&mut self, kind: LexErrorKind, start: usize, end: usize) {
         self.errors.push(LexError {
             kind,
             range: range(start, end),
@@ -179,7 +198,7 @@ impl<'a> Lexer<'a> {
     }
 
     /// Reports what is wrong from an offset to the cursor.
-    fn error_from(&mut self, kind: LexErrorKind, start: usize) {
+    pub(crate) fn error_from(&mut self, kind: LexErrorKind, start: usize) {
         self.error(kind, start, self.cursor.offset());
     }
 
@@ -191,7 +210,7 @@ impl<'a> Lexer<'a> {
     }
 
     /// Moves past spaces, tabs and form feeds, if there are any.
-    fn blanks(&mut self) {
+    pub(crate) fn blanks(&mut self) {
         while self.at(' ') || self.at('\t') || self.at('\u{C}') {
             self.bump();
         }
@@ -199,7 +218,7 @@ impl<'a> Lexer<'a> {
 
     /// Moves past one line terminator: a line feed, a carriage return, or both in that order
     /// (JLS 3.4), each written as itself or as an escape.
-    fn line_terminator(&mut self) {
+    pub(crate) fn line_terminator(&mut self) {
         if self.eat('\r') {
             self.eat('\n');
         } else {
@@ -289,4 +308,14 @@ impl<'a> Lexer<'a> {
         }
         TokenKind::ErrorToken
     }
+}
+
+/// The two characters at a cursor. Where there is none, U+0000 stands for it, which no token that is
+/// told by its first characters holds.
+fn next_two(mut cursor: Cursor<'_>) -> [char; 2] {
+    let mut next = || match cursor.bump().map(|unit| unit.value) {
+        Some(UnitValue::Character(character)) => character,
+        _ => '\0',
+    };
+    [next(), next()]
 }

@@ -388,6 +388,16 @@ with a line terminator, or with a character outside the Basic Multilingual Plane
 sequences are those of section 3.10.7, and any other backslash in a literal is an error. An octal
 escape takes at most three digits, and three only when the first is `0` to `3`.
 
+The javac of JDK 16 to 24 accepts a character literal of one character outside the Basic
+Multilingual Plane, and keeps only its high surrogate. The javac of JDK 8 to 15 and of 25 to 27
+refuses it, as section 3.10.4 does, and Ferrocup refuses it at every version. This is a difference
+from javac. _(Proposed; not yet approved by the maintainer.)_
+
+The javac of JDK 13 and 14 refuses an empty string literal whose opening quote is written as a
+Unicode escape. That of every other JDK from 8 to 27 accepts it, as section 3.3 has it, and Ferrocup
+accepts it at every version. This is a difference from javac too. _(Proposed; not yet approved by
+the maintainer.)_
+
 A text block (3.10.6) opens with three double quotes, then any whitespace, then a line terminator,
 and closes at the next three double quotes that no backslash hides. Text between the opening quotes
 and the end of their line is an error, and the block is still one token. Inside a text block, and
@@ -635,9 +645,10 @@ backslash and the digits, as the pitfall in [AGENTS.md](../../AGENTS.md#pitfalls
   javac's parser alone rejects a file was asked through its public compiler interface, by parsing
   without the later steps.
 - **The javac of each JDK from 8 to 27,** each as itself, for the texts of four pieces that "Which
-  backslash starts an escape" speaks of. The builds were Temurin 8.0.514, 11.0.32, 17.0.21.1,
-  18.0.2.1, 19.0.2, 20.0.2, 21.0.13.1, 22.0.2, 23.0.2, 24.0.2, 25.0.5.1, 26.0.2.1 and 27.0.1.1, and
-  Zulu 9.0.7.1, 10.3.5.0, 12.3.11.0, 13.54.17.0, 14.29.23.0, 15.46.17.0 and 16.32.15.0.
+  backslash starts an escape" speaks of, and for what "Names and keywords" and "Literals" say of a
+  range of JDKs. The builds were Temurin 8.0.514, 11.0.32, 17.0.21.1, 18.0.2.1, 19.0.2, 20.0.2,
+  21.0.13.1, 22.0.2, 23.0.2, 24.0.2, 25.0.5.1, 26.0.2.1 and 27.0.1.1, and Zulu 9.0.7.1, 10.3.5.0,
+  12.3.11.0, 13.54.17.0, 14.29.23.0, 15.46.17.0 and 16.32.15.0.
 - The published documentation of `java.lang.Character` for each Java version from 8 to 27, for the
   Unicode version it names and the code points it takes from a later one.
 - **`java.lang.Character`, run on JDK 8, 11, 17, 21, 25, 26 and 27,** for the rules of the three
