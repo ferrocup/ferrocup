@@ -5,9 +5,13 @@
 # same SHA-256:
 # https://github.com/google/google-java-format/releases/tag/v2.0.0
 #
+# It is run on a JDK of the newest Java version that it supports, which was found by running it. It
+# reads a file as the newest Java that its JDK knows.
+#
 # A new version is a change of its own. Take the hash from the release page, and never from a file
 # that was fetched.
 
 version 2.0.0
 address https://github.com/google/google-java-format/releases/download/v2.0.0/google-java-format-2.0.0-all-deps.jar
 sha256 c78feb48c549fa7114b7ea11db3b456808f7b371ffe84e6643a44dd2f9588639
+java 27

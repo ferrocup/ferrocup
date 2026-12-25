@@ -179,6 +179,14 @@ check-git-ignore:
 fetch-reference:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_reference -- --fetch
 
+# Run the reference formatter on the inputs of the cases, and write the reference files
+record-reference: fetch-reference
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_reference -- --record
+
+# Check that the reference files are what the reference formatter gives, which needs JAVA_HOME
+check-reference: fetch-reference
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_reference -- --check
+
 # Check that the generated code is up to date, and change nothing
 check-generated:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar -- --check

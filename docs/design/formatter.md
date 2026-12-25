@@ -577,12 +577,47 @@ the file on the project's release page, and the SHA-256 that page lists. The fil
 holds its dependencies too, so it runs with `java -jar` alone.
 
 - **Nothing is downloaded unless a person asks for it.** `just fetch-reference` does that, and no
-  default check does.
-- **The hash is checked before the file is written,** and again each time the tool is asked to
-  fetch. A file with another hash is never written, and one that is found is removed.
+  default check does. The two recipes of the comparison, below, do it first.
+- **The hash is checked before the file is written,** and again each time the tool is asked to fetch
+  or to run the file. A file with another hash is never written, and one that is found is removed.
 - **The file is kept in the build folder of that workspace,** which Git ignores.
 - **The pin moves in a change of its own.** The new hash is read from the release page, and never
   worked out from a file that was fetched.
+
+### The comparison runs the pinned tool on hand-written inputs
+
+The inputs are in `tools/stable/reference/cases`, in a folder for each area, with the reference file
+of each beside it. `just check-reference` runs the tool on every input and fails when a reference
+file is not what it gives. `just record-reference` writes the reference files.
+
+- **The JDK is the one that `JAVA_HOME` names,** and its Java version must be the one in `pin.txt`.
+  The tool reads a file as the newest Java that its JDK knows, so another JDK could give another
+  answer.
+- **The options that a JVM takes from the environment are left out,** so that a run depends on
+  nothing but the input, the tool and the JDK.
+- **At most five runs may change a text.** One that the tool still changes after that is an error of
+  the comparison, and so is one where the tool refuses its own output.
+- **An input that the tool refuses has no reference file.** The comparison names each, and fails
+  when the tool takes such an input after all.
+- **A run that fails without naming an input,** or in which the JVM fails, is never taken for a
+  refusal.
+- **The CI job runs on Linux alone,** on a pull request that changes the inputs, the tool or its
+  pin, and when it is started by hand. The answer changes only when the repository does.
+
+The tool's own help text, from its `--help`, gives these flags for the options of the `formatter`
+table. Each turns off, or sets, what the option does. The help text names the first of the three
+removals alone, and a run showed that its flag turns off all three.
+
+| Option                                                                                     | Flag                             |
+| ------------------------------------------------------------------------------------------ | -------------------------------- |
+| `line-width`                                                                               | `--max-line-length`              |
+| `indent-width = 4`, with the sorting of imports off on both sides                          | `--aosp`                         |
+| `sort-imports = false`                                                                     | `--skip-sorting-imports`         |
+| `remove-unused-imports = false`                                                            | `--skip-removing-unused-imports` |
+| `reorder-modifiers = false`                                                                | `--skip-reordering-modifiers`    |
+| `reflow-long-strings = false`                                                              | `--skip-reflowing-long-strings`  |
+| `format-doc-comments = false`                                                              | `--skip-javadoc-formatting`      |
+| The three removals, `remove-redundant-semicolons` and the two for parentheses, all `false` | `--cleanup=false`                |
 
 ### Expected outputs are the reference tool's output on Ferrocup's inputs
 

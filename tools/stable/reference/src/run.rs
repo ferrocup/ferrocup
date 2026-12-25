@@ -1,0 +1,340 @@
+//! Runs the reference formatter.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::{env, fs, process};
+
+use crate::pin::Pin;
+
+/// How many times the formatter is run at most, on its own output, before it has to leave a text as
+/// it is.
+const MOST_RUNS: usize = 5;
+
+/// The variables from which a JVM takes options that nobody sees.
+const JVM_OPTIONS: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
+
+/// What the formatter makes of one input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    /// It gave this text, and left it as it is when it was run on it again. `runs` is how many runs
+    /// changed something.
+    Formatted { text: String, runs: usize },
+    /// It refused the input, with this error.
+    Refused(String),
+}
+
+/// What one run of the formatter gives for each text: its output, or the error it refused it with.
+pub(crate) type Results = Vec<Result<String, String>>;
+
+/// Runs the formatter on each input, and again on what it gave, until nothing changes. `run` is one
+/// run on some texts. An error comes with the index of the input that it is about, if it is about
+/// one.
+pub(crate) fn outcomes(
+    inputs: &[&str],
+    mut run: impl FnMut(&[&str]) -> Result<Results, String>,
+) -> Result<Vec<Outcome>, (Option<usize>, String)> {
+    let mut outcomes = vec![Outcome::Refused(String::new()); inputs.len()];
+    // The texts that may still change, each with the index of its input.
+    let mut texts: Vec<(usize, String)> = inputs
+        .iter()
+        .map(|&text| text.to_owned())
+        .enumerate()
+        .collect();
+    for runs in 0..=MOST_RUNS {
+        if texts.is_empty() {
+            break;
+        }
+        let given: Vec<&str> = texts.iter().map(|(_, text)| text.as_str()).collect();
+        let results = run(&given).map_err(|error| (None, error))?;
+        if results.len() != texts.len() {
+            let error = "a run gave another number of results than of texts";
+            return Err((None, error.to_owned()));
+        }
+        let mut changed = Vec::new();
+        for ((index, before), result) in texts.into_iter().zip(results) {
+            let outcome = match result {
+                Ok(after) if after == before => Outcome::Formatted { text: after, runs },
+                Ok(after) => {
+                    changed.push((index, after));
+                    continue;
+                }
+                Err(error) if runs == 0 => Outcome::Refused(error),
+                Err(error) => {
+                    let error = format!("the formatter refused its own output: {error}");
+                    return Err((Some(index), error));
+                }
+            };
+            if let Some(place) = outcomes.get_mut(index) {
+                *place = outcome;
+            }
+        }
+        texts = changed;
+    }
+    if let Some((index, _)) = texts.first() {
+        let error = format!("the formatter still changed its own output after {MOST_RUNS} runs");
+        return Err((Some(*index), error));
+    }
+    Ok(outcomes)
+}
+
+/// The reference formatter, on the JDK that `JAVA_HOME` names.
+pub(crate) struct Formatter<'a> {
+    java: PathBuf,
+    jar: &'a Path,
+}
+
+/// A new folder that is removed when this is dropped.
+struct Folder(PathBuf);
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        // A folder left behind is in the place for temporary files.
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl<'a> Formatter<'a> {
+    /// Refuses a JDK of another Java version than the pinned one.
+    pub(crate) fn new(pin: &Pin, jar: &'a Path) -> Result<Self, String> {
+        let home = env::var_os("JAVA_HOME")
+            .ok_or_else(|| format!("set JAVA_HOME to a JDK {}", pin.java))?;
+        let java = Path::new(&home)
+            .join("bin")
+            .join(format!("java{}", env::consts::EXE_SUFFIX));
+        let formatter = Self { java, jar };
+        let output = finish(formatter.java().arg("--version"))?;
+        let said = String::from_utf8_lossy(&output.stdout);
+        check_version(&said, pin.java)?;
+        Ok(formatter)
+    }
+
+    fn java(&self) -> Command {
+        let mut java = Command::new(&self.java);
+        for name in JVM_OPTIONS {
+            java.env_remove(name);
+        }
+        java
+    }
+
+    /// One run on copies of `texts`, all in one JVM.
+    pub(crate) fn run(&self, texts: &[&str]) -> Result<Results, String> {
+        let folder = env::temp_dir().join(format!("ferrocup-reference-{}", process::id()));
+        fs::create_dir(&folder)
+            .map_err(|error| format!("cannot make the folder {}: {error}", folder.display()))?;
+        let folder = Folder(folder);
+
+        let mut list = String::new();
+        for (index, text) in texts.iter().enumerate() {
+            let name = copy_name(index);
+            // Writing to a string never fails.
+            let _ = writeln!(list, "{name}");
+            write(&folder.0.join(name), text)?;
+        }
+        write(&folder.0.join("list"), &list)?;
+
+        // The formatter names a file in an error as it was given it, so it is run in the folder.
+        let output = finish(
+            self.java()
+                .args(["-Duser.language=en", "-Duser.country=US", "-jar"])
+                .arg(self.jar)
+                .args(["--replace", "@list"])
+                .current_dir(&folder.0),
+        )?;
+        let said = String::from_utf8_lossy(&output.stderr);
+        let errors = errors(&said, texts.len(), output.status.code())?;
+        errors
+            .into_iter()
+            .enumerate()
+            .map(|(index, error)| match error {
+                Some(error) => Ok(Err(error)),
+                None => fs::read_to_string(folder.0.join(copy_name(index)))
+                    .map(Ok)
+                    .map_err(|error| format!("cannot read what the formatter wrote: {error}")),
+            })
+            .collect()
+    }
+}
+
+/// The name of the copy that the formatter is given.
+fn copy_name(index: usize) -> String {
+    format!("{index}.java")
+}
+
+/// The first error for each of `count` copies, from what the formatter wrote to standard error and
+/// the code that it ended with, which is 1 when it refused a copy.
+///
+/// It refuses a copy with a line such as `3.java:1:9: error: ...` or `3.java:error: ...`. A run that
+/// failed in any other way says nothing about any copy, not even about one that it names no error
+/// for.
+fn errors(said: &str, count: usize, code: Option<i32>) -> Result<Vec<Option<String>>, String> {
+    let failed = || format!("the formatter failed: {}", said.trim());
+    let mut errors = vec![None; count];
+    for line in said.lines() {
+        // What Java writes for an exception, and what the formatter writes for one of its own.
+        if ["Exception in thread", "java.lang.", "\tat ", "error:"]
+            .iter()
+            .any(|start| line.starts_with(start))
+        {
+            return Err(failed());
+        }
+        let named = line.split_once(".java:").and_then(|(index, error)| {
+            let index: usize = index.parse().ok()?;
+            Some((errors.get_mut(index)?, error))
+        });
+        let Some((place, error)) = named else {
+            continue;
+        };
+        if !is_refusal(error) {
+            return Err(failed());
+        }
+        place.get_or_insert_with(|| error.to_owned());
+    }
+    let refused = errors.iter().any(Option::is_some);
+    if code != Some(i32::from(refused)) {
+        return Err(failed());
+    }
+    Ok(errors)
+}
+
+/// Whether what follows the name of a copy says that it was refused, and not that it could not be
+/// read or written: `error: ...`, perhaps after a line and a column.
+fn is_refusal(said: &str) -> bool {
+    let place = said.find("error: ").and_then(|at| said.get(..at));
+    place.is_some_and(|place| {
+        place
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b':' || byte == b' ')
+    })
+}
+
+/// Refuses a JDK whose `java --version` says that it is of another Java version than `pinned`.
+fn check_version(said: &str, pinned: u32) -> Result<(), String> {
+    match feature_version(said) {
+        Some(version) if version == pinned => Ok(()),
+        Some(version) => Err(format!(
+            "JAVA_HOME is a JDK {version}, and the reference formatter is run on a JDK {pinned}"
+        )),
+        None => Err(format!(
+            "the `java` of JAVA_HOME gives no version. Set JAVA_HOME to a JDK {pinned}"
+        )),
+    }
+}
+
+/// The Java version in the output of `java --version`, such as 27 in `openjdk 27.0.1 2026-10-20`.
+fn feature_version(said: &str) -> Option<u32> {
+    let version = said.split_whitespace().nth(1)?;
+    version.split(['.', '-', '+']).next()?.parse().ok()
+}
+
+fn write(path: &Path, text: &str) -> Result<(), String> {
+    fs::write(path, text).map_err(|error| format!("cannot write {}: {error}", path.display()))
+}
+
+/// Runs a command to its end, with nothing to read.
+fn finish(command: &mut Command) -> Result<Output, String> {
+    command
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("cannot run {}: {error}", command.get_program().display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A formatter that takes one `x` from the end of a text, and refuses a text that is `no`.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "it stands for a run, which can fail"
+    )]
+    fn shorten(texts: &[&str]) -> Result<Results, String> {
+        let one = |text: &&str| match *text {
+            "no" => Err("1:1: error: no".to_owned()),
+            text => Ok(text.strip_suffix('x').unwrap_or(text).to_owned()),
+        };
+        Ok(texts.iter().map(one).collect())
+    }
+
+    #[test]
+    fn a_text_is_formatted_until_nothing_changes() {
+        let formatted = |text: &str, runs| Outcome::Formatted {
+            text: text.to_owned(),
+            runs,
+        };
+        assert_eq!(
+            outcomes(&["a", "bxxx", "no", "cx", "dxxxxx"], shorten).unwrap(),
+            [
+                formatted("a", 0),
+                formatted("b", 3),
+                Outcome::Refused("1:1: error: no".to_owned()),
+                formatted("c", 1),
+                formatted("d", 5),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_output_that_does_not_settle_or_is_refused_is_an_error() {
+        assert_eq!(
+            outcomes(&["a", "bxxxxxx"], shorten).unwrap_err(),
+            (
+                Some(1),
+                "the formatter still changed its own output after 5 runs".to_owned()
+            )
+        );
+        assert_eq!(
+            outcomes(&["nox"], shorten).unwrap_err(),
+            (
+                Some(0),
+                "the formatter refused its own output: 1:1: error: no".to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn an_error_belongs_to_the_copy_it_names() {
+        let said = "1.java:1:9: error: first\nclass A }\n        ^\n1.java:2:1: error: second\n\
+                    9.java:1:1: error: there is no such copy\n";
+        let found = errors(said, 3, Some(1)).unwrap();
+        assert_eq!(found, [None, Some("1:9: error: first".to_owned()), None]);
+        assert_eq!(errors("", 2, Some(0)).unwrap(), [None, None]);
+    }
+
+    #[test]
+    fn a_failure_that_names_no_copy_is_not_a_refusal() {
+        for (said, code) in [
+            ("Unable to access jarfile", Some(1)),
+            ("0.java:1:1: error: a", Some(0)),
+            ("0.java:1:1: error: a", None),
+            ("0.java:1:1: error: a", Some(134)),
+            ("", None),
+            // One copy is refused, and something else went wrong too.
+            ("0.java:error: a\njava.lang.OutOfMemoryError", Some(1)),
+            ("error: null\n0.java:error: a", Some(1)),
+            (
+                "0.java:error: a\n1.java: could not read file: 1.java",
+                Some(1),
+            ),
+        ] {
+            assert!(errors(said, 2, code).is_err(), "{said}");
+        }
+        // The words of the input are not those of a failure.
+        let said = "0.java:1:1: error: a\n  String s = \"java.lang.A;";
+        assert!(errors(said, 1, Some(1)).is_ok());
+    }
+
+    #[test]
+    fn the_version_of_a_jdk_is_the_first_number() {
+        for (said, version) in [
+            ("openjdk 27.0.1.1 2026-11-17\nOpenJDK Runtime", Some(27)),
+            ("openjdk 27 2026-09-15", Some(27)),
+            ("openjdk 28-ea 2027-03-16", Some(28)),
+            ("Unrecognized option: --version", None),
+            ("", None),
+        ] {
+            assert_eq!(feature_version(said), version, "{said}");
+            assert_eq!(check_version(said, 27).is_ok(), version == Some(27));
+        }
+    }
+}

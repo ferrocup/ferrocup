@@ -1,33 +1,49 @@
-//! Fetches the reference formatter, google-java-format, at the version that `pin.txt` pins.
+//! Fetches the reference formatter, google-java-format, at the version that `pin.txt` pins, and
+//! compares the reference files with what it gives.
 //!
-//! With `--fetch` it downloads the file with `curl`, checks its SHA-256 against the pinned one, and
-//! keeps it in the build folder of this workspace, which Git ignores. When the pinned file is there
-//! already, nothing is downloaded. The network is used in no other case.
+//! - With `--fetch` it downloads the formatter with `curl`, checks its SHA-256 against the pinned
+//!   one, and keeps it in the build folder of this workspace, which Git ignores. When the pinned
+//!   file is there already, nothing is downloaded. The network is used in no other case.
+//! - With `--check` it runs the formatter on the input of every case in `cases/`, writes nothing,
+//!   and fails when a reference file is not what the formatter gives.
+//! - With `--record` it writes the reference files.
+//!
+//! The last two run the fetched file on the JDK that `JAVA_HOME` names.
 #![expect(
     clippy::disallowed_methods,
     clippy::print_stderr,
     reason = "a tool that reads and writes files, and says what went wrong"
 )]
 
+mod cases;
+mod compare;
 mod jar;
 mod pin;
+mod run;
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs};
 
+use pin::Pin;
+use run::Formatter;
+
 const PIN: &str = "tools/stable/reference/pin.txt";
+const CASES: &str = "tools/stable/reference/cases";
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = env::args_os().skip(1).collect();
-    match arguments.as_slice() {
-        [option] if option == "--fetch" => {}
+    let done = match arguments.as_slice() {
+        [option] if option == "--fetch" => fetch(),
+        [option] if option == "--check" => compare(false),
+        [option] if option == "--record" => compare(true),
         _ => {
-            eprintln!("usage: ferrocup_tool_reference --fetch");
+            eprintln!("usage: ferrocup_tool_reference (--fetch | --check | --record)");
             return ExitCode::from(2);
         }
-    }
-    match fetch() {
+    };
+    match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("error: {message}");
@@ -36,7 +52,8 @@ fn main() -> ExitCode {
     }
 }
 
-fn fetch() -> Result<(), String> {
+/// The root of the repository, and the pin.
+fn start() -> Result<(PathBuf, Pin), String> {
     // Cargo says where the package is each time it runs the tool. The place it was compiled in could
     // be another checkout, with a target folder that two share.
     let package = env::var_os("CARGO_MANIFEST_DIR")
@@ -45,5 +62,66 @@ fn fetch() -> Result<(), String> {
     let text = fs::read_to_string(root.join(PIN))
         .map_err(|error| format!("cannot read {PIN}: {error}"))?;
     let pin = pin::read(&text).map_err(|error| format!("{PIN}: {error}"))?;
+    Ok((root, pin))
+}
+
+fn fetch() -> Result<(), String> {
+    let (root, pin) = start()?;
     jar::fetch(&root, &pin, jar::download)
+}
+
+/// Runs the reference formatter on every case, and compares the reference files with what it gives,
+/// or writes them.
+fn compare(record: bool) -> Result<(), String> {
+    let (root, pin) = start()?;
+    let jar = jar::pinned(&root, &pin)?;
+    let formatter = Formatter::new(&pin, &jar)?;
+    let folder = root.join(CASES);
+    let cases = cases::read(&folder).map_err(|error| format!("{CASES}: {error}"))?;
+
+    let names: Vec<&str> = cases.keys().map(String::as_str).collect();
+    let inputs: Vec<&str> = cases.values().map(|case| case.input.as_str()).collect();
+    let outcomes = run::outcomes(&inputs, |texts| formatter.run(texts)).map_err(
+        |(index, error)| match index.and_then(|index| names.get(index)) {
+            Some(name) => format!("{name}: {error}"),
+            None => error,
+        },
+    )?;
+    let outcomes: BTreeMap<&str, _> = names.into_iter().zip(outcomes).collect();
+    for note in compare::notes(&outcomes) {
+        eprintln!("note: {note}");
+    }
+
+    let mut wrong = Vec::new();
+    for (name, case) in &cases {
+        let outcome = outcomes.get(name.as_str());
+        let Some(difference) = outcome.and_then(|outcome| compare::difference(name, case, outcome))
+        else {
+            continue;
+        };
+        if record {
+            let path = cases::file(name, true);
+            let place = folder.join(&path);
+            match difference.reference {
+                Some(text) => fs::write(place, text),
+                None => fs::remove_file(place),
+            }
+            .map_err(|error| format!("cannot change {path}: {error}"))?;
+        } else {
+            wrong.push(difference.message);
+        }
+    }
+    if wrong.is_empty() {
+        eprintln!(
+            "{} cases, {} as recorded",
+            cases.len(),
+            if record { "now all" } else { "all" }
+        );
+        return Ok(());
+    }
+    Err(format!(
+        "the reference files are not what the formatter gives:\n{}\nRun `just record-reference`, and \
+         read what changed.",
+        wrong.join("\n")
+    ))
 }

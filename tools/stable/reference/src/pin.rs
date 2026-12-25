@@ -9,12 +9,19 @@ pub(crate) struct Pin {
     pub(crate) address: String,
     /// The SHA-256 of the file, in lowercase hexadecimal digits.
     pub(crate) sha256: String,
+    /// The Java version of the JDK that it is run on.
+    pub(crate) java: u32,
 }
 
 /// Reads the text of the file: a line for each field, its name and then its value. An empty line and
 /// a line that starts with `#` say nothing.
 pub(crate) fn read(text: &str) -> Result<Pin, String> {
-    let mut fields = [("version", None), ("address", None), ("sha256", None)];
+    let mut fields = [
+        ("version", None),
+        ("address", None),
+        ("sha256", None),
+        ("java", None),
+    ];
     for (index, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -31,9 +38,9 @@ pub(crate) fn read(text: &str) -> Result<Pin, String> {
             return Err(format!("line {number}: `{name}` is there twice"));
         }
     }
-    let [version, address, sha256] =
+    let [version, address, sha256, java] =
         fields.map(|(name, value)| value.ok_or_else(|| format!("there is no `{name}`")));
-    let (version, address, sha256) = (version?, address?, sha256?);
+    let (version, address, sha256, java) = (version?, address?, sha256?, java?);
 
     // The version is part of the name of a file.
     let is_version = !version.is_empty()
@@ -52,10 +59,14 @@ pub(crate) fn read(text: &str) -> Result<Pin, String> {
             "`{sha256}` is not a SHA-256, 64 lowercase hexadecimal digits"
         ));
     }
+    let java = java
+        .parse()
+        .map_err(|_| format!("`{java}` is not a Java version, such as 27"))?;
     Ok(Pin {
         version: version.to_owned(),
         address: address.to_owned(),
         sha256: sha256.to_owned(),
+        java,
     })
 }
 
@@ -72,7 +83,8 @@ mod tests {
     #[test]
     fn a_wrong_pin_is_refused() {
         let hash = "0".repeat(64);
-        let good = format!("# a\n\nversion 1.2\naddress https://a.test/b\nsha256 {hash}\n");
+        let good =
+            format!("# a\n\nversion 1.2\naddress https://a.test/b\nsha256 {hash}\njava 27\n");
         assert_eq!(read(&good).unwrap().version, "1.2");
         for (from, to, error) in [
             ("version 1.2", "version", "line 3 is not a name and a value"),
@@ -89,6 +101,7 @@ mod tests {
                 "http:",
                 "`http://a.test/b` does not start with https://",
             ),
+            ("java 27", "java x", "`x` is not a Java version, such as 27"),
             (
                 hash.as_str(),
                 "ABC",

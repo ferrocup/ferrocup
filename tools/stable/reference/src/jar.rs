@@ -17,6 +17,19 @@ fn path(pin: &Pin) -> PathBuf {
     Path::new(FOLDER).join(format!("google-java-format-{}.jar", pin.version))
 }
 
+/// The path of the pinned file, whose hash is checked again, or an error when it is not there.
+pub(crate) fn pinned(root: &Path, pin: &Pin) -> Result<PathBuf, String> {
+    let place = root.join(path(pin));
+    match fs::read(&place) {
+        Ok(bytes) if sha256(&bytes) == pin.sha256 => {
+            // The formatter is run in another folder. Java may not read the form of a path that
+            // `canonicalize` gives on Windows.
+            std::path::absolute(&place).map_err(|error| error.to_string())
+        }
+        _ => Err("the reference formatter is not here. Run `just fetch-reference`".to_owned()),
+    }
+}
+
 /// Puts the pinned file in its place with `download`, which gives the bytes at an address. When the
 /// file is there and has the pinned hash, nothing is downloaded. Bytes with another hash are never
 /// written, and a file that has one is removed first, so that no failure leaves it there.
@@ -113,6 +126,7 @@ mod tests {
             version: "1.2".to_owned(),
             address: "https://a.test/b".to_owned(),
             sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_owned(),
+            java: 27,
         }
     }
 
@@ -131,6 +145,7 @@ mod tests {
             .collect();
         assert_eq!(kept, ["google-java-format-1.2.jar"]);
         fetch(&root.0, &pin(), |_| Err("it was fetched again".to_owned())).unwrap();
+        assert_eq!(fs::read(pinned(&root.0, &pin()).unwrap()).unwrap(), b"abc");
     }
 
     #[test]
@@ -147,6 +162,7 @@ mod tests {
         let place = root.0.join(path(&pin()));
         fs::create_dir_all(place.parent().unwrap()).unwrap();
         fs::write(&place, "abd").unwrap();
+        pinned(&root.0, &pin()).unwrap_err();
         fetch(&root.0, &pin(), |_| Ok(b"abc".to_vec())).unwrap();
         assert_eq!(fs::read(&place).unwrap(), b"abc");
     }

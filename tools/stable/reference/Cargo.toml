@@ -1,6 +1,6 @@
 [package]
 name = "ferrocup_tool_reference"
-description = "Fetches the reference formatter that Ferrocup's formatter is compared with"
+description = "Fetches the reference formatter, and records what it gives for inputs written for Ferrocup"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
