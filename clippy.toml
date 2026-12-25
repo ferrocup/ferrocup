@@ -32,8 +32,11 @@ disallowed-methods = [
   { path = "std::fs::remove_file", reason = "one crate alone touches the file system" },
   { path = "std::fs::rename", reason = "one crate alone touches the file system" },
   { path = "std::fs::set_permissions", reason = "one crate alone touches the file system" },
+  { path = "std::fs::soft_link", reason = "one crate alone touches the file system" },
   { path = "std::fs::symlink_metadata", reason = "one crate alone touches the file system" },
   { path = "std::fs::write", reason = "one crate alone touches the file system" },
+  # It joins a relative path to the current folder.
+  { path = "std::path::absolute", reason = "one crate alone touches the file system" },
   { path = "std::path::Path::canonicalize", reason = "one crate alone touches the file system" },
   { path = "std::path::Path::exists", reason = "one crate alone touches the file system" },
   { path = "std::path::Path::is_dir", reason = "one crate alone touches the file system" },
@@ -44,6 +47,10 @@ disallowed-methods = [
   { path = "std::path::Path::read_link", reason = "one crate alone touches the file system" },
   { path = "std::path::Path::symlink_metadata", reason = "one crate alone touches the file system" },
   { path = "std::path::Path::try_exists", reason = "one crate alone touches the file system" },
+  # Each is there on one platform only, so it is no mistake that Clippy can't find it on another.
+  { path = "std::os::unix::fs::symlink", reason = "one crate alone touches the file system", allow-invalid = true },
+  { path = "std::os::windows::fs::symlink_dir", reason = "one crate alone touches the file system", allow-invalid = true },
+  { path = "std::os::windows::fs::symlink_file", reason = "one crate alone touches the file system", allow-invalid = true },
 ]
 
 disallowed-types = [

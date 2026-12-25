@@ -72,6 +72,9 @@ same checks on it.
 - **A function is `const` when a constant uses it, or when it belongs to a small value type,** such
   as an offset or a version. Otherwise leave it off: it makes no ordinary call faster, and it has to
   go again when the body needs something that a `const fn` can't do.
+- **One module touches the file system,** of all the code that ships: `disk` in
+  `ferrocup_workspace`. `clippy.toml` lists the calls that are banned everywhere else. When the
+  standard library gains one, add it there.
 - **`unsafe` code needs a yes first,** and each block has a `// SAFETY:` comment.
 
 ## Tests

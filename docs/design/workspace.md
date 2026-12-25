@@ -120,14 +120,20 @@ A path that a person gives is made absolute by its text:
   refused. The user guide says so.
 - Nothing is asked of the file system. A link in the path is never replaced by where it leads, so a
   link's own place decides which `ferrocup.toml` and which root it has.
+- An empty text is an error, and not the current folder. A script that passes an empty variable
+  would otherwise format everything below the folder it runs in. Proposed; not yet approved by the
+  maintainer.
 
 From the absolute path come two texts:
 
 - **The path as it is shown:** relative to the current folder when it is inside it, and in full
-  otherwise, with `/` between names on every platform. This is the text a diagnostic and
-  `ferr config` print, so their output is the same bytes on every platform.
+  otherwise, with `/` between names on every platform. The current folder itself is shown as `.`.
+  This is the text a diagnostic and `ferr config` print, so their output is the same bytes on every
+  platform.
 - **The path as it is matched:** names joined by `/`, relative to a base folder, which is the form
-  `ferrocup_config` takes.
+  `ferrocup_config` takes. The base folder is the top of the file system, and on Windows the top of
+  the path's drive, so every path has one matched form. Proposed; not yet approved by the
+  maintainer.
 
 **Why text:** the decision is that a path is never resolved. It also keeps the answer for a path
 that does not exist the same as for one that does, which an editor's unsaved document and
