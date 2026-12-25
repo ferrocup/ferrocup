@@ -1,8 +1,8 @@
 //! The one layer that all output goes through.
 
-use std::io::{self, Write};
+use std::io::{self, ErrorKind, Write};
 
-use ferrocup_diagnostics::Shown;
+use ferrocup_diagnostics::{Diagnostic, Shown};
 
 /// The most bytes of standard output that are held back.
 const HELD_BACK: usize = 8 * 1024;
@@ -60,6 +60,19 @@ impl<'a> Output<'a> {
         if self.stderr.write_all(shown.text.as_bytes()).is_ok() {
             let _ = self.stderr.flush();
         }
+    }
+}
+
+/// The diagnostic for standard output that could not be written.
+///
+/// The words are Ferrocup's own, because the operating system's differ between platforms. Only the
+/// kind of the error chooses them.
+pub(crate) fn not_written(error: &io::Error) -> Diagnostic {
+    let diagnostic = Diagnostic::error("Ferrocup could not write its output to standard output");
+    if error.kind() == ErrorKind::BrokenPipe {
+        diagnostic.with_note("the program reading it stopped before the end")
+    } else {
+        diagnostic
     }
 }
 

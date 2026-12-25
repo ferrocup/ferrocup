@@ -39,7 +39,10 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, output: &mut Output<'_
         .and_then(|()| output.flush())
     {
         Ok(()) => Exit::SUCCESS,
-        Err(_) => FrameExit::OutputNotWritten.into(),
+        Err(error) => {
+            report(&output::not_written(&error), output);
+            FrameExit::OutputNotWritten.into()
+        }
     }
 }
 

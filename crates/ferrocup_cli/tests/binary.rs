@@ -6,7 +6,7 @@
     reason = "a binary that can't be run fails the test, and expect-test writes every snapshot with hashes"
 )]
 
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 use expect_test::{Expect, expect};
 
@@ -17,6 +17,10 @@ fn ferr(arguments: &[&str]) -> String {
         .stdin(Stdio::null())
         .output()
         .unwrap();
+    snapshot(output)
+}
+
+fn snapshot(output: Output) -> String {
     format!(
         "exit code: {}\n--- standard output\n{}--- standard error\n{}",
         output.status.code().unwrap(),
@@ -150,4 +154,26 @@ fn a_double_dash_with_nothing_after_it() {
           = help: remove the `--`
     "#]],
     );
+}
+
+/// The standard library throws away what is written to a standard output that was closed before the
+/// program started, or that was opened for reading only, and reports no failure.
+///
+/// This was found by running it on macOS and on Linux, and has not been tried on Windows. A shell
+/// opens the output, because a test can't close it without `unsafe` code.
+#[test]
+#[cfg(unix)]
+fn a_standard_output_that_never_could_be_written_to_is_success() {
+    for redirection in [">&-", "1</dev/null"] {
+        let output = Command::new("sh")
+            .args(["-c", &format!("exec \"$0\" --help {redirection}")])
+            .arg(env!("CARGO_BIN_EXE_ferr"))
+            .output()
+            .unwrap();
+        assert_eq!(
+            snapshot(output),
+            "exit code: 0\n--- standard output\n--- standard error\n",
+            "{redirection}"
+        );
+    }
 }

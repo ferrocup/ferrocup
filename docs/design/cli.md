@@ -157,7 +157,8 @@ every build of one version, and it cannot differ between the builds of one relea
 ### The exit codes when no command runs
 
 The product document gives them: 1 when the arguments can't be used, and 2 when help or the version
-could not be written. 0 then means that the help or the version was printed.
+could not be written. 0 then means that the help or the version was printed, but for one case that
+"A write that fails" describes.
 
 These are the codes of a run that names no command: `ferr`, `ferr --help`, `ferr --version`, and
 arguments in which the frame finds no command, such as a command that does not exist or an option
@@ -231,8 +232,11 @@ user guide when there is one.
 with 0 when the reader has gone was considered. It loses because the same code would then mean both
 "here is the result" and "there is none".
 
-What the standard library does with a standard output that was closed before `ferr` started, on each
-of the three platforms, is not yet known. It is found by running the binary, and kept as a test.
+**A standard output that can't be written to from the start is not seen as a failure** on Linux and
+macOS: one that was closed before `ferr` started, and one that was opened for reading only. Rust
+1.101.0 throws away what is written to either and reports no error, so `ferr --help >&-` prints
+nothing and ends with 0. That is the one exception to the rule above, and a test runs the binary
+both ways. The standard library offers no reliable way to tell these from a success.
 
 ### The report when Ferrocup itself fails
 
@@ -358,9 +362,12 @@ Every check below is a default test.
   write, one that fails only the flush, one that is full, a standard error that fails, and a
   standard output that takes everything and keeps nothing. Each checks the exit code and what
   reached standard error.
-- **A test that runs the binary with a reader that has already gone,** on all three platforms. How
-  the test gives the binary such a reader is settled when it is written, and no dependency is added
-  for it without the maintainer's yes.
+- **A test that runs the binary with a reader that has already gone,** on all three platforms. The
+  test makes a pipe with `std::io::pipe`, drops the reading end, and gives `ferr` the other as its
+  standard output.
+- **A test that runs the binary with a standard output that can't be written to,** closed or opened
+  for reading only, on Linux and macOS. A shell starts it that way. The test has not been tried on
+  Windows.
 - **The failure report.** A second binary, built only for tests, runs a function that panics inside
   the same guard that `ferr` uses. Tests run it and check the report and exit code 101: a panic with
   a message, a panic without one, a panic after some output was written, and a panic during a panic,
@@ -406,6 +413,7 @@ was found by running it where the text says so, or is marked as still to be conf
 
 ## Open questions
 
-| Question                                                           | Decided in                                     | Recommendation                                                                                                                                        |
-| ------------------------------------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Does an older Windows console show the escape sequences for color? | Milestone 1, Groundwork, with the output layer | Find out by running `ferr` there. If it does not show them without a call that the standard library does not offer, color stays off in such a console |
+| Question                                                                              | Decided in                                     | Recommendation                                                                                                                                        |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does an older Windows console show the escape sequences for color?                    | Milestone 1, Groundwork, with the output layer | Find out by running `ferr` there. If it does not show them without a call that the standard library does not offer, color stays off in such a console |
+| What does `ferr` do on Windows when its standard output was closed before it started? | Milestone 1, Groundwork                        | Find out by running `ferr` there, and keep the answer as a test                                                                                       |
