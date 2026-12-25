@@ -1,0 +1,153 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error large-character-literal.java
+E 19 19 19 compiler.err.unclosed.char.lit
+E 24 24 24 compiler.err.illegal.char
+E 24 24 24 compiler.err.unclosed.char.lit
+E 27 27 27 compiler.err.illegal.start.of.type
+E 28 28 28 compiler.err.premature.eof
+E 29 29 29 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 CHAR
+T 15 16 IDENTIFIER
+T 17 18 EQ
+T 19 24 ERROR
+T 24 24 ERROR
+T 24 26 ERROR
+T 27 28 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error large-character-literal.java
+E 19 19 19 compiler.err.unclosed.char.lit
+E 24 24 24 compiler.err.illegal.char
+E 24 24 24 compiler.err.unclosed.char.lit
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 CHAR
+T 15 16 IDENTIFIER
+T 17 18 EQ
+T 19 24 ERROR
+T 24 24 ERROR
+T 24 26 ERROR
+T 27 28 RBRACE
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F error large-character-literal.java
+E 19 19 19 compiler.err.unclosed.char.lit
+E 24 24 24 compiler.err.illegal.char
+E 24 24 24 compiler.err.unclosed.char.lit
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 CHAR
+T 15 16 IDENTIFIER
+T 17 18 EQ
+T 19 24 ERROR
+T 24 24 ERROR
+T 24 26 ERROR
+T 27 28 RBRACE
+J 16.0.2+7 Eclipse Foundation
+V 16
+F ok large-character-literal.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 CHAR
+T 15 16 IDENTIFIER
+T 17 18 EQ
+T 19 25 CHARLITERAL
+T 25 26 SEMI
+T 27 28 RBRACE
+N 0 0 28 COMPILATION_UNIT
+N 1 0 28 CLASS
+N 2 - - MODIFIERS
+N 2 10 26 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 14 PRIMITIVE_TYPE
+N 3 19 25 CHAR_LITERAL
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok large-character-literal.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 CHAR
+T 15 16 IDENTIFIER
+T 17 18 EQ
+T 19 25 CHARLITERAL
+T 25 26 SEMI
+T 27 28 RBRACE
+N 0 0 28 COMPILATION_UNIT
+N 1 0 28 CLASS
+N 2 - - MODIFIERS
+N 2 10 26 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 14 PRIMITIVE_TYPE
+N 3 19 25 CHAR_LITERAL
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok large-character-literal.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 CHAR
+T 15 16 IDENTIFIER
+T 17 18 EQ
+T 19 25 CHARLITERAL
+T 25 26 SEMI
+T 27 28 RBRACE
+N 0 0 28 COMPILATION_UNIT
+N 1 0 28 CLASS
+N 2 - - MODIFIERS
+N 2 10 26 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 14 PRIMITIVE_TYPE
+N 3 19 25 CHAR_LITERAL
+J 24.0.2+12 Eclipse Adoptium
+V 24
+F ok large-character-literal.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 CHAR
+T 15 16 IDENTIFIER
+T 17 18 EQ
+T 19 25 CHARLITERAL
+T 25 26 SEMI
+T 27 28 RBRACE
+N 0 0 28 COMPILATION_UNIT
+N 1 0 28 CLASS
+N 2 - - MODIFIERS
+N 2 10 26 VARIABLE
+N 3 - - MODIFIERS
+N 3 10 14 PRIMITIVE_TYPE
+N 3 19 25 CHAR_LITERAL
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error large-character-literal.java
+E 19 19 19 compiler.err.illegal.char.literal.multiple.surrogates
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 CHAR
+T 15 16 IDENTIFIER
+T 17 18 EQ
+T 19 25 ERROR
+T 25 26 SEMI
+T 27 28 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error large-character-literal.java
+E 19 19 19 compiler.err.illegal.char.literal.multiple.surrogates
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 14 CHAR
+T 15 16 IDENTIFIER
+T 17 18 EQ
+T 19 25 ERROR
+T 25 26 SEMI
+T 27 28 RBRACE

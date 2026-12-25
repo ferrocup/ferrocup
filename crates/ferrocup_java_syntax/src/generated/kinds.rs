@@ -657,6 +657,83 @@ pub enum SyntaxKind {
     /// `1`, `"a"` and every other literal (JLS 15.8.1).
     LiteralExpr,
 
+    /// `this` (JLS 15.8.3). `a.this` is a chain.
+    ThisExpr,
+
+    /// `super`, which stands only where a chain starts (JLS 15.11.2).
+    SuperExpr,
+
+    /// `(a)` (JLS 15.8.5).
+    ParenExpr,
+
+    /// `int[].class` (JLS 15.8.2).
+    ClassLiteralExpr,
+
+    /// `a(1)`, a call with nothing before the name (JLS 15.12). After a `.` it is a `CallStep`.
+    CallExpr,
+
+    /// `this(a)` or `<A>super(b)` (JLS 8.8.7.1). After a `.` it is a `ConstructorCallStep`. javac's parser
+    /// takes one wherever an expression is.
+    ConstructorCallExpr,
+
+    /// `new <A>B<C>(d) {}` (JLS 15.9). The type may have an empty list of type arguments.
+    NewExpr,
+
+    /// `new int[1][]` or `new int[][] {{1}}` (JLS 15.10.1). The brackets are not part of the type.
+    ArrayCreationExpr,
+
+    /// `[1]` with a length in it (JLS 15.10.1).
+    DimensionExpr,
+
+    /// `a.b(c)[1].d++`: what it starts with, and each selection, call, array access or postfix operator
+    /// after it (JLS 15.8 to 15.14). However long it is, it is one node.
+    ChainExpr,
+
+    /// `.a`: a field, or a part of a name that syntax cannot classify (JLS 6.5 and 15.11).
+    FieldStep,
+
+    /// `.<A>b(c)` (JLS 15.12).
+    CallStep,
+
+    /// `[a]` (JLS 15.10.3).
+    IndexStep,
+
+    /// `.new A(b)`, where an object of an inner class is created in another object (JLS 15.9).
+    NewStep,
+
+    /// `.this` after the name of a class (JLS 15.8.4).
+    ThisStep,
+
+    /// `.super` after the name of a class (JLS 15.11.2 and 15.12). Another step comes after it.
+    SuperStep,
+
+    /// `.<A>super(b)` after the object that holds the new one (JLS 8.8.7.1).
+    ConstructorCallStep,
+
+    /// `++` or `--` after what it changes (JLS 15.14).
+    PostfixStep,
+
+    /// `-a` (JLS 15.15).
+    PrefixExpr,
+
+    /// `(int) a` or `(A & B) c` (JLS 15.16).
+    CastExpr,
+
+    /// `A & B` in a cast (JLS 15.16).
+    IntersectionType,
+
+    /// `a + b - c`: a run of operators of one precedence (JLS 15.17 to 15.24).
+    BinaryExpr,
+
+    /// `a instanceof B` (JLS 15.20.2).
+    InstanceofExpr,
+
+    /// `a ? b : c` (JLS 15.25).
+    ConditionalExpr,
+
+    /// `a = b` (JLS 15.26). javac's parser takes any expression before the operator.
+    AssignExpr,
+
     /// Tokens that the parser could not place, and nodes that were finished before the mistake.
     Error,
 }
@@ -877,6 +954,31 @@ impl SyntaxKind {
         Self::Arguments,
         Self::NameExpr,
         Self::LiteralExpr,
+        Self::ThisExpr,
+        Self::SuperExpr,
+        Self::ParenExpr,
+        Self::ClassLiteralExpr,
+        Self::CallExpr,
+        Self::ConstructorCallExpr,
+        Self::NewExpr,
+        Self::ArrayCreationExpr,
+        Self::DimensionExpr,
+        Self::ChainExpr,
+        Self::FieldStep,
+        Self::CallStep,
+        Self::IndexStep,
+        Self::NewStep,
+        Self::ThisStep,
+        Self::SuperStep,
+        Self::ConstructorCallStep,
+        Self::PostfixStep,
+        Self::PrefixExpr,
+        Self::CastExpr,
+        Self::IntersectionType,
+        Self::BinaryExpr,
+        Self::InstanceofExpr,
+        Self::ConditionalExpr,
+        Self::AssignExpr,
         Self::Error,
     ];
 
@@ -1350,6 +1452,20 @@ impl SyntaxKind {
                     | Self::Eq
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::ArrayInitializer
             ),
             Self::ArrayInitializer => matches!(
@@ -1357,6 +1473,20 @@ impl SyntaxKind {
                 Self::LBrace
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::ArrayInitializer
                     | Self::Comma
                     | Self::RBrace
@@ -1385,6 +1515,20 @@ impl SyntaxKind {
                 Self::DefaultKw
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::Annotation
                     | Self::ElementArray
             ),
@@ -1546,7 +1690,26 @@ impl SyntaxKind {
                     | Self::SynchronizedStmt
                     | Self::TryStmt
             ),
-            Self::ExprStmt => matches!(child, Self::NameExpr | Self::LiteralExpr | Self::Semi),
+            Self::ExprStmt => matches!(
+                child,
+                Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Semi
+            ),
             Self::IfStmt => matches!(
                 child,
                 Self::IfClause
@@ -1582,6 +1745,20 @@ impl SyntaxKind {
                     | Self::LParen
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::RParen
                     | Self::Block
                     | Self::LocalVariableStmt
@@ -1610,7 +1787,25 @@ impl SyntaxKind {
             ),
             Self::AssertStmt => matches!(
                 child,
-                Self::AssertKw | Self::NameExpr | Self::LiteralExpr | Self::Colon | Self::Semi
+                Self::AssertKw
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Colon
+                    | Self::Semi
             ),
             Self::SwitchStmt => matches!(
                 child,
@@ -1618,6 +1813,20 @@ impl SyntaxKind {
                     | Self::LParen
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::RParen
                     | Self::SwitchBlock
             ),
@@ -1660,7 +1869,25 @@ impl SyntaxKind {
             ),
             Self::SwitchLabel => matches!(
                 child,
-                Self::CaseKw | Self::NameExpr | Self::LiteralExpr | Self::Comma | Self::DefaultKw
+                Self::CaseKw
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Comma
+                    | Self::DefaultKw
             ),
             Self::WhileStmt => matches!(
                 child,
@@ -1668,6 +1895,20 @@ impl SyntaxKind {
                     | Self::LParen
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::RParen
                     | Self::Block
                     | Self::LocalVariableStmt
@@ -1725,6 +1966,20 @@ impl SyntaxKind {
                     | Self::LParen
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::RParen
                     | Self::Semi
             ),
@@ -1737,6 +1992,20 @@ impl SyntaxKind {
                     | Self::Semi
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::RParen
                     | Self::Block
                     | Self::LocalVariableStmt
@@ -1763,7 +2032,26 @@ impl SyntaxKind {
                     | Self::SynchronizedStmt
                     | Self::TryStmt
             ),
-            Self::ExprList => matches!(child, Self::NameExpr | Self::LiteralExpr | Self::Comma),
+            Self::ExprList => matches!(
+                child,
+                Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Comma
+            ),
             Self::ForEachStmt => matches!(
                 child,
                 Self::ForKw
@@ -1772,6 +2060,20 @@ impl SyntaxKind {
                     | Self::Colon
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::RParen
                     | Self::Block
                     | Self::LocalVariableStmt
@@ -1808,15 +2110,66 @@ impl SyntaxKind {
             ),
             Self::YieldStmt => matches!(
                 child,
-                Self::YieldKw | Self::NameExpr | Self::LiteralExpr | Self::Semi
+                Self::YieldKw
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Semi
             ),
             Self::ReturnStmt => matches!(
                 child,
-                Self::ReturnKw | Self::NameExpr | Self::LiteralExpr | Self::Semi
+                Self::ReturnKw
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Semi
             ),
             Self::ThrowStmt => matches!(
                 child,
-                Self::ThrowKw | Self::NameExpr | Self::LiteralExpr | Self::Semi
+                Self::ThrowKw
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Semi
             ),
             Self::SynchronizedStmt => matches!(
                 child,
@@ -1824,6 +2177,20 @@ impl SyntaxKind {
                     | Self::LParen
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::RParen
                     | Self::Block
             ),
@@ -1841,6 +2208,20 @@ impl SyntaxKind {
                     | Self::LocalVariableDecl
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::Semi
                     | Self::RParen
             ),
@@ -1922,6 +2303,20 @@ impl SyntaxKind {
                     | Self::ElementPair
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::Annotation
                     | Self::ElementArray
                     | Self::Comma
@@ -1934,6 +2329,20 @@ impl SyntaxKind {
                     | Self::Eq
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::Annotation
                     | Self::ElementArray
             ),
@@ -1942,6 +2351,20 @@ impl SyntaxKind {
                 Self::LBrace
                     | Self::NameExpr
                     | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
                     | Self::Annotation
                     | Self::ElementArray
                     | Self::Comma
@@ -1949,7 +2372,25 @@ impl SyntaxKind {
             ),
             Self::Arguments => matches!(
                 child,
-                Self::LParen | Self::NameExpr | Self::LiteralExpr | Self::Comma | Self::RParen
+                Self::LParen
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Comma
+                    | Self::RParen
             ),
             Self::NameExpr => matches!(child, Self::Identifier | Self::Underscore),
             Self::LiteralExpr => matches!(
@@ -1964,6 +2405,328 @@ impl SyntaxKind {
                     | Self::True
                     | Self::False
                     | Self::Null
+            ),
+            Self::ThisExpr => matches!(child, Self::ThisKw),
+            Self::SuperExpr => matches!(child, Self::SuperKw),
+            Self::ParenExpr => matches!(
+                child,
+                Self::LParen
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::RParen
+            ),
+            Self::ClassLiteralExpr => matches!(
+                child,
+                Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Dot
+                    | Self::ClassKw
+            ),
+            Self::CallExpr => {
+                matches!(child, Self::Identifier | Self::Underscore | Self::Arguments)
+            }
+            Self::ConstructorCallExpr => matches!(
+                child,
+                Self::TypeArguments | Self::ThisKw | Self::SuperKw | Self::Arguments
+            ),
+            Self::NewExpr => matches!(
+                child,
+                Self::NewKw
+                    | Self::TypeArguments
+                    | Self::ClassType
+                    | Self::Arguments
+                    | Self::ClassBody
+            ),
+            Self::ArrayCreationExpr => matches!(
+                child,
+                Self::NewKw
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::DimensionExpr
+                    | Self::Dimension
+                    | Self::ArrayInitializer
+            ),
+            Self::DimensionExpr => matches!(
+                child,
+                Self::Annotation
+                    | Self::LBracket
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::RBracket
+            ),
+            Self::ChainExpr => matches!(
+                child,
+                Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::SuperExpr
+                    | Self::FieldStep
+                    | Self::CallStep
+                    | Self::IndexStep
+                    | Self::NewStep
+                    | Self::ThisStep
+                    | Self::SuperStep
+                    | Self::ConstructorCallStep
+                    | Self::PostfixStep
+            ),
+            Self::FieldStep => matches!(child, Self::Dot | Self::Identifier | Self::Underscore),
+            Self::CallStep => matches!(
+                child,
+                Self::Dot
+                    | Self::TypeArguments
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::Arguments
+            ),
+            Self::IndexStep => matches!(
+                child,
+                Self::LBracket
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::RBracket
+            ),
+            Self::NewStep => matches!(child, Self::Dot | Self::NewExpr),
+            Self::ThisStep => matches!(child, Self::Dot | Self::ThisKw),
+            Self::SuperStep => matches!(child, Self::Dot | Self::SuperKw),
+            Self::ConstructorCallStep => matches!(
+                child,
+                Self::Dot | Self::TypeArguments | Self::SuperKw | Self::Arguments
+            ),
+            Self::PostfixStep => matches!(child, Self::PlusPlus | Self::MinusMinus),
+            Self::PrefixExpr => matches!(
+                child,
+                Self::PlusPlus
+                    | Self::MinusMinus
+                    | Self::Plus
+                    | Self::Minus
+                    | Self::Bang
+                    | Self::Tilde
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+            ),
+            Self::CastExpr => matches!(
+                child,
+                Self::LParen
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::IntersectionType
+                    | Self::RParen
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+            ),
+            Self::IntersectionType => matches!(
+                child,
+                Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Amp
+            ),
+            Self::BinaryExpr => matches!(
+                child,
+                Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::PipePipe
+                    | Self::AmpAmp
+                    | Self::Pipe
+                    | Self::Caret
+                    | Self::Amp
+                    | Self::EqEq
+                    | Self::BangEq
+                    | Self::Lt
+                    | Self::Gt
+                    | Self::LtEq
+                    | Self::GtEq
+                    | Self::LtLt
+                    | Self::Plus
+                    | Self::Minus
+                    | Self::Star
+                    | Self::Slash
+                    | Self::Percent
+            ),
+            Self::InstanceofExpr => matches!(
+                child,
+                Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::InstanceofKw
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
+            ),
+            Self::ConditionalExpr => matches!(
+                child,
+                Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Question
+                    | Self::Colon
+            ),
+            Self::AssignExpr => matches!(
+                child,
+                Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::ThisExpr
+                    | Self::ParenExpr
+                    | Self::ClassLiteralExpr
+                    | Self::CallExpr
+                    | Self::ConstructorCallExpr
+                    | Self::NewExpr
+                    | Self::ArrayCreationExpr
+                    | Self::ChainExpr
+                    | Self::PrefixExpr
+                    | Self::CastExpr
+                    | Self::BinaryExpr
+                    | Self::InstanceofExpr
+                    | Self::ConditionalExpr
+                    | Self::AssignExpr
+                    | Self::Eq
+                    | Self::PlusEq
+                    | Self::MinusEq
+                    | Self::StarEq
+                    | Self::SlashEq
+                    | Self::PercentEq
+                    | Self::AmpEq
+                    | Self::PipeEq
+                    | Self::CaretEq
+                    | Self::LtLtEq
+                    | Self::Gt
+                    | Self::GtEq
             ),
             Self::Error => true,
             _ => false,
@@ -2026,5 +2789,62 @@ pub mod token_sets {
         SyntaxKind::True,
         SyntaxKind::False,
         SyntaxKind::Null,
+    ]);
+
+    /// What names the constructor in a call of one.
+    pub const CONSTRUCTOR_KEYWORD: TokenSet =
+        TokenSet::new(&[SyntaxKind::ThisKw, SyntaxKind::SuperKw]);
+
+    /// The operators that count something up or down (JLS 15.14 and 15.15).
+    pub const STEP_OPERATOR: TokenSet =
+        TokenSet::new(&[SyntaxKind::PlusPlus, SyntaxKind::MinusMinus]);
+
+    /// The operators before what they apply to (JLS 15.15).
+    pub const PREFIX_OPERATOR: TokenSet = TokenSet::new(&[
+        SyntaxKind::PlusPlus,
+        SyntaxKind::MinusMinus,
+        SyntaxKind::Plus,
+        SyntaxKind::Minus,
+        SyntaxKind::Bang,
+        SyntaxKind::Tilde,
+    ]);
+
+    /// The operators between two operands, but for `instanceof` (JLS 15.17 to 15.24). `>>` is two tokens
+    /// `>` with nothing between them, and `>>>` is three.
+    pub const BINARY_OPERATOR: TokenSet = TokenSet::new(&[
+        SyntaxKind::PipePipe,
+        SyntaxKind::AmpAmp,
+        SyntaxKind::Pipe,
+        SyntaxKind::Caret,
+        SyntaxKind::Amp,
+        SyntaxKind::EqEq,
+        SyntaxKind::BangEq,
+        SyntaxKind::Lt,
+        SyntaxKind::Gt,
+        SyntaxKind::LtEq,
+        SyntaxKind::GtEq,
+        SyntaxKind::LtLt,
+        SyntaxKind::Plus,
+        SyntaxKind::Minus,
+        SyntaxKind::Star,
+        SyntaxKind::Slash,
+        SyntaxKind::Percent,
+    ]);
+
+    /// The operators that assign (JLS 15.26). `>>=` is a `>` and a `>=` with nothing between them, and
+    /// `>>>=` is two `>` and a `>=`.
+    pub const ASSIGNMENT_OPERATOR: TokenSet = TokenSet::new(&[
+        SyntaxKind::Eq,
+        SyntaxKind::PlusEq,
+        SyntaxKind::MinusEq,
+        SyntaxKind::StarEq,
+        SyntaxKind::SlashEq,
+        SyntaxKind::PercentEq,
+        SyntaxKind::AmpEq,
+        SyntaxKind::PipeEq,
+        SyntaxKind::CaretEq,
+        SyntaxKind::LtLtEq,
+        SyntaxKind::Gt,
+        SyntaxKind::GtEq,
     ]);
 }

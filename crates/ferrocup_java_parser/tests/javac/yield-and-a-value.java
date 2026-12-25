@@ -1,0 +1,1 @@
+class A { { yield a = 1; yield this; yield super.a; yield new A(); yield -a; yield +a; yield ++a; yield --a; yield a.b; yield a[1]; yield + 1; yield (a) + b; yield (a).b; yield (a)[1]; yield ((a)); yield (int) b; yield (b(c, d)); yield (a) b; yield (a) ? b : c; } }

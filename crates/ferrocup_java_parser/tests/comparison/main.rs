@@ -17,6 +17,7 @@
 
 mod answers;
 mod differences;
+mod expressions;
 mod statements;
 mod tokens;
 mod trees;
@@ -137,6 +138,15 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
             compare_accepted(&before, &parsed.tree, answer, &mut applied)?;
         }
         (false, None) => {
+            if let Some(difference) = refused_by_javac_alone(&text, answer) {
+                // javac stops at a token that Ferrocup has no error in.
+                compare_rejected(&text, answer, &mut applied)?;
+                applied.push(difference);
+                return Ok(Outcome::Agrees {
+                    applied,
+                    stopped_by: None,
+                });
+            }
             return Err(format!(
                 "Ferrocup accepts it, and javac reports {}",
                 answer.errors.join(", ")
@@ -156,16 +166,93 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
     })
 }
 
+/// The difference in what a token is that makes javac refuse a file which Ferrocup accepts.
+fn refused_by_javac_alone(text: &SourceText, answer: &Answer<'_>) -> Option<Difference> {
+    let has_only = |allowed: &[&str]| answer.errors.iter().all(|code| allowed.contains(code));
+    let text = text.as_str();
+    match answer.version.number() {
+        8 if has_only(&["compiler.err.fp.number.too.large"]) => {
+            let mut words = text.split(|character: char| !character.is_ascii_alphanumeric());
+            let is_large = words.any(|word| {
+                let exponent = word.split_once(['e', 'E']);
+                exponent.is_some_and(|(before, exponent)| {
+                    before.bytes().all(|byte| byte.is_ascii_digit())
+                        && exponent.parse::<u32>().is_ok_and(|exponent| exponent > 38)
+                })
+            });
+            return is_large.then_some(Difference::ExponentAlone);
+        }
+        13 | 14
+            if has_only(&[
+                "compiler.err.unclosed.str.lit",
+                "compiler.err.premature.eof",
+            ]) =>
+        {
+            return escapes_of(text, "0022")
+                .any(|(_, after)| after.starts_with('"') || is_escape(after, "0022"))
+                .then_some(Difference::EmptyStringWithEscapedQuote);
+        }
+        _ => {}
+    }
+    let codes = [
+        "compiler.err.illegal.esc.char",
+        "compiler.err.illegal.unicode.esc",
+    ];
+    if !has_only(&codes) {
+        return None;
+    }
+    let has_several = |after: &str| after.starts_with("\\\\");
+    let is_it = (answer.version >= JavaVersion::JAVA_16
+        && (0xD800..=0xDBFF_u32).any(|unit| {
+            escapes_of(text, &format!("{unit:04X}")).any(|(_, after)| has_several(after))
+        }))
+        || (answer.version <= JavaVersion::JAVA_16
+            && escapes_of(text, "005c").any(|(_, after)| has_several(after)))
+        || (answer.version <= JavaVersion::JAVA_15
+            && text
+                .match_indices('*')
+                .any(|(at, _)| has_several(&text[at + 1..])));
+    is_it.then_some(Difference::CountOfBackslashes)
+}
+
+/// Where a text has the Unicode escape of a character, and what is after each.
+fn escapes_of<'t>(text: &'t str, digits: &str) -> impl Iterator<Item = (usize, &'t str)> {
+    let escape = format!("\\u{digits}");
+    text.match_indices('\\')
+        .filter_map(move |(at, _)| Some((at, text[at..].strip_prefix(escape.as_str())?)))
+}
+
+fn is_escape(text: &str, digits: &str) -> bool {
+    text.starts_with(&format!("\\u{digits}"))
+}
+
 /// The difference that an error of Ferrocup's parser is, in a file that javac accepts.
 fn listed(error: &SyntaxError) -> Option<Difference> {
     match error.kind {
+        SyntaxErrorKind::Lex(LexErrorKind::LargeCharacterLiteral) => {
+            Some(Difference::LargeCharacterLiteral)
+        }
         SyntaxErrorKind::Invalid(Rule::ModifiersAlone) => Some(Difference::ModifiersAlone),
         SyntaxErrorKind::Invalid(Rule::MemberOfNoClass) => Some(Difference::MemberOfNoClass),
         SyntaxErrorKind::Invalid(Rule::ArgumentsOfAnArray) => Some(Difference::ArgumentsOfAnArray),
         SyntaxErrorKind::Invalid(Rule::ReceiverWithoutThis) => {
             Some(Difference::ReceiverWithoutThis)
         }
+        SyntaxErrorKind::Invalid(Rule::TypeArgumentsWithoutCall) => {
+            Some(Difference::TypeArgumentsWithoutCall)
+        }
+        SyntaxErrorKind::Invalid(Rule::AnnotatedIndex) => Some(Difference::AnnotatedIndex),
+        SyntaxErrorKind::Invalid(Rule::TypeArgumentsBeforeEquals) => {
+            Some(Difference::CloserWithAnEquals)
+        }
+        SyntaxErrorKind::Invalid(Rule::OperatorAfterTypeTest) => {
+            Some(Difference::OperatorAfterTypeTest)
+        }
         SyntaxErrorKind::NeedsVersion { construct, .. } => match construct {
+            Construct::InferredAnonymousClass => Some(Difference::InferredAnonymousClass),
+            Construct::StatementBeforeConstructorCall => {
+                Some(Difference::StatementBeforeConstructorCall)
+            }
             Construct::PrivateInterfaceMethod => Some(Difference::PrivateInterfaceMethod),
             Construct::StaticMemberOfInnerClass => Some(Difference::StaticMemberOfInnerClass),
             Construct::LocalEnum => Some(Difference::LocalEnum),
@@ -184,7 +271,14 @@ fn compare_listed(
     answer: &Answer<'_>,
     applied: &mut Vec<Difference>,
 ) -> Result<(), String> {
-    if !tree.has_errors() {
+    // javac has the operands in another order there.
+    let is_like_javacs = !applied.iter().any(|difference| {
+        matches!(
+            difference,
+            Difference::OperatorAfterTypeTest | Difference::CloserWithAnEquals
+        )
+    });
+    if !tree.has_errors() && is_like_javacs {
         return compare_accepted(text, tree, answer, applied);
     }
     let lexed = lex(text, answer.version);

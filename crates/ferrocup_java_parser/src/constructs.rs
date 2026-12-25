@@ -17,6 +17,8 @@ pub enum Construct {
     PrivateInterfaceMethod,
     /// A resource of `try` that names a variable (JLS 14.20.3, JEP 213).
     ResourceThatIsAVariable,
+    /// `<>` in the creation of an object of an anonymous class (JEP 213).
+    InferredAnonymousClass,
     /// `case a -> b;` in a `switch` (JLS 14.11.1, JEP 361).
     SwitchRule,
     /// `case a, b` in a `switch` (JLS 14.11.1, JEP 361).
@@ -36,6 +38,8 @@ pub enum Construct {
     UnnamedVariable,
     /// `import module a;` (JLS 7.5.5, JEP 511).
     ModuleImport,
+    /// A statement before the call of another constructor in a constructor (JEP 513).
+    StatementBeforeConstructorCall,
 }
 
 impl Construct {
@@ -45,6 +49,7 @@ impl Construct {
         Self::SpaceEscape,
         Self::PrivateInterfaceMethod,
         Self::ResourceThatIsAVariable,
+        Self::InferredAnonymousClass,
         Self::SwitchRule,
         Self::SeveralConstants,
         Self::Record,
@@ -54,13 +59,16 @@ impl Construct {
         Self::SealedClass,
         Self::UnnamedVariable,
         Self::ModuleImport,
+        Self::StatementBeforeConstructorCall,
     ];
 
     /// The first Java version that has it and not only as a preview feature.
     pub const fn first_version(self) -> JavaVersion {
         match self {
             Self::TextBlock | Self::SpaceEscape => JavaVersion::JAVA_15,
-            Self::PrivateInterfaceMethod | Self::ResourceThatIsAVariable => JavaVersion::JAVA_9,
+            Self::PrivateInterfaceMethod
+            | Self::ResourceThatIsAVariable
+            | Self::InferredAnonymousClass => JavaVersion::JAVA_9,
             Self::SwitchRule | Self::SeveralConstants => JavaVersion::JAVA_14,
             Self::Record
             | Self::StaticMemberOfInnerClass
@@ -68,7 +76,7 @@ impl Construct {
             | Self::LocalInterface => JavaVersion::JAVA_16,
             Self::SealedClass => JavaVersion::JAVA_17,
             Self::UnnamedVariable => JavaVersion::JAVA_22,
-            Self::ModuleImport => JavaVersion::JAVA_25,
+            Self::ModuleImport | Self::StatementBeforeConstructorCall => JavaVersion::JAVA_25,
         }
     }
 }
@@ -91,6 +99,10 @@ impl fmt::Display for Construct {
             Self::StaticMemberOfInnerClass => f.write_str("a static member of an inner class"),
             Self::Record => f.write_str("a record"),
             Self::ResourceThatIsAVariable => f.write_str("a resource that names a variable"),
+            Self::InferredAnonymousClass => f.write_str("`<>` with an anonymous class"),
+            Self::StatementBeforeConstructorCall => {
+                f.write_str("a statement before `this(...)` or `super(...)`")
+            }
             Self::SwitchRule => f.write_str("`->` in a `switch`"),
             Self::SeveralConstants => f.write_str("a `case` with several constants"),
             Self::LocalEnum => f.write_str("an enum in a block"),

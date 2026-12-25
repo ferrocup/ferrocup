@@ -1,0 +1,1 @@
+class A { char a = '😀'; }

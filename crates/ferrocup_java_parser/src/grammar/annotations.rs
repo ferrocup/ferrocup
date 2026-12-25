@@ -2,7 +2,7 @@
 
 use ferrocup_java_syntax::SyntaxKind;
 
-use super::expressions::{at_expression, expression};
+use super::expressions::{at_expression, conditional_expression};
 use super::{Items, bracketed, name, name_part};
 use crate::errors::Expected;
 use crate::parser::Parser;
@@ -88,7 +88,7 @@ pub(crate) fn at_element_value(parser: &Parser) -> bool {
     parser.at(SyntaxKind::LBrace) || at_annotation(parser, 0) || at_expression(parser)
 }
 
-/// An expression, an annotation, or several of them in braces (JLS 9.7.1).
+/// An expression that assigns nothing, an annotation, or several of them in braces (JLS 9.7.1).
 pub(crate) fn element_value(parser: &mut Parser) {
     if parser.at(SyntaxKind::LBrace) {
         let node = parser.start();
@@ -107,6 +107,6 @@ pub(crate) fn element_value(parser: &mut Parser) {
     } else if at_annotation(parser, 0) {
         annotation(parser);
     } else {
-        expression(parser);
+        conditional_expression(parser);
     }
 }

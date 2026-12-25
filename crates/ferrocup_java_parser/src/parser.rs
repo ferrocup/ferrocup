@@ -18,7 +18,7 @@ use ferrocup_text::{Offset, SourceText, TextRange};
 
 use crate::errors::{Expected, Found, Rule, SyntaxError, SyntaxErrorKind};
 use crate::events::Event;
-use crate::tokens::Tokens;
+use crate::tokens::{Commas, Tokens};
 use crate::{Construct, NESTING_LIMIT};
 
 pub(crate) struct Parser {
@@ -143,10 +143,14 @@ impl Parser {
         self.previous == Some(kind)
     }
 
+    /// Whether the last token that was read has a kind, and nothing is between it and the next one.
+    pub(crate) fn is_joined_to(&self, kind: SyntaxKind) -> bool {
+        self.is_after(kind) && self.previous_end == self.range().start()
+    }
+
     /// The name that the next token spells, for comparing it with another.
     pub(crate) fn name(&self) -> String {
-        let written = self.text.as_str().get(self.range().to_usize());
-        name_text(written.unwrap_or_default(), self.version).into_owned()
+        name_text(self.written(), self.version).into_owned()
     }
 
     /// How many tokens were read.
@@ -167,6 +171,22 @@ impl Parser {
     /// Where the next token is.
     pub(crate) fn range(&self) -> TextRange {
         self.tokens.range()
+    }
+
+    /// The text of the next token.
+    pub(crate) fn written(&self) -> &str {
+        let written = self.text.as_str().get(self.range().to_usize());
+        written.unwrap_or_default()
+    }
+
+    /// Which commas are in the parentheses that a token opens.
+    pub(crate) fn commas(&self, ahead: usize) -> Commas {
+        self.tokens.commas(ahead)
+    }
+
+    /// Whether nothing is between a token and the one after it.
+    pub(crate) fn is_joined(&self, ahead: usize) -> bool {
+        self.tokens.is_joined(ahead)
     }
 
     // Reading.

@@ -71,6 +71,30 @@ const NESTED: &[[&str; 5]] = &[
     ],
     ["class A { { ", "class B { { ", "", "} }", " } }"],
     ["class A { { ", "@B class B { { ", "", "} }", " } }"],
+    ["class A { int a = ", "(", "b", ")", "; }"],
+    ["class A { int a = ", "- ", "b", "", "; }"],
+    ["class A { int a = ", "(A) ", "b", "", "; }"],
+    ["class A { int a = ", "(A & B) ", "b", "", "; }"],
+    ["class A { int a = ", "b(", "", ")", "; }"],
+    ["class A { int a = ", "b.c(", "", ")", "; }"],
+    ["class A { int a = ", "super.c(", "", ")", "; }"],
+    ["class A { int a = ", "b[", "1", "]", "; }"],
+    ["class A { int a = ", "b = ", "c", "", "; }"],
+    ["class A { int a = ", "b ? c : ", "d", "", "; }"],
+    ["class A { int a = ", "b ? ", "c", " : d", "; }"],
+    ["class A { int a = ", "b + (", "c", ")", "; }"],
+    ["class A { int a = ", "", "b", " instanceof B", "; }"],
+    ["class A { int a = ", "new A(", "", ")", "; }"],
+    ["class A { int a = ", "b.new A(", "", ")", "; }"],
+    ["class A { int a = ", "new A[", "1", "]", "; }"],
+    [
+        "class A { int a = ",
+        "new A() { int a = ",
+        "1",
+        "; }",
+        "; }",
+    ],
+    ["class A { int a = new int[] ", "{", "", "}", "; }"],
 ];
 
 /// Code that is long and not nested: what is before it, what is repeated, and what is after it.
@@ -107,6 +131,16 @@ const LONG: &[[&str; 3]] = &[
     ["class A { { try (a", "; A b = c", ") {} } }"],
     ["class A { { int a", ", b = 1", "; } }"],
     ["class A { { a", ".b", " c; } }"],
+    ["class A { int a = b", " + c", "; }"],
+    ["class A { int a = b", " >> c", "; }"],
+    ["class A { int a = b", ".c(d)", "; }"],
+    ["class A { int a = b", "[1]", "; }"],
+    ["class A { int a = b", ".c[1].new D()", "; }"],
+    ["class A { int a = b", "++", "; }"],
+    ["class A { int a = b(1", ", c", "); }"],
+    ["class A { int a = new int[1]", "[1]", "; }"],
+    ["class A { int a = int[]", "[]", ".class; }"],
+    ["class A { A() { this(); ", "a(); ", " } }"],
 ];
 
 #[test]

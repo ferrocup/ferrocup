@@ -9,6 +9,7 @@
     reason = "expect-test writes a snapshot like this"
 )]
 
+mod expressions;
 mod members;
 mod statements;
 mod type_declarations;
@@ -460,6 +461,8 @@ fn uses(construct: Construct) -> &'static str {
         // At Java 8 it is a name.
         Construct::UnnamedVariable => "class A { { int _ = 1; } }",
         Construct::ModuleImport => "import module a;",
+        Construct::InferredAnonymousClass => "class A { B<C> a = new B<>() {}; }",
+        Construct::StatementBeforeConstructorCall => "class A { A() { int a; this(1); } }",
     }
 }
 

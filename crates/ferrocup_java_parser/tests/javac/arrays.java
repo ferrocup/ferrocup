@@ -1,0 +1,27 @@
+class A {
+    Object[] a = {
+        new int[1],
+        new int[1][2],
+        new int[1][],
+        new int[1][2][][],
+        new int[] {},
+        new int[] {1, 2, },
+        new int[] {,},
+        new int[][] {{1}, {}, b},
+        new B[1],
+        new B.C[1],
+        new B<C>[1],
+        new B<?>[] {},
+        new @D int[1],
+        new @D B @E [1] @F [],
+        new int @E [1] @F [2] @G [],
+        new int @E [] {},
+        new int @E [] @F [] {},
+        new int[1].b,
+        new int[1][0].b,
+        new int[] {1}[0],
+        new int[] {1}.b,
+        new var[1],
+        new record[1],
+    };
+}

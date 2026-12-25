@@ -25,9 +25,9 @@ use libfuzzer_sys::fuzz_target;
 
 const _: () = assert!(DEEP > NESTING_LIMIT);
 
-/// The most looks at a token that the parser may take for each token of a file. The first runs of this
-/// target saw 11 at most, in a file of three tokens.
-const LOOKS_PER_TOKEN: u64 = 20;
+/// The most looks at a token that the parser may take for each token of a file. Runs of this target saw
+/// 21 at most, in the four tokens `@::interface@`. A file of a thousand of those takes 19 for each.
+const LOOKS_PER_TOKEN: u64 = 40;
 
 fuzz_target!(|data: &[u8]| {
     let Some((&first, rest)) = data.split_first() else {

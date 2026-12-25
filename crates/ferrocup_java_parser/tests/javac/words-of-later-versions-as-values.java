@@ -1,0 +1,1 @@
+class A { { record = 1; record(1); record.b(); sealed(); var(); var = 1; permits(1); yield = 1; yield += 2; yield.a(); yield[1] = 2; yield++; yield--; b = yield; b.yield(1); b.<C>yield(1); this.yield(); b = yield + 1; } }

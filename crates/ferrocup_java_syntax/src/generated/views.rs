@@ -2893,6 +2893,858 @@ impl<'t> LiteralExpr<'t> {
     }
 }
 
+/// `this` (JLS 15.8.3). `a.this` is a chain.
+///
+/// ```text
+/// ThisExpr = 'this'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ThisExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ThisExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ThisExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+/// `super`, which stands only where a chain starts (JLS 15.11.2).
+///
+/// ```text
+/// SuperExpr = 'super'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SuperExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for SuperExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::SuperExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+/// `(a)` (JLS 15.8.5).
+///
+/// ```text
+/// ParenExpr = '(' Expr ')'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ParenExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ParenExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ParenExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ParenExpr<'t> {
+    /// The [`Expr`] of the role `expr`.
+    pub fn expr(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `int[].class` (JLS 15.8.2).
+///
+/// ```text
+/// ClassLiteralExpr = named:Type '.' 'class'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ClassLiteralExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ClassLiteralExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ClassLiteralExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ClassLiteralExpr<'t> {
+    /// The [`Type`] of the role `named`.
+    pub fn named(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `a(1)`, a call with nothing before the name (JLS 15.12). After a `.` it is a `CallStep`.
+///
+/// ```text
+/// CallExpr = name:NamePart Arguments
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CallExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for CallExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::CallExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> CallExpr<'t> {
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`Arguments`] of the role `arguments`.
+    pub fn arguments(self) -> Option<Arguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `this(a)` or `<A>super(b)` (JLS 8.8.7.1). After a `.` it is a `ConstructorCallStep`. javac's parser
+/// takes one wherever an expression is.
+///
+/// ```text
+/// ConstructorCallExpr = TypeArguments? keyword:ConstructorKeyword Arguments
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ConstructorCallExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ConstructorCallExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ConstructorCallExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ConstructorCallExpr<'t> {
+    /// The [`TypeArguments`] of the role `type_arguments`.
+    pub fn type_arguments(self) -> Option<TypeArguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `keyword`: `this`, `super`.
+    pub fn keyword(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::CONSTRUCTOR_KEYWORD, None, &[]).next()
+    }
+
+    /// The [`Arguments`] of the role `arguments`.
+    pub fn arguments(self) -> Option<Arguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `new <A>B<C>(d) {}` (JLS 15.9). The type may have an empty list of type arguments.
+///
+/// ```text
+/// NewExpr = 'new' TypeArguments? created:ClassType Arguments ClassBody?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NewExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for NewExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::NewExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> NewExpr<'t> {
+    /// The [`TypeArguments`] of the role `type_arguments`.
+    pub fn type_arguments(self) -> Option<TypeArguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ClassType`] of the role `created`.
+    pub fn created(self) -> Option<ClassType<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Arguments`] of the role `arguments`.
+    pub fn arguments(self) -> Option<Arguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ClassBody`] of the role `class_body`.
+    pub fn class_body(self) -> Option<ClassBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `new int[1][]` or `new int[][] {{1}}` (JLS 15.10.1). The brackets are not part of the type.
+///
+/// ```text
+/// ArrayCreationExpr = 'new' element:Type DimensionExpr* Dimension* ArrayInitializer?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ArrayCreationExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ArrayCreationExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ArrayCreationExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ArrayCreationExpr<'t> {
+    /// The [`Type`] of the role `element`.
+    pub fn element(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`DimensionExpr`] of the role `dimension_exprs`.
+    pub fn dimension_exprs(self) -> TypedNodes<'t, DimensionExpr<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// Each [`Dimension`] of the role `dimensions`.
+    pub fn dimensions(self) -> TypedNodes<'t, Dimension<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The [`ArrayInitializer`] of the role `array_initializer`.
+    pub fn array_initializer(self) -> Option<ArrayInitializer<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `[1]` with a length in it (JLS 15.10.1).
+///
+/// ```text
+/// DimensionExpr = Annotation* '[' length:Expr ']'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DimensionExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for DimensionExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::DimensionExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> DimensionExpr<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The [`Expr`] of the role `length`.
+    pub fn length(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `a.b(c)[1].d++`: what it starts with, and each selection, call, array access or postfix operator
+/// after it (JLS 15.8 to 15.14). However long it is, it is one node.
+///
+/// ```text
+/// ChainExpr = start:ChainStart steps:ChainStep+
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ChainExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ChainExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ChainExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ChainExpr<'t> {
+    /// The [`ChainStart`] of the role `start`.
+    pub fn start(self) -> Option<ChainStart<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`ChainStep`] of the role `steps`.
+    pub fn steps(self) -> TypedNodes<'t, ChainStep<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `.a`: a field, or a part of a name that syntax cannot classify (JLS 6.5 and 15.11).
+///
+/// ```text
+/// FieldStep = '.' name:NamePart
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FieldStep<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for FieldStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::FieldStep
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> FieldStep<'t> {
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+}
+
+/// `.<A>b(c)` (JLS 15.12).
+///
+/// ```text
+/// CallStep = '.' TypeArguments? name:NamePart Arguments
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CallStep<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for CallStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::CallStep
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> CallStep<'t> {
+    /// The [`TypeArguments`] of the role `type_arguments`.
+    pub fn type_arguments(self) -> Option<TypeArguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`Arguments`] of the role `arguments`.
+    pub fn arguments(self) -> Option<Arguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `[a]` (JLS 15.10.3).
+///
+/// ```text
+/// IndexStep = '[' index:Expr ']'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct IndexStep<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for IndexStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::IndexStep
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> IndexStep<'t> {
+    /// The [`Expr`] of the role `index`.
+    pub fn index(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `.new A(b)`, where an object of an inner class is created in another object (JLS 15.9).
+///
+/// ```text
+/// NewStep = '.' NewExpr
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NewStep<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for NewStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::NewStep
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> NewStep<'t> {
+    /// The [`NewExpr`] of the role `new_expr`.
+    pub fn new_expr(self) -> Option<NewExpr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `.this` after the name of a class (JLS 15.8.4).
+///
+/// ```text
+/// ThisStep = '.' 'this'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ThisStep<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ThisStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ThisStep
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+/// `.super` after the name of a class (JLS 15.11.2 and 15.12). Another step comes after it.
+///
+/// ```text
+/// SuperStep = '.' 'super'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SuperStep<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for SuperStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::SuperStep
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+/// `.<A>super(b)` after the object that holds the new one (JLS 8.8.7.1).
+///
+/// ```text
+/// ConstructorCallStep = '.' TypeArguments? 'super' Arguments
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ConstructorCallStep<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ConstructorCallStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ConstructorCallStep
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ConstructorCallStep<'t> {
+    /// The [`TypeArguments`] of the role `type_arguments`.
+    pub fn type_arguments(self) -> Option<TypeArguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Arguments`] of the role `arguments`.
+    pub fn arguments(self) -> Option<Arguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `++` or `--` after what it changes (JLS 15.14).
+///
+/// ```text
+/// PostfixStep = operator:StepOperator
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PostfixStep<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for PostfixStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::PostfixStep
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> PostfixStep<'t> {
+    /// The token of the role `operator`: `++`, `--`.
+    pub fn operator(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::STEP_OPERATOR, None, &[]).next()
+    }
+}
+
+/// `-a` (JLS 15.15).
+///
+/// ```text
+/// PrefixExpr = operator:PrefixOperator operand:Expr
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PrefixExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for PrefixExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::PrefixExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> PrefixExpr<'t> {
+    /// The token of the role `operator`: `++`, `--`, `+`, `-`, `!`, `~`.
+    pub fn operator(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::PREFIX_OPERATOR, None, &[]).next()
+    }
+
+    /// The [`Expr`] of the role `operand`.
+    pub fn operand(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `(int) a` or `(A & B) c` (JLS 15.16).
+///
+/// ```text
+/// CastExpr = '(' target:CastType ')' operand:Expr
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CastExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for CastExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::CastExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> CastExpr<'t> {
+    /// The [`CastType`] of the role `target`.
+    pub fn target(self) -> Option<CastType<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Expr`] of the role `operand`.
+    pub fn operand(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `A & B` in a cast (JLS 15.16).
+///
+/// ```text
+/// IntersectionType = types:Type ('&' types:Type)+
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct IntersectionType<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for IntersectionType<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::IntersectionType
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> IntersectionType<'t> {
+    /// Each [`Type`] of the role `types`.
+    pub fn types(self) -> TypedNodes<'t, Type<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `a + b - c`: a run of operators of one precedence (JLS 15.17 to 15.24).
+///
+/// ```text
+/// BinaryExpr = operands:Expr (operators:BinaryOperator+ operands:Expr)+
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BinaryExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for BinaryExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::BinaryExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> BinaryExpr<'t> {
+    /// Each [`Expr`] of the role `operands`.
+    pub fn operands(self) -> TypedNodes<'t, Expr<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// Each token of the role `operators`: `||`, `&&`, `|`, `^`, `&`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `<<`, `+`, `-`, `*`, `/`, `%`.
+    pub fn operators(self) -> TypedTokens<'t> {
+        ast::tokens(self.0, token_sets::BINARY_OPERATOR, None, &[])
+    }
+}
+
+/// `a instanceof B` (JLS 15.20.2).
+///
+/// ```text
+/// InstanceofExpr = value:Expr 'instanceof' tested:Type
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct InstanceofExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for InstanceofExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::InstanceofExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> InstanceofExpr<'t> {
+    /// The [`Expr`] of the role `value`.
+    pub fn value(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Type`] of the role `tested`.
+    pub fn tested(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `a ? b : c` (JLS 15.25).
+///
+/// ```text
+/// ConditionalExpr = condition:Expr '?' when_true:Expr ':' when_false:Expr
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ConditionalExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ConditionalExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ConditionalExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ConditionalExpr<'t> {
+    /// The [`Expr`] of the role `condition`.
+    pub fn condition(self) -> Option<Expr<'t>> {
+        ast::nodes(
+            self.0,
+            None,
+            &[Anchor {
+                kinds: const { TokenSet::new(&[SyntaxKind::Question]) },
+                nth: 0,
+            }],
+        )
+        .next()
+    }
+
+    /// The [`Expr`] of the role `when_true`.
+    pub fn when_true(self) -> Option<Expr<'t>> {
+        ast::nodes(
+            self.0,
+            Some(Anchor {
+                kinds: const { TokenSet::new(&[SyntaxKind::Question]) },
+                nth: 0,
+            }),
+            &[Anchor {
+                kinds: const { TokenSet::new(&[SyntaxKind::Colon]) },
+                nth: 0,
+            }],
+        )
+        .next()
+    }
+
+    /// The [`Expr`] of the role `when_false`.
+    pub fn when_false(self) -> Option<Expr<'t>> {
+        ast::nodes(
+            self.0,
+            Some(Anchor {
+                kinds: const { TokenSet::new(&[SyntaxKind::Colon]) },
+                nth: 0,
+            }),
+            &[],
+        )
+        .next()
+    }
+}
+
+/// `a = b` (JLS 15.26). javac's parser takes any expression before the operator.
+///
+/// ```text
+/// AssignExpr = target:Expr operators:AssignmentOperator+ value:Expr
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct AssignExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for AssignExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::AssignExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> AssignExpr<'t> {
+    /// The [`Expr`] of the role `target`.
+    pub fn target(self) -> Option<Expr<'t>> {
+        ast::nodes(
+            self.0,
+            None,
+            &[Anchor {
+                kinds: token_sets::ASSIGNMENT_OPERATOR,
+                nth: 0,
+            }],
+        )
+        .next()
+    }
+
+    /// Each token of the role `operators`: `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>`, `>=`.
+    pub fn operators(self) -> TypedTokens<'t> {
+        ast::tokens(self.0, token_sets::ASSIGNMENT_OPERATOR, None, &[])
+    }
+
+    /// The [`Expr`] of the role `value`.
+    pub fn value(self) -> Option<Expr<'t>> {
+        ast::nodes(
+            self.0,
+            Some(Anchor {
+                kinds: token_sets::ASSIGNMENT_OPERATOR,
+                nth: 0,
+            }),
+            &[],
+        )
+        .next()
+    }
+}
+
 /// Tokens that the parser could not place, and nodes that were finished before the mistake.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Error<'t>(SyntaxNode<'t>);
@@ -3027,7 +3879,23 @@ impl<'t> TypedNode<'t> for VariableInitializer<'t> {
     fn can_cast(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            SyntaxKind::NameExpr | SyntaxKind::LiteralExpr | SyntaxKind::ArrayInitializer
+            SyntaxKind::NameExpr
+                | SyntaxKind::LiteralExpr
+                | SyntaxKind::ThisExpr
+                | SyntaxKind::ParenExpr
+                | SyntaxKind::ClassLiteralExpr
+                | SyntaxKind::CallExpr
+                | SyntaxKind::ConstructorCallExpr
+                | SyntaxKind::NewExpr
+                | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::ChainExpr
+                | SyntaxKind::PrefixExpr
+                | SyntaxKind::CastExpr
+                | SyntaxKind::BinaryExpr
+                | SyntaxKind::InstanceofExpr
+                | SyntaxKind::ConditionalExpr
+                | SyntaxKind::AssignExpr
+                | SyntaxKind::ArrayInitializer
         )
     }
 
@@ -3247,7 +4115,23 @@ impl<'t> TypedNode<'t> for Resource<'t> {
     fn can_cast(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            SyntaxKind::LocalVariableDecl | SyntaxKind::NameExpr | SyntaxKind::LiteralExpr
+            SyntaxKind::LocalVariableDecl
+                | SyntaxKind::NameExpr
+                | SyntaxKind::LiteralExpr
+                | SyntaxKind::ThisExpr
+                | SyntaxKind::ParenExpr
+                | SyntaxKind::ClassLiteralExpr
+                | SyntaxKind::CallExpr
+                | SyntaxKind::ConstructorCallExpr
+                | SyntaxKind::NewExpr
+                | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::ChainExpr
+                | SyntaxKind::PrefixExpr
+                | SyntaxKind::CastExpr
+                | SyntaxKind::BinaryExpr
+                | SyntaxKind::InstanceofExpr
+                | SyntaxKind::ConditionalExpr
+                | SyntaxKind::AssignExpr
         )
     }
 
@@ -3364,6 +4248,20 @@ impl<'t> TypedNode<'t> for AnnotationArgument<'t> {
             SyntaxKind::ElementPair
                 | SyntaxKind::NameExpr
                 | SyntaxKind::LiteralExpr
+                | SyntaxKind::ThisExpr
+                | SyntaxKind::ParenExpr
+                | SyntaxKind::ClassLiteralExpr
+                | SyntaxKind::CallExpr
+                | SyntaxKind::ConstructorCallExpr
+                | SyntaxKind::NewExpr
+                | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::ChainExpr
+                | SyntaxKind::PrefixExpr
+                | SyntaxKind::CastExpr
+                | SyntaxKind::BinaryExpr
+                | SyntaxKind::InstanceofExpr
+                | SyntaxKind::ConditionalExpr
+                | SyntaxKind::AssignExpr
                 | SyntaxKind::Annotation
                 | SyntaxKind::ElementArray
         )
@@ -3400,6 +4298,20 @@ impl<'t> TypedNode<'t> for ElementValue<'t> {
             kind,
             SyntaxKind::NameExpr
                 | SyntaxKind::LiteralExpr
+                | SyntaxKind::ThisExpr
+                | SyntaxKind::ParenExpr
+                | SyntaxKind::ClassLiteralExpr
+                | SyntaxKind::CallExpr
+                | SyntaxKind::ConstructorCallExpr
+                | SyntaxKind::NewExpr
+                | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::ChainExpr
+                | SyntaxKind::PrefixExpr
+                | SyntaxKind::CastExpr
+                | SyntaxKind::BinaryExpr
+                | SyntaxKind::InstanceofExpr
+                | SyntaxKind::ConditionalExpr
+                | SyntaxKind::AssignExpr
                 | SyntaxKind::Annotation
                 | SyntaxKind::ElementArray
         )
@@ -3428,23 +4340,242 @@ pub enum Expr<'t> {
     NameExpr(NameExpr<'t>),
     /// [`LiteralExpr`]
     LiteralExpr(LiteralExpr<'t>),
+    /// [`ThisExpr`]
+    ThisExpr(ThisExpr<'t>),
+    /// [`ParenExpr`]
+    ParenExpr(ParenExpr<'t>),
+    /// [`ClassLiteralExpr`]
+    ClassLiteralExpr(ClassLiteralExpr<'t>),
+    /// [`CallExpr`]
+    CallExpr(CallExpr<'t>),
+    /// [`ConstructorCallExpr`]
+    ConstructorCallExpr(ConstructorCallExpr<'t>),
+    /// [`NewExpr`]
+    NewExpr(NewExpr<'t>),
+    /// [`ArrayCreationExpr`]
+    ArrayCreationExpr(ArrayCreationExpr<'t>),
+    /// [`ChainExpr`]
+    ChainExpr(ChainExpr<'t>),
+    /// [`PrefixExpr`]
+    PrefixExpr(PrefixExpr<'t>),
+    /// [`CastExpr`]
+    CastExpr(CastExpr<'t>),
+    /// [`BinaryExpr`]
+    BinaryExpr(BinaryExpr<'t>),
+    /// [`InstanceofExpr`]
+    InstanceofExpr(InstanceofExpr<'t>),
+    /// [`ConditionalExpr`]
+    ConditionalExpr(ConditionalExpr<'t>),
+    /// [`AssignExpr`]
+    AssignExpr(AssignExpr<'t>),
 }
 
 impl<'t> TypedNode<'t> for Expr<'t> {
     fn can_cast(kind: SyntaxKind) -> bool {
-        matches!(kind, SyntaxKind::NameExpr | SyntaxKind::LiteralExpr)
+        matches!(
+            kind,
+            SyntaxKind::NameExpr
+                | SyntaxKind::LiteralExpr
+                | SyntaxKind::ThisExpr
+                | SyntaxKind::ParenExpr
+                | SyntaxKind::ClassLiteralExpr
+                | SyntaxKind::CallExpr
+                | SyntaxKind::ConstructorCallExpr
+                | SyntaxKind::NewExpr
+                | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::ChainExpr
+                | SyntaxKind::PrefixExpr
+                | SyntaxKind::CastExpr
+                | SyntaxKind::BinaryExpr
+                | SyntaxKind::InstanceofExpr
+                | SyntaxKind::ConditionalExpr
+                | SyntaxKind::AssignExpr
+        )
     }
 
     fn cast(node: SyntaxNode<'t>) -> Option<Self> {
         NameExpr::cast(node)
             .map(Self::NameExpr)
             .or_else(|| LiteralExpr::cast(node).map(Self::LiteralExpr))
+            .or_else(|| ThisExpr::cast(node).map(Self::ThisExpr))
+            .or_else(|| ParenExpr::cast(node).map(Self::ParenExpr))
+            .or_else(|| ClassLiteralExpr::cast(node).map(Self::ClassLiteralExpr))
+            .or_else(|| CallExpr::cast(node).map(Self::CallExpr))
+            .or_else(|| ConstructorCallExpr::cast(node).map(Self::ConstructorCallExpr))
+            .or_else(|| NewExpr::cast(node).map(Self::NewExpr))
+            .or_else(|| ArrayCreationExpr::cast(node).map(Self::ArrayCreationExpr))
+            .or_else(|| ChainExpr::cast(node).map(Self::ChainExpr))
+            .or_else(|| PrefixExpr::cast(node).map(Self::PrefixExpr))
+            .or_else(|| CastExpr::cast(node).map(Self::CastExpr))
+            .or_else(|| BinaryExpr::cast(node).map(Self::BinaryExpr))
+            .or_else(|| InstanceofExpr::cast(node).map(Self::InstanceofExpr))
+            .or_else(|| ConditionalExpr::cast(node).map(Self::ConditionalExpr))
+            .or_else(|| AssignExpr::cast(node).map(Self::AssignExpr))
     }
 
     fn syntax(self) -> SyntaxNode<'t> {
         match self {
             Self::NameExpr(view) => view.syntax(),
             Self::LiteralExpr(view) => view.syntax(),
+            Self::ThisExpr(view) => view.syntax(),
+            Self::ParenExpr(view) => view.syntax(),
+            Self::ClassLiteralExpr(view) => view.syntax(),
+            Self::CallExpr(view) => view.syntax(),
+            Self::ConstructorCallExpr(view) => view.syntax(),
+            Self::NewExpr(view) => view.syntax(),
+            Self::ArrayCreationExpr(view) => view.syntax(),
+            Self::ChainExpr(view) => view.syntax(),
+            Self::PrefixExpr(view) => view.syntax(),
+            Self::CastExpr(view) => view.syntax(),
+            Self::BinaryExpr(view) => view.syntax(),
+            Self::InstanceofExpr(view) => view.syntax(),
+            Self::ConditionalExpr(view) => view.syntax(),
+            Self::AssignExpr(view) => view.syntax(),
+        }
+    }
+}
+
+/// What a chain starts with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ChainStart<'t> {
+    /// [`Expr`]
+    Expr(Expr<'t>),
+    /// [`SuperExpr`]
+    SuperExpr(SuperExpr<'t>),
+}
+
+impl<'t> TypedNode<'t> for ChainStart<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::NameExpr
+                | SyntaxKind::LiteralExpr
+                | SyntaxKind::ThisExpr
+                | SyntaxKind::ParenExpr
+                | SyntaxKind::ClassLiteralExpr
+                | SyntaxKind::CallExpr
+                | SyntaxKind::ConstructorCallExpr
+                | SyntaxKind::NewExpr
+                | SyntaxKind::ArrayCreationExpr
+                | SyntaxKind::ChainExpr
+                | SyntaxKind::PrefixExpr
+                | SyntaxKind::CastExpr
+                | SyntaxKind::BinaryExpr
+                | SyntaxKind::InstanceofExpr
+                | SyntaxKind::ConditionalExpr
+                | SyntaxKind::AssignExpr
+                | SyntaxKind::SuperExpr
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Expr::cast(node)
+            .map(Self::Expr)
+            .or_else(|| SuperExpr::cast(node).map(Self::SuperExpr))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Expr(view) => view.syntax(),
+            Self::SuperExpr(view) => view.syntax(),
+        }
+    }
+}
+
+/// A part of a chain, after what it starts with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ChainStep<'t> {
+    /// [`FieldStep`]
+    FieldStep(FieldStep<'t>),
+    /// [`CallStep`]
+    CallStep(CallStep<'t>),
+    /// [`IndexStep`]
+    IndexStep(IndexStep<'t>),
+    /// [`NewStep`]
+    NewStep(NewStep<'t>),
+    /// [`ThisStep`]
+    ThisStep(ThisStep<'t>),
+    /// [`SuperStep`]
+    SuperStep(SuperStep<'t>),
+    /// [`ConstructorCallStep`]
+    ConstructorCallStep(ConstructorCallStep<'t>),
+    /// [`PostfixStep`]
+    PostfixStep(PostfixStep<'t>),
+}
+
+impl<'t> TypedNode<'t> for ChainStep<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::FieldStep
+                | SyntaxKind::CallStep
+                | SyntaxKind::IndexStep
+                | SyntaxKind::NewStep
+                | SyntaxKind::ThisStep
+                | SyntaxKind::SuperStep
+                | SyntaxKind::ConstructorCallStep
+                | SyntaxKind::PostfixStep
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        FieldStep::cast(node)
+            .map(Self::FieldStep)
+            .or_else(|| CallStep::cast(node).map(Self::CallStep))
+            .or_else(|| IndexStep::cast(node).map(Self::IndexStep))
+            .or_else(|| NewStep::cast(node).map(Self::NewStep))
+            .or_else(|| ThisStep::cast(node).map(Self::ThisStep))
+            .or_else(|| SuperStep::cast(node).map(Self::SuperStep))
+            .or_else(|| ConstructorCallStep::cast(node).map(Self::ConstructorCallStep))
+            .or_else(|| PostfixStep::cast(node).map(Self::PostfixStep))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::FieldStep(view) => view.syntax(),
+            Self::CallStep(view) => view.syntax(),
+            Self::IndexStep(view) => view.syntax(),
+            Self::NewStep(view) => view.syntax(),
+            Self::ThisStep(view) => view.syntax(),
+            Self::SuperStep(view) => view.syntax(),
+            Self::ConstructorCallStep(view) => view.syntax(),
+            Self::PostfixStep(view) => view.syntax(),
+        }
+    }
+}
+
+/// What a cast is to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CastType<'t> {
+    /// [`Type`]
+    Type(Type<'t>),
+    /// [`IntersectionType`]
+    IntersectionType(IntersectionType<'t>),
+}
+
+impl<'t> TypedNode<'t> for CastType<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::PrimitiveType
+                | SyntaxKind::VoidType
+                | SyntaxKind::VarType
+                | SyntaxKind::ClassType
+                | SyntaxKind::ArrayType
+                | SyntaxKind::IntersectionType
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Type::cast(node)
+            .map(Self::Type)
+            .or_else(|| IntersectionType::cast(node).map(Self::IntersectionType))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Type(view) => view.syntax(),
+            Self::IntersectionType(view) => view.syntax(),
         }
     }
 }

@@ -174,9 +174,8 @@ pub fn java_text(bytes: &[u8]) -> String {
     text
 }
 
-/// Words and signs that the parser reads, one for each value of the lowest six bits of a byte. What is
-/// left of the values gives the first ones again.
-const WORDS: [&str; 45] = [
+/// Words and signs that the parser reads, one for each value of the lowest six bits of a byte.
+const WORDS: [&str; 64] = [
     "package",
     "import",
     "static",
@@ -222,6 +221,25 @@ const WORDS: [&str; 45] = [
     "/*a*/",
     "//a\n",
     "#",
+    "this",
+    "super",
+    "int",
+    "void",
+    "switch",
+    "case",
+    "default",
+    "yield",
+    "var",
+    "instanceof",
+    "&",
+    "++",
+    "&&",
+    "+=",
+    "final",
+    "for",
+    "while",
+    "try",
+    "do",
 ];
 
 /// How many pairs of brackets a byte that asks for deep code makes. The target checks that it is past
@@ -238,9 +256,7 @@ pub fn java_words(bytes: &[u8]) -> String {
     let mut closers = Vec::new();
     let mut deep = 0;
     for &byte in bytes {
-        let word = WORDS
-            .get(usize::from(byte & 0x3F) % WORDS.len())
-            .unwrap_or(&"");
+        let word = WORDS.get(usize::from(byte & 0x3F)).unwrap_or(&"");
         let closer = match *word {
             "(" => ")",
             "[" => "]",

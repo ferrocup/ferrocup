@@ -196,9 +196,15 @@ fn lone_comma(parser: &mut Parser, expected: Expected) {
 /// Items with commas between them, up to a closing token, which is left to be read. There may be
 /// none.
 fn list(parser: &mut Parser, closer: SyntaxKind, items: &Items) {
-    let end = LIST_END.with(closer);
+    let mut end = LIST_END.with(closer);
+    let mut closers = TokenSet::new(&[]).with(closer);
+    if closer == SyntaxKind::Gt {
+        // What reads the list says that this cannot end it.
+        end = end.with(SyntaxKind::GtEq);
+        closers = closers.with(SyntaxKind::GtEq);
+    }
     let mut progress = Parser::progress();
-    while !parser.at(closer) && progress.goes_on(parser) {
+    while !parser.at_set(closers) && progress.goes_on(parser) {
         if (items.starts)(parser) {
             (items.item)(parser);
         } else if parser.at(SyntaxKind::Comma) {
@@ -206,7 +212,7 @@ fn list(parser: &mut Parser, closer: SyntaxKind, items: &Items) {
         } else {
             parser.skip_until(end.with(SyntaxKind::Comma), items.expected);
         }
-        if parser.at(closer) {
+        if parser.at_set(closers) {
             break;
         }
         if !parser.at(SyntaxKind::Comma) && (items.starts)(parser) {
@@ -217,7 +223,7 @@ fn list(parser: &mut Parser, closer: SyntaxKind, items: &Items) {
         if !parser.eat(SyntaxKind::Comma) {
             break;
         }
-        if parser.at(closer) && !items.may_end_in_comma {
+        if parser.at_set(closers) && !items.may_end_in_comma {
             parser.missing(items.expected);
         }
     }

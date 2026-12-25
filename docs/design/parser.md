@@ -210,15 +210,15 @@ Each row is read as the Java Language Specification's grammar says. Where the gr
 choice, or the choice only shows in code that is wrong, javac is run and its reading is kept as a
 test.
 
-| Place                                              | The choice                                                              | How it is made                                                                                                                                                                                                                                                                                                                                                                       |
-| -------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `(` in an expression                               | A lambda (section 15.27), a cast (15.16), or a parenthesized expression | Jump to the `)`. If `->` follows it, a lambda, but for the `case` row below. Otherwise scan the inside as a type. A primitive type, or a type that no expression could be, is a cast. A type that could also be an expression, such as `(a)` or `(a & b)`, is a cast only if the token after the `)` can start the operand section 15.16 allows there, so `(a) - b` is a subtraction |
-| A name followed by `<` in an expression            | Type arguments or a less-than                                           | Ask the table where the type arguments end. They are type arguments if `::`, `.` or `[` `]` follows, as before a method reference (15.13). Otherwise it is a less-than. After `.`, `::` or `new`, a `<` always starts type arguments (15.12, 15.9)                                                                                                                                   |
-| The start of a statement in a block                | A local variable declaration (14.4) or an expression statement (14.8)   | A modifier or an annotation means a declaration. Otherwise scan the shape of a type. If a name or `_` follows it, a declaration                                                                                                                                                                                                                                                      |
-| `yield` at the start of a statement, from Java 14  | A `yield` statement (14.21) or a name                                   | By the token after it, as the paragraphs below the table say                                                                                                                                                                                                                                                                                                                         |
-| After `case` (14.11.1)                             | A constant, which is an expression, or a pattern (14.30)                | Scan the shape of a type. A name or `_` after it means a type pattern. A `(` after it means a record pattern or a call, told apart by whether the first thing inside is itself a pattern. What the grammar leaves open, such as empty parentheses, is settled by running javac                                                                                                       |
-| `->` in a `case` label or its guard                | The end of the label, or the start of a lambda                          | At the top level of the label or guard, the end. Inside brackets that open within it, a lambda may start                                                                                                                                                                                                                                                                             |
-| A word that is a keyword only in some places (3.9) | The keyword or a name                                                   | A keyword only where the grammar has that keyword and the next tokens confirm it. `non-sealed` is `non`, `-` and `sealed` with nothing between them                                                                                                                                                                                                                                  |
+| Place                                              | The choice                                                              | How it is made                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `(` in an expression                               | A lambda (section 15.27), a cast (15.16), or a parenthesized expression | Jump to the `)`. If `->` follows it, a lambda, but for the `case` row below. Otherwise scan the inside as a type. It is a cast if a type in it ends in `>` or `]`, or if the last one is primitive. Any other type, such as `(a)` or `(a & b)`, is a cast only if the token after the `)` can start the operand section 15.16 allows there, so `(a) - b` is a subtraction |
+| A name followed by `<` in an expression            | Type arguments or a less-than                                           | Ask the table where the type arguments end. They are type arguments if `::`, `.` or `[` `]` follows, as before a method reference (15.13). Otherwise it is a less-than. After `.`, `::` or `new`, a `<` always starts type arguments (15.12, 15.9)                                                                                                                        |
+| The start of a statement in a block                | A local variable declaration (14.4) or an expression statement (14.8)   | A modifier or an annotation means a declaration. Otherwise scan the shape of a type. If a name or `_` follows it, a declaration                                                                                                                                                                                                                                           |
+| `yield` at the start of a statement, from Java 14  | A `yield` statement (14.21) or a name                                   | By the token after it, as the paragraphs below the table say                                                                                                                                                                                                                                                                                                              |
+| After `case` (14.11.1)                             | A constant, which is an expression, or a pattern (14.30)                | Scan the shape of a type. A name or `_` after it means a type pattern. A `(` after it means a record pattern or a call, told apart by whether the first thing inside is itself a pattern. What the grammar leaves open, such as empty parentheses, is settled by running javac                                                                                            |
+| `->` in a `case` label or its guard                | The end of the label, or the start of a lambda                          | At the top level of the label or guard, the end. Inside brackets that open within it, a lambda may start                                                                                                                                                                                                                                                                  |
+| A word that is a keyword only in some places (3.9) | The keyword or a name                                                   | A keyword only where the grammar has that keyword and the next tokens confirm it. `non-sealed` is `non`, `-` and `sealed` with nothing between them                                                                                                                                                                                                                       |
 
 The javac of each version from 14 to 27 was run on `yield` with each token after it. It starts a
 statement before a literal, a name, `+`, `-`, `new`, `switch`, `this` and `super`, and before `++`
@@ -231,6 +231,37 @@ Run on javac 27.0.1.1, the readings in the first two rows are javac's: `(a) - b`
 arithmetic, `(a) (b)` and `(Runnable) () -> {}` are casts, `a < b > c` is two comparisons, and
 `A<B>::m`, `A<B>.C::m` and `A<B>[]::new` are method references on a type with arguments. No class
 literal is one: javac's parser rejects `A<B>.class` and `A<B>[].class`, at 8 and at 27.
+
+The javac of each version from 8 to 27 was also run on what the parentheses of a `yield` hold. From
+Java 14 it starts a statement with one before a `(`, but for empty parentheses, and parentheses with
+a comma that is inside no other parentheses, brackets or braces. From Java 23 a comma between type
+arguments does not count either, so `yield (new A<B, C>());` is a call up to Java 22, which is an
+error, and a statement from Java 23. What comes after the `)` does not matter.
+
+A call of a method named `yield` with nothing before it is an error from Java 14, as section 14.21
+has it. A cast to `void`, such as `(void) a`, is accepted by javac's parser from Java 9, and
+Ferrocup's does the same. A type in `a.new`, unlike one after `new`, is one name with no `.` (15.9).
+
+An `instanceof` cannot be followed directly by an operator that holds its operands more closely, as
+in `a instanceof B + c`, or by one that assigns, as in `a instanceof B += c`: no production of
+sections 15.20.2 and 15.26 has either. The parser of each javac accepts both all the same. From Java
+14 for the first, and from Java 15 for the second, it applies the operator to the result. There
+Ferrocup follows javac, and accepts them. Before, javac applies it to the type, and refuses that
+after parsing, so Ferrocup reports `OperatorAfterTypeTest`. It reports that up to Java 14 as well
+for a `>=` right after the `>` of the type, as in `a instanceof B<C>>=d`, which the javac of those
+versions refuses. _(Proposed; not yet approved by the maintainer.)_
+
+Three more forms that no production has are read by javac's parser, and are errors in Ferrocup.
+_(Proposed; not yet approved by the maintainer.)_
+
+- Type arguments before a field. Section 15.12 has them before a method alone. Every javac takes one
+  with `this`, `super`, `class`, `new` or more type arguments after it, as in `a.<B>c.<D>e()`, and
+  that of Java 8 and 9 also takes one with a name after it, as in `a.<B>c.d()`. The error is
+  `TypeArgumentsWithoutCall`.
+- Annotations before an index, as in `a[1] @B [2]`. Section 15.10.3 has none, and javac's tree
+  leaves them out. The error is `AnnotatedIndex`.
+- A `>=` that ends type arguments and assigns, as in `a instanceof B<C>=d`. It is one token (3.5).
+  The error is `TypeArgumentsBeforeEquals`.
 
 ### One grammar, read as the file's version reads it
 
@@ -308,9 +339,11 @@ javac of each version from 8 to 27 refuses `var` as the type of a field from Jav
 14, `record` from 16, and `sealed` and `permits` from 17, alone or with brackets, and as a type
 argument or a bound, and as the name of a type parameter. It accepts one with type arguments of its
 own, as in `yield<A>`, one in a longer name, as in `yield.A` and `a.yield`, and one before brackets
-that have an annotation. A field is the exception to the last: the javac of each version from 17
-refuses `yield @B [] a;`, and `var @B [] a, b;` and `var @B [] a[];`, with nothing between the name
-and the bracket, are refused from the version on that restricts the word. Ferrocup does the same.
+that have an annotation. The type of a class literal is not held to this: `var[].class` is accepted
+at every version. A field is the exception to the case with an annotation: the javac of each version
+from 17 refuses `yield @B [] a;`, and `var @B [] a, b;` and `var @B [] a[];`, with nothing between
+the name and the bracket, are refused from the version on that restricts the word. Ferrocup does the
+same.
 
 Two texts that no production of the specification has are read by javac's parser and refused by
 javac later: type arguments after an array type, as in `A[]<B>`, and a name after a primitive type

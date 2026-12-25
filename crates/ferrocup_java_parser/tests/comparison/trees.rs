@@ -6,9 +6,9 @@ use ferrocup_java_lexer::units;
 use ferrocup_java_syntax::ast::{
     Annotation, AnnotationArgument, AnnotationArguments, Arguments, Block, ClassBody,
     ClassTypePart, CompilationUnit, DefaultValue, Dimension, ElementValue, EnumBody, EnumConstant,
-    Expr, ExtendsClause, FieldDecl, ImplementsClause, ImportDecl, LiteralExpr, Member, MethodDecl,
-    Modifiers, Name, PackageDecl, Parameters, PermitsClause, PrimitiveType, RecordComponent,
-    RecordDecl, RecordHeader, ThrowsClause, Type, TypeArgument, TypeArguments, TypeBound, TypeDecl,
+    ExtendsClause, FieldDecl, ImplementsClause, ImportDecl, Member, MethodDecl, Modifiers, Name,
+    PackageDecl, Parameters, PermitsClause, PrimitiveType, RecordComponent, RecordDecl,
+    RecordHeader, ThrowsClause, Type, TypeArgument, TypeArguments, TypeBound, TypeDecl,
     TypeParameter, TypeParameters, TypedNode as _, VariableArity, VariableInitializer, Wildcard,
 };
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
@@ -250,7 +250,7 @@ impl Writer<'_> {
         self.members(header.body);
     }
 
-    fn members(&mut self, body: Option<ClassBody<'_>>) {
+    pub(crate) fn members(&mut self, body: Option<ClassBody<'_>>) {
         for member in body.into_iter().flat_map(ClassBody::members) {
             self.member(member);
         }
@@ -546,7 +546,7 @@ impl Writer<'_> {
         });
     }
 
-    fn arguments(&mut self, arguments: Option<Arguments<'_>>) {
+    pub(crate) fn arguments(&mut self, arguments: Option<Arguments<'_>>) {
         for argument in arguments.into_iter().flat_map(Arguments::exprs) {
             self.expression(argument);
         }
@@ -648,7 +648,7 @@ impl Writer<'_> {
     }
 
     /// An array with the annotations of each pair of brackets, of which the first is the outermost.
-    fn array(
+    pub(crate) fn array(
         &mut self,
         range: TextRange,
         layers: &[Vec<Annotation<'_>>],
@@ -689,7 +689,7 @@ impl Writer<'_> {
         });
     }
 
-    fn element_type(&mut self, type_: Type<'_>) {
+    pub(crate) fn element_type(&mut self, type_: Type<'_>) {
         match type_ {
             Type::PrimitiveType(primitive) => self.primitive(primitive),
             Type::VoidType(void) => {
@@ -714,7 +714,7 @@ impl Writer<'_> {
     }
 
     /// Writes `a.b.C` as `a.b` inside it and `a` inside that. Each may have type arguments.
-    fn class_type(&mut self, parts: &[ClassTypePart<'_>]) {
+    pub(crate) fn class_type(&mut self, parts: &[ClassTypePart<'_>]) {
         let ((first, _), (last, before)) = (
             parts.split_first().expect("a class has a name"),
             parts.split_last().expect("a class has a name"),
@@ -745,7 +745,7 @@ impl Writer<'_> {
         });
     }
 
-    fn type_arguments(&mut self, arguments: TypeArguments<'_>) {
+    pub(crate) fn type_arguments(&mut self, arguments: TypeArguments<'_>) {
         for argument in arguments.arguments() {
             match argument {
                 TypeArgument::Type(type_) => self.type_(type_),
@@ -779,7 +779,7 @@ impl Writer<'_> {
         });
     }
 
-    fn type_annotation(&mut self, annotation: Annotation<'_>) {
+    pub(crate) fn type_annotation(&mut self, annotation: Annotation<'_>) {
         self.annotation_as("TYPE_ANNOTATION", annotation);
     }
 
@@ -853,30 +853,7 @@ impl Writer<'_> {
         }
     }
 
-    pub(crate) fn expression(&mut self, expression: Expr<'_>) {
-        match expression {
-            Expr::NameExpr(name) => self.identifier(name.name().expect("it has a name")),
-            Expr::LiteralExpr(literal) => self.literal(literal),
-        }
-    }
-
-    fn literal(&mut self, literal: LiteralExpr<'_>) {
-        let token = literal.literal().expect("it has a literal");
-        let kind = match token.kind() {
-            SyntaxKind::IntLiteral => "INT_LITERAL",
-            SyntaxKind::LongLiteral => "LONG_LITERAL",
-            SyntaxKind::FloatLiteral => "FLOAT_LITERAL",
-            SyntaxKind::DoubleLiteral => "DOUBLE_LITERAL",
-            SyntaxKind::CharLiteral => "CHAR_LITERAL",
-            SyntaxKind::StringLiteral | SyntaxKind::TextBlock => "STRING_LITERAL",
-            SyntaxKind::True | SyntaxKind::False => "BOOLEAN_LITERAL",
-            SyntaxKind::Null => "NULL_LITERAL",
-            kind => panic!("{kind:?} is no literal"),
-        };
-        self.tree(kind, token.range(), |_| {});
-    }
-
-    fn identifier(&mut self, name: SyntaxToken<'_>) {
+    pub(crate) fn identifier(&mut self, name: SyntaxToken<'_>) {
         self.tree("IDENTIFIER", name.range(), |_| {});
     }
 

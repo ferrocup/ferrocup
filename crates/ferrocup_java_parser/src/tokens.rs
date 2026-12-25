@@ -17,6 +17,19 @@ struct Significant {
     /// For an opening bracket that something closes, and for a `<` that could start type arguments, how
     /// many tokens after it the closing one is.
     to_closer: Option<u32>,
+    /// For a `(`, the commas in it that no other parentheses are around.
+    commas: Commas,
+}
+
+/// Which commas are in a pair of parentheses. Those in other parentheses inside it do not count, and
+/// those in braces and square brackets do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Commas {
+    #[default]
+    None,
+    /// All of them are between type arguments.
+    InTypeArguments,
+    Others,
 }
 
 /// The tokens of a file that are not skipped, and the place that the grammar is at.
@@ -50,10 +63,12 @@ impl Tokens {
                 keyword,
                 range: token.range,
                 to_closer: None,
+                commas: Commas::None,
             });
         }
         find_closers(&mut tokens);
         find_type_arguments(&mut tokens);
+        find_commas(&mut tokens);
         find_non_sealed(&mut tokens, text, version);
         Self {
             all: tokens,
@@ -64,6 +79,7 @@ impl Tokens {
                     Offset::from_usize(text.as_str().len()).unwrap_or_default(),
                 ),
                 to_closer: None,
+                commas: Commas::None,
             },
             at: 0,
             looks: Cell::new(0),
@@ -101,6 +117,16 @@ impl Tokens {
     pub(crate) fn closer(&self, ahead: usize) -> Option<usize> {
         let tokens = self.look(ahead).to_closer?;
         Some(ahead + usize::try_from(tokens).ok()?)
+    }
+
+    /// Which commas are in the parentheses that a token opens.
+    pub(crate) fn commas(&self, ahead: usize) -> Commas {
+        self.look(ahead).commas
+    }
+
+    /// Whether nothing is between a token and the one after it.
+    pub(crate) fn is_joined(&self, ahead: usize) -> bool {
+        self.look(ahead).range.end() == self.look(ahead + 1).range.start()
     }
 
     /// Whether a token has a kind, or spells the contextual keyword of that kind.
@@ -237,6 +263,54 @@ fn find_type_arguments(tokens: &mut [Significant]) {
     for (opener, closer) in found {
         if let Some(token) = tokens.get_mut(opener) {
             token.to_closer = u32::try_from(closer - opener).ok();
+        }
+    }
+}
+
+/// Finds which commas are in each pair of parentheses.
+fn find_commas(tokens: &mut [Significant]) {
+    /// Parentheses that are open.
+    struct Open {
+        first: usize,
+        last: usize,
+        /// Up to where type arguments were seen in them.
+        arguments: usize,
+    }
+    let mut open: Vec<Open> = Vec::new();
+    for index in 0..tokens.len() {
+        let Some(&token) = tokens.get(index) else {
+            return;
+        };
+        let closer = token
+            .to_closer
+            .and_then(|closer| usize::try_from(closer).ok())
+            .map(|closer| index + closer);
+        match (token.kind, closer) {
+            (SyntaxKind::LParen, Some(last)) => open.push(Open {
+                first: index,
+                last,
+                arguments: 0,
+            }),
+            (SyntaxKind::Lt, Some(closer)) => {
+                if let Some(around) = open.last_mut() {
+                    around.arguments = closer.max(around.arguments);
+                }
+            }
+            (SyntaxKind::RParen, _) => {
+                open.pop_if(|around| around.last == index);
+            }
+            (SyntaxKind::Comma, _) => {
+                if let Some(around) = open.last()
+                    && let Some(opener) = tokens.get_mut(around.first)
+                {
+                    if index > around.arguments {
+                        opener.commas = Commas::Others;
+                    } else if opener.commas == Commas::None {
+                        opener.commas = Commas::InTypeArguments;
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -386,6 +460,32 @@ mod tests {
         let tokens = tokens("_", JavaVersion::JAVA_8);
         assert!(tokens.is(0, SyntaxKind::Identifier));
         assert!(!tokens.is(0, SyntaxKind::Underscore));
+    }
+
+    #[test]
+    fn the_commas_of_parentheses_are_known() {
+        for (text, expected) in [
+            ("(a)", Commas::None),
+            ("(a, b)", Commas::Others),
+            ("(a(b, c))", Commas::None),
+            ("(a(b), c)", Commas::Others),
+            ("(a[b, c])", Commas::Others),
+            ("(a { b, c })", Commas::Others),
+            ("(a<b, c>)", Commas::InTypeArguments),
+            ("(a<b<c, d>, e>)", Commas::InTypeArguments),
+            ("(a<b, c>, d)", Commas::Others),
+            ("(a < b, c)", Commas::Others),
+            ("(a<@B(c, d) e>)", Commas::None),
+            // Nothing closes the first of these.
+            ("(a, b", Commas::None),
+            ("(a { b, c ) }", Commas::Others),
+        ] {
+            assert_eq!(
+                tokens(text, JavaVersion::NEWEST).commas(0),
+                expected,
+                "{text}"
+            );
+        }
     }
 
     #[test]

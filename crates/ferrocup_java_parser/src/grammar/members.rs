@@ -10,7 +10,7 @@ use super::declarations::{
     type_declaration, variable_arity,
 };
 use super::expressions::{at_expression, expression};
-use super::statements::block;
+use super::statements::{block, constructor_body};
 use super::types::{
     at_dimension, at_type, dimensions, restricted_before_annotated_bracket, thrown_type, type_,
     type_parameters,
@@ -206,7 +206,11 @@ fn constructor(parser: &mut Parser, node: Marker, body: &Body) {
     name_part(parser);
     parameters(parser);
     throws_clause(parser);
-    method_body(parser);
+    if parser.at(SyntaxKind::LBrace) {
+        constructor_body(parser);
+    } else {
+        method_body(parser);
+    }
     node.finish(parser, SyntaxKind::ConstructorDecl);
 }
 
@@ -371,7 +375,7 @@ fn at_initializer(parser: &Parser) -> bool {
 }
 
 /// An expression, or the values of an array in braces (JLS 8.3 and 10.6). [`at_initializer`] says yes.
-fn variable_initializer(parser: &mut Parser) {
+pub(crate) fn variable_initializer(parser: &mut Parser) {
     if !parser.at(SyntaxKind::LBrace) {
         expression(parser);
         return;

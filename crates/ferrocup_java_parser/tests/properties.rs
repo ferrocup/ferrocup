@@ -5,9 +5,12 @@
 )]
 
 use std::sync::Arc;
+use std::thread;
 
 use ferrocup_java_lexer::{LexErrorKind, Token, lex};
-use ferrocup_java_parser::{Construct, NESTING_LIMIT, Parsed, SyntaxError, SyntaxErrorKind, parse};
+use ferrocup_java_parser::{
+    Construct, NESTING_LIMIT, Parsed, STACK_SIZE, SyntaxError, SyntaxErrorKind, parse,
+};
 use ferrocup_java_syntax::{WalkEvent, check};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
@@ -60,6 +63,20 @@ const PIECES: &[&str] = &[
     "return",
     "synchronized",
     "abstract",
+    "(a)",
+    "+",
+    "- 2147483648",
+    "++",
+    ">=",
+    "?",
+    "instanceof",
+    "new",
+    "this",
+    "super",
+    ".class",
+    "[1]",
+    "<>",
+    "&",
     "a",
     "b",
     "_",
@@ -285,16 +302,75 @@ const STATEMENTS: &Repeated = &[
     ("class A { {", "public int a;", "} }"),
 ];
 
+const EXPRESSIONS: &Repeated = &[
+    ("class A { int a = ", "(", "a; }"),
+    ("class A { int a = ", "(a", "; }"),
+    ("class A { int a = ", "(a &", "; }"),
+    ("class A { int a = ", "(a & b", "; }"),
+    ("class A { int a = (a", "& b", ") c; }"),
+    ("class A { int a = ", "(a.b)", "c; }"),
+    ("class A { int a = ", "(a<b>)", "c; }"),
+    ("class A { int a = ", "(a<", "; }"),
+    ("class A { int a = a", ".b", "; }"),
+    ("class A { int a = a", ".b()", "; }"),
+    ("class A { int a = a", ".<B>b", "; }"),
+    ("class A { int a = a", ".", "; }"),
+    ("class A { int a = ", "a.b[", "; }"),
+    ("class A { int a = ", "a.b(", "; }"),
+    ("class A { int a = a", "[1]", "; }"),
+    ("class A { int a = a", "[]", ".class; }"),
+    ("class A { int a = a", "[]", "; }"),
+    ("class A { int a = int", "[]", ".class; }"),
+    ("class A { int a = ", "int[] ", "; }"),
+    ("class A { int a = a", ".@B b", "; }"),
+    ("class A { int a = a", "@B []", ".class; }"),
+    ("class A { int a = a", " + b", "; }"),
+    ("class A { int a = a", " < b", "; }"),
+    ("class A { int a = a", " > b", "; }"),
+    ("class A { int a = a", " >> b", "; }"),
+    ("class A { int a = a", ">", "; }"),
+    ("class A { int a = a", " instanceof B", "; }"),
+    ("class A { int a = a", " || b && c | d ^ e & f", "; }"),
+    ("class A { int a = ", "a = ", "b; }"),
+    ("class A { int a = ", "a ? ", "b; }"),
+    ("class A { int a = ", "a ? b : ", "c; }"),
+    ("class A { int a = ", "- ", "b; }"),
+    ("class A { int a = ", "new ", "; }"),
+    ("class A { int a = ", "new A(", "; }"),
+    ("class A { int a = ", "new A<", "; }"),
+    ("class A { int a = ", "new <A>", "; }"),
+    ("class A { int a = ", "new A() {", "; }"),
+    ("class A { int a = new int", "[1]", "; }"),
+    ("class A { int a = new int", "[]", "; }"),
+    ("class A { int a = new int", "@B", "; }"),
+    ("class A { int a = new int[] ", "{", "; }"),
+    ("class A { int a = ", "super.", "; }"),
+    ("class A { int a = ", "a.this.", "; }"),
+    ("class A { { ", "yield (", "} }"),
+    ("class A { { yield (a", ", a", ") ; } }"),
+    ("class A { { ", "yield (a, b); ", "} }"),
+    ("class A { { a", "++", "; } }"),
+    ("class A { { ", "a.b(); ", "} }"),
+    ("class A { A() { ", "this(); ", "} }"),
+];
+
 #[test]
 fn twice_the_code_takes_twice_the_looks() {
-    for (before, repeated, after) in DECLARATIONS.iter().chain(STATEMENTS) {
-        let of = |count: usize| {
-            looks(&format!(
-                "{before}{}{after}",
-                format!(" {repeated}").repeat(count)
-            ))
+    let families = DECLARATIONS.iter().chain(STATEMENTS).chain(EXPRESSIONS);
+    let started = families.map(|(before, repeated, after)| {
+        let test = move || {
+            let of = |count: usize| {
+                let repeated = format!(" {repeated}").repeat(count);
+                looks(&format!("{before}{repeated}{after}"))
+            };
+            let (once, twice) = (of(2_000), of(4_000));
+            assert!(2 * twice < 5 * once, "{repeated:?}: {once} and {twice}");
         };
-        let (once, twice) = (of(2_000), of(4_000));
-        assert!(2 * twice < 5 * once, "{repeated:?}: {once} and {twice}");
+        // Some of them nest up to the limit.
+        let thread = thread::Builder::new().stack_size(STACK_SIZE);
+        thread.spawn(test).unwrap()
+    });
+    for thread in started.collect::<Vec<_>>() {
+        thread.join().unwrap();
     }
 }

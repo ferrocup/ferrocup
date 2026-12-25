@@ -3,7 +3,7 @@
 use std::fmt;
 
 use ferrocup_diagnostics::Diagnostic;
-use ferrocup_java_lexer::LexErrorKind;
+use ferrocup_java_lexer::{LexErrorKind, NumberError};
 use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
@@ -90,6 +90,32 @@ pub struct Found(pub SyntaxKind);
 /// A rule of Java that is no part of its grammar, or that only some versions have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rule {
+    /// A number has no value of its type, or is too large without the unary minus that would fit it in
+    /// (JLS 3.10.1 and 3.10.2).
+    Number(NumberError),
+    /// Annotations are on the type before a `.class`, which has none (JLS 15.8.2).
+    AnnotatedClassLiteral,
+    /// `.this` or `.super` comes after something that is no name of a class (JLS 15.8.4 and 15.11.2).
+    NotAfterAClass,
+    /// Type arguments stand after a `.`, and no call of a method comes after them (JLS 15.12).
+    TypeArgumentsWithoutCall,
+    /// From Java 14 on, a method named `yield` cannot be called by its name alone (JLS 3.9 and 15.12).
+    CallOfYield,
+    /// Before Java 15, an operator comes right after an `instanceof` that cannot take it as an operand
+    /// (JLS 15.20.2 and 15.26).
+    OperatorAfterTypeTest,
+    /// Type arguments end in `>=`, which is one token (JLS 3.5).
+    TypeArgumentsBeforeEquals,
+    /// Annotations stand before an index (JLS 15.10.3).
+    AnnotatedIndex,
+    /// A new array has neither a length nor values (JLS 15.10.1).
+    ArrayWithoutLength,
+    /// A new array has both a length and values (JLS 15.10.1).
+    ArrayWithLengthAndValues,
+    /// The elements of a new array have a type with `<>` (JLS 15.10.1).
+    ArrayOfInferred,
+    /// Type arguments stand between `new` and the type of an array's elements (JLS 15.10.1).
+    ArrayWithTypeArguments,
     /// A Ctrl-Z that is written as a Unicode escape ends a file. JLS 3.5 can be read as allowing it,
     /// and javac refuses it from Java 27.
     EscapedCtrlZ,
@@ -242,6 +268,24 @@ impl fmt::Display for Rule {
         f.write_str(match self {
             Self::RestrictedTypeName(word) => {
                 return write!(f, "{} cannot be the name of a type", Found(*word));
+            }
+            Self::Number(error) => return error.fmt(f),
+            Self::AnnotatedClassLiteral => "the type before `.class` cannot have annotations",
+            Self::NotAfterAClass => "only the name of a class can stand before this",
+            Self::TypeArgumentsWithoutCall => "type arguments here need the call of a method",
+            Self::CallOfYield => {
+                "a call of a method named `yield` needs something before it, as in `this.yield()`"
+            }
+            Self::TypeArgumentsBeforeEquals => "a `>=` cannot end type arguments",
+            Self::AnnotatedIndex => "an index cannot have annotations",
+            Self::OperatorAfterTypeTest => {
+                "an `instanceof` before this operator needs parentheses around it"
+            }
+            Self::ArrayWithoutLength => "a new array needs a length, or its values",
+            Self::ArrayWithLengthAndValues => "a new array cannot have both a length and values",
+            Self::ArrayOfInferred => "an array cannot be created with `<>`",
+            Self::ArrayWithTypeArguments => {
+                "type arguments cannot stand before the type of an array"
             }
             Self::MemberOfNoClass => "only a class or an interface has member types",
             Self::ArgumentsOfAnArray => "an array type has no type arguments",
@@ -441,6 +485,59 @@ mod tests {
             (
                 Rule::SemicolonBeforeImport,
                 "a `;` on its own cannot stand before an import",
+            ),
+        ] {
+            assert_eq!(SyntaxErrorKind::Invalid(rule).to_string(), words);
+        }
+    }
+
+    #[test]
+    fn each_rule_of_expressions_has_words_of_its_own() {
+        for (rule, words) in [
+            (
+                Rule::Number(NumberError::TooLarge),
+                "this number is too large for its type",
+            ),
+            (
+                Rule::AnnotatedClassLiteral,
+                "the type before `.class` cannot have annotations",
+            ),
+            (
+                Rule::NotAfterAClass,
+                "only the name of a class can stand before this",
+            ),
+            (
+                Rule::TypeArgumentsWithoutCall,
+                "type arguments here need the call of a method",
+            ),
+            (
+                Rule::CallOfYield,
+                "a call of a method named `yield` needs something before it, as in `this.yield()`",
+            ),
+            (
+                Rule::TypeArgumentsBeforeEquals,
+                "a `>=` cannot end type arguments",
+            ),
+            (Rule::AnnotatedIndex, "an index cannot have annotations"),
+            (
+                Rule::OperatorAfterTypeTest,
+                "an `instanceof` before this operator needs parentheses around it",
+            ),
+            (
+                Rule::ArrayWithoutLength,
+                "a new array needs a length, or its values",
+            ),
+            (
+                Rule::ArrayWithLengthAndValues,
+                "a new array cannot have both a length and values",
+            ),
+            (
+                Rule::ArrayOfInferred,
+                "an array cannot be created with `<>`",
+            ),
+            (
+                Rule::ArrayWithTypeArguments,
+                "type arguments cannot stand before the type of an array",
             ),
         ] {
             assert_eq!(SyntaxErrorKind::Invalid(rule).to_string(), words);

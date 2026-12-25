@@ -1,0 +1,82 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error backslashes-after-a-star.java
+E 15 15 15 compiler.err.illegal.unicode.esc
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+C - - BLOCK
+T 18 19 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error backslashes-after-a-star.java
+E 15 15 15 compiler.err.illegal.unicode.esc
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+C - - BLOCK
+T 18 19 RBRACE
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F error backslashes-after-a-star.java
+E 15 15 15 compiler.err.illegal.unicode.esc
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+C - - BLOCK
+T 18 19 RBRACE
+J 16.0.2+7 Eclipse Foundation
+V 16
+F ok backslashes-after-a-star.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+C - - BLOCK
+T 18 19 RBRACE
+N 0 0 19 COMPILATION_UNIT
+N 1 0 19 CLASS
+N 2 - - MODIFIERS
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok backslashes-after-a-star.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+C - - BLOCK
+T 18 19 RBRACE
+N 0 0 19 COMPILATION_UNIT
+N 1 0 19 CLASS
+N 2 - - MODIFIERS
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok backslashes-after-a-star.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+C - - BLOCK
+T 18 19 RBRACE
+N 0 0 19 COMPILATION_UNIT
+N 1 0 19 CLASS
+N 2 - - MODIFIERS
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok backslashes-after-a-star.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+C 10 17 BLOCK
+T 18 19 RBRACE
+N 0 0 19 COMPILATION_UNIT
+N 1 0 19 CLASS
+N 2 - - MODIFIERS
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok backslashes-after-a-star.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+C 10 17 BLOCK
+T 18 19 RBRACE
+N 0 0 19 COMPILATION_UNIT
+N 1 0 19 CLASS
+N 2 - - MODIFIERS

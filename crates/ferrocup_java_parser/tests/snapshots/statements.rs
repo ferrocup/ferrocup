@@ -165,9 +165,8 @@ fn what_has_no_place_in_a_block() {
               ClassDecl(class A ClassBody({ Initializer(Block({ SynchronizedStmt(synchronized ( NameExpr(a) )) EmptyStmt(;) })) }))
               28..28: expected `{`
             class A { { do ; until (a); } }
-              ClassDecl(class A ClassBody({ Initializer(Block({ DoStmt(do EmptyStmt(;)) ExprStmt(NameExpr(until)) Error(( a )) Error(;) })) }))
+              ClassDecl(class A ClassBody({ Initializer(Block({ DoStmt(do EmptyStmt(;)) ExprStmt(CallExpr(until Arguments(( NameExpr(a) ))) ;) })) }))
               16..16: expected `while`
-              17..22: this expression cannot be a statement
             class A { { break 1; return a b; } }
               ClassDecl(class A ClassBody({ Initializer(Block({ BreakStmt(break) ExprStmt(LiteralExpr(1) ;) ReturnStmt(return NameExpr(a)) ExprStmt(NameExpr(b) ;) })) }))
               17..17: expected `;`

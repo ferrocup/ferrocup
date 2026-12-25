@@ -690,7 +690,10 @@ node ElementArray = '{' (values:ElementValue (',' values:ElementValue)*)? ','? '
 // Expressions.
 
 /// An expression (JLS 15.2).
-enum Expr = NameExpr | LiteralExpr
+enum Expr =
+    NameExpr | LiteralExpr | ThisExpr | ParenExpr | ClassLiteralExpr | CallExpr
+    | ConstructorCallExpr | NewExpr | ArrayCreationExpr | ChainExpr | PrefixExpr | CastExpr
+    | BinaryExpr | InstanceofExpr | ConditionalExpr | AssignExpr
 
 /// `(a, 1)` in a call, or after what is created (JLS 15.12).
 node Arguments = '(' (Expr (',' Expr)*)? ')'
@@ -705,6 +708,114 @@ tokens Literal =
 
 /// `1`, `"a"` and every other literal (JLS 15.8.1).
 node LiteralExpr = literal:Literal
+
+/// `this` (JLS 15.8.3). `a.this` is a chain.
+node ThisExpr = 'this'
+
+/// `super`, which stands only where a chain starts (JLS 15.11.2).
+node SuperExpr = 'super'
+
+/// `(a)` (JLS 15.8.5).
+node ParenExpr = '(' Expr ')'
+
+/// `int[].class` (JLS 15.8.2).
+node ClassLiteralExpr = named:Type '.' 'class'
+
+/// `a(1)`, a call with nothing before the name (JLS 15.12). After a `.` it is a `CallStep`.
+node CallExpr = name:NamePart Arguments
+
+/// What names the constructor in a call of one.
+tokens ConstructorKeyword = 'this' | 'super'
+
+/// `this(a)` or `<A>super(b)` (JLS 8.8.7.1). After a `.` it is a `ConstructorCallStep`. javac's parser
+/// takes one wherever an expression is.
+node ConstructorCallExpr = TypeArguments? keyword:ConstructorKeyword Arguments
+
+/// `new <A>B<C>(d) {}` (JLS 15.9). The type may have an empty list of type arguments.
+node NewExpr = 'new' TypeArguments? created:ClassType Arguments ClassBody?
+
+/// `new int[1][]` or `new int[][] {{1}}` (JLS 15.10.1). The brackets are not part of the type.
+node ArrayCreationExpr = 'new' element:Type DimensionExpr* Dimension* ArrayInitializer?
+
+/// `[1]` with a length in it (JLS 15.10.1).
+node DimensionExpr = Annotation* '[' length:Expr ']'
+
+/// `a.b(c)[1].d++`: what it starts with, and each selection, call, array access or postfix operator
+/// after it (JLS 15.8 to 15.14). However long it is, it is one node.
+node ChainExpr = start:ChainStart steps:ChainStep+
+
+/// What a chain starts with.
+enum ChainStart = Expr | SuperExpr
+
+/// A part of a chain, after what it starts with.
+enum ChainStep =
+    FieldStep | CallStep | IndexStep | NewStep | ThisStep | SuperStep | ConstructorCallStep
+    | PostfixStep
+
+/// `.a`: a field, or a part of a name that syntax cannot classify (JLS 6.5 and 15.11).
+node FieldStep = '.' name:NamePart
+
+/// `.<A>b(c)` (JLS 15.12).
+node CallStep = '.' TypeArguments? name:NamePart Arguments
+
+/// `[a]` (JLS 15.10.3).
+node IndexStep = '[' index:Expr ']'
+
+/// `.new A(b)`, where an object of an inner class is created in another object (JLS 15.9).
+node NewStep = '.' NewExpr
+
+/// `.this` after the name of a class (JLS 15.8.4).
+node ThisStep = '.' 'this'
+
+/// `.super` after the name of a class (JLS 15.11.2 and 15.12). Another step comes after it.
+node SuperStep = '.' 'super'
+
+/// `.<A>super(b)` after the object that holds the new one (JLS 8.8.7.1).
+node ConstructorCallStep = '.' TypeArguments? 'super' Arguments
+
+/// `++` or `--` after what it changes (JLS 15.14).
+node PostfixStep = operator:StepOperator
+
+/// The operators that count something up or down (JLS 15.14 and 15.15).
+tokens StepOperator = '++' | '--'
+
+/// The operators before what they apply to (JLS 15.15).
+tokens PrefixOperator = '++' | '--' | '+' | '-' | '!' | '~'
+
+/// `-a` (JLS 15.15).
+node PrefixExpr = operator:PrefixOperator operand:Expr
+
+/// `(int) a` or `(A & B) c` (JLS 15.16).
+node CastExpr = '(' target:CastType ')' operand:Expr
+
+/// What a cast is to.
+enum CastType = Type | IntersectionType
+
+/// `A & B` in a cast (JLS 15.16).
+node IntersectionType = types:Type ('&' types:Type)+
+
+/// The operators between two operands, but for `instanceof` (JLS 15.17 to 15.24). `>>` is two tokens
+/// `>` with nothing between them, and `>>>` is three.
+tokens BinaryOperator =
+    '||' | '&&' | '|' | '^' | '&' | '==' | '!=' | '<' | '>' | '<=' | '>=' | '<<' | '+' | '-' | '*'
+    | '/' | '%'
+
+/// `a + b - c`: a run of operators of one precedence (JLS 15.17 to 15.24).
+node BinaryExpr = operands:Expr (operators:BinaryOperator+ operands:Expr)+
+
+/// `a instanceof B` (JLS 15.20.2).
+node InstanceofExpr = value:Expr 'instanceof' tested:Type
+
+/// `a ? b : c` (JLS 15.25).
+node ConditionalExpr = condition:Expr '?' when_true:Expr ':' when_false:Expr
+
+/// The operators that assign (JLS 15.26). `>>=` is a `>` and a `>=` with nothing between them, and
+/// `>>>=` is two `>` and a `>=`.
+tokens AssignmentOperator =
+    '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>' | '>='
+
+/// `a = b` (JLS 15.26). javac's parser takes any expression before the operator.
+node AssignExpr = target:Expr operators:AssignmentOperator+ value:Expr
 
 /// Tokens that the parser could not place, and nodes that were finished before the mistake.
 node Error

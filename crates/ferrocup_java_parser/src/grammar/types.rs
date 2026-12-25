@@ -22,6 +22,16 @@ pub(crate) fn at_type(parser: &Parser) -> bool {
 /// A type (JLS 4.1) with its annotations and dimensions, or `void`. Reads nothing when none starts
 /// here.
 pub(crate) fn type_(parser: &mut Parser) -> Option<Finished> {
+    any_type(parser, true)
+}
+
+/// The type of a class literal (JLS 15.8.2). As in javac's parser, any word that is a name may stand
+/// here.
+pub(crate) fn type_of_literal(parser: &mut Parser) {
+    any_type(parser, false);
+}
+
+fn any_type(parser: &mut Parser, is_checked: bool) -> Option<Finished> {
     if !at_type(parser) {
         return None;
     }
@@ -38,7 +48,7 @@ pub(crate) fn type_(parser: &mut Parser) -> Option<Finished> {
         // An array of `void` is no type, and javac's parser has none either.
         return node.finish(parser, SyntaxKind::VoidType);
     } else {
-        class_type(parser)?
+        class_type(parser, is_checked)?
     };
     let whole = if at_dimension(parser) {
         let node = parser.wrap(element);
@@ -53,18 +63,22 @@ pub(crate) fn type_(parser: &mut Parser) -> Option<Finished> {
     Some(whole)
 }
 
-/// A type that names a class (JLS 4.3), with its annotations.
-fn class_type(parser: &mut Parser) -> Option<Finished> {
+/// A type that names a class (JLS 4.3), with its annotations. The first word may be checked for one that
+/// cannot name a type.
+fn class_type(parser: &mut Parser, is_checked: bool) -> Option<Finished> {
     let node = parser.start();
     let mut is_first = true;
     while is_first || parser.eat(SyntaxKind::Dot) {
         let part = parser.start();
         annotations(parser);
-        if is_first {
+        if is_first && is_checked {
             no_restricted_name(parser);
         }
         class_type_part(parser);
         part.finish(parser, SyntaxKind::ClassTypePart);
+        if at_class(parser, 0) {
+            break;
+        }
         is_first = false;
     }
     node.finish(parser, SyntaxKind::ClassType)
@@ -112,15 +126,41 @@ fn scan_class(parser: &Parser, mut end: usize) -> Option<usize> {
         if parser.nth_at(end, SyntaxKind::Lt) {
             end = parser.closer(end)? + 1;
         }
-        if !parser.nth_at(end, SyntaxKind::Dot) {
+        if !parser.nth_at(end, SyntaxKind::Dot) || at_class(parser, end) {
             return Some(end);
         }
         end = annotations_end(parser, end + 1);
     }
 }
 
+/// Which token comes after a type that starts at a token, or after a type and a name in it that no type
+/// has there.
+pub(crate) fn scan_type_or_name(parser: &Parser, first: usize) -> Option<usize> {
+    let mut end = scan_type(parser, first)?;
+    if parser.nth_at(end, SyntaxKind::Dot) && !at_class(parser, end) {
+        // No type has a name here, and an error says so.
+        let part = annotations_end(parser, end + 1);
+        end = scan_dimensions(parser, scan_class(parser, part)?);
+    }
+    Some(end)
+}
+
+/// Which token comes after names with dots between them that start at a token, up to a `.class`. The
+/// names may have annotations.
+pub(crate) fn scan_name(parser: &Parser, first: usize) -> Option<usize> {
+    let mut word = annotations_end(parser, first);
+    while parser.nth_at(word, SyntaxKind::Identifier) {
+        let end = word + 1;
+        if !parser.nth_at(end, SyntaxKind::Dot) || at_class(parser, end) {
+            return Some(end);
+        }
+        word = annotations_end(parser, end + 1);
+    }
+    None
+}
+
 /// Which token comes after pairs of brackets that start at a token. There may be none.
-fn scan_dimensions(parser: &Parser, mut end: usize) -> usize {
+pub(crate) fn scan_dimensions(parser: &Parser, mut end: usize) -> usize {
     loop {
         let bracket = annotations_end(parser, end);
         let is_pair = parser.nth_at(bracket, SyntaxKind::LBracket)
@@ -294,6 +334,11 @@ fn arguments_of_an_array(parser: &mut Parser) {
     });
 }
 
+/// Whether `.class` starts at a token (JLS 15.8.2).
+pub(crate) fn at_class(parser: &Parser, ahead: usize) -> bool {
+    parser.nth_at(ahead, SyntaxKind::Dot) && parser.nth_at(ahead + 1, SyntaxKind::ClassKw)
+}
+
 /// Whether a pair of brackets is next, with any annotations before it.
 pub(crate) fn at_dimension(parser: &Parser) -> bool {
     parser.nth_at(annotations_end(parser, 0), SyntaxKind::LBracket)
@@ -313,8 +358,51 @@ pub(crate) fn dimensions(parser: &mut Parser) -> bool {
     is_there
 }
 
+/// The class in a `new` (JLS 15.9), which may end in `<>`. Gives where that is. As in javac's parser,
+/// any word that is a name may stand here. In another object it is a name with no dot.
+pub(crate) fn created_class(parser: &mut Parser, is_inner: bool) -> Option<TextRange> {
+    let node = parser.start();
+    let mut inferred = None;
+    loop {
+        let part = parser.start();
+        annotations(parser);
+        if parser.at(SyntaxKind::Identifier) {
+            name_part(parser);
+        } else {
+            parser.missing(Expected::Type);
+        }
+        if parser.at(SyntaxKind::Lt) && parser.nth_at(1, SyntaxKind::Gt) {
+            inferred = Some(parser.range());
+            let node = parser.start();
+            parser.bump(SyntaxKind::Lt);
+            parser.bump(SyntaxKind::Gt);
+            node.finish(parser, SyntaxKind::TypeArguments);
+        } else if parser.at(SyntaxKind::Lt) {
+            type_arguments(parser);
+        }
+        part.finish(parser, SyntaxKind::ClassTypePart);
+        if is_inner || !parser.at(SyntaxKind::Dot) {
+            break;
+        }
+        if inferred.is_some() {
+            parser.missing(Expected::Token(SyntaxKind::LParen));
+        }
+        parser.bump(SyntaxKind::Dot);
+    }
+    node.finish(parser, SyntaxKind::ClassType);
+    inferred
+}
+
+/// The primitive type of the elements of a new array (JLS 15.10.1), without brackets.
+pub(crate) fn created_primitive(parser: &mut Parser) {
+    let node = parser.start();
+    annotations(parser);
+    parser.bump_any();
+    node.finish(parser, SyntaxKind::PrimitiveType);
+}
+
 /// `<A, B>` (JLS 4.5.1). A `<` is next.
-fn type_arguments(parser: &mut Parser) {
+pub(crate) fn type_arguments(parser: &mut Parser) {
     let node = parser.start();
     parser.bump(SyntaxKind::Lt);
     if parser.at(SyntaxKind::Gt) {
@@ -330,7 +418,12 @@ fn type_arguments(parser: &mut Parser) {
             may_end_in_comma: false,
         },
     );
-    parser.expect(SyntaxKind::Gt);
+    if parser.at(SyntaxKind::GtEq) {
+        // javac's parser takes it for a `>` and a `=`, which no production has after a type.
+        parser.invalid(parser.range(), Rule::TypeArgumentsBeforeEquals);
+    } else {
+        parser.expect(SyntaxKind::Gt);
+    }
     node.finish(parser, SyntaxKind::TypeArguments);
 }
 

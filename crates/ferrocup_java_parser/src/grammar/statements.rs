@@ -21,6 +21,7 @@ use super::types::{
 use crate::Construct;
 use crate::errors::{Expected, Rule};
 use crate::parser::{Marker, Parser};
+use crate::tokens::Commas;
 
 /// The modifiers that a declaration in a block may start with. Those of a member are none, though
 /// javac's parser takes them after one of these.
@@ -58,9 +59,28 @@ const LABEL: TokenSet = TokenSet::new(&[SyntaxKind::CaseKw, SyntaxKind::DefaultK
 pub(crate) fn block(parser: &mut Parser) {
     let node = parser.start();
     parser.bump_any();
-    statements(parser, false);
+    statements(parser, List::Block);
     parser.expect(SyntaxKind::RBrace);
     node.finish(parser, SyntaxKind::Block);
+}
+
+/// The block of a constructor (JLS 8.8.7). A `{` is next.
+pub(crate) fn constructor_body(parser: &mut Parser) {
+    let node = parser.start();
+    parser.bump_any();
+    statements(parser, List::Constructor);
+    parser.expect(SyntaxKind::RBrace);
+    node.finish(parser, SyntaxKind::Block);
+}
+
+/// Which statements a list is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum List {
+    Block,
+    /// Those of a constructor, where the call of another one was the first up to Java 24.
+    Constructor,
+    /// Those after a label of a `switch`.
+    Switch,
 }
 
 /// A block, or the error that there is none.
@@ -74,14 +94,25 @@ fn need_block(parser: &mut Parser) {
 
 /// Statements up to a `}`, or in a `switch` up to its next label, as children of the node that is
 /// open.
-fn statements(parser: &mut Parser, is_in_switch: bool) {
+fn statements(parser: &mut Parser, list: List) {
+    let is_in_switch = list == List::Switch;
+    let mut count = 0;
+    // Whether the call of a constructor was seen.
+    let mut is_called = false;
     let mut progress = Parser::progress();
     while !parser.at(SyntaxKind::RBrace) && progress.goes_on(parser) {
         if is_in_switch && parser.at_set(LABEL) {
             break;
         }
         if at_statement(parser) {
-            statement(parser, false);
+            let call = statement(parser, false);
+            if let Some(call) = call.filter(|_| list == List::Constructor && !is_called) {
+                is_called = true;
+                if count > 0 {
+                    parser.needs_version_at(call, Construct::StatementBeforeConstructorCall);
+                }
+            }
+            count += 1;
         } else {
             let end = STATEMENT_START.with(SyntaxKind::RBrace);
             let end = if is_in_switch {
@@ -111,8 +142,9 @@ fn body(parser: &mut Parser) {
     }
 }
 
-/// A statement, or a declaration in a block (JLS 14.2 and 14.5). [`at_statement`] says yes.
-fn statement(parser: &mut Parser, is_body: bool) {
+/// A statement, or a declaration in a block (JLS 14.2 and 14.5). [`at_statement`] says yes. Gives where
+/// a constructor is called, if that is what it does.
+fn statement(parser: &mut Parser, is_body: bool) -> Option<TextRange> {
     match parser.kind() {
         SyntaxKind::LBrace => block(parser),
         SyntaxKind::Semi => {
@@ -149,8 +181,9 @@ fn statement(parser: &mut Parser, is_body: bool) {
             parser.expect(SyntaxKind::Semi);
             node.finish(parser, SyntaxKind::LocalVariableStmt);
         }
-        _ => expression_statement(parser),
+        _ => return expression_statement(parser),
     }
+    None
 }
 
 // Declarations.
@@ -306,22 +339,25 @@ fn labeled_statement(parser: &mut Parser) {
     node.finish(parser, SyntaxKind::LabeledStmt);
 }
 
-/// `a();` (JLS 14.8). Only some expressions are statements.
-fn expression_statement(parser: &mut Parser) {
+/// `a();` (JLS 14.8). Only some expressions are statements. Gives where a constructor is called, if that
+/// is what it does.
+fn expression_statement(parser: &mut Parser) -> Option<TextRange> {
     let node = parser.start();
-    statement_expression(parser);
+    let call = statement_expression(parser);
     parser.expect(SyntaxKind::Semi);
     node.finish(parser, SyntaxKind::ExprStmt);
+    call
 }
 
 /// An expression that is a statement, or stands for one in a `for` (JLS 14.8 and 14.14.1).
-fn statement_expression(parser: &mut Parser) {
+fn statement_expression(parser: &mut Parser) -> Option<TextRange> {
     let start = parser.range();
     match expression(parser) {
-        Some(expression) if expression.is_statement => {}
+        Some(expression) if expression.is_statement => return expression.constructor_call,
         Some(_) => parser.invalid(start, Rule::NotAStatement),
         None => parser.missing(Expected::Expression),
     }
+    None
 }
 
 /// `(a)` after a keyword, as children of the node that is open.
@@ -409,7 +445,7 @@ fn switch_case(parser: &mut Parser) {
     switch_label(parser);
     if !parser.at(SyntaxKind::Arrow) {
         if parser.expect(SyntaxKind::Colon) {
-            statements(parser, true);
+            statements(parser, List::Switch);
         }
         node.finish(parser, SyntaxKind::SwitchGroup);
         return;
@@ -546,6 +582,15 @@ fn at_yield(parser: &Parser) -> bool {
     }
     if parser.nth_at(1, SyntaxKind::Underscore) {
         return version >= JavaVersion::JAVA_24;
+    }
+    if parser.nth_at(1, SyntaxKind::LParen) {
+        // `yield (a);` is one, and `yield (a, b);` and `yield ();` could only call a method.
+        return match parser.commas(1) {
+            _ if parser.nth_at(2, SyntaxKind::RParen) => false,
+            Commas::None => true,
+            Commas::InTypeArguments => version >= JavaVersion::JAVA_23,
+            Commas::Others => false,
+        };
     }
     parser.nth_at(1, SyntaxKind::Identifier)
         || parser.nth_at_set(1, VALUE)

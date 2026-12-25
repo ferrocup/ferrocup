@@ -44,6 +44,39 @@ pub(crate) enum Difference {
     /// The javac of Java 8 to 15 finds an interface in a block only after parsing (JLS 14.3, JEP 395).
     /// The maintainer decided the same.
     LocalInterface,
+    /// The javac of Java 8 finds `<>` with an anonymous class only after parsing (JLS 15.9, JEP 213).
+    /// The maintainer decided the same.
+    InferredAnonymousClass,
+    /// The javac of Java 8 to 24 finds a statement before the call of another constructor only after
+    /// parsing (JLS 8.8.7, JEP 513). The maintainer decided the same.
+    StatementBeforeConstructorCall,
+    /// javac's parser takes a field with type arguments before it when `this`, `super`, `class`, `new` or
+    /// more type arguments come after it, as in `a.<B>c.<D>e()`. That of Java 8 and 9 also takes one with
+    /// a name after it, as in `a.<B>c.d()`. Only a method has them (JLS 15.12).
+    TypeArgumentsWithoutCall,
+    /// The javac of Java 8 to 13 takes `C + d` in `b instanceof C + d` for the type, and that of Java 8
+    /// to 14 `C += d` in `b instanceof C += d`. Each refuses it only after parsing. No production has
+    /// either (JLS 15.20.2 and 15.26).
+    OperatorAfterTypeTest,
+    /// javac's parser takes the `>=` in `b instanceof C<D>=e` for the end of the type arguments and an
+    /// `=`. It is one token (JLS 3.5), and no production assigns to a type test (JLS 15.26).
+    CloserWithAnEquals,
+    /// javac's parser takes annotations before an index after most expressions, as in `a[1] @B [2]`, and
+    /// leaves them out of its tree. No production has them (JLS 15.10.3).
+    AnnotatedIndex,
+    /// Three runs of backslashes that some versions of javac count in another way to find where a
+    /// Unicode escape starts (JLS 3.3). `docs/design/lexer.md` has which, and Ferrocup counts as the
+    /// newest edition says. The maintainer decided it.
+    CountOfBackslashes,
+    /// The javac of JDK 16 to 24 takes a character literal of a character outside the Basic
+    /// Multilingual Plane, and keeps half of it (JLS 3.10.4). The maintainer decided it.
+    LargeCharacterLiteral,
+    /// The javac of JDK 13 and 14 refuses an empty string whose opening quote is a Unicode escape (JLS
+    /// 3.3 and 3.10.5). The maintainer decided it.
+    EmptyStringWithEscapedQuote,
+    /// The javac of JDK 8 refuses some decimal numbers for their exponent alone, whatever is before it
+    /// (JLS 3.10.2). The maintainer decided it.
+    ExponentAlone,
 }
 
 /// An input that shows a difference, the versions whose answers show it, and how often each does.
@@ -62,6 +95,16 @@ impl Difference {
         Self::StaticMemberOfInnerClass,
         Self::LocalEnum,
         Self::LocalInterface,
+        Self::InferredAnonymousClass,
+        Self::StatementBeforeConstructorCall,
+        Self::TypeArgumentsWithoutCall,
+        Self::OperatorAfterTypeTest,
+        Self::CloserWithAnEquals,
+        Self::AnnotatedIndex,
+        Self::CountOfBackslashes,
+        Self::LargeCharacterLiteral,
+        Self::EmptyStringWithEscapedQuote,
+        Self::ExponentAlone,
     ];
 
     /// What a report calls it.
@@ -78,6 +121,16 @@ impl Difference {
             Self::StaticMemberOfInnerClass => "static-member-of-an-inner-class",
             Self::LocalEnum => "local-enum",
             Self::LocalInterface => "local-interface",
+            Self::InferredAnonymousClass => "inferred-anonymous-class",
+            Self::StatementBeforeConstructorCall => "statement-before-a-constructor-call",
+            Self::TypeArgumentsWithoutCall => "type-arguments-without-a-call",
+            Self::OperatorAfterTypeTest => "operator-after-a-type-test",
+            Self::CloserWithAnEquals => "closer-with-an-equals",
+            Self::AnnotatedIndex => "annotated-index",
+            Self::CountOfBackslashes => "count-of-backslashes",
+            Self::LargeCharacterLiteral => "large-character-literal",
+            Self::EmptyStringWithEscapedQuote => "empty-string-with-an-escaped-quote",
+            Self::ExponentAlone => "exponent-alone",
         }
     }
 
@@ -117,6 +170,32 @@ impl Difference {
             Self::StaticMemberOfInnerClass => &[("static-member-of-an-inner-class", 8..=15, 1)],
             Self::LocalEnum => &[("local-enum-with-a-modifier", 8..=15, 1)],
             Self::LocalInterface => &[("local-interface", 8..=15, 1)],
+            Self::InferredAnonymousClass => {
+                &[("anonymous-class-with-inferred-arguments", 8..=8, 1)]
+            }
+            Self::StatementBeforeConstructorCall => {
+                &[("statement-before-a-constructor-call", 8..=24, 1)]
+            }
+            Self::TypeArgumentsWithoutCall => &[
+                ("type-arguments-before-a-field", 8..=9, 1),
+                ("type-arguments-before-a-name-and-others", 8..=27, 1),
+            ],
+            Self::OperatorAfterTypeTest => &[
+                ("operator-after-a-type-test", 8..=13, 1),
+                ("assignment-to-a-type-test", 8..=14, 1),
+            ],
+            Self::CloserWithAnEquals => &[("closer-with-an-equals", 8..=27, 1)],
+            Self::AnnotatedIndex => &[("annotated-index", 8..=27, 1)],
+            Self::CountOfBackslashes => &[
+                ("backslashes-after-a-surrogate", 16..=27, 1),
+                ("backslashes-after-an-escaped-one", 16..=16, 1),
+                ("backslashes-after-a-star", 8..=15, 1),
+            ],
+            Self::LargeCharacterLiteral => &[("large-character-literal", 16..=24, 1)],
+            Self::EmptyStringWithEscapedQuote => {
+                &[("empty-string-with-an-escaped-quote", 13..=14, 1)]
+            }
+            Self::ExponentAlone => &[("large-exponent-of-a-small-number", 8..=8, 1)],
         }
     }
 }
