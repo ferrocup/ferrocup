@@ -44,6 +44,15 @@ fn assert_tokens(text: &str, expected: &Expect) {
     expected.assert_eq(&show(text, JavaVersion::NEWEST));
 }
 
+/// Whether a text is lexed as one token with no error, at every version.
+fn is_one_token(text: &str) -> bool {
+    let text = java(text);
+    JavaVersion::all().all(|version| {
+        let lexed = lex(&text, version);
+        lexed.tokens.len() == 2 && lexed.errors.is_empty()
+    })
+}
+
 /// JLS 3.2: what starts no token is an error, and is one token for the run of it.
 #[test]
 fn characters_that_start_no_token_are_one_token_with_an_error() {
@@ -744,15 +753,14 @@ fn a_character_literal_with_no_end_is_its_first_unit() {
     assert_tokens(
         "'abc\n'\\n;",
         &expect![[r#"
-            CharLiteral "'a"
-            Identifier "bc"
-            LineTerminator "\n"
-            CharLiteral "'\\n"
-            ErrorToken ";"
-            error: "'a": this character literal has no closing `'`
-            error: "'\\n": this character literal has no closing `'`
-            error: ";": unexpected characters
-        "#]],
+        CharLiteral "'a"
+        Identifier "bc"
+        LineTerminator "\n"
+        CharLiteral "'\\n"
+        Semi ";"
+        error: "'a": this character literal has no closing `'`
+        error: "'\\n": this character literal has no closing `'`
+    "#]],
     );
     assert_tokens(
         "'\n'§000a'\\\n'",
@@ -898,30 +906,27 @@ fn text_after_the_opening_quotes_is_an_error_and_the_block_is_one_token() {
     assert_tokens(
         "\"\"\" a \\\"\"\" \\\n b\\q \"\"\";",
         &expect![[r#"
-            TextBlock "\"\"\" a \\\"\"\" \\\n b\\q \"\"\""
-            ErrorToken ";"
-            error: "a \\\"\"\" \\": the text of a text block must start on the line after its opening quotes
-            error: "\\q": a backslash here must start an escape sequence
-            error: ";": unexpected characters
-        "#]],
+        TextBlock "\"\"\" a \\\"\"\" \\\n b\\q \"\"\""
+        Semi ";"
+        error: "a \\\"\"\" \\": the text of a text block must start on the line after its opening quotes
+        error: "\\q": a backslash here must start an escape sequence
+    "#]],
     );
     assert_tokens(
         "\"\"\"\"\"\";",
         &expect![[r#"
-            TextBlock "\"\"\"\"\"\""
-            ErrorToken ";"
-            error: "\"\"\"": the text of a text block must start on the line after its opening quotes
-            error: ";": unexpected characters
-        "#]],
+        TextBlock "\"\"\"\"\"\""
+        Semi ";"
+        error: "\"\"\"": the text of a text block must start on the line after its opening quotes
+    "#]],
     );
     assert_tokens(
         "\"\"\"a\"\"\";",
         &expect![[r#"
-            TextBlock "\"\"\"a\"\"\""
-            ErrorToken ";"
-            error: "a": the text of a text block must start on the line after its opening quotes
-            error: ";": unexpected characters
-        "#]],
+        TextBlock "\"\"\"a\"\"\""
+        Semi ";"
+        error: "a": the text of a text block must start on the line after its opening quotes
+    "#]],
     );
 }
 
@@ -975,4 +980,153 @@ fn what_java_15_added_is_read_before_it_with_an_error_that_names_it() {
         CharLiteral "'\\s'"
     "#]];
     java_15.assert_eq(&show(text, JavaVersion::JAVA_15));
+}
+
+/// JLS 3.9, 3.10.3, 3.10.8, 3.11 and 3.12.
+#[test]
+fn every_kind_with_a_fixed_text_is_the_kind_of_that_text() {
+    for &kind in TokenKind::ALL {
+        let Some(text) = kind.fixed_text() else {
+            continue;
+        };
+        let mut escaped = String::new();
+        for character in text.chars() {
+            write!(escaped, "§{:04x}", u32::from(character)).unwrap();
+        }
+        for text in [text, &escaped] {
+            assert!(is_one_token(text), "{text}");
+            let lexed = lex(&java(text), JavaVersion::NEWEST);
+            assert_eq!(lexed.tokens[0].kind, kind, "{text}");
+        }
+    }
+}
+
+/// JLS 3.2: the longest token is taken.
+#[test]
+fn an_operator_is_the_longest_that_there_is() {
+    assert_tokens(
+        "a+++b --->c <<<= ==== ..... ::: &&&= !== /=* .5.",
+        &expect![[r#"
+            Identifier "a"
+            PlusPlus "++"
+            Plus "+"
+            Identifier "b"
+            Whitespace " "
+            MinusMinus "--"
+            Arrow "->"
+            Identifier "c"
+            Whitespace " "
+            LtLt "<<"
+            LtEq "<="
+            Whitespace " "
+            EqEq "=="
+            EqEq "=="
+            Whitespace " "
+            Ellipsis "..."
+            Dot "."
+            Dot "."
+            Whitespace " "
+            ColonColon "::"
+            Colon ":"
+            Whitespace " "
+            AmpAmp "&&"
+            AmpEq "&="
+            Whitespace " "
+            BangEq "!="
+            Eq "="
+            Whitespace " "
+            SlashEq "/="
+            Star "*"
+            Whitespace " "
+            DoubleLiteral ".5"
+            Dot "."
+        "#]],
+    );
+}
+
+/// JLS 3.5: where a `>` closes type arguments, it is a token of its own.
+#[test]
+fn a_greater_than_sign_is_never_joined_to_another() {
+    assert_tokens(
+        ">> >>> >>= >>>= >== ->>",
+        &expect![[r#"
+        Gt ">"
+        Gt ">"
+        Whitespace " "
+        Gt ">"
+        Gt ">"
+        Gt ">"
+        Whitespace " "
+        Gt ">"
+        GtEq ">="
+        Whitespace " "
+        Gt ">"
+        Gt ">"
+        GtEq ">="
+        Whitespace " "
+        GtEq ">="
+        Eq "="
+        Whitespace " "
+        Arrow "->"
+        Gt ">"
+    "#]],
+    );
+}
+
+/// JLS 3.3.
+#[test]
+fn an_operator_may_be_written_with_escapes() {
+    assert_tokens(
+        "+§002b§002B= -§u003e<§003C§003d",
+        &expect![[r#"
+        PlusPlus "+§002b"
+        PlusEq "§002B="
+        Whitespace " "
+        Arrow "-§u003e"
+        LtLtEq "<§003C§003d"
+    "#]],
+    );
+}
+
+#[test]
+fn a_whole_file_is_lexed() {
+    assert_tokens(
+        "/** A. */\nclass A<T> {\n  int a = b[0] >>> 1; // c\n}\n",
+        &expect![[r#"
+            DocComment "/** A. */"
+            LineTerminator "\n"
+            ClassKw "class"
+            Whitespace " "
+            Identifier "A"
+            Lt "<"
+            Identifier "T"
+            Gt ">"
+            Whitespace " "
+            LBrace "{"
+            LineTerminator "\n"
+            Whitespace "  "
+            IntKw "int"
+            Whitespace " "
+            Identifier "a"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Identifier "b"
+            LBracket "["
+            IntLiteral "0"
+            RBracket "]"
+            Whitespace " "
+            Gt ">"
+            Gt ">"
+            Gt ">"
+            Whitespace " "
+            IntLiteral "1"
+            Semi ";"
+            Whitespace " "
+            LineComment "// c"
+            LineTerminator "\n"
+            RBrace "}"
+            LineTerminator "\n"
+        "#]],
+    );
 }

@@ -87,6 +87,8 @@ enum Start {
     Character,
     String,
     TextBlock,
+    /// A separator or an operator of so many characters.
+    Fixed(TokenKind, usize),
     /// No token.
     Unexpected,
 }
@@ -118,6 +120,10 @@ impl<'a> Lexer<'a> {
             Start::Character => self.character(),
             Start::String => self.string(),
             Start::TextBlock => self.text_block(),
+            Start::Fixed(kind, length) => {
+                self.bump_times(length);
+                kind
+            }
             Start::Unexpected => self.unexpected(),
         }
     }
@@ -156,7 +162,7 @@ impl<'a> Lexer<'a> {
             // JLS 3.10.5 and 3.10.6.
             ('"', '"', '"') => Start::TextBlock,
             ('"', _, _) => Start::String,
-            _ => Start::Unexpected,
+            _ => fixed([character, second, third]),
         }
     }
 
@@ -328,4 +334,63 @@ fn next_two(mut cursor: Cursor<'_>) -> [char; 2] {
         _ => '\0',
     };
     [next(), next()]
+}
+
+/// The separator or the operator (JLS 3.11, 3.12) that three characters start with, the longest one
+/// that there is (JLS 3.2).
+///
+/// A `>` is never joined to another `>`. Where type arguments close, each is a token of its own
+/// (JLS 3.5), and the characters alone do not tell whether they do.
+fn fixed(characters: [char; 3]) -> Start {
+    use TokenKind as Kind;
+    let (kind, length) = match characters {
+        ['.', '.', '.'] => (Kind::Ellipsis, 3),
+        ['<', '<', '='] => (Kind::LtLtEq, 3),
+        [':', ':', _] => (Kind::ColonColon, 2),
+        ['-', '>', _] => (Kind::Arrow, 2),
+        ['=', '=', _] => (Kind::EqEq, 2),
+        ['>', '=', _] => (Kind::GtEq, 2),
+        ['<', '=', _] => (Kind::LtEq, 2),
+        ['!', '=', _] => (Kind::BangEq, 2),
+        ['&', '&', _] => (Kind::AmpAmp, 2),
+        ['|', '|', _] => (Kind::PipePipe, 2),
+        ['+', '+', _] => (Kind::PlusPlus, 2),
+        ['-', '-', _] => (Kind::MinusMinus, 2),
+        ['<', '<', _] => (Kind::LtLt, 2),
+        ['+', '=', _] => (Kind::PlusEq, 2),
+        ['-', '=', _] => (Kind::MinusEq, 2),
+        ['*', '=', _] => (Kind::StarEq, 2),
+        ['/', '=', _] => (Kind::SlashEq, 2),
+        ['&', '=', _] => (Kind::AmpEq, 2),
+        ['|', '=', _] => (Kind::PipeEq, 2),
+        ['^', '=', _] => (Kind::CaretEq, 2),
+        ['%', '=', _] => (Kind::PercentEq, 2),
+        ['(', ..] => (Kind::LParen, 1),
+        [')', ..] => (Kind::RParen, 1),
+        ['{', ..] => (Kind::LBrace, 1),
+        ['}', ..] => (Kind::RBrace, 1),
+        ['[', ..] => (Kind::LBracket, 1),
+        [']', ..] => (Kind::RBracket, 1),
+        [';', ..] => (Kind::Semi, 1),
+        [',', ..] => (Kind::Comma, 1),
+        ['.', ..] => (Kind::Dot, 1),
+        ['@', ..] => (Kind::At, 1),
+        ['=', ..] => (Kind::Eq, 1),
+        ['>', ..] => (Kind::Gt, 1),
+        ['<', ..] => (Kind::Lt, 1),
+        ['!', ..] => (Kind::Bang, 1),
+        ['~', ..] => (Kind::Tilde, 1),
+        ['?', ..] => (Kind::Question, 1),
+        [':', ..] => (Kind::Colon, 1),
+        ['+', ..] => (Kind::Plus, 1),
+        ['-', ..] => (Kind::Minus, 1),
+        ['*', ..] => (Kind::Star, 1),
+        ['/', ..] => (Kind::Slash, 1),
+        ['&', ..] => (Kind::Amp, 1),
+        ['|', ..] => (Kind::Pipe, 1),
+        ['^', ..] => (Kind::Caret, 1),
+        ['%', ..] => (Kind::Percent, 1),
+        _ => return Start::Unexpected,
+    };
+    Start::Fixed(kind, length)
 }

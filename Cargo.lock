@@ -89,6 +89,7 @@ dependencies = [
  "expect-test",
  "ferrocup_java_version",
  "ferrocup_text",
+ "proptest",
 ]
 
 [[package]]
