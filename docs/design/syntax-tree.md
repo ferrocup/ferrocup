@@ -329,10 +329,9 @@ skipped tokens puts the rule in one place, and means the parser cannot place one
 | `NotOneRoot`       | The outermost level is not one `CompilationUnit`                                                      |
 | `UnexpectedChild`  | A node holds a child of a kind its rule in the grammar description does not name                      |
 
-Three edges are proposed here, and not yet approved by the maintainer. An `Error` node that takes
-the end of the file is an `UnexpectedChild`, because only the root's rule names that token. So is a
-compilation unit inside any other node. And a node that is opened or closed between the tokens of a
-`non-sealed` is a `WrongTokenKind`.
+Three edges need saying. An `Error` node that takes the end of the file is an `UnexpectedChild`,
+because only the root's rule names that token. So is a compilation unit inside any other node. And a
+node that is opened or closed between the tokens of a `non-sealed` is a `WrongTokenKind`.
 
 The builder keeps the first error and ignores every later call, so the parser needs no error
 handling at each call. Each check is constant work per token or per node, so the builder's work

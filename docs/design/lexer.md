@@ -246,8 +246,6 @@ In the third case those versions of javac do what the older wording says, so the
 from both. Following them would take one rule for comments and another for strings, at some versions
 only, for a text that is hardly ever written.
 
-_(Proposed; not yet approved by the maintainer: the three differences.)_
-
 A case beyond these where javac surprises is brought to the maintainer and becomes a listed
 difference or a rule here.
 
@@ -319,7 +317,7 @@ The javac of JDK 16 to 26 stops reading at a SUB wherever a token would start, a
 whatever comes after it, a whole class included. The javac of JDK 8 to 15 and of 27 refuses a file
 with anything after the SUB, a line feed included. Ferrocup reports such a SUB at every version, as
 section 3.5 has it, because the text after it would be dropped without a word. This is a difference
-from javac. _(Proposed; not yet approved by the maintainer.)_
+from javac.
 
 ### Comments
 
@@ -391,12 +389,11 @@ escape takes at most three digits, and three only when the first is `0` to `3`.
 The javac of JDK 16 to 24 accepts a character literal of one character outside the Basic
 Multilingual Plane, and keeps only its high surrogate. The javac of JDK 8 to 15 and of 25 to 27
 refuses it, as section 3.10.4 does, and Ferrocup refuses it at every version. This is a difference
-from javac. _(Proposed; not yet approved by the maintainer.)_
+from javac.
 
 The javac of JDK 13 and 14 refuses an empty string literal whose opening quote is written as a
 Unicode escape. That of every other JDK from 8 to 27 accepts it, as section 3.3 has it, and Ferrocup
-accepts it at every version. This is a difference from javac too. _(Proposed; not yet approved by
-the maintainer.)_
+accepts it at every version. This is a difference from javac too.
 
 A text block (3.10.6) opens with three double quotes, then any whitespace, then a line terminator,
 and closes at the next three double quotes that no backslash hides. Text between the opening quotes
@@ -415,7 +412,6 @@ needs it.
 The javac of JDK 8 refuses some decimal floating-point numbers as too large by their exponent alone:
 `0.000000000000000000001e326`, whose value is 1e305, is one. That of each JDK from 9 to 27 accepts
 them and gives the right value, and Ferrocup does at every version. This is a difference from javac.
-_(Proposed; not yet approved by the maintainer.)_
 
 **Why:** the range of a number is part of what javac's parser rejects, so property 3 needs it in
 this milestone. The functions sit here because they read a token's text by the lexer's own rules.
