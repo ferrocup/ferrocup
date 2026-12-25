@@ -120,6 +120,8 @@ pub enum Rule {
     AnnotatedIndex,
     /// A declaration of a module is not the only one of its file, or a `;` comes before it (JLS 7.3).
     ModuleNotAlone,
+    /// A file with a package has a field or a method outside every class (JLS 7.3).
+    PackageOfCompactSourceFile,
     /// A declaration of a module has a modifier (JLS 7.7).
     ModifierOfModule,
     /// A pattern has a modifier other than `final` (JLS 14.30.1).
@@ -312,6 +314,7 @@ impl fmt::Display for Rule {
             }
             Self::TypeArgumentsBeforeEquals => "a `>=` cannot end type arguments",
             Self::ModuleNotAlone => "a module declaration must be the only declaration of its file",
+            Self::PackageOfCompactSourceFile => "a file with a package cannot have a field or a method outside a class",
             Self::ModifierOfModule => "a module has no modifier but `open`",
             Self::ModifierOfPattern => "a pattern has no modifier but `final`",
             Self::ModifierOfRecordPattern => "a record pattern has no modifiers and no annotations",
@@ -491,14 +494,6 @@ mod tests {
                 "an initializer has no modifier but `static`",
             ),
             (
-                Rule::ModuleNotAlone,
-                "a module declaration must be the only declaration of its file",
-            ),
-            (
-                Rule::ModifierOfModule,
-                "a module has no modifier but `open`",
-            ),
-            (
                 Rule::ModifierOfParameter,
                 "a parameter has no modifier but `final`",
             ),
@@ -557,6 +552,26 @@ mod tests {
             (
                 Rule::SemicolonBeforeImport,
                 "a `;` on its own cannot stand before an import",
+            ),
+        ] {
+            assert_eq!(SyntaxErrorKind::Invalid(rule).to_string(), words);
+        }
+    }
+
+    #[test]
+    fn each_rule_of_a_file_has_words_of_its_own() {
+        for (rule, words) in [
+            (
+                Rule::ModuleNotAlone,
+                "a module declaration must be the only declaration of its file",
+            ),
+            (
+                Rule::PackageOfCompactSourceFile,
+                "a file with a package cannot have a field or a method outside a class",
+            ),
+            (
+                Rule::ModifierOfModule,
+                "a module has no modifier but `open`",
             ),
         ] {
             assert_eq!(SyntaxErrorKind::Invalid(rule).to_string(), words);

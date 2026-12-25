@@ -126,6 +126,11 @@ impl Writer<'_> {
         if let (Some(first), Some(last)) = (elements.first(), last) {
             file.start = Some(javac_range(self.text, first.range(), self.version).0);
             file.end = Some(javac_range(self.text, last.range(), self.version).1);
+            let is_compact =
+                unit.field_decls().next().is_some() || unit.method_decls().next().is_some();
+            if is_compact && self.version == JavaVersion::JAVA_25 {
+                file.end = None;
+            }
             if has_module && self.version <= JavaVersion::JAVA_25 {
                 // It ends with its module.
                 file.end = Some(end_of_file(unit.syntax().tree()));
@@ -137,8 +142,26 @@ impl Writer<'_> {
         }
     }
 
-    /// The declarations of a file, which start at an index.
+    /// The declarations of a file, which start at an index. With a field or a method in it, it is all in a class that has no text of
+    /// its own (JLS 8.1.8), and no `;` has a tree.
     fn declarations(&mut self, elements: &[SyntaxElement<'_>], first: usize) {
+        let elements_from = elements.get(first..).unwrap_or_default();
+        let nodes = elements_from.iter().filter_map(|element| element.node());
+        let members: Vec<_> = nodes.filter_map(Member::cast).collect();
+        let is_compact = |member: &Member<'_>| !matches!(member, Member::TypeDecl(_));
+        if members.iter().any(is_compact) {
+            let start = self.range(members[0].syntax().range()).0;
+            let end = self.range(elements[elements.len() - 1].range()).1;
+            // JDK 25 gives it no end.
+            let end = (self.version != JavaVersion::JAVA_25).then_some(end);
+            self.tree_at("CLASS", Some(start), end, |writer| {
+                writer.modifiers(None, None);
+                for member in members {
+                    writer.member(member);
+                }
+            });
+            return;
+        }
         let mut is_after_declaration = false;
         for (index, element) in elements.iter().enumerate().skip(first) {
             if let Some(import) = element.node().and_then(ImportDecl::cast) {
@@ -428,7 +451,11 @@ impl Writer<'_> {
             return;
         };
         let (start, _) = self.range(parameters.syntax().range());
-        self.tree_at("MODIFIERS", Some(start), Some(start), |writer| {
+        // JDK 25 and 26 give it no end outside a class.
+        let around = parameters.syntax().parent().and_then(SyntaxNode::parent);
+        let is_outside = around.is_some_and(|node| node.kind() == SyntaxKind::CompilationUnit);
+        let end = (!is_outside || self.version >= JavaVersion::JAVA_27).then_some(start);
+        self.tree_at("MODIFIERS", Some(start), end, |writer| {
             for annotation in annotations {
                 writer.annotation(*annotation);
             }
@@ -918,7 +945,7 @@ struct Header<'t> {
 
 fn is_declaration(element: &SyntaxElement<'_>) -> bool {
     let node = element.node();
-    node.and_then(TypeDecl::cast).is_some() || node.and_then(ModuleDecl::cast).is_some()
+    node.and_then(Member::cast).is_some() || node.and_then(ModuleDecl::cast).is_some()
 }
 
 /// Where javac has the end of a file. From JDK 16 on a Ctrl-Z that ends the file is no part of it,

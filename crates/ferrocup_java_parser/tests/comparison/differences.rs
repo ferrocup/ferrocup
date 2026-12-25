@@ -95,6 +95,9 @@ pub(crate) enum Difference {
     /// A pattern in a label with a primitive type, which is the same feature. javac's parser reads it from
     /// Java 21.
     PrimitivePatternInSwitch,
+    /// A field outside every class that has brackets after its first name, as in `int a[];`, or that declares
+    /// several at Java 25 and gives the first no value. JLS 7.3 and 8.3 have both, and javac's parser refuses them there alone.
+    FieldsOutsideAClass,
     /// `null` in a label (JLS 14.11.1). javac's parser takes it at every version, and it is refused
     /// after parsing before Java 21.
     CaseNull,
@@ -151,6 +154,7 @@ impl Difference {
         Self::ConstantLikeAPattern,
         Self::TypeOfAPatternInALabel,
         Self::CaseNull,
+        Self::FieldsOutsideAClass,
         Self::PrimitiveTypeTest,
         Self::PrimitivePatternInSwitch,
         Self::InferredWithAnnotatedBrackets,
@@ -189,6 +193,7 @@ impl Difference {
             Self::ConstantLikeAPattern => "constant-like-a-pattern",
             Self::TypeOfAPatternInALabel => "type-of-a-pattern-in-a-label",
             Self::CaseNull => "case-null",
+            Self::FieldsOutsideAClass => "fields-outside-a-class",
             Self::PrimitiveTypeTest => "primitive-type-test",
             Self::PrimitivePatternInSwitch => "primitive-pattern-in-a-switch",
             Self::InferredWithAnnotatedBrackets => "inferred-with-annotated-brackets",
@@ -223,7 +228,10 @@ impl Difference {
                 ("ctrl-z-in-the-middle", 16..=26, 1),
             ],
             Self::ModifiersAlone => &[("modifiers-alone", 8..=27, 1)],
-            Self::MemberOfNoClass => &[("member-of-no-class", 8..=27, 2)],
+            Self::MemberOfNoClass => &[
+                ("member-of-no-class", 8..=27, 2),
+                ("fields-outside-a-class-with-no-class", 25..=27, 2),
+            ],
             Self::ArgumentsOfAnArray => &[("arguments-of-an-array", 8..=27, 1)],
             Self::ReceiverWithoutThis => &[
                 ("receiver-without-this", 8..=10, 1),
@@ -248,10 +256,6 @@ impl Difference {
             Self::TypeArgumentsWithoutCall => &[
                 ("type-arguments-before-a-field", 8..=9, 1),
                 ("type-arguments-before-a-name-and-others", 8..=27, 1),
-            ],
-            Self::OperatorAfterTypeTest => &[
-                ("operator-after-a-type-test", 8..=13, 1),
-                ("assignment-to-a-type-test", 8..=14, 1),
             ],
             Self::CloserWithAnEquals => &[("closer-with-an-equals", 8..=27, 1)],
             Self::AnnotatedIndex => &[("annotated-index", 8..=27, 1)],
@@ -289,23 +293,25 @@ impl Difference {
             Self::EmptyStringWithEscapedQuote => {
                 &[("empty-string-with-an-escaped-quote", 13..=14, 1)]
             }
-            Self::PrimitiveTypeTest => &[
-                ("primitive-type-test", 8..=27, 1),
-                ("primitive-type-test-with-a-name", 16..=27, 1),
+            Self::FieldsOutsideAClass => &[
+                ("array-field-outside-a-class", 25..=27, 1),
+                ("two-fields-outside-a-class", 25..=25, 1),
             ],
-            Self::PrimitivePatternInSwitch => &[("primitive-pattern-in-a-label", 21..=27, 1)],
             Self::LambdaInLabel
             | Self::CallInALabel
             | Self::ComparisonInALabel
             | Self::ConstantLikeAPattern
             | Self::TypeOfAPatternInALabel
-            | Self::CaseNull => self.shown_by_a_label(),
+            | Self::CaseNull
+            | Self::OperatorAfterTypeTest
+            | Self::PrimitiveTypeTest
+            | Self::PrimitivePatternInSwitch => self.shown_by_a_test_or_a_label(),
             Self::ExponentAlone => &[("large-exponent-of-a-small-number", 8..=8, 1)],
         }
     }
 
-    /// The same for what is in a label of a `switch`.
-    fn shown_by_a_label(self) -> &'static [Shown] {
+    /// The same for what is after an `instanceof` or in a label of a `switch`.
+    fn shown_by_a_test_or_a_label(self) -> &'static [Shown] {
         match self {
             Self::LambdaInLabel => &[
                 (
@@ -337,6 +343,15 @@ impl Difference {
                 ("pattern-of-an-inner-class-with-type-arguments", 21..=23, 1),
             ],
             Self::CaseNull => &[("null-in-a-label", 8..=20, 1)],
+            Self::PrimitiveTypeTest => &[
+                ("primitive-type-test", 8..=27, 1),
+                ("primitive-type-test-with-a-name", 16..=27, 1),
+            ],
+            Self::PrimitivePatternInSwitch => &[("primitive-pattern-in-a-label", 21..=27, 1)],
+            Self::OperatorAfterTypeTest => &[
+                ("operator-after-a-type-test", 8..=13, 1),
+                ("assignment-to-a-type-test", 8..=14, 1),
+            ],
             _ => &[],
         }
     }

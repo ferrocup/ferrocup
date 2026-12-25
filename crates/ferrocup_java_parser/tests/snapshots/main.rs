@@ -33,6 +33,20 @@ fn parsed(text: &str, version: JavaVersion) -> Parsed {
     parsed
 }
 
+/// Texts with the shapes of their trees, and their errors, at the newest version.
+fn shapes(texts: &[&str]) -> String {
+    let mut all = String::new();
+    for text in texts {
+        writeln!(all, "{text}").unwrap();
+        let tree = parsed(text, JavaVersion::NEWEST).tree;
+        writeln!(all, "  {}", shape(SyntaxElement::Node(tree.root()))).unwrap();
+        for error in errors(text, JavaVersion::NEWEST).lines() {
+            writeln!(all, "  {error}").unwrap();
+        }
+    }
+    all
+}
+
 /// The errors, one on each line.
 fn errors(text: &str, version: JavaVersion) -> String {
     let mut lines = String::new();
@@ -457,6 +471,7 @@ fn uses(construct: Construct) -> &'static str {
         Construct::ResourceThatIsAVariable => "class A { { try (a) {} } }",
         Construct::VarLambdaParameter => "class A { B a = (var b) -> c; }",
         Construct::SwitchExpression => "class A { int a = switch (b) { default: yield 1; }; }",
+        Construct::CompactSourceFile => "int a;",
         Construct::ModuleDeclaration => "module a { }",
         Construct::PatternAfterInstanceof => "class A { boolean a = b instanceof C c; }",
         Construct::RecordPattern => "class A { boolean a = b instanceof C(D d); }",
@@ -806,9 +821,9 @@ fn an_annotation_that_is_not_before_a_package() {
               Error(package a)
               9..9: expected a declaration
             @A<B> package a;
-              Error(Modifiers(Annotation(@ Name(A))))
-              Error(< B > package a)
-              2..2: expected a declaration
+              Error(Modifiers(Annotation(@ Name(A))) TypeParameters(< TypeParameter(B) >))
+              Error(package a)
+              5..5: expected a type
         "#]],
     );
 }

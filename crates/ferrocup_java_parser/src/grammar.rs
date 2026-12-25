@@ -19,6 +19,7 @@ use crate::errors::{Expected, Rule};
 use crate::parser::Parser;
 use annotations::{annotations, annotations_end};
 use declarations::{DECLARATION_START, at_declaration, declaration};
+use members::at_member_of_file;
 use modules::{at_first_module, at_whole_module};
 
 /// What can start an item of a file.
@@ -26,39 +27,62 @@ const ITEM_START: TokenSet = DECLARATION_START
     .with(SyntaxKind::ImportKw)
     .with(SyntaxKind::Semi);
 
+/// What a declaration needs to know of what the file has before it (JLS 7.3).
+#[derive(Default)]
+struct File {
+    has_package: bool,
+    before: Before,
+}
+
+/// What comes before a declaration, other than a package and imports.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Before {
+    #[default]
+    Nothing,
+    Semicolon,
+    Declaration,
+    /// The declaration of a module, after which nothing is reported yet.
+    Module,
+}
+
+impl Before {
+    const fn has_declaration(self) -> bool {
+        matches!(self, Self::Declaration | Self::Module)
+    }
+}
+
 /// A whole file (JLS 7.3).
 pub(crate) fn compilation_unit(parser: &mut Parser) {
     let node = parser.start();
-    if parser.nth_at(annotations_end(parser, 0), SyntaxKind::PackageKw) {
+    let mut file = File {
+        has_package: parser.nth_at(annotations_end(parser, 0), SyntaxKind::PackageKw),
+        ..File::default()
+    };
+    if file.has_package {
         package_declaration(parser);
     }
-    let mut has_declaration = false;
-    let mut has_semicolon = false;
-    let mut has_module = false;
     let mut progress = Parser::progress();
     while progress.goes_on(parser) {
-        if has_module && !parser.at(SyntaxKind::Eof) {
+        if file.before == Before::Module && !parser.at(SyntaxKind::Eof) {
             parser.invalid(parser.range(), Rule::ModuleNotAlone);
-            has_module = false;
+            file.before = Before::Declaration;
         }
         if parser.at(SyntaxKind::ImportKw) {
-            if has_declaration {
+            if file.before.has_declaration() {
                 parser.invalid(parser.range(), Rule::ImportAfterDeclaration);
             }
             import_declaration(parser);
         } else if parser.at(SyntaxKind::Semi) {
             semicolons(parser);
-            has_semicolon = true;
-        } else if !has_declaration && at_first_module(parser) {
-            if has_semicolon {
-                parser.invalid(parser.range(), Rule::ModuleNotAlone);
+            if file.before == Before::Nothing {
+                file.before = Before::Semicolon;
             }
-            declaration(parser, true);
-            has_declaration = true;
-            has_module = true;
-        } else if at_declaration(parser) || at_whole_module(parser) {
-            declaration(parser, false);
-            has_declaration = true;
+        } else if at_declaration(parser)
+            || at_member_of_file(parser)
+            || at_whole_module(parser)
+            || (!file.before.has_declaration() && at_first_module(parser))
+        {
+            declaration(parser, &mut file);
         } else {
             parser.skip_until(ITEM_START, Expected::Declaration);
             // It ends what was skipped, and does not stand alone.

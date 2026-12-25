@@ -1,0 +1,74 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error statement-outside-a-class.java
+E - 0 0 compiler.err.expected3
+E - 4 3 compiler.err.expected3
+E - 5 4 compiler.err.expected3
+T 0 2 IF
+T 3 4 LPAREN
+T 4 5 IDENTIFIER
+T 5 6 RPAREN
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 10 11 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error statement-outside-a-class.java
+E - 0 0 compiler.err.expected3
+T 0 2 IF
+T 3 4 LPAREN
+T 4 5 IDENTIFIER
+T 5 6 RPAREN
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 10 11 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error statement-outside-a-class.java
+E - 0 0 compiler.err.expected4
+T 0 2 IF
+T 3 4 LPAREN
+T 4 5 IDENTIFIER
+T 5 6 RPAREN
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 10 11 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error statement-outside-a-class.java
+E 0 0 0 compiler.err.expected4
+T 0 2 IF
+T 3 4 LPAREN
+T 4 5 IDENTIFIER
+T 5 6 RPAREN
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 10 11 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error statement-outside-a-class.java
+E 0 11 0 compiler.err.statement.not.expected
+T 0 2 IF
+T 3 4 LPAREN
+T 4 5 IDENTIFIER
+T 5 6 RPAREN
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 10 11 SEMI
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error statement-outside-a-class.java
+E 0 11 0 compiler.err.statement.not.expected
+T 0 2 IF
+T 3 4 LPAREN
+T 4 5 IDENTIFIER
+T 5 6 RPAREN
+T 7 8 IDENTIFIER
+T 8 9 LPAREN
+T 9 10 RPAREN
+T 10 11 SEMI

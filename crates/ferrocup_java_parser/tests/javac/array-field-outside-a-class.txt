@@ -1,0 +1,110 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error array-field-outside-a-class.java
+E - 0 0 compiler.err.expected3
+E - 5 4 compiler.err.expected3
+E - 9 9 compiler.err.expected3
+T 0 3 INT
+T 4 5 IDENTIFIER
+T 5 6 LBRACKET
+T 6 7 RBRACKET
+T 7 8 SEMI
+T 9 13 VOID
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 20 21 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error array-field-outside-a-class.java
+E - 0 0 compiler.err.expected3
+E - 9 9 compiler.err.expected3
+T 0 3 INT
+T 4 5 IDENTIFIER
+T 5 6 LBRACKET
+T 6 7 RBRACKET
+T 7 8 SEMI
+T 9 13 VOID
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 20 21 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error array-field-outside-a-class.java
+E - 0 0 compiler.err.expected4
+E - 9 9 compiler.err.expected4
+T 0 3 INT
+T 4 5 IDENTIFIER
+T 5 6 LBRACKET
+T 6 7 RBRACKET
+T 7 8 SEMI
+T 9 13 VOID
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 20 21 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error array-field-outside-a-class.java
+E 0 0 0 compiler.err.expected4
+E 9 9 9 compiler.err.preview.feature.disabled.plural
+T 0 3 INT
+T 4 5 IDENTIFIER
+T 5 6 LBRACKET
+T 6 7 RBRACKET
+T 7 8 SEMI
+T 9 13 VOID
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 20 21 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error array-field-outside-a-class.java
+E 0 0 0 compiler.err.class.method.or.field.expected
+T 0 3 INT
+T 4 5 IDENTIFIER
+T 5 6 LBRACKET
+T 6 7 RBRACKET
+T 7 8 SEMI
+T 9 13 VOID
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 20 21 RBRACE
+J 26.0.2.1+1 Eclipse Adoptium
+V 26
+F error array-field-outside-a-class.java
+E 0 0 0 compiler.err.class.method.or.field.expected
+T 0 3 INT
+T 4 5 IDENTIFIER
+T 5 6 LBRACKET
+T 6 7 RBRACKET
+T 7 8 SEMI
+T 9 13 VOID
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 20 21 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error array-field-outside-a-class.java
+E 0 0 0 compiler.err.class.method.or.field.expected
+T 0 3 INT
+T 4 5 IDENTIFIER
+T 5 6 LBRACKET
+T 6 7 RBRACKET
+T 7 8 SEMI
+T 9 13 VOID
+T 14 15 IDENTIFIER
+T 15 16 LPAREN
+T 16 17 RPAREN
+T 18 19 LBRACE
+T 20 21 RBRACE

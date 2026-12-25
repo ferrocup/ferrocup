@@ -456,6 +456,15 @@ not, is read as one. It has to be the only declaration of its file, with no `;` 
 (`ModuleNotAlone`). An ordinary compilation unit, a modular one and a compact source file (section
 7.3) are told apart by what the file holds.
 
+A field or a method outside every class makes a compact source file (section 8.1.8). Its
+declarations are children of the file, and no node stands for the class that the file declares
+without a word. A type with a name after it starts one, and so do type parameters and `a() {`, but
+`a();` and `a = b;` are no declarations. Section 7.3 also asks for a method in the file. javac
+refuses a file without one after parsing, as it refuses one without a `main`, and Ferrocup reports
+neither. _(Proposed; not yet approved by the maintainer.)_ A file with a package cannot have one
+(`PackageOfCompactSourceFile`), and a name with a `(` after it is a method without a type, as there
+is no class whose constructor it can be.
+
 **Why:** one shape for each construct means the typed views, the formatter and the rules have one
 thing to read. The alternative is a grammar for each version. It gives a Java 11 file with a record
 in it a tree of error nodes, where one error that names Java 16 says what is wrong. The closed list

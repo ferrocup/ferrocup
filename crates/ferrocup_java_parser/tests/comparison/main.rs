@@ -33,6 +33,7 @@ use ferrocup_java_lexer::{LexErrorKind, lex};
 use ferrocup_java_parser::{
     Construct, PreviewConstruct, Rule, SyntaxError, SyntaxErrorKind, parse,
 };
+use ferrocup_java_syntax::ast::{FieldDecl, TypedNode as _};
 use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
@@ -199,6 +200,25 @@ fn in_a_label(text: &SourceText, tree: &SyntaxTree, answer: &Answer<'_>) -> Opti
     })
 }
 
+/// Whether the first error of javac is at the type of a field outside every class which declares several, at
+/// Java 25 and without a value of the first, or has brackets after its first name.
+fn fields_outside_a_class(text: &SourceText, tree: &SyntaxTree, answer: &Answer<'_>) -> bool {
+    let mut fields = tree.root().children().filter_map(FieldDecl::cast);
+    answer.errors.first() == Some(&"compiler.err.class.method.or.field.expected")
+        && fields.any(|field| {
+            let mut names = field.variable_declarators();
+            let (Some(type_), Some(first)) = (field.declared_type(), names.next()) else {
+                return false;
+            };
+            let (start, _) = javac_range(text, type_.syntax().range(), answer.version);
+            let is_refused = first.dimensions().next().is_some()
+                || (answer.version == JavaVersion::JAVA_25
+                    && first.initializer().is_none()
+                    && names.next().is_some());
+            is_refused && answer.first_error == Some(start)
+        })
+}
+
 /// The last version whose javac refuses a type in a pattern without a modifier, or 0.
 fn last_that_refuses(type_: SyntaxNode<'_>) -> u8 {
     let mut before = type_.parent().into_iter().flat_map(SyntaxNode::children);
@@ -269,6 +289,9 @@ fn refused_by_javac_alone(
     }
     if let Some(difference) = in_a_label(source, tree, answer) {
         return Some(difference);
+    }
+    if fields_outside_a_class(source, tree, answer) {
+        return Some(Difference::FieldsOutsideAClass);
     }
     let codes = [
         "compiler.err.expected",

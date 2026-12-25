@@ -1,0 +1,1 @@
+sealed int a;

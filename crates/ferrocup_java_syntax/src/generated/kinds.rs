@@ -1369,6 +1369,8 @@ impl SyntaxKind {
                     | Self::EnumDecl
                     | Self::RecordDecl
                     | Self::AnnotationInterfaceDecl
+                    | Self::FieldDecl
+                    | Self::MethodDecl
                     | Self::Eof
             ),
             Self::PackageDecl => matches!(

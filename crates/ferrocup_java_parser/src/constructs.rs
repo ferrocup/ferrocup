@@ -13,6 +13,8 @@ pub enum Construct {
     TextBlock,
     /// The escape sequence of a space, a backslash and an `s` (JLS 3.10.7, JEP 378).
     SpaceEscape,
+    /// A field or a method outside every class, as in a compact source file (JLS 7.3, JEP 512).
+    CompactSourceFile,
     /// A declaration of a module (JLS 7.7).
     ModuleDeclaration,
     /// A `private` method in an interface (JLS 9.4, JEP 213).
@@ -62,6 +64,7 @@ impl Construct {
     pub const ALL: &[Self] = &[
         Self::TextBlock,
         Self::SpaceEscape,
+        Self::CompactSourceFile,
         Self::ModuleDeclaration,
         Self::PrivateInterfaceMethod,
         Self::ResourceThatIsAVariable,
@@ -104,7 +107,9 @@ impl Construct {
             Self::SealedClass => JavaVersion::JAVA_17,
             Self::RecordPattern | Self::PatternInSwitch | Self::CaseNull => JavaVersion::JAVA_21,
             Self::UnnamedVariable => JavaVersion::JAVA_22,
-            Self::ModuleImport | Self::StatementBeforeConstructorCall => JavaVersion::JAVA_25,
+            Self::CompactSourceFile | Self::ModuleImport | Self::StatementBeforeConstructorCall => {
+                JavaVersion::JAVA_25
+            }
         }
     }
 }
@@ -143,6 +148,7 @@ impl fmt::Display for Construct {
         match self {
             Self::TextBlock => NewerToken::TextBlock.fmt(f),
             Self::SpaceEscape => NewerToken::SpaceEscape.fmt(f),
+            Self::CompactSourceFile => f.write_str("a field or a method outside a class"),
             Self::ModuleDeclaration => f.write_str("a module declaration"),
             Self::PrivateInterfaceMethod => f.write_str("a private method of an interface"),
             Self::StaticMemberOfInnerClass => f.write_str("a static member of an inner class"),

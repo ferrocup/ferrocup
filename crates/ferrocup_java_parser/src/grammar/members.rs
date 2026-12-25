@@ -7,13 +7,13 @@ use ferrocup_text::TextRange;
 use super::annotations::{annotations, at_element_value, element_value};
 use super::declarations::{
     DECLARATION_START, MODIFIERS, Modifiers, Place, at_declaration, at_type_declaration, modifiers,
-    type_declaration, variable_arity,
+    modifiers_end, type_declaration, variable_arity,
 };
 use super::expressions::{at_expression, expression};
 use super::statements::{block, constructor_body};
 use super::types::{
-    at_dimension, at_type, dimensions, restricted_before_annotated_bracket, thrown_type, type_,
-    type_parameters,
+    at_dimension, at_type, dimensions, restricted_before_annotated_bracket, scan_type_or_name,
+    thrown_type, type_, type_parameters,
 };
 use super::{Items, bracketed, name, name_part};
 use crate::Construct;
@@ -34,6 +34,8 @@ pub(crate) struct Body {
 pub(crate) enum BodyKind {
     /// Of a class or an enum.
     Class,
+    /// The class that a compact source file declares without a word (JLS 8.1.8).
+    File,
     Interface,
     AnnotationInterface,
     Record,
@@ -84,11 +86,43 @@ fn member(parser: &mut Parser, body: &Body) {
         initializer(parser, node, modifiers, body);
         return;
     }
+    field_or_method(parser, node, modifiers, body);
+}
+
+/// Whether a field or a method starts at the next token, outside every class (JLS 7.3), after any modifiers.
+pub(crate) fn at_member_of_file(parser: &Parser) -> bool {
+    const NAME: TokenSet = TokenSet::new(&[SyntaxKind::Identifier, SyntaxKind::Underscore]);
+    let first = modifiers_end(parser, 0);
+    if parser.nth_at(first, SyntaxKind::Lt) {
+        return true;
+    }
+    let is_method_without_type = parser.nth_at(first, SyntaxKind::Identifier)
+        && parser.nth_at(first + 1, SyntaxKind::LParen)
+        && parser
+            .closer(first + 1)
+            .is_some_and(|closer| parser.nth_at(closer + 1, SyntaxKind::LBrace));
+    is_method_without_type
+        || scan_type_or_name(parser, first).is_some_and(|end| parser.nth_at_set(end, NAME))
+}
+
+/// A field, a method or a constructor, after its modifiers (JLS 8.3, 8.4 and 8.8).
+pub(crate) fn field_or_method(
+    parser: &mut Parser,
+    node: Marker,
+    modifiers: Modifiers,
+    body: &Body,
+) {
     let is_generic = parser.at(SyntaxKind::Lt);
     if is_generic {
         type_parameters(parser);
     }
     if parser.at(SyntaxKind::Identifier) {
+        if parser.nth_at(1, SyntaxKind::LParen) && body.kind == BodyKind::File {
+            // It has no name to have a constructor of.
+            no_method_without_type(parser, body);
+            method(parser, node, modifiers, body, false);
+            return;
+        }
         if parser.nth_at(1, SyntaxKind::LParen) {
             constructor(parser, node, body);
             return;

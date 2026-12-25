@@ -1,25 +1,8 @@
-//! Module declarations (JLS 7.7).
-
-use std::fmt::Write as _;
+//! Module declarations (JLS 7.7), and fields and methods outside every class (JLS 7.3).
 
 use expect_test::expect;
-use ferrocup_java_syntax::SyntaxElement;
-use ferrocup_java_version::JavaVersion;
 
-use super::{errors, parsed, shape};
-
-fn shapes(texts: &[&str]) -> String {
-    let mut all = String::new();
-    for text in texts {
-        writeln!(all, "{text}").unwrap();
-        let tree = parsed(text, JavaVersion::NEWEST).tree;
-        writeln!(all, "  {}", shape(SyntaxElement::Node(tree.root()))).unwrap();
-        for error in errors(text, JavaVersion::NEWEST).lines() {
-            writeln!(all, "  {error}").unwrap();
-        }
-    }
-    all
-}
+use super::shapes;
 
 #[test]
 fn a_module_and_its_directives() {
@@ -135,5 +118,89 @@ fn a_module_that_is_wrong() {
         module a { exports b.*; }
           CompilationUnit(ModuleDecl(ModuleKw:module Name(a) ModuleBody({ ExportsDirective(ExportsKw:exports Name(b) Error(. *) ;) })))
           20..20: expected `;`
+    "#]].assert_eq(&all);
+}
+
+#[test]
+fn a_field_or_a_method_outside_a_class() {
+    let all = shapes(&[
+        "void main() { }",
+        "import a.b; @C static final D<E>[] f = g, h; class I { } <J> J k() { }",
+        "int a[], b;",
+        "int a; class module { } open b; void c() { } module d;",
+    ]);
+    expect![[r#"
+        void main() { }
+          CompilationUnit(MethodDecl(VoidType(void) main Parameters(( )) Block({ })))
+        import a.b; @C static final D<E>[] f = g, h; class I { } <J> J k() { }
+          CompilationUnit(ImportDecl(import Name(a . b) ;) FieldDecl(Modifiers(Annotation(@ Name(C)) static final) ArrayType(ClassType(ClassTypePart(D TypeArguments(< ClassType(ClassTypePart(E)) >))) Dimension([ ])) VariableDeclarator(f = NameExpr(g)) , VariableDeclarator(h) ;) ClassDecl(class I ClassBody({ })) MethodDecl(TypeParameters(< TypeParameter(J) >) ClassType(ClassTypePart(J)) k Parameters(( )) Block({ })))
+        int a[], b;
+          CompilationUnit(FieldDecl(PrimitiveType(int) VariableDeclarator(a Dimension([ ])) , VariableDeclarator(b) ;))
+        int a; class module { } open b; void c() { } module d;
+          CompilationUnit(FieldDecl(PrimitiveType(int) VariableDeclarator(a) ;) ClassDecl(class module ClassBody({ })) FieldDecl(ClassType(ClassTypePart(open)) VariableDeclarator(b) ;) MethodDecl(VoidType(void) c Parameters(( )) Block({ })) FieldDecl(ClassType(ClassTypePart(module)) VariableDeclarator(d) ;))
+    "#]].assert_eq(&all);
+}
+
+#[test]
+fn a_field_or_a_method_outside_a_class_that_is_wrong() {
+    let all = shapes(&[
+        "package a; int b; void c() { }",
+        "a() { }",
+        "class A { } A() { }",
+        "a();",
+        "a = b;",
+        "int a",
+        "int a() { } }",
+        "public a.b",
+        "var a = 1;",
+        "{ }",
+        "void a() { } import b.c;",
+        "void a() { } module b { }",
+        "int a, b",
+        "<A> b() { }",
+    ]);
+    expect![[r#"
+        package a; int b; void c() { }
+          CompilationUnit(PackageDecl(package Name(a) ;) FieldDecl(PrimitiveType(int) VariableDeclarator(b) ;) MethodDecl(VoidType(void) c Parameters(( )) Block({ })))
+          11..14: a file with a package cannot have a field or a method outside a class
+        a() { }
+          CompilationUnit(MethodDecl(a Parameters(( )) Block({ })))
+          0..1: a method needs a return type, and a constructor has the name of its class
+        class A { } A() { }
+          CompilationUnit(ClassDecl(class A ClassBody({ })) MethodDecl(A Parameters(( )) Block({ })))
+          12..13: a method needs a return type, and a constructor has the name of its class
+        a();
+          CompilationUnit(Error(a ( )) ;)
+          0..1: expected a declaration, found a name
+        a = b;
+          CompilationUnit(Error(a = b) ;)
+          0..1: expected a declaration, found a name
+        int a
+          CompilationUnit(FieldDecl(PrimitiveType(int) VariableDeclarator(a)))
+          5..5: expected `;`
+        int a() { } }
+          CompilationUnit(MethodDecl(PrimitiveType(int) a Parameters(( )) Block({ })) Error(}))
+          12..13: expected a declaration, found `}`
+        public a.b
+          CompilationUnit(Error(Modifiers(public)) Error(a . b))
+          6..6: expected a declaration
+        var a = 1;
+          CompilationUnit(FieldDecl(ClassType(ClassTypePart(var)) VariableDeclarator(a = LiteralExpr(1)) ;))
+          0..3: `var` cannot be the name of a type
+        { }
+          CompilationUnit(Error({ }))
+          0..1: expected a declaration, found `{`
+        void a() { } import b.c;
+          CompilationUnit(MethodDecl(VoidType(void) a Parameters(( )) Block({ })) ImportDecl(import Name(b . c) ;))
+          13..19: an import cannot come after a declaration
+        void a() { } module b { }
+          CompilationUnit(MethodDecl(VoidType(void) a Parameters(( )) Block({ })) ModuleDecl(ModuleKw:module Name(b) ModuleBody({ })))
+          13..19: a module declaration must be the only declaration of its file
+        int a, b
+          CompilationUnit(FieldDecl(PrimitiveType(int) VariableDeclarator(a) , VariableDeclarator(b)))
+          8..8: expected `;`
+        <A> b() { }
+          CompilationUnit(MethodDecl(TypeParameters(< TypeParameter(A) >) b Parameters(( )) Block({ })))
+          4..5: a method needs a return type, and a constructor has the name of its class
     "#]].assert_eq(&all);
 }

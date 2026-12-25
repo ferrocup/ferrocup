@@ -1,0 +1,114 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error compact-file-with-a-class-first.java
+E - 12 12 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 15 INT
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error compact-file-with-a-class-first.java
+E - 12 12 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 15 INT
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error compact-file-with-a-class-first.java
+E - 12 12 compiler.err.expected4
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 15 INT
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error compact-file-with-a-class-first.java
+E 12 12 12 compiler.err.preview.feature.disabled.plural
+E 0 0 0 compiler.err.bad.file.name
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 15 INT
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 24.0.2+12 Eclipse Adoptium
+V 24
+F error compact-file-with-a-class-first.java
+E 12 12 12 compiler.err.preview.feature.disabled.plural
+E 0 0 0 compiler.err.bad.file.name
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 15 INT
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error compact-file-with-a-class-first.java
+E 0 0 0 compiler.err.bad.file.name
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 15 INT
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+N 0 0 - COMPILATION_UNIT
+N 1 0 - CLASS
+N 2 - - MODIFIERS
+N 2 0 11 CLASS
+N 3 - - MODIFIERS
+N 2 12 18 VARIABLE
+N 3 - - MODIFIERS
+N 3 12 15 PRIMITIVE_TYPE
+J 26.0.2.1+1 Eclipse Adoptium
+V 26
+F error compact-file-with-a-class-first.java
+E 0 0 0 compiler.err.bad.file.name
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 15 INT
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+N 0 0 18 COMPILATION_UNIT
+N 1 0 18 CLASS
+N 2 - - MODIFIERS
+N 2 0 11 CLASS
+N 3 - - MODIFIERS
+N 2 12 18 VARIABLE
+N 3 - - MODIFIERS
+N 3 12 15 PRIMITIVE_TYPE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error compact-file-with-a-class-first.java
+E 0 0 0 compiler.err.bad.file.name
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 RBRACE
+T 12 15 INT
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+N 0 0 18 COMPILATION_UNIT
+N 1 0 18 CLASS
+N 2 - - MODIFIERS
+N 2 0 11 CLASS
+N 3 - - MODIFIERS
+N 2 12 18 VARIABLE
+N 3 - - MODIFIERS
+N 3 12 15 PRIMITIVE_TYPE

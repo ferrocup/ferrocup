@@ -6,10 +6,13 @@ use ferrocup_text::TextRange;
 
 use super::annotations::{annotations, annotations_end, at_annotation};
 use super::expressions::arguments;
-use super::members::{Body, BodyKind, at_receiver, members, no_static_in_inner_class, receiver};
-use super::modules::{at_whole_module, module};
+use super::members::{
+    Body, BodyKind, at_member_of_file, at_receiver, field_or_method, members,
+    no_static_in_inner_class, receiver,
+};
+use super::modules::{at_first_module, at_whole_module, module};
 use super::types::{at_type, dimensions, type_, type_name, type_parameters};
-use super::{Items, bracketed, list, lone_comma, name, name_part};
+use super::{Before, File, Items, bracketed, list, lone_comma, name, name_part};
 use crate::Construct;
 use crate::errors::{Expected, Rule};
 use crate::parser::{Finished, Marker, Parser};
@@ -219,10 +222,15 @@ pub(crate) fn modifiers_node(parser: &mut Parser) -> (Modifiers, Option<Finished
     (found, node.finish(parser, SyntaxKind::Modifiers))
 }
 
-/// A declaration of a type with its modifiers (JLS 7.6). [`at_declaration`] says yes.
-pub(crate) fn declaration(parser: &mut Parser, is_module: bool) {
+/// A declaration in a file with its modifiers (JLS 7.3): of a type, a module, a field or a method.
+pub(crate) fn declaration(parser: &mut Parser, file: &mut File) {
     let is_first = parser.position() == 0;
+    let is_module = !file.before.has_declaration() && at_first_module(parser);
     let start = parser.range();
+    if is_module && file.before == Before::Semicolon {
+        parser.invalid(start, Rule::ModuleNotAlone);
+    }
+    file.before = Before::Declaration;
     let node = parser.start();
     let modifiers = modifiers(parser);
     if at_type_declaration(parser, Place::File) {
@@ -233,7 +241,24 @@ pub(crate) fn declaration(parser: &mut Parser, is_module: bool) {
         if !is_module && modifiers.count == 0 {
             parser.invalid(parser.range(), Rule::ModuleNotAlone);
         }
+        if is_module {
+            file.before = Before::Module;
+        }
         module(parser, node, modifiers, start);
+        return;
+    }
+    if at_member_of_file(parser) {
+        parser.needs_version(Construct::CompactSourceFile);
+        if file.has_package {
+            parser.invalid(parser.range(), Rule::PackageOfCompactSourceFile);
+            file.has_package = false;
+        }
+        let body = Body {
+            kind: BodyKind::File,
+            name: None,
+            is_inner: false,
+        };
+        field_or_method(parser, node, modifiers, &body);
         return;
     }
     if is_first && modifiers.starts_with_annotation && parser.at(SyntaxKind::Eof) {

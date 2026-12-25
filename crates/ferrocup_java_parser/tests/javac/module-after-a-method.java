@@ -1,0 +1,1 @@
+void a() { } module b { }

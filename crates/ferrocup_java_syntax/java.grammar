@@ -375,7 +375,8 @@ contextual Underscore '_'
 
 /// The whole file (JLS 7.3). It is the root of every tree and of nothing else, and the one node that
 /// holds the end of the file.
-node CompilationUnit = PackageDecl? (ImportDecl | ';')* (ModuleDecl | TypeDecl | ';')* Eof
+node CompilationUnit =
+    PackageDecl? (ImportDecl | ';')* (ModuleDecl | TypeDecl | FieldDecl | MethodDecl | ';')* Eof
 
 /// `package a.b;`, with any annotations before it (JLS 7.4).
 node PackageDecl = Annotation* 'package' Name ';'

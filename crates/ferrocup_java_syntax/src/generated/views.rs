@@ -11,7 +11,7 @@ use crate::{SyntaxKind, SyntaxNode};
 /// holds the end of the file.
 ///
 /// ```text
-/// CompilationUnit = PackageDecl? (ImportDecl | ';')* (ModuleDecl | TypeDecl | ';')* Eof
+/// CompilationUnit = PackageDecl? (ImportDecl | ';')* (ModuleDecl | TypeDecl | FieldDecl | MethodDecl | ';')* Eof
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CompilationUnit<'t>(SyntaxNode<'t>);
@@ -48,6 +48,16 @@ impl<'t> CompilationUnit<'t> {
 
     /// Each [`TypeDecl`] of the role `type_decls`.
     pub fn type_decls(self) -> TypedNodes<'t, TypeDecl<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// Each [`FieldDecl`] of the role `field_decls`.
+    pub fn field_decls(self) -> TypedNodes<'t, FieldDecl<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// Each [`MethodDecl`] of the role `method_decls`.
+    pub fn method_decls(self) -> TypedNodes<'t, MethodDecl<'t>> {
         ast::nodes(self.0, None, &[])
     }
 }

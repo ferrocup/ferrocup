@@ -454,7 +454,12 @@ impl Parser {
     /// A group in brackets goes in whole. The first token is reported. Does nothing when it is one of
     /// the set.
     pub(crate) fn skip_until(&mut self, set: TokenSet, expected: Expected) {
-        let is_at_end = |parser: &Self| set.with(SyntaxKind::Eof).contains(parser.tokens.kind(0));
+        let is_at_end = |parser: &Self| {
+            // An annotation after a `.` is of a type and starts nothing. To stop at each would make a look at
+            // a long type begin again at each.
+            let is_in_type = parser.at(SyntaxKind::At) && parser.is_after(SyntaxKind::Dot);
+            set.with(SyntaxKind::Eof).contains(parser.tokens.kind(0)) && !is_in_type
+        };
         if is_at_end(self) {
             return;
         }

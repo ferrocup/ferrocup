@@ -245,7 +245,6 @@ fn a_method_reference_that_is_wrong() {
             B<C>.@D E::f
               BinaryExpr(NameExpr(B) < NameExpr(C) >)
               22..22: expected an expression
-              27..27: expected a name
             B<C> @D []::new
               BinaryExpr(NameExpr(B) < NameExpr(C) > Error(Annotation(@ Name(D))))
               23..24: annotations here can only be on the type of a method reference

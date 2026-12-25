@@ -69,15 +69,17 @@ fn sealed_classes() {
             sealed @A @interface B permits C {}
               AnnotationInterfaceDecl(Modifiers(SealedKw:sealed Annotation(@ Name(A))) @ interface B PermitsClause(PermitsKw:permits Name(C)) ClassBody({ }))
             sealed A {}
-              Error(sealed A { })
-              0..6: expected a declaration, found a name
+              FieldDecl(ClassType(ClassTypePart(sealed)) VariableDeclarator(A) Error({ }))
+              0..6: `sealed` cannot be the name of a type
+              8..8: expected `;`
             sealed @interface A {}
               Error(sealed)
               AnnotationInterfaceDecl(@ interface A ClassBody({ }))
               0..6: expected a declaration, found a name
             sealed record A() {}
-              Error(sealed record A ( ) { })
-              0..6: expected a declaration, found a name
+              FieldDecl(ClassType(ClassTypePart(sealed)) VariableDeclarator(record) Error(A ( ) { }))
+              0..6: `sealed` cannot be the name of a type
+              13..13: expected `;`
             non-sealed record A() {}
               Error(non - sealed record A ( ) { })
               0..3: expected a declaration, found a name

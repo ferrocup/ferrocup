@@ -1,0 +1,106 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error method-outside-a-class-after-a-package.java
+E - 23 23 compiler.err.expected3
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 SEMI
+T 11 16 CLASS
+T 17 18 IDENTIFIER
+T 19 20 LBRACE
+T 21 22 RBRACE
+T 23 27 VOID
+T 28 29 IDENTIFIER
+T 29 30 LPAREN
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error method-outside-a-class-after-a-package.java
+E - 23 23 compiler.err.expected3
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 SEMI
+T 11 16 CLASS
+T 17 18 IDENTIFIER
+T 19 20 LBRACE
+T 21 22 RBRACE
+T 23 27 VOID
+T 28 29 IDENTIFIER
+T 29 30 LPAREN
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error method-outside-a-class-after-a-package.java
+E - 23 23 compiler.err.expected4
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 SEMI
+T 11 16 CLASS
+T 17 18 IDENTIFIER
+T 19 20 LBRACE
+T 21 22 RBRACE
+T 23 27 VOID
+T 28 29 IDENTIFIER
+T 29 30 LPAREN
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error method-outside-a-class-after-a-package.java
+E 23 23 23 compiler.err.preview.feature.disabled.plural
+E 0 10 0 compiler.err.unnamed.class.should.not.have.package.declaration
+E 11 11 11 compiler.err.bad.file.name
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 SEMI
+T 11 16 CLASS
+T 17 18 IDENTIFIER
+T 19 20 LBRACE
+T 21 22 RBRACE
+T 23 27 VOID
+T 28 29 IDENTIFIER
+T 29 30 LPAREN
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error method-outside-a-class-after-a-package.java
+E 0 10 0 compiler.err.implicit.class.should.not.have.package.declaration
+E 11 11 11 compiler.err.bad.file.name
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 SEMI
+T 11 16 CLASS
+T 17 18 IDENTIFIER
+T 19 20 LBRACE
+T 21 22 RBRACE
+T 23 27 VOID
+T 28 29 IDENTIFIER
+T 29 30 LPAREN
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error method-outside-a-class-after-a-package.java
+E 0 10 0 compiler.err.implicit.class.should.not.have.package.declaration
+E 11 11 11 compiler.err.bad.file.name
+T 0 7 PACKAGE
+T 8 9 IDENTIFIER
+T 9 10 SEMI
+T 11 16 CLASS
+T 17 18 IDENTIFIER
+T 19 20 LBRACE
+T 21 22 RBRACE
+T 23 27 VOID
+T 28 29 IDENTIFIER
+T 29 30 LPAREN
+T 30 31 RPAREN
+T 32 33 LBRACE
+T 34 35 RBRACE
