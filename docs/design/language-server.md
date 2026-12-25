@@ -257,7 +257,12 @@ so the server needs a path.
   it is never formatted.
 - **A URI with a query or a fragment gives no path.**
 - **The host** may be empty or `localhost`. Any other host gives a path only on Windows, where
-  `file://host/share/x` is the share `\\host\share\x`.
+  `file://host/share/x` is the share `\\host\share\x`. Proposed; not yet approved by the maintainer:
+  a host that is `.` or `?`, or that holds a slash, a backslash or a colon once decoded, gives no
+  path, because `\\.\` and `\\?\` start a path that can name a device. An address with no share
+  gives none either.
+- **The form with no host,** `file:/x`, is read as `file:///x`. RFC 8089 allows it. Proposed; not
+  yet approved by the maintainer.
 - **Percent escapes are decoded** in the host and the path, as section 2.1 of RFC 3986 describes
   them. A broken escape, bytes that are not UTF-8 once decoded, or a NUL give no path.
 - **On Windows,** when the host is empty or `localhost`, the decoded path must start with a drive:

@@ -7,11 +7,15 @@
 //! A message is read from its frame and written into one by [`read_message`] and
 //! [`write_message`], which the fuzz target for the framing calls too.
 //!
+//! [`file_path`] turns the address that an editor gives a document into a path.
+//!
 //! The design document is `docs/design/language-server.md`.
 
+mod address;
 mod framing;
 mod message;
 mod server;
 
+pub use address::file_path;
 pub use framing::{FrameError, MAX_BODY, MAX_HEADER_LINE, read_message, write_message};
 pub use server::{PROTOCOL_VERSION, Stopped, serve};

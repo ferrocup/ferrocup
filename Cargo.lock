@@ -224,6 +224,7 @@ dependencies = [
  "expect-test",
  "ferrocup_diagnostics",
  "gen-lsp-types",
+ "proptest",
  "serde",
  "serde_json",
 ]
