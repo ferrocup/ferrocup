@@ -100,8 +100,8 @@ and turns on `editor.formatOnSave` has asked for it; the extension does not ask 
 - **Its checks join the one command that runs every default check:** the type check, the unit tests
   and the build. `oxfmt` already formats its files.
 - **Unit tests run on Node's own test runner,** so they add no dependency. They cover the modules
-  that do not import `vscode`. Whether the Node in use runs the TypeScript source as it is, or the
-  tests run on the compiler's output, is to be confirmed when the package is added.
+  that do not import `vscode`. Node 26 runs the TypeScript source as it is, by stripping the types,
+  so the compiler writes nothing and refuses syntax that Node could not strip.
 - **It is private until milestone 6,** and nothing is published in milestone 5. Its version is a
   copy of the one in the root `Cargo.toml` from the start, held equal by a default test, because one
   release publishes `ferr` and the extension under one version, as the design document for a release
@@ -120,8 +120,10 @@ are not are listed under "Open questions".
   over SSH or in a container, the extension and `ferr` run on the machine that holds the files.
 - **It has no web version.** A browser has nowhere to run a program.
 - **It is a formatter,** in the Marketplace's list of categories.
-- **The oldest VS Code it supports** is the newest stable release when the extension is released. An
-  editor built from VS Code's source that lags behind waits for a release it can run.
+- **The oldest VS Code it supports** is the newest stable release when the extension is released.
+  Until then it is 1.150, the newest version that the type package for VS Code's interface
+  describes. A default test keeps the two equal. An editor built from VS Code's source that lags
+  behind waits for a release it can run.
 
 ### Finding `ferr`
 
@@ -482,7 +484,7 @@ check, and it is the done condition of the milestone.
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | The type check                        | The TypeScript compiler over the source and the tests, with nothing written                                                                                                                                                                                                                           | Default check                                         |
 | Unit tests                            | The modules that do not import `vscode`: each row of the table of messages, the rule for restarts, the decision from a protocol version, reading a version line, and the line endings of an answer's edits for each pair of configured and document line ending, for a whole document and for a range | Default test                                          |
-| The build                             | The package is built, and the build fails on anything the manifest names that is missing                                                                                                                                                                                                              | Default check                                         |
+| The build                             | The package is built, and the build fails when the entry file, an icon, or a path under `contributes` that starts with `./` or `../` is missing                                                                                                                                                       | Default check                                         |
 | The same bytes as `ferr fmt`          | The test in a real VS Code, with a locally built `ferr`                                                                                                                                                                                                                                               | Asked for. In CI, a job of its own on three platforms |
 | What the manifest declares            | A unit test reads the manifest: each setting's scope, the kind, the commands, and that nothing names the network                                                                                                                                                                                      | Default test                                          |
 | The manifest's version                | Following the design document for a release, a test of the extension reads the manifest and the root `Cargo.toml`, and fails when the two versions differ                                                                                                                                             | Default test                                          |
@@ -514,10 +516,12 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
 ### The tools the package needs
 
 The maintainer approved the first three rows: the TypeScript compiler, the two type packages, and
-Rolldown as the bundler. What Rolldown brings with it, and its license, are confirmed from its
-published metadata in the change that adds it. The last two rows are not chosen, and each is a
-dependency that needs the maintainer's yes when it is. None ships to a person except the client
-library and what it depends on.
+Rolldown as the bundler. Rolldown 1.6.0 is under the MIT license, and so are the two packages it
+brings with it, `@oxc-project/types` and `@rolldown/pluginutils`. It also installs its own compiled
+code for the machine, under the same license. The TypeScript compiler is under the Apache License
+2.0, and the type packages, with `undici-types`, under the MIT license. None has a build script. The
+last two rows are not chosen, and each is a dependency that needs the maintainer's yes when it is.
+None ships to a person except the client library and what it depends on.
 
 | Need                                             | Options                                                                                                                                        | What each costs                                                                                                                                                                                                                                              |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -14,5 +14,5 @@ end_of_line = unset
 insert_final_newline = unset
 trim_trailing_whitespace = unset
 
-[*.{json,md,toml,yaml,yml}]
+[*.{json,md,toml,ts,yaml,yml}]
 indent_size = 2

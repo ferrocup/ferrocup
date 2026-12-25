@@ -12,6 +12,9 @@ ref
 # What pnpm installs
 node_modules/
 
+# What the build of the VS Code extension writes
+/editors/vscode/dist/
+
 # Personal agent overrides (shared settings live in .claude/settings.json)
 .claude/settings.local.json
 CLAUDE.local.md

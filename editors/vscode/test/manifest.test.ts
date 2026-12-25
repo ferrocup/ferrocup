@@ -1,0 +1,71 @@
+// What package.json declares to VS Code and to the registries.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as path from "node:path";
+import { test } from "node:test";
+
+import manifest from "../package.json" with { type: "json" };
+import { missingFiles } from "./manifest-files.ts";
+
+test("the version is the one of the root Cargo.toml", () => {
+  const root = path.join(import.meta.dirname, "..", "..", "..");
+  const cargo = readFileSync(path.join(root, "Cargo.toml"), "utf8");
+  const workspacePackage = cargo.split("[workspace.package]")[1]?.split("\n[")[0];
+  const version = workspacePackage?.match(/^version = "([^"]+)"$/m)?.[1];
+  assert.ok(version, "the root Cargo.toml has a version");
+  assert.equal(manifest.version, version);
+});
+
+test("the package is private, so nothing publishes it by accident", () => {
+  assert.equal(manifest.private, true);
+});
+
+test("the extension runs where the files are, and not in a browser", () => {
+  assert.deepEqual(manifest.extensionKind, ["workspace"]);
+  assert.ok(!("browser" in manifest));
+});
+
+test("it starts for a Java file or a ferrocup.toml, and in a workspace that is not trusted", () => {
+  assert.deepEqual(manifest.activationEvents, [
+    "onLanguage:java",
+    "workspaceContains:**/ferrocup.toml",
+  ]);
+  assert.equal(manifest.capabilities.untrustedWorkspaces.supported, true);
+});
+
+test("the types are those of the oldest VS Code that is supported", () => {
+  assert.equal(manifest.engines.vscode, `^${manifest.devDependencies["@types/vscode"]}`);
+});
+
+test("nothing is installed with the extension", () => {
+  assert.ok(!("dependencies" in manifest));
+});
+
+test("nothing that the extension declares names the network", () => {
+  // The address of the repository is for the registries, and is not used by the extension.
+  const { repository, ...declared } = manifest;
+  assert.match(repository.url, /^https:/);
+  assert.doesNotMatch(JSON.stringify(declared), /https?:/);
+});
+
+test("a file that a manifest names and that is missing is found", () => {
+  const files = {
+    main: "./dist/extension.cjs",
+    icon: "icon.png",
+    description: "./not a file",
+    contributes: {
+      languages: [{ id: "x", configuration: "./language.json", extensions: [".x"] }],
+      grammars: { light: "../grammar.json" },
+    },
+  };
+  const all = ["./dist/extension.cjs", "icon.png", "./language.json", "../grammar.json"];
+  assert.deepEqual(
+    missingFiles(files, () => false),
+    all,
+  );
+  assert.deepEqual(
+    missingFiles(files, (file) => file !== "icon.png"),
+    ["icon.png"],
+  );
+});

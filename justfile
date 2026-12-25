@@ -23,6 +23,7 @@ check:
     lint test
     docs
     check-format dependencies test-title
+    check-extension
     check-tools nightly
     check-tools stable check-generated
     END
@@ -51,7 +52,7 @@ run-checks out recipes:
 setup:
     pnpm install --frozen-lockfile
 
-# Format Rust with rustfmt, and Markdown, JSON, YAML and TOML with oxfmt
+# Format Rust with rustfmt, and Markdown, JSON, YAML, TOML and TypeScript with oxfmt
 format:
     cargo fmt --all
     cd tools/nightly && cargo fmt
@@ -137,6 +138,12 @@ dependencies:
 # Test the check of a pull request's title
 test-title:
     bash .github/actions/check-title/test.sh
+
+# Check the types of the VS Code extension, run its tests, and build it
+check-extension:
+    cd editors/vscode && pnpm run check-types
+    cd editors/vscode && pnpm run test
+    cd editors/vscode && pnpm run build
 
 # Check the dependencies for security advisories, which needs the network
 advisories:

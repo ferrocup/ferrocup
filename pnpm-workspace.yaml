@@ -1,5 +1,9 @@
 # How pnpm installs the packages of this repository.
 
+# The packages beside the one at the root.
+packages:
+  - editors/vscode
+
 # A version is installed only once it is a day old, so that the registry has had time to take a bad
 # one down.
 minimumReleaseAge: 1440

@@ -26,10 +26,11 @@ clippy.toml           the settings of Clippy's lints
 rustfmt.toml          the settings of rustfmt
 justfile              the checks, each a recipe; `just` alone runs the default ones
 deny.toml             what is checked of the dependencies
-.oxfmtrc.json         the settings of oxfmt, which formats Markdown, JSON, YAML and TOML
+.oxfmtrc.json         the settings of oxfmt, which formats Markdown, JSON, YAML, TOML, TypeScript
 package.json          the npm tools the checks use, installed by `just setup`
 pnpm-workspace.yaml   how pnpm installs them
 crates/               the crates, one folder for each
+editors/vscode/       the VS Code extension, a package of its own in TypeScript
 tools/stable/         the workspace for stable Rust, which holds the tools that do not ship
 tools/nightly/        the workspace for nightly Rust, which holds what the fuzz targets are built in
 tools/javac/          the Java program that prints what a JDK's javac reads from a file
@@ -84,7 +85,7 @@ rule for something that doesn't exist yet, stop: it belongs in that later change
 
 Before you write Rust or run Cargo, read [docs/agents/rust.md](docs/agents/rust.md). It says how a
 crate is set up, how an exception to a lint is written, and which commands to run. `just` runs every
-default check, and `just format` formats Rust, Markdown, JSON, YAML and TOML.
+default check, and `just format` formats Rust, Markdown, JSON, YAML, TOML and TypeScript.
 
 ## High-risk changes
 
