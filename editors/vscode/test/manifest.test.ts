@@ -38,6 +38,14 @@ test("the types are those of the oldest VS Code that is supported", () => {
   assert.equal(manifest.engines.vscode, `^${manifest.devDependencies["@types/vscode"]}`);
 });
 
+test("the settings are these, and no workspace can set one", () => {
+  const { properties } = manifest.contributes.configuration;
+  assert.deepEqual(Object.keys(properties), ["ferrocup.path"]);
+  for (const [name, setting] of Object.entries(properties)) {
+    assert.equal(setting.scope, "machine", name);
+  }
+});
+
 test("nothing is installed with the extension", () => {
   assert.ok(!("dependencies" in manifest));
 });

@@ -134,9 +134,7 @@ the design document for the check of a download describes. That arrives in miles
 One setting names a binary by its path instead. It is for the cases the usual way does not fit: a
 `ferr` that a person built themself, a machine that must not download, a platform with no published
 build, and the test in a real VS Code. In milestone 5 nothing is downloaded yet, so until milestone
-6 the setting is the only way to give the extension a `ferr`. Its name is not chosen.
-`ferrocup.path` is the recommendation, and a name is permanent, so it is listed under "Open
-questions".
+6 the setting is the only way to give the extension a `ferr`. It is `ferrocup.path`.
 
 - **Its value is an absolute path to the `ferr` binary.** On Windows that includes `.exe`.
 - **A workspace cannot set it.** The setting's scope is `machine`, which VS Code describes as a
@@ -146,7 +144,9 @@ questions".
   extension's reading both hold is checked by the test in a real VS Code. A change to which program
   the extension starts is a high-risk change, as the maintainer decided.
 - **A relative path is refused,** and never looked up, because what it names would depend on the
-  folder VS Code was started in.
+  folder VS Code was started in. On Windows that includes a path that starts with one separator, a
+  drive with no separator after it, and two separators with a host and no share, which Node reads as
+  a folder of the current drive.
 - **The path is used as it is.** No link is resolved, and nothing is copied.
 - **When the setting changes,** the server is stopped and started with the new value.
 
@@ -160,6 +160,23 @@ What the extension says when it cannot start the server:
 | Names a file that cannot be run                                                | The path and the system's reason, with the same button and one for the log                                                            |
 | Names a program that does not answer as `ferr lsp` does                        | The path, and that the program did not answer the opening exchange, with both buttons                                                 |
 | Names a `ferr` that speaks a protocol version the extension does not work with | The path, the version of `ferr`, the protocol version it reported and the ones the extension works with, with both buttons            |
+
+Whether a file can be run is asked of the system before it is started. On Windows that says nothing,
+so there only starting it shows it. Proposed; not yet approved by the maintainer:
+
+- An empty value counts as not set, and a value that is not text is shown as one that is not an
+  absolute path.
+- A file that the system does not let the extension look at is one that cannot be run, with the
+  reason, and not one that is missing.
+- "Once for each value" is once for each value and problem, so a file that was missing and is now
+  there but cannot be run is shown again. The log has the result each time the setting is read.
+- On Windows a path that starts with `\\?\` is taken when a drive or a share follows. Every other
+  path of that form is refused, and so is a path to a device, which starts with `\\.\`.
+
+**A development container is the exception to confirm.** Its description can come from the
+repository and is thought to set VS Code's settings for the machine inside the container. Such a
+value would count as the person's own there. The repository chooses what is in that container
+anyway, and the person is asked before it is opened. The test in a real VS Code does not cover it.
 
 In milestone 5, the message for a setting that is not set appears only once a Java file or a
 `ferrocup.toml` is open, so a person who installed the extension and uses it in one project is not
@@ -203,12 +220,11 @@ extension works with every release that speaks a protocol it knows.
 A second setting gives the number of workers the server starts. The extension sends it as an
 initialization option when the server starts, and leaves the option out when the setting is not set,
 so the server's default applies. The maintainer decided this, and the design document for the
-language server records it. The names of the setting and of the option wait with the extension's
-other names. The server takes the numbers that `--threads` takes on the command line, as its design
-document records. The extension reads this setting from the person's own settings only, as it reads
-the path of `ferr`, so that a repository cannot choose it. A value that is not a whole number is
-shown to the person as a path that cannot be used is, and no server is started. The maintainer
-decided this.
+language server records it. The setting is `ferrocup.workers`, and the option is `workers`. The
+server takes the numbers that `--threads` takes on the command line, as its design document records.
+The extension reads this setting from the person's own settings only, as it reads the path of
+`ferr`, so that a repository cannot choose it. A value that is not a whole number is shown to the
+person as a path that cannot be used is, and no server is started. The maintainer decided this.
 
 ### The version a project names
 
@@ -348,14 +364,14 @@ the version is read again when a document opens.
 
 ### The commands
 
-| Title                    | Recommended identifier   | What it does                                                                                           |
+| Title                    | Identifier               | What it does                                                                                           |
 | ------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------ |
 | Ferrocup: Restart Server | `ferrocup.restartServer` | Stops every server, reads the setting and each version afresh, and starts what the open documents need |
 | Ferrocup: Show Log       | `ferrocup.showLog`       | Opens the output channel                                                                               |
 
 Restart Server is the way back after the extension stopped trying, and after a developer builds a
-new `ferr` at the same path. An identifier is permanent once a person binds a key to it, so both are
-listed under "Open questions".
+new `ferr` at the same path. An identifier is permanent once a person binds a key to it. Until the
+first release both can change, as "The name and the publisher" says.
 
 ### Workspaces that are not trusted
 
@@ -381,8 +397,10 @@ maintainer chose all three.
   change.
 - **It is the same in the VS Code Marketplace and in the Open VSX Registry,** where milestone 6
   publishes, so one identifier works in VS Code and in the editors built from its source.
-- **The names of the two settings and the commands follow the name,** as `ferrocup.path` follows
-  `ferrocup`.
+- **The names of the settings and the commands follow the name.** The settings are `ferrocup.path`,
+  for the path of `ferr`, and `ferrocup.workers`, for the number of workers. The commands are
+  `ferrocup.restartServer` and `ferrocup.showLog`. The maintainer approved these four as
+  placeholders: they can still change until the first release.
 
 **Why the name `ferrocup`:** it is the project's name, and the setting and the commands already read
 as its. `ferr`, the binary's name, is shorter, but it is not what a person searches for. A name that
@@ -506,12 +524,11 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
 
 ## Open questions
 
-| Question                                                                                                                                                    | Decided in                                                                         | Recommendation                                                                                                                                                                                                                                                              |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What are the two settings and the two commands called?                                                                                                      | Milestone 5, Editor                                                                | `ferrocup.path`, `ferrocup.restartServer` and `ferrocup.showLog`. None yet for the setting for the number of workers, which the design document for the language server lists with the option it fills. Each is a permanent public name, so each needs the maintainer's yes |
-| Which tool runs the test in a real VS Code, and which makes the package file? Each is a dependency. The options are below                                   | Milestone 5, Editor, for the test, and milestone 6, First release, for the package | None: each is the maintainer's choice, and the maintainer has put both off                                                                                                                                                                                                  |
-| How does the extension show the state of the file in front, such as why it was not formatted?                                                               | Milestone 7, Linter                                                                | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone                                                                                                                                              |
-| Does VS Code apply an edit unchanged when its new text already has the document's line ending, and what does it do with a lone carriage return in new text? | Milestone 5, Editor                                                                | Confirm both in the test in a real VS Code, on each platform. The run for this document saw a lone CR at the end of new text dropped, which is why the extension hands VS Code no line ending but the document's own                                                        |
+| Question                                                                                                                                                    | Decided in                                                                         | Recommendation                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which tool runs the test in a real VS Code, and which makes the package file? Each is a dependency. The options are below                                   | Milestone 5, Editor, for the test, and milestone 6, First release, for the package | None: each is the maintainer's choice, and the maintainer has put both off                                                                                                                                           |
+| How does the extension show the state of the file in front, such as why it was not formatted?                                                               | Milestone 7, Linter                                                                | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone                                                                                       |
+| Does VS Code apply an edit unchanged when its new text already has the document's line ending, and what does it do with a lone carriage return in new text? | Milestone 5, Editor                                                                | Confirm both in the test in a real VS Code, on each platform. The run for this document saw a lone CR at the end of new text dropped, which is why the extension hands VS Code no line ending but the document's own |
 
 ### The tools the package needs
 

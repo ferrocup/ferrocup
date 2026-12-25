@@ -27,6 +27,19 @@
     "rolldown": "1.6.0",
     "typescript": "7.1.2"
   },
+  "contributes": {
+    "configuration": {
+      "title": "Ferrocup",
+      "properties": {
+        "ferrocup.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "The absolute path of the ferr program to use. Only your own settings can set it: a value in the settings of a workspace or a folder is ignored."
+        }
+      }
+    }
+  },
   "activationEvents": [
     "onLanguage:java",
     "workspaceContains:**/ferrocup.toml"

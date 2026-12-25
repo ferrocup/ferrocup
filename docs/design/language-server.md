@@ -481,12 +481,13 @@ Three kinds of thread, and no async runtime:
 - **A few workers do the work.** Each is started with `STACK_SIZE` bytes of stack, the one constant
   of `ferrocup_java_syntax`, because the engine parses and formats on it, and both recurse. Their
   number follows the rules of `--threads` on the command line, as the maintainer decided, because a
-  worker is a thread that does the same work. The initialization option is a whole number with no
-  upper limit, and `0`, or no option, gives the number the system says it can run at once. A value
-  that is not a whole number is a mistake, as it is on the command line: the server answers
-  `initialize` with an error that names the option. The server starts them itself, with
-  `std::thread`. They are not the threads that `ferrocup_workspace` uses to walk many files: a
-  server's work arrives one request at a time, and is answered in whatever order it finishes.
+  worker is a thread that does the same work. The initialization option is `workers`, which the
+  extension fills from its setting `ferrocup.workers`. It is a whole number with no upper limit, and
+  `0`, or no option, gives the number the system says it can run at once. A value that is not a
+  whole number is a mistake, as it is on the command line: the server answers `initialize` with an
+  error that names the option. The server starts them itself, with `std::thread`. They are not the
+  threads that `ferrocup_workspace` uses to walk many files: a server's work arrives one request at
+  a time, and is answered in whatever order it finishes.
 
 Applying a change to a document is done on the loop, in order, because every later message depends
 on it. Everything that parses, formats or reads the disk is done by a worker.
@@ -699,7 +700,6 @@ the server stops by itself when the editor is stopped without a shutdown.
 | Is finding the settings again for each piece of work fast enough?                                                                                        | Milestone 5, Editor           | Measure it, with the benchmarks that the design document for the benchmarks names for it. Keep nothing unless the measurement shows a need                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | How does the server learn that a saved `ferrocup.toml` changed, so that it can bring the open Java files up to date?                                     | Milestone 7, Linter           | Ask the editor to watch files named `ferrocup.toml` and to tell the server of each change. That covers a save from any program, where a notice of a save covers only a file open in the editor. A plain pattern is thought to cover only the folders open in the editor, which is to be confirmed, and the `ferrocup.toml` that applies may lie above them. So the server also asks for the folder of each `ferrocup.toml` in use, where the editor supports a pattern relative to a folder. It ends the rule that the server asks the editor to watch no file, from milestone 7 on |
 | How are results kept up to date as files change in an editor, once rules need a whole project?                                                           | Milestone 8, Project analysis | None yet. It is the roadmap's question for that milestone, and it may end the rule that nothing is kept                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| What are the initialization option and the extension's setting called that set the number of workers?                                                    | Milestone 5, Editor           | None yet: both are permanent public names, and they wait with the extension's other names, which the maintainer has put off                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### The options for the message types
 

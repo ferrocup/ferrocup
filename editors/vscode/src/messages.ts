@@ -1,0 +1,52 @@
+// The words of every notification, and the files that Ferrocup handles.
+
+import type { PathProblem } from "./binary.ts";
+
+/** A button of a notification. */
+export type Button = "Open Setting" | "Show Log";
+
+export interface Message {
+  readonly text: string;
+  readonly buttons: readonly Button[];
+}
+
+/** What a person is told when there is no `ferr` to start. */
+export function pathMessage(problem: PathProblem, platform: NodeJS.Platform): Message {
+  const example = platform === "win32" ? "C:\\tools\\ferr.exe" : "/usr/local/bin/ferr";
+  switch (problem.kind) {
+    case "notSet":
+      return {
+        text: `Ferrocup needs the path of ferr. Set ferrocup.path to it, such as ${example}.`,
+        buttons: ["Open Setting"],
+      };
+    case "notAbsolute":
+      return {
+        text: `ferrocup.path must be an absolute path, such as ${example}. It is "${problem.value}".`,
+        buttons: ["Open Setting"],
+      };
+    case "noFile":
+      return {
+        text: `ferrocup.path is "${problem.path}", and no file is there.`,
+        buttons: ["Open Setting"],
+      };
+    case "cannotRun":
+      return {
+        text: `ferrocup.path is "${problem.path}", which cannot be run: ${problem.reason}`,
+        buttons: ["Open Setting", "Show Log"],
+      };
+  }
+}
+
+/** What is asked of a document. */
+export interface Document {
+  readonly languageId: string;
+  readonly fileName: string;
+  readonly uri: { readonly scheme: string };
+}
+
+/** Whether a document is one that Ferrocup handles: a Java file or a `ferrocup.toml`, on disk. */
+export function isHandled({ languageId, fileName, uri }: Document): boolean {
+  return (
+    uri.scheme === "file" && (languageId === "java" || /(^|[\\/])ferrocup\.toml$/.test(fileName))
+  );
+}
