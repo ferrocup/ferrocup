@@ -46,6 +46,20 @@ The change that designs or builds a part of Ferrocup adds its area here.
   snapshot that runs the built `ferr`, the same on every platform, with the exit code and both
   streams. Say in the PR what changes for a script that works today.
 
+### Java syntax
+
+- **Covers:** the lexer, the syntax tree, the parser, the placing of comments and the documentation
+  comment parsers. That includes the grammar description, the generator that reads it, and what it
+  writes. The design documents describe them: [the lexer](../design/lexer.md),
+  [the syntax tree](../design/syntax-tree.md), [the parser](../design/parser.md),
+  [where a comment belongs](../design/comments.md) and
+  [documentation comments](../design/doc-comments.md).
+- **Why:** everything after it believes it. A wrong token or a wrong tree makes every later result
+  wrong while it still looks right.
+- **A change must:** cite the section of the Java Language Specification, or the JEP, for each rule
+  it adds. Learn what javac or the JDK does by running it, and hold it with a test. Keep every byte
+  of a file in exactly one token. Never edit a generated file by hand.
+
 ### The check of a download
 
 - **Covers:** the check of a downloaded or installed `ferr`, the public keys a checker carries, what

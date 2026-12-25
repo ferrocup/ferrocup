@@ -1,0 +1,316 @@
+// The grammar description: every kind of token a Java file can hold.
+//
+// The generator in tools/stable/grammar reads this file, and writes the kinds into this crate and
+// into ferrocup_java_lexer. After a change here, run `just generate`. Never edit what it writes.
+// docs/design/syntax-tree.md, "The grammar description is one file that says what each node holds",
+// has the reasons for the format.
+//
+// The items:
+//
+// - `token Name 'spelling' skipped` declares a kind of token that the lexer gives. The spelling is
+//   the token's fixed text, and is left out when the text varies. `skipped` marks a kind that the
+//   grammar does not read.
+// - `contextual Name 'word'` declares the kind of a contextual keyword: a word that is a keyword
+//   only in some places. The lexer gives such a word as an `Identifier`. These come after every
+//   `token`.
+//
+// A name starts with an upper-case letter. A keyword's name ends in `Kw`, apart from `Underscore`.
+// `//` starts a comment. A line that starts with `///` documents the item after it, and is copied
+// into the generated code. An item ends where the next item or its documentation starts. The order
+// of the items is the order of the kinds.
+//
+// "JLS" is the Java Language Specification. The section numbers are those of the editions for Java
+// 15 and later. docs/design/lexer.md, "What was consulted", says how the older editions differ.
+
+// Whitespace.
+/// A run of spaces, tabs and form feeds (JLS 3.6), or the Ctrl-Z that may end a file (JLS 3.5).
+token Whitespace skipped
+/// A line feed, a carriage return, or a carriage return and the line feed after it (JLS 3.4).
+token LineTerminator skipped
+
+// Comments. The kinds say how a comment is written, not whether it is documentation.
+
+/// `// ...`, up to the line terminator (JLS 3.7).
+token LineComment skipped
+/// `/// ...`, up to the line terminator (JLS 3.7).
+token DocLineComment skipped
+/// `/* ... */`, and the empty comment `/**/` (JLS 3.7).
+token BlockComment skipped
+/// `/** ... */` (JLS 3.7).
+token DocComment skipped
+
+// Names.
+
+/// A name, or a word that is a keyword only in some places (JLS 3.8).
+token Identifier
+
+// The reserved words. `_` is reserved from Java 9 only, and is among the contextual keywords below.
+
+/// `abstract` (JLS 3.9).
+token AbstractKw 'abstract'
+/// `assert` (JLS 3.9).
+token AssertKw 'assert'
+/// `boolean` (JLS 3.9).
+token BooleanKw 'boolean'
+/// `break` (JLS 3.9).
+token BreakKw 'break'
+/// `byte` (JLS 3.9).
+token ByteKw 'byte'
+/// `case` (JLS 3.9).
+token CaseKw 'case'
+/// `catch` (JLS 3.9).
+token CatchKw 'catch'
+/// `char` (JLS 3.9).
+token CharKw 'char'
+/// `class` (JLS 3.9).
+token ClassKw 'class'
+/// `const` (JLS 3.9).
+token ConstKw 'const'
+/// `continue` (JLS 3.9).
+token ContinueKw 'continue'
+/// `default` (JLS 3.9).
+token DefaultKw 'default'
+/// `do` (JLS 3.9).
+token DoKw 'do'
+/// `double` (JLS 3.9).
+token DoubleKw 'double'
+/// `else` (JLS 3.9).
+token ElseKw 'else'
+/// `enum` (JLS 3.9).
+token EnumKw 'enum'
+/// `extends` (JLS 3.9).
+token ExtendsKw 'extends'
+/// `final` (JLS 3.9).
+token FinalKw 'final'
+/// `finally` (JLS 3.9).
+token FinallyKw 'finally'
+/// `float` (JLS 3.9).
+token FloatKw 'float'
+/// `for` (JLS 3.9).
+token ForKw 'for'
+/// `goto` (JLS 3.9).
+token GotoKw 'goto'
+/// `if` (JLS 3.9).
+token IfKw 'if'
+/// `implements` (JLS 3.9).
+token ImplementsKw 'implements'
+/// `import` (JLS 3.9).
+token ImportKw 'import'
+/// `instanceof` (JLS 3.9).
+token InstanceofKw 'instanceof'
+/// `int` (JLS 3.9).
+token IntKw 'int'
+/// `interface` (JLS 3.9).
+token InterfaceKw 'interface'
+/// `long` (JLS 3.9).
+token LongKw 'long'
+/// `native` (JLS 3.9).
+token NativeKw 'native'
+/// `new` (JLS 3.9).
+token NewKw 'new'
+/// `package` (JLS 3.9).
+token PackageKw 'package'
+/// `private` (JLS 3.9).
+token PrivateKw 'private'
+/// `protected` (JLS 3.9).
+token ProtectedKw 'protected'
+/// `public` (JLS 3.9).
+token PublicKw 'public'
+/// `return` (JLS 3.9).
+token ReturnKw 'return'
+/// `short` (JLS 3.9).
+token ShortKw 'short'
+/// `static` (JLS 3.9).
+token StaticKw 'static'
+/// `strictfp` (JLS 3.9).
+token StrictfpKw 'strictfp'
+/// `super` (JLS 3.9).
+token SuperKw 'super'
+/// `switch` (JLS 3.9).
+token SwitchKw 'switch'
+/// `synchronized` (JLS 3.9).
+token SynchronizedKw 'synchronized'
+/// `this` (JLS 3.9).
+token ThisKw 'this'
+/// `throw` (JLS 3.9).
+token ThrowKw 'throw'
+/// `throws` (JLS 3.9).
+token ThrowsKw 'throws'
+/// `transient` (JLS 3.9).
+token TransientKw 'transient'
+/// `try` (JLS 3.9).
+token TryKw 'try'
+/// `void` (JLS 3.9).
+token VoidKw 'void'
+/// `volatile` (JLS 3.9).
+token VolatileKw 'volatile'
+/// `while` (JLS 3.9).
+token WhileKw 'while'
+
+// Literals.
+
+/// `true` (JLS 3.10.3).
+token True 'true'
+/// `false` (JLS 3.10.3).
+token False 'false'
+/// `null` (JLS 3.10.8).
+token Null 'null'
+/// An integer with no `l` or `L` at its end (JLS 3.10.1).
+token IntLiteral
+/// An integer with an `l` or `L` at its end (JLS 3.10.1).
+token LongLiteral
+/// A floating-point number with an `f` or `F` at its end (JLS 3.10.2).
+token FloatLiteral
+/// A floating-point number with no `f` or `F` at its end (JLS 3.10.2).
+token DoubleLiteral
+/// `'a'` (JLS 3.10.4).
+token CharLiteral
+/// `"a"` (JLS 3.10.5).
+token StringLiteral
+/// A string between two runs of three double quotes (JLS 3.10.6).
+token TextBlock
+
+// Separators.
+
+/// `(` (JLS 3.11).
+token LParen '('
+/// `)` (JLS 3.11).
+token RParen ')'
+/// `{` (JLS 3.11).
+token LBrace '{'
+/// `}` (JLS 3.11).
+token RBrace '}'
+/// `[` (JLS 3.11).
+token LBracket '['
+/// `]` (JLS 3.11).
+token RBracket ']'
+/// `;` (JLS 3.11).
+token Semi ';'
+/// `,` (JLS 3.11).
+token Comma ','
+/// `.` (JLS 3.11).
+token Dot '.'
+/// `...` (JLS 3.11).
+token Ellipsis '...'
+/// `@` (JLS 3.11).
+token At '@'
+/// `::` (JLS 3.11).
+token ColonColon '::'
+
+// Operators. The four that start with two `>` have no kind: the lexer never joins a `>` to a `>`
+// after it, so each of them is a run of tokens.
+
+/// `=` (JLS 3.12).
+token Eq '='
+/// `>` (JLS 3.12).
+token Gt '>'
+/// `<` (JLS 3.12).
+token Lt '<'
+/// `!` (JLS 3.12).
+token Bang '!'
+/// `~` (JLS 3.12).
+token Tilde '~'
+/// `?` (JLS 3.12).
+token Question '?'
+/// `:` (JLS 3.12).
+token Colon ':'
+/// `->` (JLS 3.12).
+token Arrow '->'
+/// `==` (JLS 3.12).
+token EqEq '=='
+/// `>=` (JLS 3.12).
+token GtEq '>='
+/// `<=` (JLS 3.12).
+token LtEq '<='
+/// `!=` (JLS 3.12).
+token BangEq '!='
+/// `&&` (JLS 3.12).
+token AmpAmp '&&'
+/// `||` (JLS 3.12).
+token PipePipe '||'
+/// `++` (JLS 3.12).
+token PlusPlus '++'
+/// `--` (JLS 3.12).
+token MinusMinus '--'
+/// `+` (JLS 3.12).
+token Plus '+'
+/// `-` (JLS 3.12).
+token Minus '-'
+/// `*` (JLS 3.12).
+token Star '*'
+/// `/` (JLS 3.12).
+token Slash '/'
+/// `&` (JLS 3.12).
+token Amp '&'
+/// `|` (JLS 3.12).
+token Pipe '|'
+/// `^` (JLS 3.12).
+token Caret '^'
+/// `%` (JLS 3.12).
+token Percent '%'
+/// `<<` (JLS 3.12).
+token LtLt '<<'
+/// `+=` (JLS 3.12).
+token PlusEq '+='
+/// `-=` (JLS 3.12).
+token MinusEq '-='
+/// `*=` (JLS 3.12).
+token StarEq '*='
+/// `/=` (JLS 3.12).
+token SlashEq '/='
+/// `&=` (JLS 3.12).
+token AmpEq '&='
+/// `|=` (JLS 3.12).
+token PipeEq '|='
+/// `^=` (JLS 3.12).
+token CaretEq '^='
+/// `%=` (JLS 3.12).
+token PercentEq '%='
+/// `<<=` (JLS 3.12).
+token LtLtEq '<<='
+
+// The rest.
+
+/// Text that starts no token.
+token ErrorToken skipped
+/// The end of the file. It is always the last token, and it is empty.
+token Eof
+
+// The contextual keywords.
+
+/// `exports` (JLS 3.9).
+contextual ExportsKw 'exports'
+/// `module` (JLS 3.9).
+contextual ModuleKw 'module'
+/// `non-sealed` (JLS 3.9). The lexer gives it as three tokens, and each of them gets this kind.
+contextual NonSealedKw 'non-sealed'
+/// `open` (JLS 3.9).
+contextual OpenKw 'open'
+/// `opens` (JLS 3.9).
+contextual OpensKw 'opens'
+/// `permits` (JLS 3.9).
+contextual PermitsKw 'permits'
+/// `provides` (JLS 3.9).
+contextual ProvidesKw 'provides'
+/// `record` (JLS 3.9).
+contextual RecordKw 'record'
+/// `requires` (JLS 3.9).
+contextual RequiresKw 'requires'
+/// `sealed` (JLS 3.9).
+contextual SealedKw 'sealed'
+/// `to` (JLS 3.9).
+contextual ToKw 'to'
+/// `transitive` (JLS 3.9).
+contextual TransitiveKw 'transitive'
+/// `uses` (JLS 3.9).
+contextual UsesKw 'uses'
+/// `var` (JLS 3.9).
+contextual VarKw 'var'
+/// `when` (JLS 3.9).
+contextual WhenKw 'when'
+/// `with` (JLS 3.9).
+contextual WithKw 'with'
+/// `yield` (JLS 3.9).
+contextual YieldKw 'yield'
+/// `_` (JLS 3.9). It is an ordinary name in Java 8, and a keyword from Java 9.
+contextual Underscore '_'

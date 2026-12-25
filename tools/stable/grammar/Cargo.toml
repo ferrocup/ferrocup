@@ -1,0 +1,15 @@
+[package]
+name = "ferrocup_tool_grammar"
+description = "Writes the kinds of token from the grammar description"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+
+[lints]
+workspace = true

@@ -24,6 +24,7 @@ What does not ship is in `tools/`, outside the main workspace, as
 [the architecture document](../architecture.md#rules-that-hold-everywhere) says. `just` runs the
 same checks on it.
 
+- **`tools/stable` builds on the toolchain that the root pins.**
 - **`tools/nightly` builds on a dated nightly,** which `tools/nightly/rust-toolchain.toml` pins.
   rustup picks it only inside that folder, so run Cargo from there. Everything else is built with
   the toolchain that the root pins. Moving the nightly is a change of its own. It is never older
@@ -38,6 +39,16 @@ same checks on it.
   the package's `Cargo.toml`. What targets share is in the package's `src/lib.rs`. An input that
   finds a bug becomes a test of the crate that has the bug, reduced by hand. The inputs themselves
   are not committed.
+
+## Generated code
+
+- **A generated file is in a `src/generated/` folder,** is committed, and names what it is made from
+  in its first lines. Never edit one: change what it is made from, and run `just generate`.
+- **The kinds of token,** in `ferrocup_java_lexer` and `ferrocup_java_syntax`, are made from
+  `crates/ferrocup_java_syntax/java.grammar` by the tool in `tools/stable/grammar`. The top of that
+  file describes its format.
+- **The tool's snapshot tests** take a new expected text with `UPDATE_EXPECT=1 cargo test`, run in
+  `tools/stable`. Read the diff before you keep it.
 
 ## Code
 

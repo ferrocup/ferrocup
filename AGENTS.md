@@ -30,6 +30,7 @@ deny.toml             what is checked of the dependencies
 package.json          the npm tools the checks use, installed by `just setup`
 pnpm-workspace.yaml   how pnpm installs them
 crates/               the crates, one folder for each
+tools/stable/         the workspace for stable Rust, which holds the generator of the kinds of token
 tools/nightly/        the workspace for nightly Rust, which holds what the fuzz targets are built in
 docs/product.md       what Ferrocup promises, and to whom
 docs/architecture.md  the planned crates and the rules between them
@@ -120,6 +121,7 @@ Stop and report, rather than trying another variation, when:
   whatever its license.
 - Edit the license files, `LICENSE-MIT` and `LICENSE-APACHE`. The human changes them.
 - Edit `Cargo.lock` or `pnpm-lock.yaml` by hand. Cargo and pnpm write them.
+- Edit a file in a `src/generated/` folder by hand. `just generate` writes them.
 - Publish, yank or tag releases. Never force-push. Never push to `main`.
 - Read or print real credentials. That includes `~/.cargo/credentials*`, `.env` files and tokens in
   environment variables. Never log URLs that contain userinfo.

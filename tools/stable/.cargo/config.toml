@@ -1,0 +1,4 @@
+# expect-test looks for the outermost Cargo.toml above a test, which is the main workspace's. This
+# is the folder that the paths it is given start from.
+[env]
+CARGO_WORKSPACE_DIR = { value = "", relative = true }

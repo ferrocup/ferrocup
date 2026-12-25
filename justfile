@@ -5,7 +5,7 @@
 export CARGO_BUILD_WARNINGS := "deny"
 
 # Run every default check
-check: check-format lint test docs dependencies test-title (check-tools "nightly")
+check: check-format lint test docs dependencies test-title (check-tools "nightly") (check-tools "stable") check-generated
 
 # Install what the checks need from npm, as pnpm-lock.yaml has it
 setup:
@@ -15,6 +15,7 @@ setup:
 format:
     cargo fmt --all
     cd tools/nightly && cargo fmt
+    cd tools/stable && cargo fmt
     pnpm exec oxfmt --disable-nested-config
 
 # Check the format, and change nothing
@@ -46,11 +47,12 @@ test-title:
 advisories:
     cargo deny --locked check advisories
     cd tools/nightly && cargo deny --locked check advisories
+    cd tools/stable && cargo deny --locked check advisories
 
 # Each line runs in the folder of the workspace, so that rustup picks the toolchain pinned there.
 # `cargo fmt` has no `--all`, which would format the crates of the main workspace too.
 
-# Run the default checks on Rust of one workspace under tools/, such as nightly
+# Run the default checks on Rust of one workspace under tools/, stable or nightly
 check-tools workspace:
     cd tools/{{ workspace }} && cargo fmt --check
     cd tools/{{ workspace }} && cargo clippy --workspace --all-targets --locked
@@ -64,3 +66,11 @@ check-tools workspace:
 fuzz target seconds="30":
     cd tools/nightly && cargo metadata --locked --format-version 1 > /dev/null
     cd tools/nightly && cargo fuzz run --fuzz-dir fuzz {{ target }} -- -max_total_time={{ seconds }}
+
+# Write the generated code again, after a change to what it is made from
+generate:
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar
+
+# Check that the generated code is up to date, and change nothing
+check-generated:
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar -- --check

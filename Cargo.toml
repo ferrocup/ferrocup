@@ -28,6 +28,8 @@ proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # The width of a character in a terminal. Its default feature is for a second set of widths, for East
 # Asian text, which is not used.
 unicode-width = { version = "0.2.3", default-features = false }
+# Ferrocup's own crates. The table in docs/architecture.md says what each is for.
+ferrocup_java_lexer = { path = "crates/ferrocup_java_lexer" }
 
 [workspace.lints.rust]
 missing_docs = "warn"
