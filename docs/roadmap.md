@@ -17,7 +17,7 @@ There are no dates.
 | --- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----- | ----------- |
 | 1   | Groundwork              | Build Ferrocup and run `ferr --version`                                                                                                    |       | In progress |
 | 2   | Java syntax             | Nothing new: the parser is checked, not yet used                                                                                           | 1     | Not started |
-| 3   | Configuration and files | See the settings Ferrocup would use for any path                                                                                           | 1     | Not started |
+| 3   | Configuration and files | See the settings Ferrocup would use for any path                                                                                           | 1     | In progress |
 | 4   | Formatter               | Format a project from the command line                                                                                                     | 2, 3  | Not started |
 | 5   | Editor                  | Format on save in VS Code                                                                                                                  | 4     | Not started |
 | 6   | First release           | Install Ferrocup and follow its guide                                                                                                      | 5     | Not started |
