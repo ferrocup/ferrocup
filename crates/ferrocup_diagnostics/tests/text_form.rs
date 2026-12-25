@@ -383,6 +383,171 @@ fn the_marker_counts_the_cells_of_wide_characters_and_combining_marks() {
     );
 }
 
+/// `len` ASCII characters that show where in the line each one is.
+fn ruler(len: usize) -> String {
+    "1234567890".chars().cycle().take(len).collect()
+}
+
+#[test]
+fn a_line_of_120_cells_is_shown_whole() {
+    let (before, after) = (ruler(58), ruler(60));
+    check_marker(
+        &format!("{before}«日»{after}"),
+        &expect![[r#"
+        src/Main.java:1:59: error: an example message
+          |
+        1 | 1234567890123456789012345678901234567890123456789012345678日123456789012345678901234567890123456789012345678901234567890
+          |                                                           ^^
+    "#]],
+    );
+    // The marker is one past the end of the line, so it is not part of the 120.
+    check_marker(
+        &format!("{}«»", ruler(120)),
+        &expect![[r#"
+        src/Main.java:1:121: error: an example message
+          |
+        1 | 123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890
+          |                                                                                                                         ^
+    "#]],
+    );
+}
+
+#[test]
+fn a_long_line_is_cut_at_its_end() {
+    check_marker(
+        &format!("int «x»{}", ruler(200)),
+        &expect![[r#"
+        src/Main.java:1:5: error: an example message
+          |
+        1 | int x123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234…
+          |     ^
+    "#]],
+    );
+    check_marker(
+        &format!("«»{}", ruler(121)),
+        &expect![[r#"
+        src/Main.java:1:1: error: an example message
+          |
+        1 | 12345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789…
+          | ^
+    "#]],
+    );
+}
+
+#[test]
+fn a_long_line_is_cut_at_its_start() {
+    check_marker(
+        &format!("{}«x» = 1;", ruler(200)),
+        &expect![[r#"
+        src/Main.java:1:201: error: an example message
+          |
+        1 | …89012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890x = 1;
+          |                                                                                                                   ^
+    "#]],
+    );
+    check_marker(
+        &format!("{}«»", ruler(121)),
+        &expect![[r#"
+        src/Main.java:1:122: error: an example message
+          |
+        1 | …34567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901
+          |                                                                                                                         ^
+    "#]],
+    );
+}
+
+#[test]
+fn a_long_line_is_cut_on_both_sides_of_the_marked_text() {
+    check_marker(
+        &format!("{}«int»{}", ruler(200), ruler(200)),
+        &expect![[r#"
+            src/Main.java:1:201: error: an example message
+              |
+            1 | …456789012345678901234567890123456789012345678901234567890int1234567890123456789012345678901234567890123456789012345678…
+              |                                                           ^^^
+        "#]],
+    );
+}
+
+#[test]
+fn long_marked_text_is_cut_and_the_marker_stops_there() {
+    check_marker(
+        &format!("{}«{}»{}", ruler(50), ruler(81), ruler(50)),
+        &expect![[r#"
+            src/Main.java:1:51: error: an example message
+              |
+            1 | …3456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890…
+              |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        "#]],
+    );
+    check_marker(
+        &format!("{}«{}»", ruler(10), ruler(200)),
+        &expect![[r#"
+        src/Main.java:1:11: error: an example message
+          |
+        1 | 123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890…
+          |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    "#]],
+    );
+}
+
+#[test]
+fn a_cut_leaves_out_a_whole_character_and_never_a_part_of_one() {
+    check_marker(
+        &format!("{}«x»{}", "日".repeat(80), "日".repeat(80)),
+        &expect![[r#"
+            src/Main.java:1:81: error: an example message
+              |
+            1 | …日日日日日日日日日日日日日日日日日日日日日日日日日日日日日x日日日日日日日日日日日日日日日日日日日日日日日日日日日日日…
+              |                                                            ^
+        "#]],
+    );
+    let replaced = "\u{202E}".repeat(20);
+    check_marker(
+        &format!("{replaced}«x»{replaced}"),
+        &expect![[r#"
+        src/Main.java:1:21: error: an example message
+          |
+        1 | …<U+202E><U+202E><U+202E><U+202E><U+202E><U+202E><U+202E>x<U+202E><U+202E><U+202E><U+202E><U+202E><U+202E><U+202E>…
+          |                                                          ^
+    "#]],
+    );
+    // A combining mark goes with the character it is on.
+    let combined = "日\u{301}".repeat(80);
+    check_marker(
+        &format!("{combined}«x»{combined}"),
+        &expect![[r#"
+        src/Main.java:1:161: error: an example message
+          |
+        1 | …日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́x日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́日́…
+          |                                                            ^
+    "#]],
+    );
+}
+
+#[test]
+fn spaces_at_the_end_of_a_line_do_not_make_it_too_long() {
+    let spaces = " \t".repeat(100);
+    check_marker(
+        &format!("int «x»;{spaces}"),
+        &expect![[r#"
+        src/Main.java:1:5: error: an example message
+          |
+        1 | int x;
+          |     ^
+    "#]],
+    );
+    check_marker(
+        &format!("int x;{spaces}«  »{spaces}"),
+        &expect![[r#"
+        src/Main.java:1:207: error: an example message
+          |
+        1 | …
+          |                                                                                                                     ^^
+    "#]],
+    );
+}
+
 /// One character of each range in the table of replaced characters.
 const REPLACED: [char; 10] = [
     '\0', '\u{1B}', '\u{7F}', '\u{9F}', '\u{2028}', '\u{61C}', '\u{202E}', '\u{2066}', '\u{200B}',

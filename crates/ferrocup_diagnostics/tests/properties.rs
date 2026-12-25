@@ -82,7 +82,10 @@ fn text(most: usize) -> impl Strategy<Value = String> {
 fn text_and_diagnostics(
     anywhere: bool,
 ) -> impl Strategy<Value = (SourceText, Vec<Diagnostic>, Vec<Diagnostic>)> {
-    let source = text(48).prop_filter_map("a byte-order mark", |text| {
+    // A line of 300 characters is too long to show whole, whatever they are.
+    let long = prop::collection::vec(piece(), 0..=300)
+        .prop_map(|pieces| pieces.concat().replace(['\n', '\r'], "x"));
+    let source = prop_oneof![text(48), long].prop_filter_map("a byte-order mark", |text| {
         SourceText::from_string(text).ok()
     });
     source.prop_flat_map(move |source| {
@@ -177,6 +180,26 @@ fn above(excerpt: &str, marker: &str) -> String {
     above
 }
 
+/// The display cells that a printed text takes.
+fn cells(printed: &str) -> usize {
+    printed_form(printed, PrintedKind::SourceLine)
+        .map(|character| character.cells)
+        .sum()
+}
+
+/// The first line of a range as it would be printed whole, up to the last character that is not a
+/// space or a tab or to the end of the range, whichever is later.
+fn whole_line(text: &SourceText, range: TextRange) -> String {
+    let start = text.line_column(range.start(), ColumnUnit::Utf8).unwrap();
+    let line = text.line_range(start.line).unwrap().to_usize();
+    let content = text.as_str().get(line.clone()).unwrap();
+    let marked_end = range.end().to_usize().min(line.end) - line.start;
+    let end = content.trim_end_matches([' ', '\t']).len().max(marked_end);
+    printed_form(content.get(..end).unwrap(), PrintedKind::SourceLine)
+        .map(|character| character.text.into_owned())
+        .collect()
+}
+
 proptest! {
     #![proptest_config(config())]
 
@@ -262,10 +285,31 @@ proptest! {
                 let excerpt = lines[2].get(gutter..).unwrap_or_default();
                 let marker = lines[3].get(gutter..).unwrap();
                 let marked = marked(&text, range);
+                let whole = whole_line(&text, range);
+                prop_assert!(cells(excerpt) <= 120);
                 if marked.is_empty() {
                     prop_assert_eq!(marks, "^");
+                } else if cells(&whole) <= 120 {
+                    prop_assert_eq!(&above(excerpt, marker), &marked);
                 } else {
-                    prop_assert_eq!(above(excerpt, marker), marked);
+                    // At most 80 cells of the marked text are kept, from its start.
+                    let above = above(excerpt, marker);
+                    prop_assert!(marked.starts_with(&above), "{:?} in {:?}", above, marked);
+                    prop_assert!(marks.len() <= 80);
+                    // The longest replacement takes 8 cells, so a cut leaves no more than 7 unused.
+                    prop_assert!(above == marked || (marks.len() >= 73 && excerpt.ends_with('…')));
+                }
+                if cells(&whole) <= 120 {
+                    prop_assert_eq!(excerpt, whole.trim_end_matches(' '));
+                } else {
+                    // It is one piece of the line with a `…` in place of the rest.
+                    let rest = excerpt.strip_prefix('…').unwrap_or(excerpt);
+                    let piece = rest.strip_suffix('…').unwrap_or(rest);
+                    prop_assert!(piece.len() < excerpt.len() && whole.contains(piece));
+                    let marked_is_cut = cells(&marked) > 80;
+                    // The spaces at the end of the marked text are not in the excerpt.
+                    let shown = cells(excerpt).max(marker.len());
+                    prop_assert!(marked_is_cut || shown >= 106, "{} cells", shown);
                 }
             }
             first_line += lines.len() + 1;

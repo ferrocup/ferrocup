@@ -332,6 +332,16 @@ is left out at each end that is cut. The `…` counts as one of the 120 cells.
 - The marker stops where the line is cut.
 - The header's column is still the one in the file.
 
+Proposed; not yet approved by the maintainer:
+
+- The spaces and tabs at the end of a line are not printed, so they do not make it too long, except
+  up to the end of the marked text.
+- When the two shares can't be equal, the text after gets the one cell more. When the marked text
+  itself is cut, only the `…` comes after it.
+- A marker one past the end of a line is not counted, so it may be in the 121st cell.
+- After a `…` at the start, a character that takes no cell, such as a combining mark, is left out
+  with the character it is on.
+
 **Why:** a generated or minified file can hold a line of many thousands of characters. Printing the
 whole line under every problem on it buries the marker and can write gigabytes. Three full stops
 were considered for the cut, and lose because they are a token of Java, and at the end of a cut line

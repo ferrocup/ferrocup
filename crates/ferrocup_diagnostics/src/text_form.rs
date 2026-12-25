@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use ferrocup_text::{ColumnUnit, PositionError, PrintedKind, SourceText, TextRange, printed_form};
 
+use crate::cut::{LEFT_OUT, LEFT_OUT_CELLS, Line};
 use crate::{Diagnostic, Note, NoteKind, Severity};
 
 /// What a group of diagnostics is about.
@@ -120,12 +121,9 @@ struct Excerpt<'a> {
     line: u64,
     /// The column of the start of the range, in UTF-16 code units from 1.
     column: u64,
-    /// The text of the line before the marked part.
-    before: &'a str,
-    /// The marked part, which ends where the line does if the range goes on.
-    marked: &'a str,
-    /// The text of the line after the marked part.
-    after: &'a str,
+    /// As much of the line as is shown. The marked part ends where the line does if the range goes
+    /// on.
+    shown: Line<'a>,
 }
 
 impl<'a> Excerpt<'a> {
@@ -146,9 +144,11 @@ impl<'a> Excerpt<'a> {
         Ok(Self {
             line: u64::from(at.line) + 1,
             column: u64::from(at.column) + 1,
-            before: part(line.start..marked.start),
-            after: part(marked.end..line.end),
-            marked: part(marked),
+            shown: Line::new(
+                part(line.start..marked.start),
+                part(marked.clone()),
+                part(marked.end..line.end),
+            ),
         })
     }
 }
@@ -220,9 +220,18 @@ impl Writer {
 
         self.push(&number);
         self.push(" | ");
-        let cells_before = self.printed(excerpt.before, PrintedKind::SourceLine);
-        let cells_marked = self.printed(excerpt.marked, PrintedKind::SourceLine);
-        self.printed(excerpt.after, PrintedKind::SourceLine);
+        let line = excerpt.shown;
+        let mut cells_before = 0;
+        if line.cut_before {
+            self.push(LEFT_OUT);
+            cells_before += LEFT_OUT_CELLS;
+        }
+        cells_before += self.printed(line.before, PrintedKind::SourceLine);
+        let cells_marked = self.printed(line.marked, PrintedKind::SourceLine);
+        self.printed(line.after, PrintedKind::SourceLine);
+        if line.cut_after {
+            self.push(LEFT_OUT);
+        }
         self.end_line();
 
         self.push(&gutter);

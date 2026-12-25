@@ -12,6 +12,7 @@
 //!
 //! The design document is `docs/design/diagnostics.md`.
 
+mod cut;
 mod diagnostic;
 mod text_form;
 
