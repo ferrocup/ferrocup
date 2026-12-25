@@ -503,6 +503,16 @@ pub struct PathFacts<'a> {
   that failed and the kind of failure, with the spelling on disk where one entry differs only in
   case. This crate words it, and the warning for a `.gitignore` that is a link, so every caller
   shows the same words.
+- **A failure to read has one of five kinds:** it is no longer there, permission is denied, it is
+  something else than a file or a folder where one should be, it is too large, or anything else.
+  "Too large" is for a `.gitignore` file alone, since a `ferrocup.toml` that is too large is refused
+  as text. Whoever reads chooses the kind from the system's error, and never passes on the system's
+  words, which differ by platform.
+- **Each of these values gives its own subject:** the path, and the text where there is one, that
+  its diagnostics are about. For a path with no `ferrocup.toml` that is the path asked about. So a
+  caller cannot show a place in the wrong text. The refusal of a `ferrocup.toml` as text has no
+  code, because the list of codes is for the problems that `read` finds. Proposed; not yet approved
+  by the maintainer.
 - **This crate does not know what a root is.** The caller passes the `.gitignore` texts that apply,
   and passes none when the skipping is turned off.
 - **That no `ferrocup.toml` applies is found by the caller.** `closest` gives `None`, and the caller
@@ -561,7 +571,8 @@ settings that the design document for the workspace gives.
 
 ## Open questions
 
-| Question                                                                          | Decided in                    | Recommendation                                                                                                 |
-| --------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| What are the keys of the `linter` table?                                          | Milestone 7, Linter           | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default |
-| Which keys does a project need, and may a setting differ by path within one file? | Milestone 8, Project analysis | None yet                                                                                                       |
+| Question                                                                                                                                                                             | Decided in                           | Recommendation                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| How does `ferr config` get the path of the `ferrocup.toml` that applies, which `PathFacts` does not hold when that file is good, and the path of a `.gitignore` file as it is shown? | Milestone 3, Configuration and files | `PathFacts` also holds the folder of the `ferrocup.toml` that applies, and `ferrocup_workspace` gives the shown form of a matched path |
+| What are the keys of the `linter` table?                                                                                                                                             | Milestone 7, Linter                  | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default                         |
+| Which keys does a project need, and may a setting differ by path within one file?                                                                                                    | Milestone 8, Project analysis        | None yet                                                                                                                               |
