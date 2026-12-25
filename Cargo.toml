@@ -29,6 +29,11 @@ lexopt = "0.3.2"
 # Property tests. Its other features are for running a case in a process of its own, for a time limit
 # and for strings made from a pattern, and no test here needs one.
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+# Finds the line that sets `ferrocup-version`, with the expression that other readers copy. Its other
+# features are tables of Unicode, which the expression needs none of, and speed.
+regex = { version = "1.13.2", default-features = false, features = ["std"] }
+# Reads TOML. Only its parser is used, which gives the place of every key and value.
+toml = { version = "1.2.3", default-features = false, features = ["parse"] }
 # The width of a character in a terminal. Its default feature is for a second set of widths, for East
 # Asian text, which is not used.
 unicode-width = { version = "0.2.3", default-features = false }

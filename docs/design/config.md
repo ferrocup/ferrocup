@@ -92,7 +92,8 @@ type holds such a path and refuses any other form when it is made, so no functio
 a doubled `/` means.
 
 The crate depends on `ferrocup_text`, `ferrocup_java_version` and `ferrocup_diagnostics`, and on the
-`toml` and `globset` crates. Its tests use `expect-test` and `proptest`. No other crate is needed.
+`toml`, `globset` and `regex` crates. Its tests use `expect-test` and `proptest`. No other crate is
+needed.
 
 ### Reading takes two steps: the TOML, then the keys
 
@@ -109,11 +110,12 @@ there, two lines below the mistake. A person fixes the TOML first and then sees 
 This document adds one detail. Alone means with no mistake of a key or a value beside it: every
 syntax mistake that the parser can report in one pass is still reported.
 
-To be confirmed in the change that adds the `toml` crate, from its documentation, and kept as tests:
-that its parser can be built without its `serde` support, that it gives a byte range for every key
-and every value, that it goes on after a mistake and reports more than one, and which version of
-TOML it accepts. That version is then written into this document. If it reports only the first
-mistake, this document changes before the code does.
+The `toml` crate, version 1.2.3, gives what this needs. Its feature `parse` alone builds the parser,
+without `serde` and without the part that writes TOML. It gives a byte range for every key and every
+value, and it goes on after a mistake and reports more than one. It reads **TOML 1.1.0**, so a
+`ferrocup.toml` may use what that version adds to 1.0.0, such as an inline table over several lines.
+Values nested too deep are a mistake that it reports, and not a crash. Tests of this crate hold each
+of these, so a later version of `toml` that differs fails them.
 
 ### A problem is a kind, a place and a severity
 
@@ -190,7 +192,13 @@ that this mistake is reported with every other one in the file. The key is requi
 `java-version` is, so an editor's extension and a build tool always find the version to run. Its
 value is a string that holds one exact version, such as `"0.3.0"`, and never a range. The maintainer
 decided both. The version is written as `ferr --version` prints it, and a range, a part of a version
-such as `"0.3"`, and a value that is not a string are each an error that shows the right form.
+such as `"0.3"`, and a value that is not a string are each an error that shows the right form. The
+running version is the one of this crate, because every crate of Ferrocup has the one version of the
+workspace.
+
+A string that holds one exact version is compared with the running version in whatever form its line
+is written. So a file for another version gets the one message about the version, also where its
+line has not the form below. **Proposed; not yet approved by the maintainer.**
 
 **A reader that is not `ferr` finds the key with a regular expression.** The maintainer decided that
 an editor's extension and a build tool read the version this way, so that neither needs a TOML
@@ -211,8 +219,22 @@ ferrocup-version = "0.3.0"
   its TOML parser found the top-level key. That covers a quoted key, a literal string, a key under a
   table, and a line of this form inside a multi-line string.
 
-The expression itself is written here when the key is built, and the extension and each build tool
-copy it from here.
+This is the expression, which the extension and each build tool copy from here:
+
+```text
+(?:^|\n)[ \t]*ferrocup-version[ \t]*=[ \t]*"((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))"[ \t]*(?:#[^\n]*)?\r?(?:\n|$)
+```
+
+A reader searches the whole text for it, takes the first match, and takes the version from its one
+group. It sets no flag, such as one that makes `^` match at the start of each line. A test of this
+crate holds the expression here equal to the one that `ferr` runs.
+
+**Why it is written this way:** engines differ on which characters end a line, and so on what `.`,
+`^` and `$` mean in the middle of a text. The expression names the line feed itself. It uses `^` and
+`$` only at the two ends of the text. So Rust, JavaScript, Java and Python find the same version in
+every file that `ferr` accepts.
+
+`ferr` runs it with the `regex` crate, which the maintainer approved for this.
 
 **The two lists** say which files Ferrocup takes. A file is taken when `include` matches it and
 `exclude` does not. Each entry is one line of `.gitignore` syntax, and each list is matched as a
@@ -477,9 +499,11 @@ settings that the design document for the workspace gives.
   trailing space, an unclosed `[`, a trailing backslash, `**` alone, a negation under an ignored
   folder, a folder matched by `*.java`, and a pattern that differs from a name only in case.
 - The TOML specification, version 1.0.0, for what a key and an integer are.
+- The `toml` crate, version 1.2.3 (MIT or Apache-2.0): its documentation, the source of its parser's
+  public types, and what it answers in the tests of this crate.
 
-The `toml` and `globset` crates were not run or read for this document. What this document needs of
-each is marked above as to be confirmed.
+The `globset` crate was not run or read for this document. What this document needs of it is marked
+above as to be confirmed.
 
 ## Open questions
 

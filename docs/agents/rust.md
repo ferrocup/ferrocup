@@ -100,9 +100,10 @@ same checks on it.
 The checks are recipes in the `justfile`, which make every warning an error. `just` runs all of the
 default ones, and `just --list` lists each recipe. They need `just` 1.36.0, `cargo-deny` 0.22.3,
 Node 26 and `pnpm`, whose version `package.json` names, and a POSIX shell, which on Windows is Git
-Bash. `just setup` installs what the checks use from npm: run it once in each checkout, and again
-when `pnpm-lock.yaml` changes. The workflows in `.github/` install the same versions, so the two
-change together.
+Bash. The fuzz targets are built with a C++ compiler too, because `libfuzzer-sys` compiles
+libFuzzer. `just setup` installs what the checks use from npm: run it once in each checkout, and
+again when `pnpm-lock.yaml` changes. The workflows in `.github/` install the same versions, so the
+two change together.
 
 rustup installs a pinned toolchain the first time it is used, which needs the network. Fuzzing also
 needs `cargo-fuzz` 0.13.2, which no default check does.

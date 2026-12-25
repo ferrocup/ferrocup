@@ -15,6 +15,7 @@ publish = false
 
 [workspace.dependencies]
 # Ferrocup's own crates.
+ferrocup_config = { path = "../../crates/ferrocup_config" }
 ferrocup_java_doc = { path = "../../crates/ferrocup_java_doc" }
 ferrocup_java_lexer = { path = "../../crates/ferrocup_java_lexer" }
 ferrocup_java_parser = { path = "../../crates/ferrocup_java_parser" }
@@ -24,6 +25,8 @@ ferrocup_text = { path = "../../crates/ferrocup_text" }
 
 # What cargo-fuzz runs a target with.
 libfuzzer-sys = "0.4.13"
+# Runs the expression that finds `ferrocup-version`, as another reader does.
+regex = { version = "1.13.2", default-features = false, features = ["std"] }
 
 # A copy of the lints of the root Cargo.toml, where the reasons are. Cargo cannot share them between
 # workspaces, so the two change together.

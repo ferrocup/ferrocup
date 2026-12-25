@@ -1,0 +1,121 @@
+//! Fuzzes the reading of a `ferrocup.toml`. No text may make it panic or hang, and for every text:
+//!
+//! - each place in the settings is in the text and on the boundaries of characters;
+//! - the expression that other readers use finds the version in a file that is accepted.
+//!
+//! The first byte of an input says how the rest is read. An odd one makes it the text itself. An
+//! even one makes each byte of the rest pick a line from a list, because a change to a byte of a
+//! text nearly always breaks its TOML, and few inputs would get past the parser. The next bit puts
+//! a line with the running version, which no file is accepted without, at the start.
+#![no_main]
+#![expect(
+    clippy::disallowed_types,
+    reason = "`fuzz_target!` expands to code that opens a file"
+)]
+
+use ferrocup_config::{
+    Entry, FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION, Origin, Setting, Settings, read,
+};
+use ferrocup_text::{SourceText, TextRange};
+use libfuzzer_sys::fuzz_target;
+
+/// The lines that a byte picks from. `VERSION` stands for the running version.
+const LINES: &[&str] = &[
+    "ferrocup-version = \"VERSION\"",
+    " ferrocup-version\t=\"VERSION\"# x",
+    "ferrocup-version = 'VERSION'",
+    "\"ferrocup-version\" = \"VERSION\"",
+    "ferrocup-version = \"9.9.9\"",
+    "ferrocup-version = \"1.x\"",
+    "ferrocup-version = 1",
+    "java-version = 17",
+    "java-version = 0x1_1",
+    "java-version = 7",
+    "java-version = 99999999999999999999999999999999999999999999",
+    "java-version = \"17\"",
+    "java-version.a = 17",
+    "include = [\"*.java\", '*.jav']",
+    "include = []",
+    "exclude = [\"gen/\", \"!gen/keep/\", \"/é\"]",
+    "exclude = [1, \"\", \"#\", \"[\", \"\\\\\", \"a\\nb\"]",
+    "exclude = \"gen/\"",
+    "exclude = [\"\"\"",
+    "\"\"\"]",
+    "include = ['''",
+    "''']",
+    "[formatter]",
+    "[[formatter]]",
+    "[linter]",
+    "[linter.rules]",
+    "[jav-version]",
+    "formatter = { java-version = 17, x = 1 }",
+    "includ = 1",
+    "# a comment",
+    "",
+    "=",
+];
+
+/// The text that an input describes.
+fn text(data: &[u8]) -> Option<SourceText> {
+    let (&mode, rest) = data.split_first()?;
+    let mut text = Vec::new();
+    if mode & 2 != 0 {
+        text.extend_from_slice(format!("ferrocup-version = \"{FERROCUP_VERSION}\"\n").as_bytes());
+    }
+    if mode & 1 != 0 {
+        text.extend_from_slice(rest);
+    } else {
+        for &byte in rest {
+            let line = LINES
+                .get(usize::from(byte >> 1) % LINES.len())
+                .copied()
+                .unwrap_or_default();
+            text.extend_from_slice(line.replace("VERSION", FERROCUP_VERSION).as_bytes());
+            let ending: &[u8] = if byte & 1 == 0 { b"\n" } else { b"\r\n" };
+            text.extend_from_slice(ending);
+        }
+    }
+    SourceText::from_bytes(text).ok()
+}
+
+fn check_range(range: TextRange, text: &str) {
+    assert!(text.get(range.to_usize()).is_some(), "{range} is no place");
+}
+
+fn check_origin<T>(setting: &Setting<T>, text: &str) {
+    if let Origin::File { key, value } = setting.origin() {
+        check_range(key, text);
+        check_range(value, text);
+    }
+}
+
+fn check_list(list: &Setting<Vec<Entry>>, text: &str) {
+    check_origin(list, text);
+    for entry in list.value() {
+        assert_eq!(entry.range().is_none(), list.origin() == Origin::Default);
+        if let Some(range) = entry.range() {
+            check_range(range, text);
+        }
+    }
+}
+
+fn check_settings(settings: &Settings, text: &str) {
+    check_origin(settings.java_version(), text);
+    check_origin(settings.ferrocup_version(), text);
+    check_list(settings.include(), text);
+    check_list(settings.exclude(), text);
+
+    let found = regex::Regex::new(FERROCUP_VERSION_EXPRESSION)
+        .ok()
+        .and_then(|expression| Some(expression.captures(text)?.get(1)?.as_str().to_owned()));
+    assert_eq!(found.as_ref(), Some(settings.ferrocup_version().value()));
+}
+
+fuzz_target!(|data: &[u8]| {
+    if let Some(text) = text(data) {
+        let file = read(&text);
+        if let Some(settings) = file.settings() {
+            check_settings(settings, text.as_str());
+        }
+    }
+});
