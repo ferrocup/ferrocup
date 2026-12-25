@@ -142,6 +142,10 @@ name = "ferrocup_java_version"
 version = "0.0.1"
 
 [[package]]
+name = "ferrocup_lsp"
+version = "0.0.1"
+
+[[package]]
 name = "ferrocup_text"
 version = "0.0.1"
 dependencies = [
@@ -162,6 +166,7 @@ dependencies = [
  "ferrocup_java_parser",
  "ferrocup_java_syntax",
  "ferrocup_java_version",
+ "ferrocup_lsp",
  "ferrocup_text",
  "libfuzzer-sys",
  "regex",

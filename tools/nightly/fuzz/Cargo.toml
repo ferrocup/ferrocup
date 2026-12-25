@@ -23,6 +23,7 @@ ferrocup_java_lexer.workspace = true
 ferrocup_java_parser = { workspace = true, features = ["count-looks"] }
 ferrocup_java_syntax.workspace = true
 ferrocup_java_version.workspace = true
+ferrocup_lsp.workspace = true
 ferrocup_text.workspace = true
 libfuzzer-sys.workspace = true
 regex.workspace = true
@@ -72,6 +73,13 @@ bench = false
 [[bin]]
 name = "lex"
 path = "fuzz_targets/lex.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lsp_frames"
+path = "fuzz_targets/lsp_frames.rs"
 test = false
 doc = false
 bench = false

@@ -218,6 +218,10 @@ name = "ferrocup_java_version"
 version = "0.0.1"
 
 [[package]]
+name = "ferrocup_lsp"
+version = "0.0.1"
+
+[[package]]
 name = "ferrocup_text"
 version = "0.0.1"
 dependencies = [

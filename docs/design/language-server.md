@@ -125,10 +125,10 @@ is JSON in UTF-8.
 - **Reading.** A header name is compared without regard to case. A line that ends with a line feed
   alone is accepted. A `Content-Type` line, and any other line of the form `Name: value`, is read
   and ignored. The last `Content-Length` line wins.
-- **Limits.** A header line is at most 1,024 bytes. A body is at most 64 MiB. The maintainer decided
-  both. They change only when the server's benchmarks, or a real editor's messages, give a reason. A
-  length is refused before any of the body is read, so a wrong length never makes the server
-  allocate what it says.
+- **Limits.** A header line is at most 1,024 bytes, its line ending included. A body is at most 64
+  MiB. The maintainer decided both. They change only when the server's benchmarks, or a real
+  editor's messages, give a reason. A length is refused before any of the body is read, so a wrong
+  length never makes the server allocate what it says.
 - **A frame that cannot be read ends the server.** That is a header line that is too long or has no
   colon, a header with no usable length, a length over the limit, or input that ends inside a frame.
   The stream is then at an unknown place, so nothing after it can be trusted. The reason goes to
