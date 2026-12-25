@@ -7,7 +7,7 @@
 use std::{mem, ops::Range};
 
 use ferrocup_java_syntax::SyntaxKind;
-use ferrocup_text::{TextRange, text_width};
+use ferrocup_text::{Offset, TextRange, text_width};
 
 use crate::count::Count;
 use crate::error::InternalError;
@@ -207,11 +207,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             };
             return self.copied(token..token.saturating_add(1), copy);
         }
-        let text = if is_line_comment(kind) && !self.is_ended_by_an_escape(token) {
-            trim_end(text)
-        } else {
-            text
-        };
+        let text = self.without_end(token);
         let width = narrow(text_width(text) as u64);
         self.text(
             width,
@@ -223,6 +219,16 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         );
         if is_line_comment(kind) {
             self.end_in_line_comment(token);
+        }
+    }
+
+    /// The text of a token, for a line comment without the whitespace at its end.
+    fn without_end(&self, token: u32) -> &'t str {
+        let text = token_text(self.tokens, token);
+        if is_line_comment(self.tokens.kind(token)) && !self.is_ended_by_an_escape(token) {
+            trim_end(text)
+        } else {
+            text
         }
     }
 
@@ -490,6 +496,12 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     pub fn start_rewrite(&mut self, kind: RewriteKind, tokens: Range<u32>) {
         // A range that is not there is counted as a mistake.
         let range = self.range(&tokens).unwrap_or_default();
+        // Whitespace that ends a line comment is not a part of it.
+        let last = tokens.end.saturating_sub(1);
+        let len = token_text(self.tokens, last).len() - self.without_end(last).len();
+        let end = range.to_usize().end.saturating_sub(len);
+        let end = Offset::from_usize(end).unwrap_or(range.end());
+        let range = TextRange::new(range.start(), end).unwrap_or(range);
         self.count.start_rewrite(kind, tokens);
         self.start(Element::Rewrite { kind, range }, |around, _| around);
     }

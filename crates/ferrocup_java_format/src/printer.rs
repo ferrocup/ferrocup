@@ -6,6 +6,7 @@ use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_text::{Offset, TextRange, text_width};
 
 use crate::document::{CopyKind, Document, Element, IndentKind};
+use crate::edits::{Piece, Printed};
 use crate::lines::{escape_at_end, lines};
 use crate::tokens::{Tokens, is_line_comment, token_text, trim_end, trim_start};
 
@@ -44,7 +45,7 @@ pub fn print(
     document: &Document,
     tokens: &(impl Tokens + ?Sized),
     options: PrintOptions,
-) -> Result<String, TooLarge> {
+) -> Result<Printed, TooLarge> {
     print_up_to(document, tokens, options, u32::MAX as usize)
 }
 
@@ -54,7 +55,7 @@ fn print_up_to(
     tokens: &(impl Tokens + ?Sized),
     options: PrintOptions,
     most_bytes: usize,
-) -> Result<String, TooLarge> {
+) -> Result<Printed, TooLarge> {
     let mut printer = Printer {
         tokens,
         options,
@@ -70,9 +71,11 @@ fn print_up_to(
         place: Place::FileStart,
         last: None,
         rewrites: Vec::new(),
+        piece_start: None,
+        pieces: Vec::new(),
     };
     printer.document(document)?;
-    Ok(printer.output)
+    Ok(Printed::new(printer.output, printer.pieces))
 }
 
 /// Which text the last line has. Whitespace that is an escape is none.
@@ -142,6 +145,11 @@ struct Printer<'t, T: ?Sized> {
     last: Option<Last>,
     /// What each rewrite that is open replaces.
     rewrites: Vec<TextRange>,
+    /// Where the output of the piece that is being written starts, once it has any. All of a
+    /// rewrite, and of what is in it, is one piece.
+    piece_start: Option<usize>,
+    /// The pieces that were written.
+    pieces: Vec<Piece>,
 }
 
 impl<T: Tokens + ?Sized> Printer<'_, T> {
@@ -214,13 +222,17 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     top.is_rewrite = false;
                 }
                 Element::Rewrite { range, .. } => {
+                    if self.rewrites.is_empty() {
+                        self.piece_start = None;
+                    }
                     self.rewrites.push(*range);
                     around.push(top);
                     top.is_rewrite = true;
                 }
                 Element::End => {
                     if top.is_rewrite {
-                        self.rewrites.pop();
+                        let range = self.rewrites.pop();
+                        self.end_piece(range);
                     }
                     // Every end in a document has a start.
                     top = around.pop().unwrap_or(top);
@@ -273,7 +285,8 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         let text = text.get(..len as usize).unwrap_or(text);
         let range = self.tokens.range(token);
         self.start_text(text, range.map(TextRange::start), indent)?;
-        self.write(text)?;
+        self.write_piece(text)?;
+        self.end_piece(range.and_then(|range| part(range, 0, text.len())));
         self.column += u64::from(width);
         let end = range.map(TextRange::end);
         self.end_text(text, end, is_line_comment(self.tokens.kind(token)), end);
@@ -282,7 +295,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
 
     fn made(&mut self, text: &str, indent: u32) -> Result<(), TooLarge> {
         self.start_text(text, None, indent)?;
-        self.write(text)?;
+        self.write_piece(text)?;
         self.column += text_width(text) as u64;
         let comment_end = self.rewrites.last().map(|range| range.end());
         self.end_text(text, None, text.starts_with("//"), comment_end);
@@ -311,7 +324,12 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         if needs_line {
             self.start_line(indent)?;
         }
-        self.write(trim_end(trim_start(token_text(self.tokens, token))))?;
+        let text = token_text(self.tokens, token);
+        let from_escape = trim_start(text);
+        let escape = trim_end(from_escape);
+        self.write_piece(escape)?;
+        let start = text.len() - from_escape.len();
+        self.end_piece(range.and_then(|range| part(range, start, escape.len())));
         self.last = Some(Last {
             end: range.map(TextRange::end),
             tail: Tail::Whitespace,
@@ -344,7 +362,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         let first = lines.next().unwrap_or_default();
         match kind {
             CopyKind::AsWritten => {
-                self.write(first)?;
+                self.write_piece(first)?;
                 self.column += text_width(first) as u64;
                 for line in lines {
                     self.write(self.options.line_ending)?;
@@ -355,6 +373,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             }
             CopyKind::Comment => self.comment(first, &lines.collect::<Vec<_>>())?,
         }
+        self.end_piece(Some(range));
         let ends_in_comment = is_line_comment(self.tokens.kind(last));
         self.end_text(
             token_text(self.tokens, last),
@@ -373,7 +392,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
     fn comment(&mut self, first: &str, later: &[&str]) -> Result<(), TooLarge> {
         let mut start = self.column;
         let first = trim_end(first);
-        self.write(first)?;
+        self.write_piece(first)?;
         self.column += text_width(first) as u64;
         let on_one_line = self.column + self.ahead;
         // Each character of this is one byte.
@@ -497,6 +516,28 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         self.last = Some(Last { end, tail });
     }
 
+    /// Writes text that is the first of a piece, if none is started.
+    fn write_piece(&mut self, text: &str) -> Result<(), TooLarge> {
+        self.write(text)?;
+        let start = self.output.len() - text.len();
+        self.piece_start.get_or_insert(start);
+        Ok(())
+    }
+
+    /// Records a piece that replaces a range of the file, unless it is a part of a rewrite.
+    fn end_piece(&mut self, input: Option<TextRange>) {
+        if self.rewrites.is_empty()
+            && let Some(input) = input
+        {
+            let end = self.output.len();
+            let start = self.piece_start.take().unwrap_or(end);
+            self.pieces.push(Piece {
+                input,
+                output: start..end,
+            });
+        }
+    }
+
     /// Writes spaces.
     fn spaces(&mut self, count: u64) -> Result<(), TooLarge> {
         let count = usize::try_from(count).map_err(|_| TooLarge)?;
@@ -551,6 +592,12 @@ impl Tail {
     }
 }
 
+/// The part of a range that starts `start` bytes after its start and is `len` bytes long.
+fn part(range: TextRange, start: usize, len: usize) -> Option<TextRange> {
+    let start = range.start().checked_add(u32::try_from(start).ok()?)?;
+    TextRange::new(start, start.checked_add(u32::try_from(len).ok()?)?)
+}
+
 /// A line without its first bytes, or nothing if it has no more than those.
 fn skip(line: &str, bytes: usize) -> &str {
     line.get(bytes..).unwrap_or_default()
@@ -599,4 +646,4 @@ fn starts_with_escaped_lf(text: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

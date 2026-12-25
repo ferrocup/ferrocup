@@ -9,7 +9,7 @@ use crate::tokens::{Lexed, Role, is_comment, role};
 
 type Builder<'t> = DocumentBuilder<'t, Lexed>;
 
-const OPTIONS: PrintOptions = PrintOptions {
+pub(crate) const OPTIONS: PrintOptions = PrintOptions {
     indent_width: 2,
     line_width: 20,
     line_ending: "\n",
@@ -26,8 +26,8 @@ fn print_with(
     let mut builder = DocumentBuilder::new(&tokens);
     rule(&mut builder, &tokens.written());
     let document = builder.finish().unwrap();
-    let text = print(&document, &tokens, options).unwrap();
-    text.replace("\\u", "§")
+    let printed = print(&document, &tokens, options).unwrap();
+    printed.text().replace("\\u", "§")
 }
 
 fn printed(text: &str, rule: impl FnOnce(&mut Builder<'_>, &[u32])) -> String {
@@ -322,8 +322,8 @@ fn text_never_follows_a_line_comment_on_its_line() {
     document
         .elements
         .retain(|element| *element != Element::HardLine);
-    let text = print(&document, &tokens, OPTIONS).unwrap();
-    assert_eq!(text, "//b\nc\n");
+    let printed = print(&document, &tokens, OPTIONS).unwrap();
+    assert_eq!(printed.text(), "//b\nc\n");
 }
 
 #[test]
@@ -724,7 +724,7 @@ fn a_result_that_is_too_large_is_refused() {
     let document = builder.finish().unwrap();
     let up_to = |most| print_up_to(&document, &tokens, OPTIONS, most);
     let text = "a\n    b\n";
-    assert_eq!(up_to(text.len()).as_deref(), Ok(text));
+    assert_eq!(up_to(text.len()).unwrap().text(), text);
     for most in 0..text.len() {
         assert_eq!(up_to(most), Err(TooLarge), "{most}");
     }
@@ -753,7 +753,7 @@ fn the_work_grows_with_the_document_and_no_faster() {
 
 /// A call to a builder that a random rule makes before each token.
 #[derive(Clone, Debug)]
-enum Call {
+pub(crate) enum Call {
     Space,
     Line,
     SoftLine,
@@ -765,7 +765,7 @@ enum Call {
     End,
 }
 
-fn any_call() -> impl Strategy<Value = Call> {
+pub(crate) fn any_call() -> impl Strategy<Value = Call> {
     prop_oneof![
         Just(Call::Space),
         Just(Call::Line),
@@ -781,7 +781,7 @@ fn any_call() -> impl Strategy<Value = Call> {
 }
 
 /// Texts that do not go well together, whitespace among them. `§` is a backslash and a `u`.
-fn any_text() -> impl Strategy<Value = String> {
+pub(crate) fn any_text() -> impl Strategy<Value = String> {
     let part = prop::sample::select(vec![
         "a",
         "int",
@@ -862,6 +862,55 @@ fn contents(tokens: &Lexed) -> Vec<(SyntaxKind, String)> {
     written.collect()
 }
 
+/// Prints a document with random calls before each token. With `rewrites`, each semicolon is taken
+/// away and each `long` literal gets another suffix.
+pub(crate) fn run(
+    tokens: &Lexed,
+    calls: &[Vec<Call>],
+    options: PrintOptions,
+    rewrites: bool,
+) -> Printed {
+    let mut b = DocumentBuilder::new(tokens);
+    let mut open = 0;
+    for (token, calls) in tokens.written().into_iter().zip(calls.iter().cycle()) {
+        for call in calls {
+            match call {
+                Call::Space => b.space(),
+                Call::Line => b.line(),
+                Call::SoftLine => b.soft_line(),
+                Call::HardLine => b.hard_line(),
+                Call::BlankLine => b.blank_line(),
+                Call::Group => b.start_group(),
+                Call::Indent(kind) => b.start_indent(*kind),
+                Call::Fill => b.start_fill(),
+                Call::End if open == 0 => continue,
+                Call::End => b.end(),
+            }
+            match call {
+                Call::Group | Call::Indent(_) | Call::Fill => open += 1,
+                Call::End => open -= 1,
+                _ => {}
+            }
+        }
+        match tokens.kind(token) {
+            Some(SyntaxKind::Semi) if rewrites => {
+                b.start_rewrite(RewriteKind::Semicolon, token..token + 1);
+                b.end();
+            }
+            Some(SyntaxKind::LongLiteral) if rewrites => {
+                b.start_rewrite(RewriteKind::LongSuffix, token..token + 1);
+                b.made(made("1L"));
+                b.end();
+            }
+            _ => b.token(token),
+        }
+    }
+    for _ in 0..open {
+        b.end();
+    }
+    print(&b.finish().unwrap(), tokens, options).unwrap()
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         cases: 1024,
@@ -880,36 +929,7 @@ proptest! {
         line_width in prop_oneof![1_u16..12, 1_u16..40],
     ) {
         let options = PrintOptions { line_width, line_ending, ..OPTIONS };
-        let run = |tokens: &Lexed| {
-            let mut b = DocumentBuilder::new(tokens);
-            let mut open = 0;
-            for (token, calls) in tokens.written().into_iter().zip(calls.iter().cycle()) {
-                for call in calls {
-                    match call {
-                        Call::Space => b.space(),
-                        Call::Line => b.line(),
-                        Call::SoftLine => b.soft_line(),
-                        Call::HardLine => b.hard_line(),
-                        Call::BlankLine => b.blank_line(),
-                        Call::Group => b.start_group(),
-                        Call::Indent(kind) => b.start_indent(*kind),
-                        Call::Fill => b.start_fill(),
-                        Call::End if open == 0 => continue,
-                        Call::End => b.end(),
-                    }
-                    match call {
-                        Call::Group | Call::Indent(_) | Call::Fill => open += 1,
-                        Call::End => open -= 1,
-                        _ => {}
-                    }
-                }
-                b.token(token);
-            }
-            for _ in 0..open {
-                b.end();
-            }
-            print(&b.finish().unwrap(), tokens, options).unwrap()
-        };
+        let run = |tokens: &Lexed| run(tokens, &calls, options, false).text().to_owned();
         let tokens = Lexed::new(&text);
         prop_assume!(tokens.is_right);
         let first = run(&tokens);

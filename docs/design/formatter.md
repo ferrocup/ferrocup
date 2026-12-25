@@ -478,13 +478,16 @@ input the piece came from and the range of the output it went to. The pieces are
 input, because only a rewrite reorders and a rewrite is one piece. The edits come from one walk of
 the record:
 
-- **A gap** is the whitespace between two neighbouring pieces. Where the output's gap differs from
-  the input's, that is one edit, without the bytes the two share at either end.
-- **A piece whose text changed** is one edit over its whole span: a moved block comment, or a
-  rewrite. A rewrite is never split, so no list of edits holds half of one.
+- **A gap** is the whitespace between two neighbouring pieces. Whitespace that ended a line comment
+  is in the gap after it. Where the output's gap differs from the input's, that is one edit, without
+  the bytes the two share at either end.
+- **A piece whose text changed** is one edit over its whole span: a moved block comment, copied text
+  whose line endings changed, or a rewrite. A rewrite is never split, so no list of edits holds half
+  of one.
 
 That is what "minimal" means here: no edit touches a token or a comment that does not change, and no
-edit replaces text with the same text. It is not the shortest possible list.
+edit replaces text with the same text. It is not the shortest possible list. A record that is not in
+order, does not fit the text, or leaves out text of it that is not layout is `Internal`.
 
 **Why:** the edits fall out of what the printer knows, with no comparison of two texts. A general
 comparison of the old text and the new could pair the wrong lines and move a cursor or a marker in

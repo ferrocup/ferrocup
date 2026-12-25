@@ -24,6 +24,9 @@ pub enum InternalError {
     MadeTextMissing,
     /// A rewrite was started of tokens that it is not for, or inside one that holds no other.
     RewriteOutOfPlace,
+    /// The record of what was printed is not in the order of the file, does not fit it, or leaves out
+    /// text of it.
+    RecordOutOfOrder,
     /// A container was ended that had not started, or was not ended.
     Unbalanced,
 }
@@ -36,6 +39,7 @@ impl fmt::Display for InternalError {
             Self::MadeTextOutOfPlace => f.write_str("text is made where no rewrite asks for it"),
             Self::MadeTextMissing => f.write_str("a rewrite left out text that it makes"),
             Self::RewriteOutOfPlace => f.write_str("a rewrite is out of place"),
+            Self::RecordOutOfOrder => f.write_str("the record of the output is out of order"),
             Self::Unbalanced => f.write_str("a container has no start or no end"),
         }
     }
