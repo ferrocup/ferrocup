@@ -175,6 +175,10 @@ record-git-ignore:
 check-git-ignore:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_git_ignore -- --check
 
+# Fetch the reference formatter that `pin.txt` pins, unless it is there already
+fetch-reference:
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_reference -- --fetch
+
 # Check that the generated code is up to date, and change nothing
 check-generated:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar -- --check

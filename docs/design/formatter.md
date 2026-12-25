@@ -570,6 +570,20 @@ dependency. Nothing calls it at run time, until its cost is measured on the corp
 turned on, the caller is the engine, and never the formatter. The crate is one that ships, and is
 not under `tools/`, so that the engine can call it.
 
+### The reference tool is fetched by a tool of Ferrocup's own
+
+The tool is the package `tools/stable/reference`. Its `pin.txt` holds the version, the address of
+the file on the project's release page, and the SHA-256 that page lists. The file is the one that
+holds its dependencies too, so it runs with `java -jar` alone.
+
+- **Nothing is downloaded unless a person asks for it.** `just fetch-reference` does that, and no
+  default check does.
+- **The hash is checked before the file is written,** and again each time the tool is asked to
+  fetch. A file with another hash is never written, and one that is found is removed.
+- **The file is kept in the build folder of that workspace,** which Git ignores.
+- **The pin moves in a change of its own.** The new hash is read from the release page, and never
+  worked out from a file that was fetched.
+
 ### Expected outputs are the reference tool's output on Ferrocup's inputs
 
 Every input is written for Ferrocup. A case is a Java file in a folder for its area, and the files

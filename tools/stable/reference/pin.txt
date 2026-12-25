@@ -1,0 +1,13 @@
+# The formatter that Ferrocup's formatter is compared with, google-java-format. It is run and never
+# read, and never committed (docs/design/formatter.md).
+#
+# The file is the one with its dependencies in it, from the project's release page, which lists the
+# same SHA-256:
+# https://github.com/google/google-java-format/releases/tag/v2.0.0
+#
+# A new version is a change of its own. Take the hash from the release page, and never from a file
+# that was fetched.
+
+version 2.0.0
+address https://github.com/google/google-java-format/releases/download/v2.0.0/google-java-format-2.0.0-all-deps.jar
+sha256 c78feb48c549fa7114b7ea11db3b456808f7b371ffe84e6643a44dd2f9588639
