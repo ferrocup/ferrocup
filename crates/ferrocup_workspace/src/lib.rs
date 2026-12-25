@@ -6,7 +6,8 @@
 //! and gives the [facts](Workspace::facts) of a path: the settings that apply to it, from the closest
 //! `ferrocup.toml`, and what leaves it out, with the `.gitignore` files up to its root.
 //! It also [walks](Workspace::walk) from the paths that a person names to the Java files below them,
-//! and [writes](Workspace::write) a new text into a file.
+//! and [writes](Workspace::write) a new text into a file. Once a [`StopFlag`] is set, a
+//! walk ends and no write starts.
 //!
 //! No other crate that ships touches the file system, and the lints in `clippy.toml` hold that. Here
 //! one private module does.
@@ -18,6 +19,7 @@ mod facts;
 mod folders;
 mod path;
 mod spelling;
+mod stop;
 mod walk;
 mod workspace;
 mod write;
@@ -25,6 +27,7 @@ mod write;
 pub use disk::current_folder;
 pub use facts::{FERROCUP_TOML, GITIGNORE};
 pub use path::{FilePath, PathError};
+pub use stop::StopFlag;
 pub use walk::{Found, Walk, WalkError, WalkErrorKind};
 pub use workspace::{ReadError, Workspace};
 pub use write::{WriteError, WriteFailure, Written};

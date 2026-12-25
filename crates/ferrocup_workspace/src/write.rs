@@ -34,6 +34,8 @@ pub enum WriteError {
     /// it. Nothing was written, and whoever runs Ferrocup again gets a result for what the file holds
     /// now.
     ChangedSinceRead,
+    /// The [stop flag](crate::StopFlag) was set before the write began. The file was not opened.
+    Stopped,
     /// The file could not be opened, checked or written. It is as it was: a write that stopped part
     /// way was undone.
     Failed(WriteFailure),
@@ -108,6 +110,10 @@ impl Workspace {
         }
         // It guards the files, and nothing in memory that a panic could leave half changed.
         let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        // Asked only now, because another write may have been going on until now.
+        if self.stop.is_set() {
+            return Err(WriteError::Stopped);
+        }
         let mut file = open().map_err(WriteError::Failed)?;
         match held(&mut file, before, after).map_err(WriteError::Failed)? {
             Held::Before => {}
@@ -203,8 +209,12 @@ fn length(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use std::io::{Cursor, Seek, Write};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
 
     use super::*;
+    use crate::stop::StopFlag;
 
     /// A file in memory. Each byte that is written, each read, each change of the place in the file and
     /// each change of its length is one step, and the steps in `fail_at` fail.
@@ -390,5 +400,46 @@ mod tests {
             }
         }
         assert!(only_the_length > 0 && only_the_bytes > 0);
+    }
+
+    #[test]
+    fn a_stop_finishes_the_write_that_has_begun_and_starts_no_other() {
+        let stop = StopFlag::default();
+        let workspace = Workspace::new(None).stopped_by(stop.clone());
+        let before = SourceText::from_string("abc".to_owned()).unwrap();
+        let (mut first, mut second) = (b"abc".to_vec(), b"abc".to_vec());
+        let mut failed = [0; 2];
+        let [first_failed, second_failed] = &mut failed;
+        let file = |held, failed| Fails {
+            file: Cursor::new(held),
+            fail_at: Vec::new(),
+            step: 0,
+            failed,
+        };
+        let first_file = file(&mut first, first_failed);
+        let second_file = file(&mut second, second_failed);
+        thread::scope(|scope| {
+            let (started, wait) = mpsc::channel();
+            let (workspace, before) = (&workspace, &before);
+            let mut waiting = None;
+            let result = workspace.write_opened(before, "uvwxyz", || {
+                let second = scope.spawn(move || {
+                    started.send(()).unwrap();
+                    workspace.write_opened(before, "uvwxyz", || Ok(second_file))
+                });
+                wait.recv().unwrap();
+                // By now the second write most likely waits for this one, before the flag is set.
+                thread::sleep(Duration::from_millis(50));
+                stop.set();
+                assert!(!second.is_finished());
+                waiting = Some(second);
+                Ok(first_file)
+            });
+            assert_eq!(result, Ok(Written::Changed));
+            let second = waiting.unwrap().join().unwrap();
+            assert_eq!(second, Err(WriteError::Stopped));
+        });
+        assert_eq!(first, b"uvwxyz");
+        assert_eq!(second, b"abc");
     }
 }

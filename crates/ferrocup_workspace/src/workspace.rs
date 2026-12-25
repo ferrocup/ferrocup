@@ -9,6 +9,7 @@ use ferrocup_text::{SourceText, TextError};
 use crate::disk;
 use crate::folders::Folders;
 use crate::path::{FilePath, PathError};
+use crate::stop::StopFlag;
 
 /// The files of one piece of work, such as one run of a command, and what was learned of the folders
 /// they are in.
@@ -26,6 +27,8 @@ pub struct Workspace {
     pub(crate) warnings: Mutex<Vec<FactsWarning>>,
     /// Held by the one write that is going on.
     pub(crate) writing: Mutex<()>,
+    /// It is never set when nobody gave one.
+    pub(crate) stop: StopFlag,
 }
 
 /// Why a file gives no text.
@@ -48,6 +51,7 @@ impl Workspace {
             folders: Folders::default(),
             warnings: Mutex::default(),
             writing: Mutex::default(),
+            stop: StopFlag::default(),
         }
     }
 
@@ -59,6 +63,13 @@ impl Workspace {
             reads_gitignore: false,
             ..self
         }
+    }
+
+    /// Starts no write once `stop` is set, and ends a walk. A write that has begun by then is finished,
+    /// so a stop never cuts one short.
+    #[must_use]
+    pub fn stopped_by(self, stop: StopFlag) -> Self {
+        Self { stop, ..self }
     }
 
     /// Looks into no folder above `highest`. This is for a test, so that what is above its own folder

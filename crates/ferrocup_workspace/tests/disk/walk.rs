@@ -9,7 +9,7 @@ use ferrocup_config::{
     left_out, read,
 };
 use ferrocup_text::SourceText;
-use ferrocup_workspace::{FilePath, WalkError, WalkErrorKind, Workspace};
+use ferrocup_workspace::{FilePath, StopFlag, WalkError, WalkErrorKind, Workspace};
 use proptest::collection::vec;
 use proptest::option::weighted;
 use proptest::prelude::*;
@@ -67,6 +67,27 @@ fn a_walk_finds_the_java_files_at_any_depth() {
     check(&temp, &["a/b"], &["a/b/c/C.java"]);
     check(&temp, &["empty"], &[]);
     check(&temp, &[], &[]);
+}
+
+#[test]
+fn a_walk_lists_no_folder_after_a_stop_was_asked_for() {
+    let temp = Temp::new();
+    temp.file("ferrocup.toml", toml(17));
+    for path in ["a/A.java", "a/B.java", "a/b/C.java", "c/D.java", "c/E.java"] {
+        temp.file(path, "");
+    }
+    let stop = StopFlag::default();
+    let workspace = temp.workspace().stopped_by(stop.clone());
+    let named = [temp.path("a"), temp.path("c")];
+    let mut begun = workspace.walk(&named);
+    // The first folder that is listed has two Java files, and both are found at once.
+    assert!(matches!(begun.next(), Some(Ok(_))));
+    stop.set();
+    assert!(matches!(begun.next(), Some(Ok(_))));
+    assert_eq!(begun.next(), None);
+    // A path that can't be used would be an error if it were looked at.
+    let named = [temp.path("nothing"), temp.path("a/A.java"), temp.path("")];
+    assert_eq!(workspace.walk(&named).next(), None);
 }
 
 #[test]

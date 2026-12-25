@@ -83,17 +83,18 @@ The change that designs or builds a part of Ferrocup adds its area here.
 
 - **Covers:** the code of `ferrocup_workspace` that changes a file on the disk: how the file is
   opened, the check that it still holds what was read, the order of the steps of a write, what puts
-  the old text back after a failure, and one write at a time.
-  [The design document for the workspace](../design/workspace.md#writing-a-file-in-place) describes
-  it.
+  the old text back after a failure, one write at a time, and the stop flag that keeps a write from
+  starting. [The design document for the workspace](../design/workspace.md#writing-a-file-in-place)
+  describes it.
 - **Why:** a mistake loses a person's source, or a save they made a moment ago. A write goes into
   the file itself, so there is no other copy to go back to.
 - **A change must:** finish everything that can fail, but the write itself, before the first byte of
   the file changes. Never write into a file that does not hold what was read from it. Never make,
-  empty, rename or remove a file. Say in the error what the file holds afterwards, and never report
-  a file that may be damaged as one that is as it was. Test a failure at every step of a write, and
-  of putting the old text back, and what it leaves in the file as well as the error. Run the tests
-  on Linux as an ordinary user too, because nothing holds the superuser back.
+  empty, rename or remove a file. Never cut short a write that has begun because a stop was asked
+  for. Say in the error what the file holds afterwards, and never report a file that may be damaged
+  as one that is as it was. Test a failure at every step of a write, and of putting the old text
+  back, and what it leaves in the file as well as the error. Run the tests on Linux as an ordinary
+  user too, because nothing holds the superuser back.
 
 ### The check of a download
 

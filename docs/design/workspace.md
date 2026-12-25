@@ -397,11 +397,12 @@ the decision accepts for what a rename would lose.
 A first interrupt is not such a case. A command that writes files catches it, as the design document
 for the command line says, and its handler sets a stop flag. The command makes the flag and gives it
 to the `Workspace` and to the handler. A write that has begun is finished. A write that has not
-begun when the flag is set is refused, with a kind of its own, and its file is left as it is. Writes
-happen one at a time, as the next paragraph says, so one write at most is in hand. That is how no
-other write is started, at any number of threads. A second interrupt ends the process at once, as
-the design document for the command line records, and is a case of the kind above: the write in hand
-may be cut short.
+begun when the flag is set is refused, with a kind of its own, and its file is left as it is. The
+flag is asked once the write has its turn, so that a write that waited for another is refused too. A
+write whose two texts are equal changes nothing and is never refused. Writes happen one at a time,
+as the next paragraph says, so one write at most is in hand. That is how no other write is started,
+at any number of threads. A second interrupt ends the process at once, as the design document for
+the command line records, and is a case of the kind above: the write in hand may be cut short.
 
 **Writes happen one at a time.** One lock in the `Workspace` is held from the check in step 3 of the
 write to its end. Two paths can name one file, through a link or through two spellings, and paths
@@ -443,8 +444,8 @@ pub fn run<T, R: Send>(
 - **`each` can stop the run.** No new item is then taken. The items already started are finished,
   and their results still go to `each`, so a failure among them is still reported. A command that
   was interrupted stops the run in this way when it finds the stop flag set. A walk looks at the
-  same flag before it lists each folder, and ends when it is set. So an interrupt also ends a walk
-  that is finding no Java file, where `each` is never called.
+  same flag before it looks at each named path and lists each folder, and ends when it is set. So an
+  interrupt also ends a walk that is finding no Java file, where `each` is never called.
 - **Fewer threads than asked for is not an error.** When the system starts some threads and refuses
   the rest, those started do all the work. Only a run that can start none is an error. The number is
   the caller's to give, and the crate offers the number the system says can run at once.

@@ -62,6 +62,10 @@ impl Workspace {
 }
 
 /// The files that [`Workspace::walk`] finds. They are looked for as they are asked for.
+///
+/// The [stop flag](crate::StopFlag) of the workspace is asked before each named path is looked at and
+/// before each folder is listed. Once it is set, the walk ends after what it has found already, so
+/// `None` does not mean then that everything was found.
 #[derive(Debug)]
 pub struct Walk<'a> {
     workspace: &'a Workspace,
@@ -85,6 +89,9 @@ impl<'a> Iterator for Walk<'a> {
         loop {
             if let Some(ready) = self.ready.pop_front() {
                 return Some(ready);
+            }
+            if self.workspace.stop.is_set() {
+                return None;
             }
             if let Some(path) = self.named.pop_front() {
                 self.look_at_named(path);

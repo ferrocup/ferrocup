@@ -6,7 +6,7 @@ use std::thread;
 use std::time::SystemTime;
 
 use ferrocup_text::SourceText;
-use ferrocup_workspace::{FilePath, Workspace, WriteError, WriteFailure, Written};
+use ferrocup_workspace::{FilePath, StopFlag, Workspace, WriteError, WriteFailure, Written};
 
 use crate::temp::Temp;
 
@@ -216,6 +216,21 @@ fn a_file_that_another_program_holds_is_not_written() {
     );
     drop(held);
     check_holds(&path, OLD);
+}
+
+#[test]
+fn no_write_starts_after_a_stop_was_asked_for() {
+    let temp = Temp::new();
+    let path = temp.file("A.java", OLD);
+    let stop = StopFlag::default();
+    let workspace = temp.workspace().stopped_by(stop.clone());
+    assert_eq!(write(&workspace, &path, NEW), Ok(Written::Changed));
+    temp.file("A.java", OLD);
+    stop.set();
+    assert_eq!(write(&workspace, &path, NEW), Err(WriteError::Stopped));
+    check_holds(&path, OLD);
+    // To leave a text as it is is no write.
+    assert_eq!(write(&workspace, &path, OLD), Ok(Written::Unchanged));
 }
 
 #[test]
