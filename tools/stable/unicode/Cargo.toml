@@ -1,0 +1,12 @@
+[package]
+name = "ferrocup_tool_unicode"
+description = "Writes the table of the characters of a Java name from Unicode's data files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

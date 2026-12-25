@@ -1,0 +1,165 @@
+//! The characters of a name, at each Java version (JLS 3.8).
+
+use ferrocup_java_version::JavaVersion;
+
+use crate::generated::identifier_tables::{COLUMNS, FIRST_VERSION, RANGES, ROWS};
+
+// A Java version without a column would read every name that is not ASCII as no name.
+const _: () = assert!(
+    FIRST_VERSION == JavaVersion::OLDEST.number()
+        && COLUMNS == (JavaVersion::NEWEST.number() - FIRST_VERSION + 1) as usize,
+    "the table of identifier characters must have a column for every Java version: add the new one \
+     to tools/stable/unicode/versions.txt, and run `just generate`"
+);
+
+/// What a character may be in a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CharacterClass {
+    /// It is in no name.
+    None,
+    /// It may start a name, and go on with one.
+    Start,
+    /// It may go on with a name.
+    Part,
+    /// It may go on with a name, as a character that `Character.isIdentifierIgnorable` names.
+    Ignorable,
+}
+
+/// The classes of the ASCII characters, which are the same at every version. Nearly every character
+/// of a Java file is one, so the table is not searched for them.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the compiler works the array out, so an index outside it fails the build"
+)]
+const ASCII: [CharacterClass; 128] = {
+    let mut classes = [CharacterClass::None; 128];
+    let mut byte: u8 = 0;
+    while byte < 128 {
+        classes[byte as usize] = match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'$' | b'_' => CharacterClass::Start,
+            b'0'..=b'9' => CharacterClass::Part,
+            0x00..=0x08 | 0x0E..=0x1B | 0x7F => CharacterClass::Ignorable,
+            _ => CharacterClass::None,
+        };
+        byte += 1;
+    }
+    classes
+};
+
+/// What `character` may be in a name of Java `version`.
+pub(crate) fn class(character: char, version: JavaVersion) -> CharacterClass {
+    ASCII
+        .get(character as usize)
+        .copied()
+        .unwrap_or_else(|| class_from_table(character, version))
+}
+
+fn class_from_table(character: char, version: JavaVersion) -> CharacterClass {
+    let code_point = u32::from(character);
+    let index = RANGES.partition_point(|&(_, last, _)| last < code_point);
+    let column = usize::from(version.number() - FIRST_VERSION);
+    RANGES
+        .get(index)
+        .filter(|&&(first, _, _)| first <= code_point)
+        .and_then(|&(_, _, row)| ROWS.get(usize::from(row)))
+        .and_then(|row| row.get(column))
+        .copied()
+        .unwrap_or(CharacterClass::None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use CharacterClass::{Ignorable, None, Part, Start};
+
+    /// The class of a character at each version, as the versions where it changes.
+    fn changes(character: char) -> Vec<(u8, CharacterClass)> {
+        let mut changes: Vec<_> = JavaVersion::all()
+            .map(|version| (version.number(), class(character, version)))
+            .collect();
+        changes.dedup_by_key(|&mut (_, class)| class);
+        changes
+    }
+
+    #[test]
+    fn the_ranges_are_sorted_and_apart_and_each_has_a_row() {
+        assert!(RANGES.iter().all(|&(first, last, _)| first <= last));
+        assert!(RANGES.is_sorted_by(|before, after| before.1 < after.0));
+        for &(_, last, row) in RANGES {
+            assert!(last <= u32::from(char::MAX));
+            assert!(ROWS[usize::from(row)].iter().any(|&class| class != None));
+        }
+    }
+
+    #[test]
+    fn the_ascii_classes_are_those_of_the_table_at_every_version() {
+        for version in JavaVersion::all() {
+            for character in '\0'..='\x7F' {
+                let from_table = class_from_table(character, version);
+                assert_eq!(class(character, version), from_table, "{character:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_letter_a_currency_symbol_and_a_connector_start_a_name() {
+        for character in ['a', '$', '_', 'é', '€', '‿', '中', 'Ⅷ', '𝐀'] {
+            assert_eq!(changes(character), [(8, Start)], "{character:?}");
+        }
+    }
+
+    #[test]
+    fn a_digit_and_a_mark_go_on_with_a_name() {
+        for character in ['0', '٣', '\u{301}', '\u{903}'] {
+            assert_eq!(changes(character), [(8, Part)], "{character:?}");
+        }
+    }
+
+    #[test]
+    fn a_control_character_that_is_no_white_space_and_a_format_character_are_ignorable() {
+        let ignorable = [
+            '\0', '\u{8}', '\u{E}', '\u{1B}', '\u{7F}', '\u{9F}', '\u{AD}', '\u{200B}', '\u{FEFF}',
+        ];
+        for character in ignorable {
+            assert_eq!(changes(character), [(8, Ignorable)], "{character:?}");
+        }
+    }
+
+    #[test]
+    fn everything_else_is_in_no_name() {
+        let others = [
+            ' ',
+            '\t',
+            '\n',
+            '\u{C}',
+            '\r',
+            '\u{1C}',
+            '\\',
+            '-',
+            '`',
+            '\u{A0}',
+            '\u{2028}',
+            '¼',
+            '\u{20DD}',
+            '😀',
+            '\u{FFFD}',
+            '\u{10FFFF}',
+        ];
+        for character in others {
+            assert_eq!(changes(character), [(8, None)], "{character:?}");
+        }
+    }
+
+    #[test]
+    fn a_character_changes_its_class_with_the_unicode_version_of_java() {
+        // Added in Unicode 7.0, 10.0 and 17.0.
+        assert_eq!(changes('\u{8A1}'), [(8, None), (9, Start)]);
+        assert_eq!(changes('\u{20BF}'), [(8, None), (11, Start)]);
+        assert_eq!(changes('\u{88F}'), [(8, None), (26, Start)]);
+        // A space until Unicode 6.3 made it a format character.
+        assert_eq!(changes('\u{180E}'), [(8, None), (9, Ignorable)]);
+        // A letter until Unicode 9.0 made it a mark, and a mark until 8.0 made it a letter.
+        assert_eq!(changes('\u{1885}'), [(8, Start), (11, Part)]);
+        assert_eq!(changes('\u{19B0}'), [(8, Part), (9, Start)]);
+    }
+}

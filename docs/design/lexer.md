@@ -450,7 +450,7 @@ from the data files of the right Unicode version and not from what a JDK says a 
 All versions share one table: a sorted list of ranges of code points, each with the index of a row,
 and a row gives the class at each Java version from 8 to the newest. A lookup answers an ASCII
 character from a fixed array and anything else by a binary search. The table is a generated file,
-`src/generated/identifier_tables.rs`, with Unicode's license texts in a file beside it. That file is
+`src/generated/identifier_tables.rs`, with Unicode's license text in a file beside it. That file is
 only a file: the crate's code does not include it, and the crate gives no constant for it. A
 compile-time assertion fails when the table has no column for a version `ferrocup_java_version`
 lists, so a new Java version cannot be added without its Unicode data.
@@ -467,10 +467,11 @@ are:
 - **a list of versions:** for each Java version, the Unicode version its names follow, with where
   that is stated, and any code points that version takes from a later Unicode version;
 - **the data files:** `UnicodeData.txt` of each Unicode version the list names, each in a folder
-  named for its version, and each license text that those files came under.
+  named for its version, and the license text they are under. It is one text for all of them, the
+  Unicode License V3: Unicode's page on copyright puts every version's data files under it.
 
 Run with no option, the tool reads the list and the committed data files, and writes the table and
-the copy of the license texts beside it. Run with `--check`, it writes nothing, and fails when what
+the copy of the license text beside it. Run with `--check`, it writes nothing, and fails when what
 it would write differs from what is committed. The one command that runs every default check runs
 that. Run with `--download <version>`, it fetches that version's `UnicodeData.txt` from Unicode's
 own site, and does nothing else. It never fetches otherwise. It fetches by running `curl`, as the
@@ -508,8 +509,12 @@ uses:
   that code point the category of a symbol that cannot be in a name, so the answer is the same
   either way.
 
-The table is read from documentation, and the classes were run on seven of these JDKs, which "What
-was consulted" lists. The check against a JDK of every version is what holds each row.
+The table is read from documentation. The table of characters that comes of it was compared once
+with the three methods of a JDK of each version from 8 to 27, which "What was consulted" lists, and
+agreed for every code point. The check against a JDK of every version is what holds each row.
+
+The eleven data files add 20 MB to a checkout, and about 0.3 MB to what a clone fetches, because Git
+packs each as its difference from another. The table is 36 KB.
 
 **Why:** a tool that fetches only when told to cannot bring a new file in by accident, and a default
 check that never touches the network can then check that the table matches the data. Running `curl`
@@ -630,7 +635,8 @@ backslash and the digits, as the pitfall in [AGENTS.md](../../AGENTS.md#pitfalls
 - The published documentation of `java.lang.Character` for each Java version from 8 to 27, for the
   Unicode version it names and the code points it takes from a later one.
 - **`java.lang.Character`, run on JDK 8, 11, 17, 21, 25, 26 and 27,** for the rules of the three
-  classes. It was not run on a JDK of 9, 10, 12 to 16, 18 to 20 or 22 to 24.
+  classes. For the comparison with the table, the three methods were run on the twenty JDKs that the
+  item on javac above names, for every code point that is not a surrogate.
 
 No source of javac or of the JDK was read.
 

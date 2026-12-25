@@ -70,7 +70,9 @@ fuzz target seconds="30":
 # Write the generated code again, after a change to what it is made from
 generate:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_unicode
 
 # Check that the generated code is up to date, and change nothing
 check-generated:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar -- --check
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_unicode -- --check

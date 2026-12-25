@@ -11,12 +11,15 @@
 mod check;
 mod errors;
 mod generated {
+    pub(crate) mod identifier_tables;
     #[expect(
         clippy::too_many_lines,
         reason = "a generated function has a line for each kind"
     )]
     pub(crate) mod token_kinds;
 }
+#[cfg_attr(not(test), expect(dead_code, reason = "the lexer reads no names yet"))]
+mod identifiers;
 mod lexer;
 mod units;
 

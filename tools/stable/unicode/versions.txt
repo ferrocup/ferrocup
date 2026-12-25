@@ -1,0 +1,39 @@
+# The Unicode version that the names of each Java version follow. Section 3.1 of the Java Language
+# Specification points to the documentation of java.lang.Character, whose page for each version
+# names it.
+#
+# java <version> <Unicode version> <the page that says so>
+#
+# The data of each Unicode version is data/<Unicode version>/UnicodeData.txt, as it is at
+# https://www.unicode.org/Public/<Unicode version>/ucd/UnicodeData.txt. All of them are under the
+# license in data/license.txt, as https://www.unicode.org/copyright.html says.
+#
+# Three pages also name code points that the class takes from a later Unicode version. None reaches a
+# name:
+# - Java 8: the block Currency Symbols from 10.0, U+9FCD to U+9FEF from 11.0, the block CJK Unified
+#   Ideographs Extension E from 8.0, and U+32FF from 12.1. The page says that names follow 6.2 alone.
+# - Java 11: U+9FEB to U+9FEF from 11.0, and U+32FF from 12.1. The page says that names follow 10.0
+#   alone.
+# - Java 12: U+32FF from 12.1. The page says nothing about names, and U+32FF is a symbol, which is in
+#   no name.
+
+java 8 6.2.0 https://docs.oracle.com/javase/8/docs/api/java/lang/Character.html
+java 9 8.0.0 https://docs.oracle.com/javase/9/docs/api/java/lang/Character.html
+java 10 8.0.0 https://docs.oracle.com/javase/10/docs/api/java/lang/Character.html
+java 11 10.0.0 https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Character.html
+java 12 11.0.0 https://docs.oracle.com/en/java/javase/12/docs/api/java.base/java/lang/Character.html
+java 13 12.1.0 https://docs.oracle.com/en/java/javase/13/docs/api/java.base/java/lang/Character.html
+java 14 12.1.0 https://docs.oracle.com/en/java/javase/14/docs/api/java.base/java/lang/Character.html
+java 15 13.0.0 https://docs.oracle.com/en/java/javase/15/docs/api/java.base/java/lang/Character.html
+java 16 13.0.0 https://docs.oracle.com/en/java/javase/16/docs/api/java.base/java/lang/Character.html
+java 17 13.0.0 https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Character.html
+java 18 13.0.0 https://docs.oracle.com/en/java/javase/18/docs/api/java.base/java/lang/Character.html
+java 19 14.0.0 https://docs.oracle.com/en/java/javase/19/docs/api/java.base/java/lang/Character.html
+java 20 15.0.0 https://docs.oracle.com/en/java/javase/20/docs/api/java.base/java/lang/Character.html
+java 21 15.0.0 https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Character.html
+java 22 15.1.0 https://docs.oracle.com/en/java/javase/22/docs/api/java.base/java/lang/Character.html
+java 23 15.1.0 https://docs.oracle.com/en/java/javase/23/docs/api/java.base/java/lang/Character.html
+java 24 16.0.0 https://docs.oracle.com/en/java/javase/24/docs/api/java.base/java/lang/Character.html
+java 25 16.0.0 https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Character.html
+java 26 17.0.0 https://docs.oracle.com/en/java/javase/26/docs/api/java.base/java/lang/Character.html
+java 27 17.0.0 https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/Character.html

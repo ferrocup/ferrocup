@@ -50,8 +50,12 @@ same checks on it.
 - **The kinds of token,** in `ferrocup_java_lexer` and `ferrocup_java_syntax`, are made from
   `crates/ferrocup_java_syntax/java.grammar` by the tool in `tools/stable/grammar`. The top of that
   file describes its format.
-- **The tool's snapshot tests** take a new expected text with `UPDATE_EXPECT=1 cargo test`, run in
-  `tools/stable`. Read the diff before you keep it.
+- **The table of the characters of a name,** in `ferrocup_java_lexer`, is made by the tool in
+  `tools/stable/unicode` from its `versions.txt` and Unicode's data files, which are committed
+  beside it. For a new Unicode version, run the tool there with `--download <version>`, the only
+  thing that makes it use the network.
+- **The grammar tool's snapshot tests** take a new expected text with `UPDATE_EXPECT=1 cargo test`,
+  run in `tools/stable`. Read the diff before you keep it.
 
 ## Code
 

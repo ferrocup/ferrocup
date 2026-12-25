@@ -30,7 +30,7 @@ deny.toml             what is checked of the dependencies
 package.json          the npm tools the checks use, installed by `just setup`
 pnpm-workspace.yaml   how pnpm installs them
 crates/               the crates, one folder for each
-tools/stable/         the workspace for stable Rust, which holds the generator of the kinds of token
+tools/stable/         the workspace for stable Rust, which holds the tools that write generated code
 tools/nightly/        the workspace for nightly Rust, which holds what the fuzz targets are built in
 docs/product.md       what Ferrocup promises, and to whom
 docs/architecture.md  the planned crates and the rules between them
