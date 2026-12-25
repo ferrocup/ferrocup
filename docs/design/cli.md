@@ -267,7 +267,7 @@ error: Ferrocup failed, and that is a bug in Ferrocup
   environment variable.
 
 101 is also the code a Rust program ends with when a panic is not caught, so a panic that gets past
-the guard still gives the failure code. That is to be confirmed by a test that runs a binary.
+the guard still gives the failure code. A test that runs a binary confirms it.
 
 **Why:** a person who sees the standard library's own panic text cannot tell a bug in Ferrocup from
 a mistake of their own. The report says which it is and what to do.
@@ -284,9 +284,15 @@ a mistake of their own. The report says which it is and what to do.
   lint keeps its one exception. The exit status is the platform's.
   - **The hook keeps a mark of its own for each thread,** set when it records a panic and cleared by
     the code that catches that panic. A hook that finds the mark set is in this case. The standard
-    library's `std::thread::panicking` cannot tell: on Rust 1.88.0 it is already true in the hook
+    library's `std::thread::panicking` cannot tell: on Rust 1.101.0 it is already true in the hook
     for the first panic.
-  - **It writes the report once.** On Rust 1.88.0 the hook runs a third time, for the abort itself.
+  - **It writes the report once.** On Rust 1.101.0 the hook runs a third time, for the abort itself.
+
+- **A panic in the destructor of a thread-local value.** Rust 1.101.0 aborts after it with words of
+  its own, and there is no report.
+
+Proposed; not yet approved by the maintainer: the report that the hook writes has no color, and what
+the run was still holding back of standard output is lost with the process.
 
 ### A panic on a thread that a command started
 
@@ -301,6 +307,16 @@ catches a worker's panic itself and goes on, as the language server does, takes 
 and message out of the list when it catches it, and reports them its own way. The frame then has
 nothing of that panic to report, and it does not change the exit code. A panic that is still in the
 list when the run ends is reported, and the run ends with exit code 101.
+
+Proposed; not yet approved by the maintainer:
+
+- **Code that catches a panic says so to the frame,** on the thread that panicked, before that
+  thread does other work. That clears the hook's mark. Without it, the next panic of the thread
+  would be taken for one that happens while the first unwinds. The frame gives a command two ways to
+  say it: one leaves the panic in the list, and one takes it out. If code forgets to, a panic may be
+  reported twice, and the run still ends with 101.
+- **An error that should not be possible goes into the same list.** So a run ends with one report,
+  which has a note for each failure in it, in the order they were recorded.
 
 ### What the frame gives a command
 
@@ -371,12 +387,13 @@ Every check below is a default test.
 - **A test that runs the binary with a standard output that can't be written to,** closed or opened
   for reading only, on Linux and macOS. A shell starts it that way. The test has not been tried on
   Windows.
-- **The failure report.** A second binary, built only for tests, runs a function that panics inside
-  the same guard that `ferr` uses. Tests run it and check the report and exit code 101: a panic with
-  a message, a panic without one, a panic after some output was written, and a panic during a panic,
-  where only Ferrocup's own lines are checked, because the rest, the exit status included, is the
-  platform's. A snapshot hides the line and column of the panic, so adding a line above it changes
-  nothing.
+- **The failure report.** A second binary, built only for tests, is the program of a test that has
+  its own `main`, and that starts itself once more for each case. It runs a function that panics
+  inside the same guard that `ferr` uses. Tests run it and check the report and exit code 101: a
+  panic with a message, a panic without one, a panic after some output was written, and a panic
+  during a panic, where only Ferrocup's own lines are checked, because the rest, the exit status
+  included, is the platform's. A snapshot hides the line and column of the panic, so adding a line
+  above it changes nothing.
 - **Color.** Tests through the library, with a standard error that says it is a terminal and one
   that says it is not, and with `NO_COLOR` given as not set, as empty, and as `1`, `0` and `false`.
   Without color the bytes are the plain text. With it they differ only by the escape sequences

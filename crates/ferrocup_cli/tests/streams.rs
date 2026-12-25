@@ -9,7 +9,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind, Write};
 
 use expect_test::{Expect, expect};
-use ferrocup_cli::{Output, run};
+use ferrocup_cli::{Failures, Output, run};
 
 /// A stream that fails each write, or only the flush, and counts what was tried.
 struct Failing {
@@ -52,7 +52,12 @@ impl Write for Failing {
 
 /// Runs `ferr` with one argument, and gives its exit code.
 fn ferr(argument: &str, stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
-    run([OsString::from(argument)], &mut Output::new(stdout, stderr)).number()
+    run(
+        [OsString::from(argument)],
+        &mut Output::new(stdout, stderr),
+        &Failures::default(),
+    )
+    .number()
 }
 
 /// Runs `ferr` with a standard output that fails, and compares what is reported.
@@ -135,7 +140,10 @@ fn only_a_terminal_gets_color_and_only_when_no_color_does_not_turn_it_off() {
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         let mut output = Output::new(&mut stdout, &mut stderr)
             .with_color(on_a_terminal, no_color.map(OsStr::new));
-        assert_eq!(run(["--fast".into()], &mut output).number(), 1);
+        assert_eq!(
+            run(["--fast".into()], &mut output, &Failures::default()).number(),
+            1
+        );
         assert_eq!(stdout, b"");
         String::from_utf8(stderr).unwrap()
     };
@@ -159,6 +167,9 @@ fn only_a_terminal_gets_color_and_only_when_no_color_does_not_turn_it_off() {
 fn a_result_has_no_color_on_a_terminal_either() {
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     let mut output = Output::new(&mut stdout, &mut stderr).with_color(true, None);
-    assert_eq!(run(["--help".into()], &mut output).number(), 0);
+    assert_eq!(
+        run(["--help".into()], &mut output, &Failures::default()).number(),
+        0
+    );
     assert!(!stdout.contains(&0x1B));
 }

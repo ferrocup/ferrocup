@@ -12,6 +12,11 @@ publish.workspace = true
 name = "ferr"
 path = "src/main.rs"
 
+# It is its own test runner, because it is also the program that the tests run.
+[[test]]
+name = "failure"
+harness = false
+
 [dependencies]
 ferrocup_diagnostics.workspace = true
 lexopt.workspace = true

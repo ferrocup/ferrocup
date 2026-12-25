@@ -7,13 +7,17 @@
 use std::ffi::OsString;
 
 use expect_test::{Expect, expect};
-use ferrocup_cli::{Output, run};
+use ferrocup_cli::{Failures, Output, run};
 use proptest::prelude::*;
 
 /// The exit code, and what was written to standard output and to standard error.
 fn ferr(arguments: impl IntoIterator<Item = OsString>) -> (u8, String, String) {
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-    let exit = run(arguments, &mut Output::new(&mut stdout, &mut stderr));
+    let exit = run(
+        arguments,
+        &mut Output::new(&mut stdout, &mut stderr),
+        &Failures::default(),
+    );
     let text = |bytes| String::from_utf8(bytes).unwrap();
     (exit.number(), text(stdout), text(stderr))
 }

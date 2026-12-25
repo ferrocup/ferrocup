@@ -11,7 +11,8 @@ const HELD_BACK: usize = 8 * 1024;
 /// Standard output and standard error, as `main` opened them or as a test made them.
 ///
 /// Standard output holds only the result that was asked for. Everything else goes to standard error,
-/// as a diagnostic. Nothing else writes to either.
+/// as a diagnostic. Nothing else writes to either, but for the one report that
+/// [`guard`](crate::guard) can't leave until the run has ended.
 pub struct Output<'a> {
     stdout: &'a mut dyn Write,
     /// What is written to standard output and not handed on yet. A `BufWriter` would keep its bytes
@@ -46,7 +47,11 @@ impl<'a> Output<'a> {
     }
 
     /// Writes a result, or a part of one, to standard output.
-    pub(crate) fn result(&mut self, bytes: &[u8]) -> io::Result<()> {
+    ///
+    /// # Errors
+    ///
+    /// Gives the error of a write that failed. What was held back is then let go.
+    pub fn result(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.held_back.extend_from_slice(bytes);
         if self.held_back.len() > HELD_BACK {
             self.hand_on()?;

@@ -10,6 +10,9 @@ impl Exit {
     /// The run did what it was asked.
     pub const SUCCESS: Self = Self(0);
 
+    /// Ferrocup itself failed. Only the frame can make this one.
+    pub(crate) const FAILED: Self = Self(101);
+
     /// The number of the exit code.
     pub const fn number(self) -> u8 {
         self.0
