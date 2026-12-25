@@ -44,7 +44,14 @@ fn check_with_required(text: &str, expected: &Expect) {
 #[test]
 fn a_file_with_every_key_and_table_has_no_problem() {
     let text = "java-version = 17\ninclude = [\"*.java\"]\nexclude = [\"gen/\"]\n\
-                ferrocup-version = \"VERSION\"\n[formatter]\n[linter]\n";
+                ferrocup-version = \"VERSION\"\n[formatter]\nindent-width = 4\nline-width = 120\n\
+                line-ending = \"cr\"\nsort-imports = false\nremove-unused-imports = true\n\
+                reorder-modifiers = false\nreflow-long-strings = true\n\
+                format-doc-comments = false\nremove-redundant-semicolons = true\n\
+                remove-empty-annotation-parentheses = false\n\
+                remove-lambda-parameter-parentheses = true\nsort-module-directives = false\n\
+                add-braces = true\nuppercase-long-suffix = false\nsort-doc-tags = true\n\
+                off-marker = \"off\"\non-marker = \"on\"\n[linter]\n";
     let (_, file) = read_text(text);
     assert_eq!(file.problems(), []);
     assert!(file.settings().is_some());
@@ -203,11 +210,11 @@ fn a_key_that_is_not_known() {
 #[test]
 fn a_key_in_a_table_that_has_none() {
     check_with_required(
-        "[formatter]\nline-length = 100\n[linter.rules]\n",
+        "[linter]\nline-length = 100\n[linter.rules]\n",
         &expect![[r#"
             unknown-key, unknown-key
 
-            ferrocup.toml:4:1: error: unknown key `line-length` in the table `formatter`
+            ferrocup.toml:4:1: error: unknown key `line-length` in the table `linter`
               |
             4 | line-length = 100
               | ^^^^^^^^^^^
@@ -218,6 +225,299 @@ fn a_key_in_a_table_that_has_none() {
             5 | [linter.rules]
               |         ^^^^^
               = help: this version of Ferrocup has no settings in that table
+        "#]],
+    );
+}
+
+#[test]
+fn a_key_that_the_formatter_does_not_have() {
+    check_with_required(
+        "line-width = 100\n[formatter]\nline-length = 100\nindent = 4\nsort-import = 1\nmarker = 1\n\
+         [linter]\nadd-braces = true\n",
+        &expect![[r#"
+            unknown-key, unknown-key, unknown-key, unknown-key, unknown-key, unknown-key
+
+            ferrocup.toml:3:1: error: unknown key `line-width`
+              |
+            3 | line-width = 100
+              | ^^^^^^^^^^
+              = help: write it in the table `formatter`
+
+            ferrocup.toml:5:1: error: unknown key `line-length` in the table `formatter`
+              |
+            5 | line-length = 100
+              | ^^^^^^^^^^^
+              = help: the closest known key is `line-width`
+
+            ferrocup.toml:6:1: error: unknown key `indent` in the table `formatter`
+              |
+            6 | indent = 4
+              | ^^^^^^
+              = help: the closest known key is `indent-width`
+
+            ferrocup.toml:7:1: error: unknown key `sort-import` in the table `formatter`
+              |
+            7 | sort-import = 1
+              | ^^^^^^^^^^^
+              = help: the closest known key is `sort-imports`
+
+            ferrocup.toml:8:1: error: unknown key `marker` in the table `formatter`
+              |
+            8 | marker = 1
+              | ^^^^^^
+              = help: the closest known key is `on-marker`
+
+            ferrocup.toml:10:1: error: unknown key `add-braces` in the table `linter`
+               |
+            10 | add-braces = true
+               | ^^^^^^^^^^
+               = help: write it in the table `formatter`
+        "#]],
+    );
+}
+
+#[test]
+fn an_option_of_the_wrong_type() {
+    check_with_required(
+        "[formatter]\nindent-width = \"4\"\nline-width = 80.0\nline-ending = 1\n\
+         sort-imports = \"false\"\nadd-braces = 0\noff-marker = false\non-marker = [\"on\"]\n",
+        &expect![[r#"
+            wrong-type, wrong-type, wrong-type, wrong-type, wrong-type, wrong-type, wrong-type
+
+            ferrocup.toml:4:16: error: `indent-width` must be a whole number, and this is a string
+              |
+            4 | indent-width = "4"
+              |                ^^^
+              = help: write it as in `indent-width = 2`
+
+            ferrocup.toml:5:14: error: `line-width` must be a whole number, and this is a floating-point number
+              |
+            5 | line-width = 80.0
+              |              ^^^^
+              = help: write it as in `line-width = 100`
+
+            ferrocup.toml:6:15: error: `line-ending` must be a string, and this is a whole number
+              |
+            6 | line-ending = 1
+              |               ^
+              = help: write it as in `line-ending = "lf"`
+
+            ferrocup.toml:7:16: error: `sort-imports` must be `true` or `false`, and this is a string
+              |
+            7 | sort-imports = "false"
+              |                ^^^^^^^
+              = help: write it as in `sort-imports = false`
+
+            ferrocup.toml:8:14: error: `add-braces` must be `true` or `false`, and this is a whole number
+              |
+            8 | add-braces = 0
+              |              ^
+              = help: write it as in `add-braces = false`
+
+            ferrocup.toml:9:14: error: `off-marker` must be a string, and this is a boolean
+              |
+            9 | off-marker = false
+              |              ^^^^^
+              = help: write it as in `off-marker = "@formatter:off"`
+
+            ferrocup.toml:10:13: error: `on-marker` must be a string, and this is a list
+               |
+            10 | on-marker = ["on"]
+               |             ^^^^^^
+               = help: write it as in `on-marker = "@formatter:on"`
+        "#]],
+    );
+}
+
+#[test]
+fn an_option_with_a_value_that_it_does_not_take() {
+    check_with_required(
+        "[formatter]\nindent-width = 0\nline-width = 0x3E9\nline-ending = \"LF\"\n",
+        &expect![[r#"
+            invalid-value, invalid-value, invalid-value
+
+            ferrocup.toml:4:16: error: `indent-width` must be from 1 to 16, and this is `0`
+              |
+            4 | indent-width = 0
+              |                ^
+              = help: write it as in `indent-width = 2`
+
+            ferrocup.toml:5:14: error: `line-width` must be from 1 to 1000, and this is `0x3E9`
+              |
+            5 | line-width = 0x3E9
+              |              ^^^^^
+              = help: write it as in `line-width = 100`
+
+            ferrocup.toml:6:15: error: `line-ending` must be `"lf"`, `"crlf"` or `"cr"`, and this is `"LF"`
+              |
+            6 | line-ending = "LF"
+              |               ^^^^
+              = help: `"lf"` is a line feed, `"crlf"` a carriage return and a line feed, and `"cr"` a carriage return
+        "#]],
+    );
+    check_with_required(
+        "[formatter]\nindent-width = -99999999999999999999\nline-ending = \"\\r\\n\"\n",
+        &expect![[r#"
+            invalid-value, invalid-value
+
+            ferrocup.toml:4:16: error: `indent-width` must be from 1 to 16, and this is `-99999999999999999999`
+              |
+            4 | indent-width = -99999999999999999999
+              |                ^^^^^^^^^^^^^^^^^^^^^
+              = help: write it as in `indent-width = 2`
+
+            ferrocup.toml:5:15: error: `line-ending` must be `"lf"`, `"crlf"` or `"cr"`, and this is `"\u000D\u000A"`
+              |
+            5 | line-ending = "\r\n"
+              |               ^^^^^^
+              = help: `"lf"` is a line feed, `"crlf"` a carriage return and a line feed, and `"cr"` a carriage return
+        "#]],
+    );
+}
+
+#[test]
+fn a_marker_that_no_comment_can_be() {
+    check_with_required(
+        "[formatter]\noff-marker = \"\"\non-marker = \" on\"\n",
+        &expect![[r#"
+            invalid-value, invalid-value
+
+            ferrocup.toml:4:14: error: `off-marker` is empty
+              |
+            4 | off-marker = ""
+              |              ^^
+              = help: write the text of the comment, or remove the line for the default
+
+            ferrocup.toml:5:13: error: `on-marker` is ` on`, which starts or ends with whitespace
+              |
+            5 | on-marker = " on"
+              |             ^^^^^
+              = help: remove it: the whitespace around the text of a comment does not count
+        "#]],
+    );
+    check_with_required(
+        "[formatter]\noff-marker = \"a\\nb\"\non-marker = \"/* on */\"\n",
+        &expect![[r#"
+            invalid-value, invalid-value
+
+            ferrocup.toml:4:14: error: `off-marker` is `a<U+000A>b`, which holds a line break
+              |
+            4 | off-marker = "a\nb"
+              |              ^^^^^^
+              = help: write one line, because a marker is a comment on one line
+
+            ferrocup.toml:5:13: error: `on-marker` is `/* on */`, which holds `*/`
+              |
+            5 | on-marker = "/* on */"
+              |             ^^^^^^^^^^
+              = help: leave it out, because it ends a comment
+        "#]],
+    );
+    // A marker that is wrong is not compared with the other, and its default is not either.
+    check_with_required(
+        "[formatter]\noff-marker = 3\non-marker = \"@formatter:off\"\n",
+        &expect![[r#"
+            wrong-type
+
+            ferrocup.toml:4:14: error: `off-marker` must be a string, and this is a whole number
+              |
+            4 | off-marker = 3
+              |              ^
+              = help: write it as in `off-marker = "@formatter:off"`
+        "#]],
+    );
+    check_with_required(
+        "[formatter]\noff-marker = \"@formatter:on\"\non-marker = \"\"\n",
+        &expect![[r#"
+            invalid-value
+
+            ferrocup.toml:5:13: error: `on-marker` is empty
+              |
+            5 | on-marker = ""
+              |             ^^
+              = help: write the text of the comment, or remove the line for the default
+        "#]],
+    );
+    check_with_required(
+        "[formatter]\noff-marker = \"*/\\n\"\non-marker = \"*/\\n\"\n",
+        &expect![[r#"
+            invalid-value, invalid-value, invalid-value, invalid-value, invalid-value, invalid-value
+
+            ferrocup.toml:4:14: error: `off-marker` is `*/<U+000A>`, which holds `*/`
+              |
+            4 | off-marker = "*/\n"
+              |              ^^^^^^
+              = help: leave it out, because it ends a comment
+
+            ferrocup.toml:4:14: error: `off-marker` is `*/<U+000A>`, which holds a line break
+              |
+            4 | off-marker = "*/\n"
+              |              ^^^^^^
+              = help: write one line, because a marker is a comment on one line
+
+            ferrocup.toml:4:14: error: `off-marker` is `*/<U+000A>`, which starts or ends with whitespace
+              |
+            4 | off-marker = "*/\n"
+              |              ^^^^^^
+              = help: remove it: the whitespace around the text of a comment does not count
+
+            ferrocup.toml:5:13: error: `on-marker` is `*/<U+000A>`, which holds `*/`
+              |
+            5 | on-marker = "*/\n"
+              |             ^^^^^^
+              = help: leave it out, because it ends a comment
+
+            ferrocup.toml:5:13: error: `on-marker` is `*/<U+000A>`, which holds a line break
+              |
+            5 | on-marker = "*/\n"
+              |             ^^^^^^
+              = help: write one line, because a marker is a comment on one line
+
+            ferrocup.toml:5:13: error: `on-marker` is `*/<U+000A>`, which starts or ends with whitespace
+              |
+            5 | on-marker = "*/\n"
+              |             ^^^^^^
+              = help: remove it: the whitespace around the text of a comment does not count
+        "#]],
+    );
+}
+
+#[test]
+fn two_markers_that_are_the_same() {
+    check_with_required(
+        "[formatter]\non-marker = \"stop\"\noff-marker = \"stop\"\n",
+        &expect![[r#"
+            invalid-value
+
+            ferrocup.toml:5:14: error: `off-marker` is `stop`, the same as `on-marker`
+              |
+            5 | off-marker = "stop"
+              |              ^^^^^^
+              = help: one turns formatting off and the other turns it on, so give each its own text
+        "#]],
+    );
+    check_with_required(
+        "[formatter]\noff-marker = \"stop\"\non-marker = \"stop\"\n",
+        &expect![[r#"
+            invalid-value
+
+            ferrocup.toml:5:13: error: `on-marker` is `stop`, the same as `off-marker`
+              |
+            5 | on-marker = "stop"
+              |             ^^^^^^
+              = help: one turns formatting off and the other turns it on, so give each its own text
+        "#]],
+    );
+    check_with_required(
+        "[formatter]\noff-marker = \"@formatter:on\"\n",
+        &expect![[r#"
+            invalid-value
+
+            ferrocup.toml:4:14: error: `off-marker` is `@formatter:on`, the same as the default of `on-marker`
+              |
+            4 | off-marker = "@formatter:on"
+              |              ^^^^^^^^^^^^^^^
+              = help: one turns formatting off and the other turns it on, so give each its own text
         "#]],
     );
 }
@@ -372,6 +672,19 @@ fn a_java_version_that_is_not_supported() {
                   |                ^^
                   = help: use a newer Ferrocup, or set a version it knows, such as `java-version = 27`
             "#]],
+        ),
+        // 17 and 256.
+        (
+            "273",
+            expect![[r#"
+            unsupported-java-version
+
+            ferrocup.toml:2:16: error: `java-version` is `273`, and Java 27 is the newest version that this Ferrocup knows
+              |
+            2 | java-version = 273
+              |                ^^^
+              = help: use a newer Ferrocup, or set a version it knows, such as `java-version = 27`
+        "#]],
         ),
         (
             "0xffff_ffff_ffff",
@@ -538,7 +851,7 @@ fn several_mistakes_are_reported_in_one_reading() {
               |
             7 | indent = 2
               | ^^^^^^
-              = help: this version of Ferrocup has no settings in that table
+              = help: the closest known key is `indent-width`
 
             ferrocup.toml:9:1: error: unknown key `java-version` in the table `linter`
               |

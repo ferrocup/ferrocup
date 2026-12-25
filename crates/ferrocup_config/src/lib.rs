@@ -19,6 +19,7 @@
 
 mod closest;
 mod facts;
+mod formatter;
 mod keys;
 mod left_out;
 mod line;
@@ -33,6 +34,7 @@ mod write;
 pub use facts::{
     FactsError, FactsErrorKind, FactsWarning, NoSettings, PathFacts, ReadFailure, closest,
 };
+pub use formatter::{FormatterSettings, LineEnding, MarkerFault};
 pub use left_out::{ConfigurationHit, GitignoreHit, LeftOut, left_out};
 pub use line::PatternFault;
 pub use patterns::{Entry, Match, PatternList, find_match};

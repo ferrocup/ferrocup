@@ -733,7 +733,10 @@ int[][] grid = {
   are `off-marker` and `on-marker`, each a string. A comment is then a marker when its content is
   exactly that string, by the same rule as above. A value is refused, as an error of the
   configuration, when it is empty, starts or ends with whitespace, holds a line terminator or `*/`,
-  or is the same as the other marker's.
+  or is the same as the other marker's. Whitespace here is every character that Unicode calls so,
+  which is more than Java's. A line terminator is a line feed or a carriage return. The value is
+  compared with the other marker's default when the file does not set that one. Proposed; not yet
+  approved by the maintainer: these three details.
 
 **Why:** the two markers are the ones that the formatters of Eclipse and of IntelliJ IDEA read, so
 code that already carries them keeps its meaning. Eclipse's published documentation of its

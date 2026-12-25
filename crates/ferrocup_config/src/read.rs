@@ -1,7 +1,7 @@
 //! Reading the text of a `ferrocup.toml` into settings, or into every problem it has.
 
 use std::borrow::Cow;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use ferrocup_diagnostics::Severity;
 use ferrocup_java_version::JavaVersion;
@@ -10,6 +10,7 @@ use toml::Spanned;
 use toml::de::{DeInteger, DeTable, DeValue};
 
 use crate::closest::closest;
+use crate::formatter::{Field, FormatterKey, FormatterSettings, LineEnding, MarkerFault};
 use crate::keys::{DefaultValue, Key, Table};
 use crate::patterns::{Entry, PatternList};
 use crate::problem::{KeyAdvice, Problem, ProblemKind};
@@ -77,6 +78,10 @@ struct Values {
     include: Option<Setting<PatternList>>,
     exclude: Option<Setting<PatternList>>,
     ferrocup_version: Option<Setting<String>>,
+    formatter: FormatterSettings,
+    formatter_origins: Vec<(FormatterKey, Origin)>,
+    /// Whether the file sets a marker to what none can be.
+    has_wrong_marker: bool,
 }
 
 impl Values {
@@ -87,6 +92,8 @@ impl Values {
             include: self.include.unwrap_or_else(|| default_list(Key::Include)),
             exclude: self.exclude.unwrap_or_else(|| default_list(Key::Exclude)),
             ferrocup_version: self.ferrocup_version?,
+            formatter: self.formatter,
+            formatter_origins: self.formatter_origins,
         })
     }
 }
@@ -95,7 +102,7 @@ impl Values {
 pub(crate) fn default_list(key: Key) -> Setting<PatternList> {
     let patterns = match key.definition().default {
         DefaultValue::Patterns(patterns) => patterns,
-        DefaultValue::Required => &[],
+        DefaultValue::Required | DefaultValue::OfTheFormatter => &[],
     };
     let entries = patterns
         .iter()
@@ -156,7 +163,8 @@ impl Reader<'_> {
         }
         let mut values = Values::default();
         self.table(top_level, Table::TopLevel, top_level, &mut values);
-        for key in Key::ALL {
+        self.compare_markers(&values);
+        for key in Key::all() {
             let definition = key.definition();
             if definition.default == DefaultValue::Required && !sets(top_level, definition.name) {
                 self.problems.push(Problem {
@@ -232,6 +240,11 @@ impl Reader<'_> {
                     .ferrocup_version(name, value)
                     .map(|value| Setting { value, origin });
             }
+            Key::Formatter(key) => {
+                if self.option(key, value, values) {
+                    values.formatter_origins.push((key, origin));
+                }
+            }
         }
     }
 
@@ -248,18 +261,137 @@ impl Reader<'_> {
         self.problem(kind, value.span());
     }
 
+    /// Reads the value of one key of the `formatter` table, and says whether it is right.
+    fn option(&mut self, key: FormatterKey, value: &Value<'_>, values: &mut Values) -> bool {
+        match key.field(&mut values.formatter) {
+            Field::IndentWidth(field) => {
+                let width = self.width(key, 1..=16, value);
+                let width = width.and_then(|width| u8::try_from(width).ok());
+                set(field, width)
+            }
+            Field::LineWidth(field) => set(field, self.width(key, 1..=1000, value)),
+            Field::LineEnding(field) => set(field, self.line_ending(key, value)),
+            Field::Switch(field) => set(field, self.switch(key, value)),
+            Field::Marker(field) => {
+                let is_right = set(field, self.marker(key, value));
+                values.has_wrong_marker |= !is_right;
+                is_right
+            }
+        }
+    }
+
+    /// Reads a whole number in `range`.
+    fn width(
+        &mut self,
+        key: FormatterKey,
+        range: RangeInclusive<u16>,
+        value: &Value<'_>,
+    ) -> Option<u16> {
+        let DeValue::Integer(integer) = value.get_ref() else {
+            self.wrong_type(Key::Formatter(key), false, "a whole number", value);
+            return None;
+        };
+        let width = number(integer).filter(|width| range.contains(width));
+        if width.is_none() {
+            let definition = key.definition();
+            let kind = ProblemKind::NumberOutOfRange {
+                key: definition.name,
+                written: self.written(value),
+                range,
+                example: definition.example,
+            };
+            self.problem(kind, value.span());
+        }
+        width
+    }
+
+    fn line_ending(&mut self, key: FormatterKey, value: &Value<'_>) -> Option<LineEnding> {
+        let DeValue::String(name) = value.get_ref() else {
+            self.wrong_type(Key::Formatter(key), false, "a string", value);
+            return None;
+        };
+        let ending = LineEnding::named(name);
+        if ending.is_none() {
+            let written = name.clone().into_owned();
+            self.problem(ProblemKind::UnknownLineEnding { written }, value.span());
+        }
+        ending
+    }
+
+    fn switch(&mut self, key: FormatterKey, value: &Value<'_>) -> Option<bool> {
+        let DeValue::Boolean(is_on) = value.get_ref() else {
+            self.wrong_type(Key::Formatter(key), false, "`true` or `false`", value);
+            return None;
+        };
+        Some(*is_on)
+    }
+
+    fn marker(&mut self, key: FormatterKey, value: &Value<'_>) -> Option<String> {
+        let DeValue::String(text) = value.get_ref() else {
+            self.wrong_type(Key::Formatter(key), false, "a string", value);
+            return None;
+        };
+        let mut is_right = true;
+        for fault in MarkerFault::all_of(text) {
+            is_right = false;
+            let kind = ProblemKind::InvalidMarker {
+                key: key.definition().name,
+                written: text.clone().into_owned(),
+                fault,
+            };
+            self.problem(kind, value.span());
+        }
+        is_right.then(|| text.clone().into_owned())
+    }
+
+    /// Reports two markers that are the same, at the one that comes later in the file.
+    fn compare_markers(&mut self, values: &Values) {
+        let settings = &values.formatter;
+        if values.has_wrong_marker || settings.off_marker != settings.on_marker {
+            return;
+        }
+        let place = |key| {
+            values.formatter_origins.iter().find_map(|&(set, origin)| {
+                let Origin::File { value, .. } = origin else {
+                    return None;
+                };
+                (set == key).then_some(value)
+            })
+        };
+        let off = (FormatterKey::OffMarker, place(FormatterKey::OffMarker));
+        let on = (FormatterKey::OnMarker, place(FormatterKey::OnMarker));
+        // One that is not set has no place, and comes before any that has one.
+        let (first, second) = if off.1 < on.1 { (off, on) } else { (on, off) };
+        self.problems.push(Problem {
+            kind: ProblemKind::SameMarkers {
+                key: second.0.definition().name,
+                written: settings.off_marker.clone(),
+                other: first.0.definition().name,
+                other_is_default: first.1.is_none(),
+            },
+            range: second.1,
+        });
+    }
+
+    /// A value as it is written in the file.
+    fn written(&self, value: &Value<'_>) -> String {
+        let written = self.source.as_str().get(value.span());
+        written.unwrap_or_default().to_owned()
+    }
+
     fn java_version(&mut self, value: &Value<'_>) -> Option<JavaVersion> {
         let DeValue::Integer(integer) = value.get_ref() else {
             self.wrong_type(Key::JavaVersion, false, "a whole number", value);
             return None;
         };
-        let version = number(integer).and_then(JavaVersion::new);
+        let version = number(integer)
+            .and_then(|number| u8::try_from(number).ok())
+            .and_then(JavaVersion::new);
         if version.is_none() {
-            let written = self.source.as_str().get(value.span());
-            let written = written.unwrap_or_default().to_owned();
+            let written = self.written(value);
             // A number too large to hold is newer than any version, unless it is below zero.
             let is_newer = match number(integer) {
-                Some(number) => number > JavaVersion::NEWEST.number(),
+                Some(number) => number > u16::from(JavaVersion::NEWEST.number()),
                 None => !integer.as_str().starts_with('-'),
             };
             let kind = if is_newer {
@@ -411,6 +543,17 @@ fn let_go(top_level: DeTable<'_>) {
     }
 }
 
+/// Sets a field to the value that was read, and says whether there was one.
+fn set<T>(field: &mut T, value: Option<T>) -> bool {
+    match value {
+        Some(value) => {
+            *field = value;
+            true
+        }
+        None => false,
+    }
+}
+
 /// The version of Ferrocup that the file names, and its place, when it is one exact version and not
 /// the running one.
 fn other_version<'a>(top_level: &'a DeTable<'_>) -> Option<(&'a str, Range<usize>)> {
@@ -467,6 +610,6 @@ fn type_of(value: &DeValue<'_>) -> &'static str {
 }
 
 /// The number that an integer stands for, or `None` when it does not fit.
-fn number(integer: &DeInteger<'_>) -> Option<u8> {
-    u8::from_str_radix(integer.as_str(), integer.radix()).ok()
+fn number(integer: &DeInteger<'_>) -> Option<u16> {
+    u16::from_str_radix(integer.as_str(), integer.radix()).ok()
 }

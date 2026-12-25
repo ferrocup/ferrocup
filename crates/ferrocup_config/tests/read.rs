@@ -212,6 +212,9 @@ fn line() -> impl Strategy<Value = &'static str> {
         "''']",
         "# ferrocup-version = \"9.9.9\"",
         "[formatter]",
+        "line-width = 80",
+        "off-marker = \"@formatter:on\"",
+        "on-marker = \"@formatter:on\"",
         "[linter]",
         "",
     ])

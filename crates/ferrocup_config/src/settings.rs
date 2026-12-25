@@ -3,6 +3,7 @@
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
+use crate::formatter::{FormatterKey, FormatterSettings};
 use crate::patterns::PatternList;
 
 /// Where the value of a setting comes from.
@@ -45,6 +46,9 @@ pub struct Settings {
     pub(crate) include: Setting<PatternList>,
     pub(crate) exclude: Setting<PatternList>,
     pub(crate) ferrocup_version: Setting<String>,
+    pub(crate) formatter: FormatterSettings,
+    /// Where each key of the `formatter` table that the file sets comes from.
+    pub(crate) formatter_origins: Vec<(FormatterKey, Origin)>,
 }
 
 impl Settings {
@@ -67,5 +71,25 @@ impl Settings {
     /// running one.
     pub fn ferrocup_version(&self) -> &Setting<String> {
         &self.ferrocup_version
+    }
+
+    /// The `formatter` table: the formatter's options.
+    pub fn formatter(&self) -> &FormatterSettings {
+        &self.formatter
+    }
+
+    /// The name of each key of the `formatter` table and where its value comes from, in the order
+    /// that [`to_toml`](Self::to_toml) writes them.
+    pub fn formatter_origins(&self) -> impl Iterator<Item = (&'static str, Origin)> {
+        FormatterKey::ALL
+            .into_iter()
+            .map(|key| (key.definition().name, self.formatter_origin(key)))
+    }
+
+    pub(crate) fn formatter_origin(&self, key: FormatterKey) -> Origin {
+        self.formatter_origins
+            .iter()
+            .find_map(|&(set, origin)| (set == key).then_some(origin))
+            .unwrap_or(Origin::Default)
     }
 }

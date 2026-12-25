@@ -17,6 +17,31 @@ use ferrocup_config::{FERROCUP_VERSION, Settings, read};
 use ferrocup_text::SourceText;
 use toml::de::DeTable;
 
+/// What is printed for a `formatter` table that sets nothing. It stands whole here, and the
+/// snapshots have [`OPTIONS_HIDDEN`] in its place.
+const OPTIONS: &str = "\
+[formatter]
+indent-width = 2 # default
+line-width = 100 # default
+line-ending = \"lf\" # default
+sort-imports = true # default
+remove-unused-imports = true # default
+reorder-modifiers = true # default
+reflow-long-strings = true # default
+format-doc-comments = true # default
+remove-redundant-semicolons = true # default
+remove-empty-annotation-parentheses = true # default
+remove-lambda-parameter-parentheses = true # default
+sort-module-directives = true # default
+add-braces = true # default
+uppercase-long-suffix = true # default
+sort-doc-tags = true # default
+off-marker = \"@formatter:off\" # default
+on-marker = \"@formatter:on\" # default
+";
+
+const OPTIONS_HIDDEN: &str = "[formatter] (17 defaults)\n";
+
 /// A folder that is removed when this is dropped.
 struct Project {
     folder: PathBuf,
@@ -90,6 +115,7 @@ impl Project {
         let hide = |text: String| {
             text.replace(&folder, "FOLDER")
                 .replace(FERROCUP_VERSION, "VERSION")
+                .replace(OPTIONS, OPTIONS_HIDDEN)
         };
         (output.status.code().unwrap(), hide(stdout), hide(stderr))
     }
@@ -161,37 +187,120 @@ fn a_file_and_a_folder() {
     project.check(
         &["src/A.java"],
         &expect![[r#"
-        exit code: 0
-        --- standard output
-        # path = "src/A.java"
-        # settings-from = "ferrocup.toml"
-        # left-out = false
+            exit code: 0
+            --- standard output
+            # path = "src/A.java"
+            # settings-from = "ferrocup.toml"
+            # left-out = false
 
-        java-version = 17
-        include = ["*.java"] # default
-        exclude = ["/gen/"]
-        ferrocup-version = "VERSION"
-        --- standard error
-    "#]],
+            java-version = 17
+            include = ["*.java"] # default
+            exclude = ["/gen/"]
+            ferrocup-version = "VERSION"
+
+            [formatter] (17 defaults)
+            --- standard error
+        "#]],
     );
     // A folder has no `include` to ask. The settings are the ones that apply in it.
     project.file("src/ferrocup.toml", &toml("include = [\"A.java\"]\n"));
     project.check(
         &["src"],
         &expect![[r#"
+            exit code: 0
+            --- standard output
+            # path = "src"
+            # settings-from = "src/ferrocup.toml"
+            # left-out = false
+
+            java-version = 17
+            include = ["A.java"]
+            exclude = [] # default
+            ferrocup-version = "VERSION"
+
+            [formatter] (17 defaults)
+            --- standard error
+        "#]],
+    );
+}
+
+#[test]
+fn the_options_of_the_formatter() {
+    let project = Project::new(
+        "[formatter]\non-marker = \"@format \\\"on\\\"\"\nline-width = 0x78\nindent-width = 2\n\
+         add-braces = false\nline-ending = 'crlf'\n",
+    );
+    project.check(
+        &["A.java"],
+        &expect![[r#"
         exit code: 0
         --- standard output
-        # path = "src"
-        # settings-from = "src/ferrocup.toml"
+        # path = "A.java"
+        # settings-from = "ferrocup.toml"
         # left-out = false
 
         java-version = 17
-        include = ["A.java"]
+        include = ["*.java"] # default
         exclude = [] # default
         ferrocup-version = "VERSION"
+
+        [formatter]
+        indent-width = 2
+        line-width = 120
+        line-ending = "crlf"
+        sort-imports = true # default
+        remove-unused-imports = true # default
+        reorder-modifiers = true # default
+        reflow-long-strings = true # default
+        format-doc-comments = true # default
+        remove-redundant-semicolons = true # default
+        remove-empty-annotation-parentheses = true # default
+        remove-lambda-parameter-parentheses = true # default
+        sort-module-directives = true # default
+        add-braces = false
+        uppercase-long-suffix = true # default
+        sort-doc-tags = true # default
+        off-marker = "@formatter:off" # default
+        on-marker = "@format \"on\""
         --- standard error
     "#]],
     );
+}
+
+#[test]
+fn an_option_of_the_formatter_with_a_mistake() {
+    let project = Project::new(
+        "[formatter]\nindent-width = 0\nline-ending = \"LF\"\nadd-brace = false\n\
+         on-marker = \"@formatter:off\"\n",
+    );
+    project.check(&["A.java"], &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        ferrocup.toml:4:16: error: `indent-width` must be from 1 to 16, and this is `0`
+          |
+        4 | indent-width = 0
+          |                ^
+          = help: write it as in `indent-width = 2`
+
+        ferrocup.toml:5:15: error: `line-ending` must be `"lf"`, `"crlf"` or `"cr"`, and this is `"LF"`
+          |
+        5 | line-ending = "LF"
+          |               ^^^^
+          = help: `"lf"` is a line feed, `"crlf"` a carriage return and a line feed, and `"cr"` a carriage return
+
+        ferrocup.toml:6:1: error: unknown key `add-brace` in the table `formatter`
+          |
+        6 | add-brace = false
+          | ^^^^^^^^^
+          = help: the closest known key is `add-braces`
+
+        ferrocup.toml:7:13: error: `on-marker` is `@formatter:off`, the same as the default of `off-marker`
+          |
+        7 | on-marker = "@formatter:off"
+          |             ^^^^^^^^^^^^^^^^
+          = help: one turns formatting off and the other turns it on, so give each its own text
+    "#]]);
 }
 
 #[test]
@@ -202,18 +311,20 @@ fn no_path_is_the_current_folder() {
         "src",
         &[],
         &expect![[r#"
-        exit code: 0
-        --- standard output
-        # path = "."
-        # settings-from = "FOLDER/ferrocup.toml"
-        # left-out = false
+            exit code: 0
+            --- standard output
+            # path = "."
+            # settings-from = "FOLDER/ferrocup.toml"
+            # left-out = false
 
-        java-version = 17
-        include = ["*.java"] # default
-        exclude = [] # default
-        ferrocup-version = "VERSION"
-        --- standard error
-    "#]],
+            java-version = 17
+            include = ["*.java"] # default
+            exclude = [] # default
+            ferrocup-version = "VERSION"
+
+            [formatter] (17 defaults)
+            --- standard error
+        "#]],
     );
     assert_eq!(project.run_in("src", &[]), project.run_in("src", &["."]));
 }
@@ -226,18 +337,20 @@ fn a_path_outside_the_current_folder_is_shown_in_full() {
         "src",
         &["../A.java"],
         &expect![[r#"
-        exit code: 0
-        --- standard output
-        # path = "FOLDER/A.java"
-        # settings-from = "FOLDER/ferrocup.toml"
-        # left-out = false
+            exit code: 0
+            --- standard output
+            # path = "FOLDER/A.java"
+            # settings-from = "FOLDER/ferrocup.toml"
+            # left-out = false
 
-        java-version = 17
-        include = ["*.java"] # default
-        exclude = [] # default
-        ferrocup-version = "VERSION"
-        --- standard error
-    "#]],
+            java-version = 17
+            include = ["*.java"] # default
+            exclude = [] # default
+            ferrocup-version = "VERSION"
+
+            [formatter] (17 defaults)
+            --- standard error
+        "#]],
     );
 }
 
@@ -339,20 +452,22 @@ fn a_path_that_is_left_out() {
     project.check(
         &["both/A.java"],
         &expect![[r#"
-        exit code: 0
-        --- standard output
-        # path = "both/A.java"
-        # settings-from = "ferrocup.toml"
-        # left-out = true
-        # left-out-by-gitignore = { file = ".gitignore", line = 4, pattern = "/both/" }
-        # left-out-by-configuration = { key = "exclude", pattern = "/both/" }
+            exit code: 0
+            --- standard output
+            # path = "both/A.java"
+            # settings-from = "ferrocup.toml"
+            # left-out = true
+            # left-out-by-gitignore = { file = ".gitignore", line = 4, pattern = "/both/" }
+            # left-out-by-configuration = { key = "exclude", pattern = "/both/" }
 
-        java-version = 17
-        include = ["*.java"] # default
-        exclude = ["b/", "/both/"]
-        ferrocup-version = "VERSION"
-        --- standard error
-    "#]],
+            java-version = 17
+            include = ["*.java"] # default
+            exclude = ["b/", "/both/"]
+            ferrocup-version = "VERSION"
+
+            [formatter] (17 defaults)
+            --- standard error
+        "#]],
     );
     let lines: String = ["a/A.java", "b/A.java", "notes.txt", "c/A.java", "c/B.java"]
         .map(|path| format!("{path}\n{}", project.left_out(path)))
@@ -385,18 +500,20 @@ fn a_path_in_a_nested_repository() {
     project.check(
         &["lib/A.java"],
         &expect![[r#"
-        exit code: 0
-        --- standard output
-        # path = "lib/A.java"
-        # settings-from = "ferrocup.toml"
-        # left-out = false
+            exit code: 0
+            --- standard output
+            # path = "lib/A.java"
+            # settings-from = "ferrocup.toml"
+            # left-out = false
 
-        java-version = 17
-        include = ["*.java"] # default
-        exclude = [] # default
-        ferrocup-version = "VERSION"
-        --- standard error
-    "#]],
+            java-version = 17
+            include = ["*.java"] # default
+            exclude = [] # default
+            ferrocup-version = "VERSION"
+
+            [formatter] (17 defaults)
+            --- standard error
+        "#]],
     );
 }
 
@@ -425,6 +542,8 @@ fn a_name_with_a_line_ending_stays_on_one_line_of_a_note() {
         include = ["*.java"] # default
         exclude = ["gen/"]
         ferrocup-version = "VERSION"
+
+        [formatter] (17 defaults)
         --- standard error
         w<U+000A>x/L.java: warning: Ferrocup does not reach this path when it searches the folder `.`
           = note: a search passes over symbolic links, and `w<U+000A>x/L.java` is one
@@ -440,6 +559,8 @@ fn a_name_with_a_line_ending_stays_on_one_line_of_a_note() {
         include = ["*.java"] # default
         exclude = ["gen/"]
         ferrocup-version = "VERSION"
+
+        [formatter] (17 defaults)
         --- standard error
         w<U+000A>x/o<U+000D>ut/clone/A.java: warning: Ferrocup does not reach this path when it searches the folder `.`
           = note: a search does not enter `w<U+000A>x/o<U+000D>ut`, because line 1 of `w<U+000A>x/.gitignore` ignores it: `/o<U+000D>ut/`
@@ -455,6 +576,8 @@ fn a_name_with_a_line_ending_stays_on_one_line_of_a_note() {
         include = ["*.java"] # default
         exclude = [] # default
         ferrocup-version = "VERSION"
+
+        [formatter] (17 defaults)
         --- standard error
         w<U+000A>x/gen/sub/A.java: warning: Ferrocup does not reach this path when it searches the folder `.`
           = note: a search does not enter `w<U+000A>x/gen`, because `exclude` in `w<U+000A>x/ferrocup.toml` matches it: `gen/`
@@ -502,6 +625,8 @@ fn a_file_that_a_search_does_not_reach() {
         include = ["*.java"] # default
         exclude = ["gen/", "/both/"]
         ferrocup-version = "VERSION"
+
+        [formatter] (17 defaults)
         --- standard error
         L.java: warning: Ferrocup does not reach this path when it searches the folder `.`
           = note: a search passes over symbolic links, and `L.java` is one
@@ -617,6 +742,8 @@ fn text_that_a_terminal_would_obey_is_escaped() {
             include = ["*.java"] # default
             exclude = ["a\"", "/\u202E/"]
             ferrocup-version = "VERSION"
+
+            [formatter] (17 defaults)
             --- standard error
         "#]],
     );
@@ -634,6 +761,8 @@ fn text_that_a_terminal_would_obey_is_escaped() {
             include = ["*.java"] # default
             exclude = ["a\"", "/\u202E/"]
             ferrocup-version = "VERSION"
+
+            [formatter] (17 defaults)
             --- standard error
         "#]],
     );
@@ -739,21 +868,23 @@ fn a_warning_changes_neither_the_answer_nor_the_exit_code() {
     project.check(
         &["a/A.java"],
         &expect![[r#"
-        exit code: 0
-        --- standard output
-        # path = "a/A.java"
-        # settings-from = "ferrocup.toml"
-        # left-out = false
+            exit code: 0
+            --- standard output
+            # path = "a/A.java"
+            # settings-from = "ferrocup.toml"
+            # left-out = false
 
-        java-version = 17
-        include = ["*.java"] # default
-        exclude = [] # default
-        ferrocup-version = "VERSION"
-        --- standard error
-        a/.gitignore: warning: this `.gitignore` is a symbolic link, so it is not read
-          = note: Git does not read one that is a link either
-          = help: put a file in its place
-    "#]],
+            java-version = 17
+            include = ["*.java"] # default
+            exclude = [] # default
+            ferrocup-version = "VERSION"
+
+            [formatter] (17 defaults)
+            --- standard error
+            a/.gitignore: warning: this `.gitignore` is a symbolic link, so it is not read
+              = note: Git does not read one that is a link either
+              = help: put a file in its place
+        "#]],
     );
     // An empty line separates it from what comes after it.
     fs::remove_file(project.folder.join("ferrocup.toml")).unwrap();

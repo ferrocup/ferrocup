@@ -1,12 +1,16 @@
 //! What can be wrong with a `ferrocup.toml`, and how it is worded.
 
+use std::ops::RangeInclusive;
+
 use ferrocup_diagnostics::{Diagnostic, Severity};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
 use crate::FERROCUP_VERSION;
+use crate::formatter::MarkerFault;
 use crate::keys::Key;
 use crate::line::PatternFault;
+use crate::write::toml_string;
 
 /// One thing that is wrong with a `ferrocup.toml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,6 +64,42 @@ pub enum ProblemKind {
         written: String,
         /// Why it matches nothing.
         fault: PatternFault,
+    },
+    /// A number is not one that its key takes.
+    NumberOutOfRange {
+        /// The key.
+        key: &'static str,
+        /// The number as written.
+        written: String,
+        /// The numbers that the key takes.
+        range: RangeInclusive<u16>,
+        /// One of them, as it would be written.
+        example: &'static str,
+    },
+    /// `line-ending` names no line ending.
+    UnknownLineEnding {
+        /// What it is.
+        written: String,
+    },
+    /// The text of a marker is one that no marker can have.
+    InvalidMarker {
+        /// The key.
+        key: &'static str,
+        /// The text.
+        written: String,
+        /// What is wrong with it.
+        fault: MarkerFault,
+    },
+    /// The two markers have the same text.
+    SameMarkers {
+        /// The key that comes later in the file.
+        key: &'static str,
+        /// The text.
+        written: String,
+        /// The key of the other marker.
+        other: &'static str,
+        /// Whether the file does not set the other marker, so that it has its default.
+        other_is_default: bool,
     },
     /// The Java version is older than the oldest that Ferrocup reads.
     JavaVersionTooOld {
@@ -131,6 +171,10 @@ impl Problem {
             ProblemKind::UnknownKey { .. } => "unknown-key",
             ProblemKind::WrongType { .. } => "wrong-type",
             ProblemKind::InvalidPattern { .. } => "invalid-pattern",
+            ProblemKind::NumberOutOfRange { .. }
+            | ProblemKind::UnknownLineEnding { .. }
+            | ProblemKind::InvalidMarker { .. }
+            | ProblemKind::SameMarkers { .. } => "invalid-value",
             ProblemKind::JavaVersionTooOld { .. } | ProblemKind::JavaVersionTooNew { .. } => {
                 "unsupported-java-version"
             }
@@ -196,6 +240,43 @@ impl Problem {
                 written,
                 fault,
             } => format!("the entry `{written}` of `{key}` can never match: {fault}"),
+            ProblemKind::NumberOutOfRange {
+                key,
+                written,
+                range,
+                ..
+            } => format!(
+                "`{key}` must be from {} to {}, and this is `{written}`",
+                range.start(),
+                range.end()
+            ),
+            ProblemKind::UnknownLineEnding { written } => format!(
+                "`line-ending` must be `\"lf\"`, `\"crlf\"` or `\"cr\"`, and this is `{}`",
+                toml_string(written)
+            ),
+            ProblemKind::InvalidMarker {
+                key,
+                fault: MarkerFault::Empty,
+                ..
+            } => format!("`{key}` is empty"),
+            ProblemKind::InvalidMarker {
+                key,
+                written,
+                fault,
+            } => format!("`{key}` is `{written}`, which {fault}"),
+            ProblemKind::SameMarkers {
+                key,
+                written,
+                other,
+                other_is_default,
+            } => {
+                let of = if *other_is_default {
+                    "the default of "
+                } else {
+                    ""
+                };
+                format!("`{key}` is `{written}`, the same as {of}`{other}`")
+            }
             ProblemKind::JavaVersionTooOld { written } => format!(
                 "`java-version` is `{written}`, and Java {} is the oldest version that Ferrocup reads",
                 JavaVersion::OLDEST
@@ -250,6 +331,19 @@ impl Problem {
             },
             ProblemKind::WrongType { example, .. } => format!("write it as in `{example}`"),
             ProblemKind::InvalidPattern { fault, .. } => help_for(fault).to_owned(),
+            ProblemKind::NumberOutOfRange { key, example, .. } => {
+                format!("write it as in `{key} = {example}`")
+            }
+            ProblemKind::UnknownLineEnding { .. } => {
+                "`\"lf\"` is a line feed, `\"crlf\"` a carriage return and a line feed, and `\"cr\"` a \
+                 carriage return"
+                    .to_owned()
+            }
+            ProblemKind::InvalidMarker { fault, .. } => help_for_marker(*fault).to_owned(),
+            ProblemKind::SameMarkers { .. } => {
+                "one turns formatting off and the other turns it on, so give each its own text"
+                    .to_owned()
+            }
             ProblemKind::JavaVersionTooOld { .. } => {
                 format!(
                     "the versions are {} to {}, such as `java-version = 17`",
@@ -272,6 +366,18 @@ impl Problem {
                 format!("make {version_line} the first line of the file")
             }
         })
+    }
+}
+
+/// What the person can do about a text that no marker can have.
+fn help_for_marker(fault: MarkerFault) -> &'static str {
+    match fault {
+        MarkerFault::Empty => "write the text of the comment, or remove the line for the default",
+        MarkerFault::OuterWhitespace => {
+            "remove it: the whitespace around the text of a comment does not count"
+        }
+        MarkerFault::LineTerminator => "write one line, because a marker is a comment on one line",
+        MarkerFault::CommentEnd => "leave it out, because it ends a comment",
     }
 }
 

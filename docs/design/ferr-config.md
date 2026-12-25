@@ -95,10 +95,15 @@ java-version = 17
 include = ["*.java"] # default
 exclude = ["src/generated/"]
 ferrocup-version = "0.3.0"
+
+[formatter]
+indent-width = 4
+line-width = 100 # default
+...
 ```
 
-The key names in this example are the ones the maintainer chose, which the design document for the
-configuration records.
+The example leaves out the other fifteen keys of the `formatter` table. The key names in this
+example are the ones the maintainer chose, which the design document for the configuration records.
 
 - **The whole output is valid TOML,** and can be saved as a `ferrocup.toml` that sets what was
   printed. That is what "as `ferrocup.toml` is written" asks for.
@@ -107,8 +112,9 @@ configuration records.
   `formatter` table in the order of the product document's table.
 - **A value is printed as the value, not as it was typed.** A Java version written as `0x11` is
   printed as `17`.
-- **A table is printed when it has a key.** Until milestone 4 the `formatter` table has none, so no
-  header for it is printed.
+- **A table is printed when it has a key.** So the `formatter` table is printed for every file, also
+  for one that has no such table. Until milestone 7 the `linter` table has no key, so no header for
+  it is printed.
 - **Lines end with a line feed** on every platform, and the output ends with one.
 - **Paths are written as `ferrocup_workspace` shows them:** relative to the current folder when
   inside it, in full otherwise, with `/` between names. So the output is the same bytes on Linux,

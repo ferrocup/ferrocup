@@ -4,6 +4,7 @@
 //! - there are settings, or problems, and never both;
 //! - the problems are in order, and each can be shown at its place;
 //! - the expression that other readers use finds the version in a file that is accepted;
+//! - each option of the formatter has a value that its key takes, and the two markers differ;
 //! - settings that are written as a file and read again have the same values.
 //!
 //! The first byte of an input says how the rest is read. An odd one makes it the text itself. An
@@ -17,8 +18,8 @@
 )]
 
 use ferrocup_config::{
-    ConfigFile, Entry, FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION, Origin, PatternList, Problem,
-    Setting, Settings, read,
+    ConfigFile, Entry, FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION, FormatterSettings, Origin,
+    PatternList, Problem, Setting, Settings, read,
 };
 use ferrocup_diagnostics::{Diagnostic, Severity, Subject, to_text};
 use ferrocup_text::{SourceText, TextRange};
@@ -57,6 +58,34 @@ const LINES: &[&str] = &[
     "[jav-version]",
     "formatter = { java-version = 17, x = 1 }",
     "includ = 1",
+    "indent-width = 4",
+    "indent-width = 0x11",
+    "line-width = 1_000",
+    "line-width = 1001",
+    "line-width = -99999999999999999999999999999999999999999999",
+    "line-width = \"100\"",
+    "line-ending = \"crlf\"",
+    "line-ending = 'LF'",
+    "sort-imports = false",
+    "remove-unused-imports = true",
+    "reorder-modifiers = false",
+    "reflow-long-strings = false",
+    "format-doc-comments = false",
+    "remove-redundant-semicolons = false",
+    "remove-empty-annotation-parentheses = false",
+    "remove-lambda-parameter-parentheses = false",
+    "sort-module-directives = false",
+    "add-braces = false",
+    "add-braces = 0",
+    "uppercase-long-suffix = false",
+    "sort-doc-tags = false",
+    "off-marker = \"@formatter:on\"",
+    "off-marker = \"é \\\" \\u202E\"",
+    "off-marker = \"\"",
+    "on-marker = \"@formatter:off\"",
+    "on-marker = \"@formatter:on\"",
+    "on-marker = \" */\\n\"",
+    "line-length = 100",
     "# a comment",
     "",
     "=",
@@ -89,15 +118,15 @@ fn check_range(range: TextRange, text: &str) {
     assert!(text.get(range.to_usize()).is_some(), "{range} is no place");
 }
 
-fn check_origin<T>(setting: &Setting<T>, text: &str) {
-    if let Origin::File { key, value } = setting.origin() {
+fn check_origin(origin: Origin, text: &str) {
+    if let Origin::File { key, value } = origin {
         check_range(key, text);
         check_range(value, text);
     }
 }
 
 fn check_list(list: &Setting<PatternList>, text: &str) {
-    check_origin(list, text);
+    check_origin(list.origin(), text);
     for entry in list.value().entries() {
         assert_eq!(entry.range().is_none(), list.origin() == Origin::Default);
         if let Some(range) = entry.range() {
@@ -106,11 +135,26 @@ fn check_list(list: &Setting<PatternList>, text: &str) {
     }
 }
 
+fn check_formatter(settings: &Settings, text: &str) {
+    for (_, origin) in settings.formatter_origins() {
+        check_origin(origin, text);
+    }
+    let formatter = settings.formatter();
+    assert!((1..=16).contains(&formatter.indent_width));
+    assert!((1..=1000).contains(&formatter.line_width));
+    for marker in [&formatter.off_marker, &formatter.on_marker] {
+        assert!(!marker.is_empty() && marker.trim() == marker);
+        assert!(!marker.contains(['\n', '\r']) && !marker.contains("*/"));
+    }
+    assert_ne!(formatter.off_marker, formatter.on_marker);
+}
+
 fn check_settings(settings: &Settings, text: &str) {
-    check_origin(settings.java_version(), text);
-    check_origin(settings.ferrocup_version(), text);
+    check_origin(settings.java_version().origin(), text);
+    check_origin(settings.ferrocup_version().origin(), text);
     check_list(settings.include(), text);
     check_list(settings.exclude(), text);
+    check_formatter(settings, text);
 
     let found = regex::Regex::new(FERROCUP_VERSION_EXPRESSION)
         .ok()
@@ -119,7 +163,7 @@ fn check_settings(settings: &Settings, text: &str) {
 }
 
 /// What `settings` hold, without where it was written.
-fn values(settings: &Settings) -> (u8, Vec<&str>, Vec<&str>, &str) {
+fn values(settings: &Settings) -> (u8, Vec<&str>, Vec<&str>, &str, &FormatterSettings) {
     let texts =
         |list| -> Vec<&str> { PatternList::entries(list).iter().map(Entry::text).collect() };
     (
@@ -127,6 +171,7 @@ fn values(settings: &Settings) -> (u8, Vec<&str>, Vec<&str>, &str) {
         texts(settings.include().value()),
         texts(settings.exclude().value()),
         settings.ferrocup_version().value(),
+        settings.formatter(),
     )
 }
 
@@ -140,7 +185,14 @@ fn check_written(settings: &Settings) {
         .collect();
     let include = is_default(settings.include().origin());
     let exclude = is_default(settings.exclude().origin());
-    assert_eq!(marked, [false, include, exclude, false]);
+    // The last two are the empty line and the header of the table.
+    let mut expected = vec![false, include, exclude, false, false, false];
+    expected.extend(
+        settings
+            .formatter_origins()
+            .map(|(_, origin)| is_default(origin)),
+    );
+    assert_eq!(marked, expected);
     let file = SourceText::from_string(written).map(|text| read(&text));
     let again = file.as_ref().ok().and_then(ConfigFile::settings);
     assert_eq!(again.map(values), Some(values(settings)));

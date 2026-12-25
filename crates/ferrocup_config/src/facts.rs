@@ -77,8 +77,7 @@ impl NoSettings {
     pub fn to_diagnostics(&self) -> Vec<Diagnostic> {
         match self {
             Self::NoFile => {
-                let lines: Vec<String> = Key::ALL
-                    .into_iter()
+                let lines: Vec<String> = Key::all()
                     .map(Key::definition)
                     .filter(|definition| definition.default == DefaultValue::Required)
                     .map(|definition| format!("`{} = {}`", definition.name, definition.example))

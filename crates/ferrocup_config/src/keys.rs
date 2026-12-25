@@ -1,10 +1,12 @@
 //! Every key of a `ferrocup.toml`, defined once.
 
+use crate::formatter::FormatterKey;
+
 /// A table of a `ferrocup.toml`. The top level counts as one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Table {
     TopLevel,
-    /// The formatter's options. It has no keys yet.
+    /// The formatter's options.
     Formatter,
     /// The linter's settings. It has no keys yet.
     Linter,
@@ -28,8 +30,7 @@ impl Table {
     /// The names that a key of this table may have: the keys that set a value, and then, at the top
     /// level, the tables.
     pub(crate) fn key_names(self) -> impl Iterator<Item = &'static str> {
-        let keys = Key::ALL
-            .into_iter()
+        let keys = Key::all()
             .map(Key::definition)
             .filter(move |definition| definition.table == self)
             .map(|definition| definition.name);
@@ -55,6 +56,7 @@ pub(crate) enum Key {
     Include,
     Exclude,
     FerrocupVersion,
+    Formatter(FormatterKey),
 }
 
 /// What a key means when a file does not set it.
@@ -64,6 +66,8 @@ pub(crate) enum DefaultValue {
     Required,
     /// These patterns.
     Patterns(&'static [&'static str]),
+    /// What [`FormatterSettings::default`](crate::FormatterSettings) has.
+    OfTheFormatter,
 }
 
 /// The definition of one key.
@@ -78,13 +82,18 @@ pub(crate) struct Definition {
 }
 
 impl Key {
-    /// Every key, in the order that the design document lists them.
-    pub(crate) const ALL: [Self; 4] = [
-        Self::JavaVersion,
-        Self::Include,
-        Self::Exclude,
-        Self::FerrocupVersion,
-    ];
+    /// Every key: those of the top level in the order that the design document lists them, and then
+    /// those of the `formatter` table.
+    pub(crate) fn all() -> impl Iterator<Item = Self> {
+        [
+            Self::JavaVersion,
+            Self::Include,
+            Self::Exclude,
+            Self::FerrocupVersion,
+        ]
+        .into_iter()
+        .chain(FormatterKey::ALL.into_iter().map(Self::Formatter))
+    }
 
     pub(crate) const fn definition(self) -> Definition {
         let (name, table, default, example) = match self {
@@ -113,6 +122,7 @@ impl Key {
                 DefaultValue::Required,
                 concat!("\"", env!("CARGO_PKG_VERSION"), "\""),
             ),
+            Self::Formatter(key) => return key.definition(),
         };
         Definition {
             name,
@@ -124,7 +134,7 @@ impl Key {
 
     /// The key with this name in this table.
     pub(crate) fn named(table: Table, name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|key| {
+        Self::all().find(|key| {
             let definition = key.definition();
             definition.table == table && definition.name == name
         })

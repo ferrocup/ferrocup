@@ -141,7 +141,7 @@ the command line and an editor show the same words.
 The place of a mistake in the TOML is moved back when the parser puts it between a carriage return
 and the line feed after it: that is no place in a `SourceText`, and the end of the line is meant.
 
-The problems of milestone 3:
+The problems:
 
 | Problem                                                                     | Its place                |
 | --------------------------------------------------------------------------- | ------------------------ |
@@ -157,12 +157,21 @@ The problems of milestone 3:
 | An entry of a pattern list that is not a string                             | The entry                |
 | A pattern that can never match, or that is blank or a comment               | The entry                |
 | A pattern that holds a line break or a zero byte                            | The entry                |
+| A width that is outside its bounds                                          | The value                |
+| A line ending that is not one of the three names                            | The value                |
+| A marker that the design document for the formatter's style refuses         | The value                |
+| Two markers that are the same                                               | The later value          |
 
 Each is an error, and no warning exists yet. A message says what is wrong and names the key. The
 help after it shows a line that would be right, or says what to do with a key that is not known. A
 mistake in the TOML has the parser's words, or this crate's for one that the parser lets through,
 and no help. A blank pattern or a comment is an error here, though a `.gitignore` file allows both:
 in a list of strings it does nothing, so it is a mistake.
+
+A marker with several mistakes is reported once for each. Two markers are compared only when each is
+right by itself. When the file sets one of them, to the default of the other, the place is the one
+it sets, and the message says that the other is a default. Proposed; not yet approved by the
+maintainer.
 
 The patterns that are reported as ones that can never match are those that the reading of a line
 finds, as "How a line becomes a pattern that `globset` can match" says. The message gives the
@@ -173,18 +182,18 @@ form: a short name in lower case with its words joined by hyphens, that says wha
 search for a code and refer to it, so once released it stays as it is. The maintainer approved this
 list:
 
-| Code                         | Its problems                                                                                                                  |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `invalid-toml`               | The text is not valid TOML                                                                                                    |
-| `missing-key`                | No Java version, or no version of Ferrocup                                                                                    |
-| `unknown-key`                | A key that is not known where it is written                                                                                   |
-| `wrong-type`                 | A value of the wrong type, `formatter` or `linter` that is not a table, or an entry of a pattern list that is not a string    |
-| `invalid-value`              | A value of the right type that the key does not take, where no code below says it more closely. No key of milestone 3 has one |
-| `unsupported-java-version`   | A Java version older than 8, or newer than this Ferrocup knows                                                                |
-| `wrong-ferrocup-version`     | A version of Ferrocup that is not the running `ferr`'s                                                                        |
-| `invalid-ferrocup-version`   | A version of Ferrocup that is not one exact version                                                                           |
-| `misplaced-ferrocup-version` | A line that sets the version of Ferrocup in another form than the one below, or after a line that another reader takes for it |
-| `invalid-pattern`            | A pattern that can never match, that is blank or a comment, or that holds a line break                                        |
+| Code                         | Its problems                                                                                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-toml`               | The text is not valid TOML                                                                                                                                                      |
+| `missing-key`                | No Java version, or no version of Ferrocup                                                                                                                                      |
+| `unknown-key`                | A key that is not known where it is written                                                                                                                                     |
+| `wrong-type`                 | A value of the wrong type, `formatter` or `linter` that is not a table, or an entry of a pattern list that is not a string                                                      |
+| `invalid-value`              | A value of the right type that the key does not take, where no code below says it more closely: a width outside its bounds, an unknown line ending, or a marker that is refused |
+| `unsupported-java-version`   | A Java version older than 8, or newer than this Ferrocup knows                                                                                                                  |
+| `wrong-ferrocup-version`     | A version of Ferrocup that is not the running `ferr`'s                                                                                                                          |
+| `invalid-ferrocup-version`   | A version of Ferrocup that is not one exact version                                                                                                                             |
+| `misplaced-ferrocup-version` | A line that sets the version of Ferrocup in another form than the one below, or after a line that another reader takes for it                                                   |
+| `invalid-pattern`            | A pattern that can never match, that is blank or a comment, or that holds a line break                                                                                          |
 
 ### An unknown key names the closest known key
 
@@ -192,16 +201,17 @@ The closest key is the one with the smallest edit distance to what was written: 
 characters added, removed or changed. Only the keys that are valid at that place are candidates.
 When two are equally close, the one that comes first wins: in this document for a top-level key, and
 in the product document's table for a key of the `formatter` table. When the key is valid in another
-table, the message says which. When the place has no keys at all, as the `formatter` table has none
-before milestone 4, the message says that instead.
+table, the message says which. When the place has no keys at all, as the `linter` table has none
+before milestone 7, the message says that instead.
 
 **Why always name one:** the decision asks for the closest key, and a rule with a cut-off needs a
 number that someone must defend. A far-off suggestion costs a reader a second. A missing one costs a
 search of the documentation.
 
-### The keys this milestone defines
+### The keys of the top level
 
-Four keys, all at the top level. A key is a permanent public name, and the maintainer chose these.
+Milestone 3 defines four keys, all at the top level. A key is a permanent public name, and the
+maintainer chose these.
 
 | Key                | Value                                          | Default        |
 | ------------------ | ---------------------------------------------- | -------------- |
@@ -297,12 +307,29 @@ rare enough to accept.
 walk and not to a named file, and the two would then answer differently for the same file. With the
 default, the answer for a path is one function of the path and the text.
 
+### The keys of the `formatter` table
+
+[The product document](../product.md#the-formatter) lists the seventeen keys, with the values and
+the default of each, and
+[the design document for the formatter's style](format-style.md#the-options) says what each means.
+None is required. This document adds how a value is read:
+
+- **A width** is a TOML integer, in any of TOML's ways to write one. One outside its bounds is an
+  error that names the bounds.
+- **The line ending** is one of the three names, in lower case. Any other string is an error that
+  lists them.
+- **A switch** is a TOML boolean. The string `"false"` and the number `0` are errors.
+- **A marker** is a string. The style's document says which are refused.
+
+`Settings` holds the values as a `FormatterSettings`, which is what the formatter is given. Where
+each value comes from is kept beside it, because the formatter has no use for that.
+
 ### The `formatter` and `linter` tables before their milestones
 
 Both names are known from milestone 3 on, because the product document fixes them. Until its
-milestone, a table has no keys:
+milestone, 4 for `formatter` and 7 for `linter`, a table has no keys:
 
-- An empty table, `[formatter]` alone, is accepted and sets nothing.
+- An empty table, `[linter]` alone, is accepted and sets nothing.
 - A key inside it is an unknown key, like any other. The message says that this version of Ferrocup
   has no settings in that table.
 
@@ -564,7 +591,8 @@ everywhere because they follow from text alone.
 | Check                                                                                                                                                                                                                                                                                                          | Kind                                                        |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | A snapshot test for each problem in the table above, with its message and its place, and one file with several mistakes that reports all of them                                                                                                                                                               | Default test                                                |
-| A file that sets every key, with an empty table of each name, reads without a problem                                                                                                                                                                                                                          | Default test                                                |
+| Each key of the `formatter` table sets its own value, and the keys, their order and their defaults are those of the tables in the product document and in the design document for the formatter's style                                                                                                        | Default test                                                |
+| A file that sets every key, with an empty `linter` table, reads without a problem                                                                                                                                                                                                                              | Default test                                                |
 | A set of cases, each a few `.gitignore` files and paths with Git's answer for every path, replayed against the matcher. The answers are made by running Git on inputs written for Ferrocup, and are committed                                                                                                  | Default test                                                |
 | The same cases run through Git again, to show that the committed answers are still Git's                                                                                                                                                                                                                       | Asked for                                                   |
 | Property tests: every problem's range lies inside the text and on character boundaries; settings are given exactly when no problem is an error; settings written as TOML and read again have the same values; a path's answer is the same whether its folders are asked one by one from the top or all at once | Default test                                                |
