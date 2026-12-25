@@ -22,6 +22,7 @@ ferrocup_java_parser = { path = "crates/ferrocup_java_parser" }
 ferrocup_java_syntax = { path = "crates/ferrocup_java_syntax" }
 ferrocup_java_version = { path = "crates/ferrocup_java_version" }
 ferrocup_text = { path = "crates/ferrocup_text" }
+ferrocup_workspace = { path = "crates/ferrocup_workspace" }
 
 # Snapshot tests.
 expect-test = "1.5.1"

@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use ferrocup_config::{FactsWarning, ReadFailure};
+use ferrocup_config::{FactsWarning, Kind, ReadFailure};
 use ferrocup_text::{SourceText, TextError};
 
 use crate::disk;
@@ -94,6 +94,21 @@ impl Workspace {
     /// The path as it is shown to a person, as [`FilePath::shown`] gives it.
     pub fn shown(&self, path: &FilePath) -> String {
         path.shown(self.current.as_ref())
+    }
+
+    /// What is at `path`, or what a link there leads to. It is `None` where nothing is, and where a link
+    /// leads nowhere. Nothing is opened to find out.
+    ///
+    /// # Errors
+    ///
+    /// Something is there that is neither a file nor a folder, or the system does not say what it is.
+    /// The failure is never [`ReadFailure::NotFound`].
+    pub fn kind(&self, path: &FilePath) -> Result<Option<Kind>, ReadFailure> {
+        match disk::kind(path.as_path()) {
+            Ok(kind) => Ok(Some(kind)),
+            Err(ReadFailure::NotFound) => Ok(None),
+            Err(failure) => Err(failure),
+        }
     }
 
     /// The warnings met since this was last called. Each comes once.

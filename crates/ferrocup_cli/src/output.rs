@@ -27,6 +27,8 @@ pub struct Output<'a> {
     stderr: &'a mut dyn Write,
     /// Whether the colored parts of a diagnostic are colored.
     color: bool,
+    /// Whether diagnostics were written already. An empty line comes before the next ones then.
+    has_diagnostics: bool,
 }
 
 impl<'a> Output<'a> {
@@ -40,6 +42,7 @@ impl<'a> Output<'a> {
             not_flushed: false,
             stderr,
             color: false,
+            has_diagnostics: false,
         }
     }
 
@@ -95,16 +98,19 @@ impl<'a> Output<'a> {
         result
     }
 
-    /// Writes the diagnostics of one subject to standard error, in one piece. A failure is ignored,
+    /// Writes the diagnostics of one subject to standard error, in one piece. An empty line separates
+    /// them from those of the subject before. A failure is ignored,
     /// because there is nowhere left to report it.
     pub(crate) fn diagnostics(&mut self, shown: &Shown) {
-        let colored;
-        let text = if self.color {
-            colored = add_color(shown);
-            &colored
+        let mut text = if self.color {
+            add_color(shown)
         } else {
-            &shown.text
+            shown.text.clone()
         };
+        if self.has_diagnostics {
+            text.insert(0, '\n');
+        }
+        self.has_diagnostics = true;
         if self.stderr.write_all(text.as_bytes()).is_ok() {
             let _ = self.stderr.flush();
         }

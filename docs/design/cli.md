@@ -124,21 +124,23 @@ considered, and loses because nothing was asked for that could not be done.
 ```text
 Ferrocup formats and lints Java code.
 
-Usage: ferr [OPTIONS]
+Usage: ferr [COMMAND]
+
+Commands:
+  config  Show the settings for a path, and what leaves it out
 
 Options:
   -h, --help     Print this help
       --version  Print the version
 ```
 
-When the first command is added, the usage line becomes `ferr [COMMAND]` and a `Commands:` list
-appears above the options, with one line for each command. A command's line is added by the change
-that adds the command.
+The `Commands:` list has one line for each command. A command's line is added by the change that
+adds the command.
 
 Every command takes `--help` and `-h`, and prints its own help on standard output with exit code 0.
-The frame words and answers the two options for every command, so a command supplies only its help
-text. A command finds them as it reads its own arguments, so that `--help` given as the value of
-another option, or after `--`, is not taken for the option.
+The frame gives every command the two options and the words for a mistake with them, and a command
+supplies its help text. A command finds them as it reads its own arguments, so that `--help` given
+as the value of another option, or after `--`, is not taken for the option.
 
 **Why:** help that lists a command the binary does not have sends a person to an error.
 

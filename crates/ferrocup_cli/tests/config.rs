@@ -1,0 +1,720 @@
+//! `ferr config`, run as a person runs it in a folder made for the test. The snapshots are the same
+//! on every platform.
+#![expect(
+    clippy::unwrap_used,
+    clippy::disallowed_methods,
+    clippy::needless_raw_string_hashes,
+    reason = "tests make the files that `ferr` reads, and expect-test writes every snapshot with hashes"
+)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use expect_test::{Expect, expect};
+use ferrocup_config::{FERROCUP_VERSION, Settings, read};
+use ferrocup_text::SourceText;
+use toml::de::DeTable;
+
+/// A folder that is removed when this is dropped.
+struct Project {
+    folder: PathBuf,
+}
+
+impl Project {
+    /// A folder with nothing in it but a `.git`, so that no `.gitignore` file above it is read.
+    fn without_settings() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let name = format!(
+            "config-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+        fs::create_dir_all(folder.join(".git")).unwrap();
+        Self { folder }
+    }
+
+    /// The same with a `ferrocup.toml` that sets the two required keys and then `more`.
+    fn new(more: &str) -> Self {
+        let project = Self::without_settings();
+        project.file("ferrocup.toml", &toml(more));
+        project
+    }
+
+    /// Writes a file, and makes the folders above it.
+    fn file(&self, path: &str, text: &str) {
+        let path = self.folder.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn folder(&self, path: &str) {
+        fs::create_dir_all(self.folder.join(path)).unwrap();
+    }
+
+    /// Makes `link` a symbolic link to the file `target`, a path from the folder of the link.
+    fn link(&self, link: &str, target: &str) {
+        let link = self.folder.join(link);
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).unwrap();
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(target.replace('/', "\\"), link).unwrap();
+    }
+
+    /// Runs `ferr config` in the folder `from`, and gives its exit code and what it wrote to each
+    /// stream, without what differs between two runs or two versions.
+    fn run_in(&self, from: &str, arguments: &[&str]) -> (i32, String, String) {
+        let output = Command::new(env!("CARGO_BIN_EXE_ferr"))
+            .arg("config")
+            .args(arguments)
+            .current_dir(self.folder.join(from))
+            .env_remove("NO_COLOR")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        let (stdout, stderr) = (text(output.stdout), text(output.stderr));
+        if output.status.success() {
+            check_read_back(&stdout);
+        } else {
+            assert_eq!(stdout, "");
+        }
+        let folder = self.folder.to_str().unwrap().replace('\\', "/");
+        let hide = |text: String| {
+            text.replace(&folder, "FOLDER")
+                .replace(FERROCUP_VERSION, "VERSION")
+        };
+        (output.status.code().unwrap(), hide(stdout), hide(stderr))
+    }
+
+    #[track_caller]
+    fn check_in(&self, from: &str, arguments: &[&str], expected: &Expect) {
+        let (exit, stdout, stderr) = self.run_in(from, arguments);
+        expected.assert_eq(&format!(
+            "exit code: {exit}\n--- standard output\n{stdout}--- standard error\n{stderr}"
+        ));
+    }
+
+    #[track_caller]
+    fn check(&self, arguments: &[&str], expected: &Expect) {
+        self.check_in("", arguments, expected);
+    }
+
+    /// The lines of the header for a path, after the first two, which name files.
+    fn left_out(&self, path: &str) -> String {
+        let (exit, stdout, _) = self.run_in("", &[path]);
+        assert_eq!(exit, 0, "{path}");
+        let lines = stdout.lines().skip(2).take_while(|line| !line.is_empty());
+        lines.flat_map(|line| [line, "\n"]).collect()
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        // A test that failed must show its own failure, and not one of this.
+        drop(fs::remove_dir_all(&self.folder));
+    }
+}
+
+fn toml(more: &str) -> String {
+    format!("java-version = 17\nferrocup-version = \"{FERROCUP_VERSION}\"\n{more}")
+}
+
+/// The settings in a text, which must have no mistake.
+fn settings(text: &str) -> Settings {
+    let source = SourceText::from_string(text.to_owned()).unwrap();
+    let file = read(&source);
+    assert_eq!(file.problems(), []);
+    file.settings().unwrap().clone()
+}
+
+/// Checks that an answer is a `ferrocup.toml` that sets what was printed, and that each line of its
+/// header is TOML behind a `# `.
+#[track_caller]
+fn check_read_back(answer: &str) {
+    let (header, body) = answer.split_once("\n\n").unwrap();
+    // Every key is set now, so no value is marked as a default.
+    let again = settings(answer).to_toml();
+    assert_eq!(again, body.replace(" # default\n", "\n"));
+    let mut names = Vec::new();
+    for line in header.lines() {
+        let line = line.strip_prefix("# ").unwrap();
+        let table = DeTable::parse(line).unwrap();
+        assert_eq!(table.get_ref().len(), 1);
+        let (name, _) = table.get_ref().iter().next().unwrap();
+        names.push(name.get_ref().to_string());
+    }
+    assert!(names.starts_with(&["path", "settings-from", "left-out"].map(str::to_owned)));
+}
+
+#[test]
+fn a_file_and_a_folder() {
+    let project = Project::new("exclude = [\"/gen/\"]\n");
+    project.file("src/A.java", "");
+    project.check(
+        &["src/A.java"],
+        &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "src/A.java"
+        # settings-from = "ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = ["/gen/"]
+        ferrocup-version = "VERSION"
+        --- standard error
+    "#]],
+    );
+    // A folder has no `include` to ask. The settings are the ones that apply in it.
+    project.file("src/ferrocup.toml", &toml("include = [\"A.java\"]\n"));
+    project.check(
+        &["src"],
+        &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "src"
+        # settings-from = "src/ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["A.java"]
+        exclude = [] # default
+        ferrocup-version = "VERSION"
+        --- standard error
+    "#]],
+    );
+}
+
+#[test]
+fn no_path_is_the_current_folder() {
+    let project = Project::new("");
+    project.folder("src");
+    project.check_in(
+        "src",
+        &[],
+        &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "."
+        # settings-from = "FOLDER/ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = [] # default
+        ferrocup-version = "VERSION"
+        --- standard error
+    "#]],
+    );
+    assert_eq!(project.run_in("src", &[]), project.run_in("src", &["."]));
+}
+
+#[test]
+fn a_path_outside_the_current_folder_is_shown_in_full() {
+    let project = Project::new("");
+    project.folder("src");
+    project.check_in(
+        "src",
+        &["../A.java"],
+        &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "FOLDER/A.java"
+        # settings-from = "FOLDER/ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = [] # default
+        ferrocup-version = "VERSION"
+        --- standard error
+    "#]],
+    );
+}
+
+#[test]
+fn a_path_where_nothing_is() {
+    let project = Project::new("exclude = [\"/new/\"]\n");
+    // It is a file, unless it is written as a folder.
+    assert_eq!(
+        project.left_out("other"),
+        "# left-out = true\n# left-out-by-configuration = { key = \"include\" }\n"
+    );
+    for folder in ["other/", "other/.", "other/a/.."] {
+        assert_eq!(project.left_out(folder), "# left-out = false\n");
+    }
+    assert_eq!(
+        project.left_out("new/"),
+        "# left-out = true\n# left-out-by-configuration = { key = \"exclude\", pattern = \"/new/\" }\n"
+    );
+    // Below a file there is nothing either.
+    assert_eq!(
+        project.left_out("ferrocup.toml/A.java"),
+        "# left-out = false\n"
+    );
+    // A file that exists stays one.
+    project.file("A.java", "");
+    assert_eq!(project.left_out("A.java/"), project.left_out("A.java"));
+}
+
+#[test]
+fn a_link_is_what_it_leads_to_at_its_own_place() {
+    let project = Project::new("exclude = [\"/a/\"]\n");
+    project.file("a/A.java", "");
+    project.file("a/ferrocup.toml", "");
+    project.folder("b");
+    project.link("b/B.java", "../a/A.java");
+    assert_eq!(project.left_out("b/B.java"), "# left-out = false\n");
+    // One that leads nowhere is a file, so `include` is asked.
+    project.link("b/C.txt", "nothing");
+    assert_eq!(
+        project.left_out("b/C.txt"),
+        "# left-out = true\n# left-out-by-configuration = { key = \"include\" }\n"
+    );
+}
+
+#[test]
+fn a_path_that_is_left_out() {
+    let project = Project::new("exclude = [\"b/\", \"/both/\"]\n");
+    project.file(".gitignore", "# made by the build\n\n/a/\n/both/\n");
+    project.file("c/.gitignore", "*.java\n!A.java\n");
+    project.check(
+        &["both/A.java"],
+        &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "both/A.java"
+        # settings-from = "ferrocup.toml"
+        # left-out = true
+        # left-out-by-gitignore = { file = ".gitignore", line = 4, pattern = "/both/" }
+        # left-out-by-configuration = { key = "exclude", pattern = "/both/" }
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = ["b/", "/both/"]
+        ferrocup-version = "VERSION"
+        --- standard error
+    "#]],
+    );
+    let lines: String = ["a/A.java", "b/A.java", "notes.txt", "c/A.java", "c/B.java"]
+        .map(|path| format!("{path}\n{}", project.left_out(path)))
+        .concat();
+    expect![[r#"
+        a/A.java
+        # left-out = true
+        # left-out-by-gitignore = { file = ".gitignore", line = 3, pattern = "/a/" }
+        b/A.java
+        # left-out = true
+        # left-out-by-configuration = { key = "exclude", pattern = "b/" }
+        notes.txt
+        # left-out = true
+        # left-out-by-configuration = { key = "include" }
+        c/A.java
+        # left-out = false
+        c/B.java
+        # left-out = true
+        # left-out-by-gitignore = { file = "c/.gitignore", line = 1, pattern = "*.java" }
+    "#]]
+    .assert_eq(&lines);
+}
+
+#[test]
+fn a_path_in_a_nested_repository() {
+    let project = Project::new("");
+    project.file(".gitignore", "*.java\n");
+    project.folder("lib/.git");
+    // The settings above the root still apply, and the `.gitignore` file above it does not.
+    project.check(
+        &["lib/A.java"],
+        &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "lib/A.java"
+        # settings-from = "ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = [] # default
+        ferrocup-version = "VERSION"
+        --- standard error
+    "#]],
+    );
+}
+
+#[test]
+fn text_that_a_terminal_would_obey_is_escaped() {
+    let project = Project::new("exclude = [\"a\\\"\", \"/\\u202E/\"]\n");
+    project.check(
+        &["\u{202E}\u{E9}.java"],
+        &expect![[r#"
+            exit code: 0
+            --- standard output
+            # path = "\u202Eé.java"
+            # settings-from = "ferrocup.toml"
+            # left-out = false
+
+            java-version = 17
+            include = ["*.java"] # default
+            exclude = ["a\"", "/\u202E/"]
+            ferrocup-version = "VERSION"
+            --- standard error
+        "#]],
+    );
+    project.check(
+        &["\u{202E}/"],
+        &expect![[r#"
+            exit code: 0
+            --- standard output
+            # path = "\u202E"
+            # settings-from = "ferrocup.toml"
+            # left-out = true
+            # left-out-by-configuration = { key = "exclude", pattern = "/\u202E/" }
+
+            java-version = 17
+            include = ["*.java"] # default
+            exclude = ["a\"", "/\u202E/"]
+            ferrocup-version = "VERSION"
+            --- standard error
+        "#]],
+    );
+}
+
+#[test]
+fn a_path_with_no_settings() {
+    // No folder above the ones of the tests has a `ferrocup.toml`.
+    let project = Project::without_settings();
+    project.file(".gitignore", "\n/gen/\n");
+    project.check(&["A.java"], &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        A.java: error: no `ferrocup.toml` is at or above this path
+          = help: create one in the top folder of the project, with the lines `java-version = 17` and `ferrocup-version = "VERSION"`
+    "#]]);
+    project.check(&["gen/A.java"], &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        gen/A.java: error: no `ferrocup.toml` is at or above this path
+          = help: create one in the top folder of the project, with the lines `java-version = 17` and `ferrocup-version = "VERSION"`
+          = note: line 2 of `.gitignore` ignores this path: `/gen/`
+    "#]]);
+}
+
+#[test]
+fn a_ferrocup_toml_with_mistakes_is_told_whole() {
+    let project = Project::new("exclud = []\n");
+    project.file(
+        "ferrocup.toml",
+        "java-version = 7\nexclud = []\nferrocup-version = \"1\"\ninclude = [\"\", 1]\n",
+    );
+    project.file(".gitignore", "*.java\n");
+    project.check(&["A.java"], &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        ferrocup.toml:1:16: error: `java-version` is `7`, and Java 8 is the oldest version that Ferrocup reads
+          |
+        1 | java-version = 7
+          |                ^
+          = help: the versions are 8 to 27, such as `java-version = 17`
+
+        ferrocup.toml:2:1: error: unknown key `exclud`
+          |
+        2 | exclud = []
+          | ^^^^^^
+          = help: the closest known key is `exclude`
+
+        ferrocup.toml:3:20: error: `ferrocup-version` must be one exact version, and `1` is not one
+          |
+        3 | ferrocup-version = "1"
+          |                    ^^^
+          = help: write it as in `ferrocup-version = "VERSION"`
+
+        ferrocup.toml:4:12: error: an entry of `include` is blank, so it matches nothing
+          |
+        4 | include = ["", 1]
+          |            ^^
+          = help: remove it
+
+        ferrocup.toml:4:16: error: an entry of `include` must be a string, and this is a whole number
+          |
+        4 | include = ["", 1]
+          |                ^
+          = help: write it as in `include = ["*.java"]`
+    "#]]);
+}
+
+#[test]
+fn a_file_that_cannot_be_read() {
+    let project = Project::new("");
+    project.folder("a/ferrocup.toml");
+    project.check(
+        &["a/A.java"],
+        &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        a/ferrocup.toml: error: cannot read this `ferrocup.toml`: it is not a file
+    "#]],
+    );
+    project.folder("b/.gitignore");
+    project.check(
+        &["b/A.java"],
+        &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        b/.gitignore: error: cannot read this `.gitignore`: it is not a file
+    "#]],
+    );
+}
+
+#[test]
+fn a_warning_changes_neither_the_answer_nor_the_exit_code() {
+    let project = Project::new("");
+    project.folder("a");
+    project.file("lines", "");
+    project.link("a/.gitignore", "../lines");
+    project.check(
+        &["a/A.java"],
+        &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "a/A.java"
+        # settings-from = "ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = [] # default
+        ferrocup-version = "VERSION"
+        --- standard error
+        a/.gitignore: warning: this `.gitignore` is a symbolic link, so it is not read
+          = note: Git does not read one that is a link either
+          = help: put a file in its place
+    "#]],
+    );
+    // An empty line separates it from what comes after it.
+    fs::remove_file(project.folder.join("ferrocup.toml")).unwrap();
+    project.file("ferrocup.toml", "");
+    project.check(
+        &["a/A.java"],
+        &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        a/.gitignore: warning: this `.gitignore` is a symbolic link, so it is not read
+          = note: Git does not read one that is a link either
+          = help: put a file in its place
+
+        ferrocup.toml: error: `ferrocup-version` is missing
+          = help: add it above the first table, such as `ferrocup-version = "VERSION"`
+
+        ferrocup.toml: error: `java-version` is missing
+          = help: add it above the first table, such as `java-version = 17`
+    "#]],
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pipe() {
+    let project = Project::new("");
+    let made = Command::new("mkfifo")
+        .arg(project.folder.join("A.java"))
+        .status();
+    assert!(made.unwrap().success());
+    project.check(
+        &["A.java"],
+        &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        A.java: error: cannot use this path: it is not a file or a folder
+    "#]],
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_path_that_names_a_drive_and_no_root() {
+    let project = Project::new("");
+    project.check(
+        &["C:A.java"],
+        &expect![[r#"
+        exit code: 1
+        --- standard output
+        --- standard error
+        error: the path `C:A.java` names a drive and no root
+          = help: write the path in full, with a `/` after the drive
+    "#]],
+    );
+}
+
+/// A folder can be removed under a program on Unix only.
+#[cfg(unix)]
+#[test]
+fn a_current_folder_that_is_gone() {
+    let project = Project::new("");
+    project.folder("gone");
+    let run = |path: &str| {
+        let output = Command::new("sh")
+            .args(["-c", "rmdir ../gone && exec \"$0\" config \"$1\""])
+            .arg(env!("CARGO_BIN_EXE_ferr"))
+            .arg(path)
+            .current_dir(project.folder.join("gone"))
+            .output()
+            .unwrap();
+        project.folder("gone");
+        (
+            output.status.code().unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    };
+    let (exit, stderr) = run("A.java");
+    assert_eq!(exit, 2);
+    expect![[r#"
+        error: cannot use the current folder: it is no longer there
+          = help: write the path in full, or run `ferr` in another folder
+    "#]]
+    .assert_eq(&stderr);
+    // It is not needed for a path in full.
+    let path = project.folder.join("A.java");
+    assert_eq!(run(path.to_str().unwrap()), (0, String::new()));
+}
+
+#[test]
+fn the_help() {
+    let help = |arguments: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_ferr"))
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(output.status.success() && output.stderr.is_empty());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let long = help(&["config", "--help"]);
+    expect![[r#"
+        Shows the settings for a path as TOML, and what leaves the path out.
+
+        Usage: ferr config [PATH]
+
+        Arguments:
+          [PATH]  A file or a folder, which need not exist [default: the current folder]
+
+        Options:
+          -h, --help  Print this help
+    "#]]
+    .assert_eq(&long);
+    assert_eq!(help(&["config", "-h"]), long);
+}
+
+#[test]
+fn mistakes_in_the_arguments() {
+    let project = Project::new("");
+    let mistakes = [
+        &["a", "b"][..],
+        &["--fast"],
+        &["a", "--fast"],
+        &["a", "--help"],
+        &["--help", "a"],
+        &["--help", "-h"],
+        &["--help=a"],
+        &["a", "--"],
+        &["--", "-a", "-b"],
+        &[""],
+        &["-"],
+    ]
+    .iter()
+    .map(|arguments| {
+        let (exit, _, stderr) = project.run_in("", arguments);
+        assert_eq!(exit, 1, "{arguments:?}");
+        format!("{arguments:?}\n{stderr}")
+    })
+    .collect::<Vec<_>>()
+    .concat();
+    expect![[r#"
+        ["a", "b"]
+        error: unexpected argument `b`
+          = help: run `ferr config --help` to see the options
+        ["--fast"]
+        error: unknown option `--fast`
+          = help: run `ferr config --help` to see the options
+        ["a", "--fast"]
+        error: unknown option `--fast`
+          = help: run `ferr config --help` to see the options
+        ["a", "--help"]
+        error: unexpected argument `--help`
+          = help: run `ferr config --help` to see the options
+        ["--help", "a"]
+        error: unexpected argument `a`
+          = help: run `ferr config --help` to see the options
+        ["--help", "-h"]
+        error: unexpected argument `-h`
+          = help: run `ferr config --help` to see the options
+        ["--help=a"]
+        error: option `--help` takes no value
+          = help: run `ferr config --help` to see the options
+        ["a", "--"]
+        error: nothing follows `--`
+          = help: remove the `--`
+        ["--", "-a", "-b"]
+        error: unexpected argument `-b`
+          = help: run `ferr config --help` to see the options
+        [""]
+        error: the path is empty
+          = help: write `.` for the current folder
+        ["-"]
+        error: `-` is not a path
+          = help: write `./-` for a file of that name
+    "#]]
+    .assert_eq(&mistakes);
+    // After `--`, an argument that starts with a dash is a path.
+    let (exit, stdout, _) = project.run_in("", &["--", "--help"]);
+    assert_eq!(exit, 0);
+    assert!(stdout.starts_with("# path = \"--help\"\n"));
+}
+
+#[test]
+fn an_answer_that_cannot_be_written() {
+    let project = Project::new("");
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_ferr"))
+        .args(["config", "A.java"])
+        .current_dir(&project.folder)
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    expect![[r#"
+        error: Ferrocup could not write its output to standard output
+          = note: the program reading it stopped before the end
+    "#]]
+    .assert_eq(&String::from_utf8(output.stderr).unwrap());
+}
+
+#[test]
+fn nothing_is_changed() {
+    let project = Project::new("");
+    project.file("A.java", "class A{}");
+    let list = |folder: &Path| -> Vec<_> {
+        let mut names: Vec<_> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        names.sort();
+        names
+    };
+    let before = list(&project.folder);
+    project.left_out("A.java");
+    assert_eq!(list(&project.folder), before);
+    let text = fs::read_to_string(project.folder.join("A.java")).unwrap();
+    assert_eq!(text, "class A{}");
+}

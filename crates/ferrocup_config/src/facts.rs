@@ -160,8 +160,9 @@ pub enum ReadFailure {
 }
 
 impl ReadFailure {
-    /// The words for it. `expected` is what should be there, such as `file`.
-    fn words(self, expected: &str) -> String {
+    /// The words for it, which follow what could not be done. `expected` is what should be there,
+    /// such as `file`.
+    pub fn words(self, expected: &str) -> String {
         match self {
             Self::NotFound => "it is no longer there".to_owned(),
             Self::PermissionDenied => "permission is denied".to_owned(),

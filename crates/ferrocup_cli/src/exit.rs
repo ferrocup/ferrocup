@@ -65,6 +65,20 @@ exit_codes! {
     }
 }
 
+exit_codes! {
+    /// The exit codes of `ferr config`, besides success. The same table gives the number of each, and
+    /// `docs/design/ferr-config.md` says what each covers.
+    ConfigExit, tested by the_exit_codes_of_config_are_numbered_from_1 {
+        /// The arguments can't be used.
+        ArgumentsRefused = 1,
+        /// No settings apply to the path, the path can't be used, or a file or a folder that the answer
+        /// needs could not be read.
+        NoAnswer = 2,
+        /// The answer or the help could not be written.
+        OutputNotWritten = 3,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

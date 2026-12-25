@@ -41,17 +41,20 @@ fn help_is_printed_when_it_is_asked_for_and_when_nothing_is() {
     check(
         &["--help"],
         &expect![[r#"
-        exit code: 0
-        --- standard output
-        Ferrocup formats and lints Java code.
+            exit code: 0
+            --- standard output
+            Ferrocup formats and lints Java code.
 
-        Usage: ferr [OPTIONS]
+            Usage: ferr [COMMAND]
 
-        Options:
-          -h, --help     Print this help
-              --version  Print the version
-        --- standard error
-    "#]],
+            Commands:
+              config  Show the settings for a path, and what leaves it out
+
+            Options:
+              -h, --help     Print this help
+                  --version  Print the version
+            --- standard error
+        "#]],
     );
     let help = ferr(&["--help"]);
     assert_eq!(ferr(&["-h"]), help);

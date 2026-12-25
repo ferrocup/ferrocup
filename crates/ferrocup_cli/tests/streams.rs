@@ -135,6 +135,22 @@ fn a_standard_output_that_keeps_nothing_is_success() {
 }
 
 #[test]
+fn the_help_of_a_command_that_cannot_be_written_has_the_code_of_the_command() {
+    let mut stdout = Failing::each_write(ErrorKind::StorageFull);
+    let mut stderr = Vec::new();
+    let exit = run(
+        ["config".into(), "--help".into()],
+        &mut Output::new(&mut stdout, &mut stderr),
+        &Failures::default(),
+    );
+    assert_eq!(exit.number(), 3);
+    expect![[r#"
+        error: Ferrocup could not write its output to standard output
+    "#]]
+    .assert_eq(&String::from_utf8(stderr).unwrap());
+}
+
+#[test]
 fn only_a_terminal_gets_color_and_only_when_no_color_does_not_turn_it_off() {
     let error = |on_a_terminal, no_color: Option<&str>| {
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());

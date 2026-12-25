@@ -441,6 +441,7 @@ fn a_flush_that_the_run_reported_is_not_tried_again_after_a_panic() {
         "flushed by the run, then panics",
         &expect![[r#"
             error: Ferrocup could not write its output to standard output
+
             error: Ferrocup failed, and that is a bug in Ferrocup
               = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: assertion `left != right` failed: after the flush
                         left: "flushed by the run, then panics"

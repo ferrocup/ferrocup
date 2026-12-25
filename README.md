@@ -5,8 +5,8 @@ that formats and lints Java code. Ferrocup is intended for use both from the com
 IDE.
 
 > **Status: early development.** Nothing can be installed yet, and `ferr` built from this repository
-> prints its help and its version and does nothing else. This page describes what is being built,
-> not what exists today. [The roadmap](docs/roadmap.md) gives the order it is built in.
+> has one command: `ferr config` shows the settings for a path. This page describes what is being
+> built, not what exists today. [The roadmap](docs/roadmap.md) gives the order it is built in.
 
 ## What is being built
 

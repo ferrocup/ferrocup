@@ -86,10 +86,13 @@ name = "ferrocup_cli"
 version = "0.0.1"
 dependencies = [
  "expect-test",
+ "ferrocup_config",
  "ferrocup_diagnostics",
  "ferrocup_text",
+ "ferrocup_workspace",
  "lexopt",
  "proptest",
+ "toml",
 ]
 
 [[package]]

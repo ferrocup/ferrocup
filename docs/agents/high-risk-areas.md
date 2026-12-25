@@ -34,9 +34,10 @@ The change that designs or builds a part of Ferrocup adds its area here.
 ### Public contracts
 
 - **Covers:** what a person or a script relies on when it runs `ferr`: its commands and options, the
-  exit codes, the line that `ferr --version` prints, the words and the shape of every message, the
-  help, and which stream each thing is written to. The code is `ferrocup_cli` and the text form in
-  `ferrocup_diagnostics`. [The product document](../product.md#exit-codes) has the exit codes,
+  exit codes, the line that `ferr --version` prints, the lines of the header that `ferr config`
+  prints, the words and the shape of every message, the help, and which stream each thing is written
+  to. The code is `ferrocup_cli` and the text form in `ferrocup_diagnostics`.
+  [The product document](../product.md#exit-codes) has the exit codes,
   [the design document for the command-line frame](../design/cli.md) the rest, and
   [the one for diagnostics](../design/diagnostics.md) the text form.
 - **Why:** once Ferrocup is released, a change to any of these can break a script that nobody here
