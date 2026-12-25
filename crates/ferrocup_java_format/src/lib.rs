@@ -1,0 +1,43 @@
+//! The formatter.
+//!
+//! A layout is described as a [`Document`], a flat list of elements that a [`DocumentBuilder`] is
+//! given one by one. The text of a document comes from the file's tokens, and the builder counts
+//! them: a document that drops a token, holds one twice or has two in the wrong order is not
+//! finished, and is an [`InternalError`].
+//!
+//! The design document is `docs/design/formatter.md`.
+
+mod count;
+mod document;
+mod error;
+mod lines;
+mod rewrites;
+mod tokens;
+
+pub use document::{Document, DocumentBuilder, IndentKind};
+pub use error::InternalError;
+pub use rewrites::{MadeText, RewriteKind};
+pub use tokens::Tokens;
+
+/// The count of the steps that a thread's documents have taken, for the tests that the work grows
+/// with the file and no faster.
+#[cfg(test)]
+mod work {
+    use std::cell::Cell;
+
+    thread_local! {
+        static STEPS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// Counts `steps` more.
+    pub(crate) fn add(steps: usize) {
+        STEPS.set(STEPS.get() + steps);
+    }
+
+    /// How many steps `run` takes.
+    pub(crate) fn of(run: impl FnOnce()) -> usize {
+        let before = STEPS.get();
+        run();
+        STEPS.get() - before
+    }
+}

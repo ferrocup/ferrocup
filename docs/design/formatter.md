@@ -82,9 +82,11 @@ edit replaces text with the same text.
 a failure of Ferrocup's own, as its design document says. `TooLarge` is not such a failure: the
 engine reports it for the file, which is left as it is.
 
-The crate depends on `ferrocup_text`, `ferrocup_java_syntax`, `ferrocup_java_doc` and
-`ferrocup_config`. It needs these things of them:
+The crate depends on `ferrocup_text`, `ferrocup_java_lexer`, `ferrocup_java_syntax`,
+`ferrocup_java_doc` and `ferrocup_config`. It needs these things of them:
 
+- **From `ferrocup_java_lexer`:** the reading of Unicode escapes, to find where a line ends in text
+  that is copied.
 - **From `ferrocup_java_syntax`:** the generated typed views; whitespace, line terminators and
   comments as tokens; where each comment belongs, and which comment is a declaration's documentation
   comment; whether the tree carries the mark of a syntax error; and the Java version the tree was
@@ -170,8 +172,8 @@ afterwards would have to lay out again.
 ### The document is a flat list of elements
 
 The form a layout is described in is the group-and-line model of Wadler's paper "A prettier
-printer". A document is one array of elements. A container is a start element that records the index
-of its end, so building a document, printing it and dropping it never recurse.
+printer". A document is one array of elements. A container is a start element and an end element, so
+building a document, printing it and dropping it never recurse.
 
 | Element             | Prints as                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------ |
@@ -197,6 +199,10 @@ Line elements that meet are merged: two hard lines print one line break, and a h
 blank line prints the blank line. So each rule asks for a break where it needs one, without counting
 what the rules around it asked for.
 
+A line or a soft line directly in a fill, or in an indent or a rewrite in it, is one of its
+separators. The item after a separator reaches to the next one, or to the first break in it that is
+always made. What follows the fill counts toward its last item, because it is on that line.
+
 Further elements are added only when a rule of the style cannot be said with these, and each is
 written into this table with the rule that needs it. Three are expected: a group that breaks when an
 earlier group broke, an indent that applies only when a named group broke, and a container that
@@ -217,14 +223,18 @@ the builder accepts.
   alter it.
 - **Copied text** is a span of the tree's text.
 - **Made text** can be appended only through a value that the rewrite modules alone can make, and
-  only inside a rewrite's container.
+  only inside the container of a rewrite that makes text.
 
 So outside a rewrite, the tokens of the output are the tokens of the input. The builder also counts.
 Every token goes through one helper, which holds the index of the next token it expects. A token
 that arrives out of order, twice or not at all sets a mark, and so does a token left over at the
-end. Inside a rewrite, the helper allows what that kind of rewrite allows, and moves to the end of
-the rewrite's span when the container ends. A marked document is never printed: `format` returns
-`Internal`.
+end. Whitespace that the layout replaces is no such token, and a rule that names it sets the mark
+too. A rewrite names the shape of the tokens it is for, such as one semicolon, and one that is
+started of any others sets the mark. A kind whose tokens are whole declarations or directives, or
+the parts of a chain, comes with the change that builds it, because the count then has to know which
+tokens move together. Inside a rewrite, the helper allows what that kind of rewrite allows, and
+moves to the end of the rewrite's span when the container ends. A marked document is never printed:
+`format` returns `Internal`.
 
 **Why:** this is the first of three guards that run on every file. `kept`, the check of property 5,
 runs in tests alone. It costs one comparison for each token. It turns the commonest mistakes in a
@@ -333,9 +343,11 @@ on, and its last line sets the column after it.
 - **Whitespace written as a Unicode escape is text, not layout.** A whitespace token that holds a
   Unicode escape, or a line terminator token that is escaped as the design document for the lexer
   defines that, is written where it stands, straight after the text before it, and the layout's own
-  whitespace is written around it as if it were not there. It takes part in no decision about
-  layout. An escaped line terminator still ends a line comment, as the lexer has read it, and the
-  printer's line break follows it.
+  whitespace is written around it as if it were not there. Plain whitespace at either end of such a
+  token is layout. It takes part in no decision about layout. An escaped line terminator still ends
+  a line comment, as the lexer has read it, and the printer's line break follows it. Any other
+  escape after a line comment is written after that break, because it would be read as more of the
+  comment.
 - **A line terminator that is half escape and half bytes is layout.** The lexer calls such a token
   written out, so it is a line break like any other. Where the printer writes a line break there, it
   writes the line ending the options name, and the escaped half goes with the rest of the token. The

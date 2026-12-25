@@ -137,6 +137,20 @@ The change that designs or builds a part of Ferrocup adds its area here.
   narrow as its rule can be made. A recorded answer is written only by running javac, and a change
   to one says why the old answer was wrong or what moved it.
 
+### The formatter's output
+
+- **Covers:** what `ferrocup_java_format` writes: the document and its count of tokens, the layout,
+  and each rewrite, with what it is allowed to do to the tokens it replaces.
+  [The design document for the formatter](../design/formatter.md) describes the crate, and
+  [the one for its style](../design/format-style.md) says what it writes.
+- **Why:** it changes source code in place. A wrong rule can drop a token or a comment, or change
+  what a program means, while the result still looks like Java.
+- **A change must:** keep every token and every comment, but for what a rewrite that the style lists
+  may do. Never let text that is not in the file be made outside a rewrite. Never loosen what a
+  rewrite may do beyond what the style says of it. Keep a mistake an error that leaves the file as
+  it is, in a release build too. Test the count with a rule that is written wrong on purpose for
+  each thing it guards.
+
 ### The check that formatting kept the program
 
 - **Covers:** `ferrocup_java_format_check`, which checks property 5, and each change it allows

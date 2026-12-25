@@ -130,6 +130,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrocup_java_format"
+version = "0.0.1"
+dependencies = [
+ "ferrocup_java_lexer",
+ "ferrocup_java_syntax",
+ "ferrocup_java_version",
+ "ferrocup_text",
+]
+
+[[package]]
 name = "ferrocup_java_lexer"
 version = "0.0.1"
 dependencies = [

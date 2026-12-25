@@ -1,0 +1,143 @@
+//! The rewrites: the changes to a file's tokens that the style lists.
+
+use std::ops::Range;
+
+use ferrocup_java_syntax::SyntaxKind;
+
+use crate::tokens::{Role, Tokens, is_comment, role};
+
+/// Text that is not in the file, for a document to hold inside a rewrite. It is on one line.
+///
+/// Only this module can make one, so a layout rule cannot write text that is not in the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MadeText(String);
+
+impl MadeText {
+    #[cfg_attr(not(test), expect(dead_code, reason = "no rewrite makes text"))]
+    fn new(text: impl Into<String>) -> Self {
+        Self(text.into())
+    }
+
+    /// The text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Text for the tests of other modules.
+#[cfg(test)]
+pub(crate) fn made(text: &str) -> MadeText {
+    MadeText::new(text)
+}
+
+/// The rewrites that a document holds a container for. `docs/design/format-style.md` lists what
+/// each changes, and why it is safe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RewriteKind {
+    /// A run of keyword modifiers in the style's order. A comment among them keeps its place.
+    Modifiers,
+    /// A redundant semicolon that is removed.
+    Semicolon,
+    /// The empty parentheses of an annotation, which are removed.
+    AnnotationParentheses,
+    /// The parentheses around the one parameter of a lambda, which are removed.
+    LambdaParentheses,
+    /// A statement that is put in braces. One that is a semicolon alone becomes an empty block.
+    Braces,
+    /// The suffix of a `long` literal, written `L`.
+    LongSuffix,
+    /// A space that is put after `//`.
+    LineCommentSpace,
+}
+
+impl RewriteKind {
+    /// Whether this rewrite can be of the tokens of a range, which starts and ends with text.
+    pub(crate) fn is_of(self, tokens: &(impl Tokens + ?Sized), range: &Range<u32>) -> bool {
+        let is_one = |kind| range.len() == 1 && tokens.kind(range.start) == Some(kind);
+        // The number of tokens between two parentheses at the ends.
+        let in_parentheses = || {
+            let last = range.end.saturating_sub(1);
+            let ends = [range.start, last].map(|token| tokens.kind(token));
+            let inside = range.start.saturating_add(1)..last;
+            (ends == [Some(SyntaxKind::LParen), Some(SyntaxKind::RParen)])
+                .then(|| inside.filter(|&token| role(tokens, token) == Role::Text))
+        };
+        match self {
+            Self::Modifiers => range.clone().all(|token| {
+                role(tokens, token) != Role::Text
+                    || tokens
+                        .kind(token)
+                        .is_some_and(|kind| is_comment(kind) || is_modifier(kind))
+            }),
+            Self::Semicolon => is_one(SyntaxKind::Semi),
+            Self::AnnotationParentheses => {
+                in_parentheses().is_some_and(|mut inside| inside.next().is_none())
+            }
+            Self::LambdaParentheses => in_parentheses().is_some_and(|mut inside| {
+                let is_name = |token| {
+                    let names = [SyntaxKind::Identifier, SyntaxKind::Underscore];
+                    tokens.kind(token).is_some_and(|kind| names.contains(&kind))
+                };
+                inside.next().is_some_and(is_name) && inside.next().is_none()
+            }),
+            // What starts and ends as a statement that is no block does, a comment apart.
+            Self::Braces => {
+                let last = tokens.kind(range.end.saturating_sub(1));
+                let is_end = matches!(last, Some(SyntaxKind::Semi | SyntaxKind::RBrace));
+                tokens.kind(range.start) != Some(SyntaxKind::LBrace)
+                    && (is_end || last.is_some_and(is_comment))
+            }
+            Self::LongSuffix => is_one(SyntaxKind::LongLiteral),
+            Self::LineCommentSpace => is_one(SyntaxKind::LineComment),
+        }
+    }
+
+    /// Whether this rewrite is there to leave out the tokens of a kind.
+    pub(crate) fn removes(self, kind: SyntaxKind) -> bool {
+        match self {
+            Self::Modifiers | Self::Braces => false,
+            Self::Semicolon => kind == SyntaxKind::Semi,
+            Self::AnnotationParentheses | Self::LambdaParentheses => {
+                matches!(kind, SyntaxKind::LParen | SyntaxKind::RParen)
+            }
+            Self::LongSuffix => kind == SyntaxKind::LongLiteral,
+            Self::LineCommentSpace => kind == SyntaxKind::LineComment,
+        }
+    }
+
+    /// How many pieces of text this rewrite makes.
+    pub(crate) fn makes(self) -> u32 {
+        match self {
+            Self::Braces => 2,
+            Self::LongSuffix | Self::LineCommentSpace => 1,
+            Self::Modifiers
+            | Self::Semicolon
+            | Self::AnnotationParentheses
+            | Self::LambdaParentheses => 0,
+        }
+    }
+}
+
+/// Whether a token is a keyword modifier (JLS 8.1.1, 8.3.1, 8.4.3, 9.4 and 7.7.1). A `non-sealed` is
+/// three tokens of one kind.
+pub(crate) fn is_modifier(kind: SyntaxKind) -> bool {
+    use SyntaxKind as Kind;
+    matches!(
+        kind,
+        Kind::PublicKw
+            | Kind::ProtectedKw
+            | Kind::PrivateKw
+            | Kind::AbstractKw
+            | Kind::DefaultKw
+            | Kind::StaticKw
+            | Kind::SealedKw
+            | Kind::NonSealedKw
+            | Kind::FinalKw
+            | Kind::TransientKw
+            | Kind::VolatileKw
+            | Kind::SynchronizedKw
+            | Kind::NativeKw
+            | Kind::StrictfpKw
+            | Kind::TransitiveKw
+    )
+}

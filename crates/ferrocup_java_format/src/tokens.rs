@@ -1,0 +1,167 @@
+//! What a document reads of a file's tokens.
+
+use ferrocup_java_syntax::SyntaxKind;
+use ferrocup_text::{SourceText, TextRange};
+
+/// The tokens of a file, whitespace and comments included, each named by its index. They are in
+/// order and cover the text with no gap.
+pub trait Tokens {
+    /// The file's text.
+    fn text(&self) -> &SourceText;
+
+    /// The number of tokens.
+    fn count(&self) -> u32;
+
+    /// The kind of a token, or `None` past the last one.
+    fn kind(&self, token: u32) -> Option<SyntaxKind>;
+
+    /// The bytes of a token, or `None` past the last one.
+    fn range(&self, token: u32) -> Option<TextRange>;
+}
+
+/// What a token is to a document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Role {
+    /// Text that has to be written.
+    Text,
+    /// Whitespace or a line terminator that is written as a Unicode escape. It has to be written
+    /// too, and takes part in no decision about layout.
+    Escaped,
+    /// Whitespace that the layout replaces, or the end of the file. A document never holds it.
+    Layout,
+}
+
+/// The text of a token. It is empty for a token that is not there.
+pub(crate) fn token_text(tokens: &(impl Tokens + ?Sized), token: u32) -> &str {
+    tokens
+        .range(token)
+        .and_then(|range| tokens.text().as_str().get(range.to_usize()))
+        .unwrap_or_default()
+}
+
+/// What a token is to a document. A token that is not there is layout.
+pub(crate) fn role(tokens: &(impl Tokens + ?Sized), token: u32) -> Role {
+    match tokens.kind(token) {
+        // No whitespace is written with a backslash but in an escape.
+        Some(SyntaxKind::Whitespace) if token_text(tokens, token).contains('\\') => Role::Escaped,
+        // One that holds a byte of its own is written out, even when half of it is an escape.
+        Some(SyntaxKind::LineTerminator) if !token_text(tokens, token).contains(['\r', '\n']) => {
+            Role::Escaped
+        }
+        None | Some(SyntaxKind::Whitespace | SyntaxKind::LineTerminator | SyntaxKind::Eof) => {
+            Role::Layout
+        }
+        Some(_) => Role::Text,
+    }
+}
+
+/// The characters of whitespace other than those of a line terminator (JLS 3.6).
+const WHITESPACE: [char; 3] = [' ', '\t', '\u{C}'];
+
+/// Text without the whitespace at its end that is written out.
+pub(crate) fn trim_end(text: &str) -> &str {
+    text.trim_end_matches(WHITESPACE)
+}
+
+/// Whether a token is a comment that goes on to the end of its line.
+pub(crate) fn is_line_comment(kind: Option<SyntaxKind>) -> bool {
+    matches!(
+        kind,
+        Some(SyntaxKind::LineComment | SyntaxKind::DocLineComment)
+    )
+}
+
+/// Whether a token is a comment.
+pub(crate) fn is_comment(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::LineComment
+            | SyntaxKind::DocLineComment
+            | SyntaxKind::BlockComment
+            | SyntaxKind::DocComment
+    )
+}
+
+/// The tokens of a text, as the lexer gives them.
+#[cfg(test)]
+pub(crate) struct Lexed {
+    text: SourceText,
+    tokens: Vec<ferrocup_java_lexer::Token>,
+    /// Kinds that a parser gives, which the lexer cannot know.
+    given: Vec<(u32, SyntaxKind)>,
+}
+
+#[cfg(test)]
+impl Lexed {
+    /// The tokens of `text`, in which `§` stands for a backslash and a `u`, so that no Unicode
+    /// escape is written in these files.
+    pub(crate) fn new(text: &str) -> Self {
+        let text = SourceText::from_string(text.replace('§', "\\u")).unwrap();
+        let version = ferrocup_java_version::JavaVersion::NEWEST;
+        let lexed = ferrocup_java_lexer::lex(&text, version);
+        Self {
+            text,
+            tokens: lexed.tokens,
+            given: Vec::new(),
+        }
+    }
+
+    /// These tokens with `kind` for some of them, as a parser gives it.
+    pub(crate) fn with_kind(mut self, tokens: &[u32], kind: SyntaxKind) -> Self {
+        self.given.extend(tokens.iter().map(|&token| (token, kind)));
+        self
+    }
+
+    /// The indexes of the tokens that a document has to hold.
+    pub(crate) fn written(&self) -> Vec<u32> {
+        (0..self.count())
+            .filter(|&token| role(self, token) != Role::Layout)
+            .collect()
+    }
+}
+
+#[cfg(test)]
+impl Tokens for Lexed {
+    fn text(&self) -> &SourceText {
+        &self.text
+    }
+
+    fn count(&self) -> u32 {
+        u32::try_from(self.tokens.len()).unwrap()
+    }
+
+    fn kind(&self, token: u32) -> Option<SyntaxKind> {
+        if let Some((_, kind)) = self.given.iter().find(|(given, _)| *given == token) {
+            return Some(*kind);
+        }
+        let token = self.tokens.get(token as usize)?;
+        Some(SyntaxKind::from_token_kind(token.kind))
+    }
+
+    fn range(&self, token: u32) -> Option<TextRange> {
+        Some(self.tokens.get(token as usize)?.range)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Role::{Escaped, Layout, Text};
+    use super::*;
+
+    #[test]
+    fn whitespace_is_layout_unless_it_is_an_escape() {
+        let roles = |text: &str| {
+            let tokens = Lexed::new(text);
+            (0..tokens.count())
+                .map(|token| role(&tokens, token))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(roles("a \n//b"), [Text, Layout, Layout, Text, Layout]);
+        // A space next to an escaped one is in the same token.
+        assert_eq!(roles("a §0020b"), [Text, Escaped, Text, Layout]);
+        assert_eq!(roles("a§000ab"), [Text, Escaped, Text, Layout]);
+        assert_eq!(roles("a§000d§000ab"), [Text, Escaped, Text, Layout]);
+        // Half escape and half byte.
+        assert_eq!(roles("a§000d\nb"), [Text, Layout, Text, Layout]);
+    }
+}

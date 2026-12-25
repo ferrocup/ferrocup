@@ -183,8 +183,8 @@ What an escape makes is never read again as the start of another escape.
 The cursor is private. The crate offers its work once more, as one public function: given a text and
 a range of it, it gives the units of that range in order, each with the range of bytes it was
 written as. `ferrocup_java_doc` uses it to read the inside of a documentation comment, as its design
-document asks, so the rule for escapes is still written once. Nothing else outside this crate needs
-it.
+document asks, and `ferrocup_java_format` to find where a line ends in text that it copies, so the
+rule for escapes is still written once. Nothing else outside this crate needs it.
 
 **Why:** one reader means the rule for escapes is written once. A copy of the text with escapes
 translated was considered. It loses because every range would then have to be mapped back to the
