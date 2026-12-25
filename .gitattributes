@@ -1,0 +1,2 @@
+# Text has LF line endings on every platform, in the repository and in a checkout.
+* text=auto eol=lf

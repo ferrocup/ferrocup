@@ -3,7 +3,7 @@
 This document names the parts Ferrocup is built from and the rules that hold across all of them.
 Where it disagrees with [the product document](product.md), that one is right and this one changes.
 
-Nothing described here is built yet. [The roadmap](roadmap.md) gives the order it is built in. Each
+[The roadmap](roadmap.md) gives the order it is built in, and says which milestones are done. Each
 part is covered by a design document before its code is written, unless the roadmap says why it
 needs none, and that document holds the detail. A design document is `docs/design/<component>.md`.
 

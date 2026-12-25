@@ -20,11 +20,16 @@ LICENSE-MIT           the MIT license
 LICENSE-APACHE        the Apache License 2.0
 AGENTS.md             these instructions
 CLAUDE.md             imports AGENTS.md and adds what only Claude Code needs
+Cargo.toml            the workspace: its version, its lints
+rust-toolchain.toml   the pinned Rust toolchain
+clippy.toml           the settings of Clippy's lints
+rustfmt.toml          the settings of rustfmt
+crates/               the crates, one folder for each
 docs/product.md       what Ferrocup promises, and to whom
 docs/architecture.md  the planned crates and the rules between them
 docs/design/          the design documents, one for each component
 docs/roadmap.md       the milestones, in order
-docs/agents/          agent guidance: provenance, high-risk areas, verification
+docs/agents/          agent guidance: provenance, high-risk areas, Rust, verification
 .agents/skills/       task playbooks any agent can follow (see "Skills" below)
 .claude/              Claude Code settings and hooks (other agents: ignore)
 .github/              the pull request template
@@ -62,6 +67,11 @@ This file and `docs/agents/` describe only what is in the repository, or what a 
 records. A rule about a part of Ferrocup, such as a component, a command, a file or a check, is
 added in the change that designs or builds that part, and not before. If you are about to write a
 rule for something that doesn't exist yet, stop: it belongs in that later change.
+
+## Rust code
+
+Before you write Rust or run Cargo, read [docs/agents/rust.md](docs/agents/rust.md). It says how a
+crate is set up, how an exception to a lint is written, and which commands to run.
 
 ## High-risk changes
 
@@ -102,6 +112,7 @@ Stop and report, rather than trying another variation, when:
   the Apache License 2.0, at the user's choice. Code fetched as test input is never committed,
   whatever its license.
 - Edit the license files, `LICENSE-MIT` and `LICENSE-APACHE`. The human changes them.
+- Edit `Cargo.lock` by hand. Cargo writes it.
 - Publish, yank or tag releases. Never force-push. Never push to `main`.
 - Read or print real credentials. That includes `~/.cargo/credentials*`, `.env` files and tokens in
   environment variables. Never log URLs that contain userinfo.
@@ -111,6 +122,8 @@ Stop and report, rather than trying another variation, when:
 ### Ask first (stop and get a human yes)
 
 - Adding a dependency, a new crate, or `unsafe` code.
+- Moving the Rust toolchain, or loosening a lint for the whole workspace, in the root `Cargo.toml`
+  or in `clippy.toml`.
 - Departing from a decision a plan or design document records. Change the document first.
 - Removing or loosening a rule in any `AGENTS.md`, in `CLAUDE.md` or in `docs/agents/`. Adding a
   rule, or updating the map as things land, needs no ask.

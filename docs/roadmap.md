@@ -15,7 +15,7 @@ There are no dates.
 
 | No. | Milestone               | What a person can do when it is done                                                                                                       | Needs | State       |
 | --- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----- | ----------- |
-| 1   | Groundwork              | Build Ferrocup and run `ferr --version`                                                                                                    |       | Not started |
+| 1   | Groundwork              | Build Ferrocup and run `ferr --version`                                                                                                    |       | In progress |
 | 2   | Java syntax             | Nothing new: the parser is checked, not yet used                                                                                           | 1     | Not started |
 | 3   | Configuration and files | See the settings Ferrocup would use for any path                                                                                           | 1     | Not started |
 | 4   | Formatter               | Format a project from the command line                                                                                                     | 2, 3  | Not started |

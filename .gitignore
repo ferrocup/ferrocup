@@ -1,5 +1,8 @@
 ref
 
+# What Cargo builds
+/target/
+
 # Personal agent overrides (shared settings live in .claude/settings.json)
 .claude/settings.local.json
 CLAUDE.local.md

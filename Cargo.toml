@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+# Every crate takes each of these fields from here, as `<field>.workspace = true`.
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+# The version in rust-toolchain.toml. The two move together.
+rust-version = "1.101"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/nrayburn-tech/ferrocup"
+# The crates are not published (docs/architecture.md).
+publish = false
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unreachable_pub = "warn"
+unsafe_code = "deny"
+
+# clippy.toml holds the settings of these lints, and what test code is exempt from.
+# docs/agents/rust.md says how an exception is written.
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# It asks for `#[must_use]` on nearly every function that returns a value. The attribute is written
+# where dropping the value is a likely mistake.
+must_use_candidate = "allow"
+
+# A library crate never panics.
+expect_used = "warn"
+get_unwrap = "warn"
+indexing_slicing = "warn"
+panic = "warn"
+string_slice = "warn"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+unwrap_used = "warn"
+
+# Nor does it print or exit. clippy.toml bans the calls that these do not see.
+exit = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+
+# Leftover debugging code.
+dbg_macro = "warn"
+
+# An exception is an `#[expect]` with a reason, so that it goes when it is no longer needed.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"

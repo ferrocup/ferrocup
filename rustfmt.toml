@@ -1,0 +1,3 @@
+# rustfmt run on its own, as an editor runs it, does not read the edition from Cargo.toml.
+edition = "2024"
+style_edition = "2024"

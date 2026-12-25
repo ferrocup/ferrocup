@@ -1,0 +1,53 @@
+# What a lint needs to know beyond its level. The levels are in the root Cargo.toml.
+
+# A test may stop at the first thing that is wrong.
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true
+
+# docs/architecture.md, "Rules that hold everywhere": library crates never print or exit, and one
+# crate alone touches the file system. The place that may do one of these says so beside the code,
+# with the reason. Test code may do them too.
+disallowed-methods = [
+  { path = "std::io::stdout", reason = "only the output layer writes to standard output" },
+  { path = "std::io::stderr", reason = "only the output layer writes to standard error" },
+  { path = "std::process::exit", reason = "a library crate returns a typed error" },
+  { path = "std::process::abort", reason = "a library crate returns a typed error" },
+  { path = "std::env::current_dir", reason = "one crate alone touches the file system" },
+  { path = "std::env::set_current_dir", reason = "one crate alone touches the file system" },
+  { path = "std::fs::canonicalize", reason = "one crate alone touches the file system" },
+  { path = "std::fs::copy", reason = "one crate alone touches the file system" },
+  { path = "std::fs::create_dir", reason = "one crate alone touches the file system" },
+  { path = "std::fs::create_dir_all", reason = "one crate alone touches the file system" },
+  { path = "std::fs::exists", reason = "one crate alone touches the file system" },
+  { path = "std::fs::hard_link", reason = "one crate alone touches the file system" },
+  { path = "std::fs::metadata", reason = "one crate alone touches the file system" },
+  { path = "std::fs::read", reason = "one crate alone touches the file system" },
+  { path = "std::fs::read_dir", reason = "one crate alone touches the file system" },
+  { path = "std::fs::read_link", reason = "one crate alone touches the file system" },
+  { path = "std::fs::read_to_string", reason = "one crate alone touches the file system" },
+  { path = "std::fs::remove_dir", reason = "one crate alone touches the file system" },
+  { path = "std::fs::remove_dir_all", reason = "one crate alone touches the file system" },
+  { path = "std::fs::remove_file", reason = "one crate alone touches the file system" },
+  { path = "std::fs::rename", reason = "one crate alone touches the file system" },
+  { path = "std::fs::set_permissions", reason = "one crate alone touches the file system" },
+  { path = "std::fs::symlink_metadata", reason = "one crate alone touches the file system" },
+  { path = "std::fs::write", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::canonicalize", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::exists", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::is_dir", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::is_file", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::is_symlink", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::metadata", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::read_dir", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::read_link", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::symlink_metadata", reason = "one crate alone touches the file system" },
+  { path = "std::path::Path::try_exists", reason = "one crate alone touches the file system" },
+]
+
+disallowed-types = [
+  { path = "std::fs::DirBuilder", reason = "one crate alone touches the file system" },
+  { path = "std::fs::File", reason = "one crate alone touches the file system" },
+  { path = "std::fs::OpenOptions", reason = "one crate alone touches the file system" },
+]

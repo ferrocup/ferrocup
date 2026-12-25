@@ -4,7 +4,7 @@ This document says what Ferrocup is, who it is for, and what it promises them. I
 the plan documents. Where another document disagrees with it, this one is right and the other
 changes.
 
-Nothing described here is built yet. [The roadmap](roadmap.md) gives the order it is built in.
+`ferr` can't be used yet. [The roadmap](roadmap.md) gives the order it is built in.
 
 ## What it is
 
