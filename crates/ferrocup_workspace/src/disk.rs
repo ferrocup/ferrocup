@@ -8,12 +8,13 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, Write};
 use std::path::{Component, Path, Prefix};
 
 use ferrocup_config::{Kind, ReadFailure};
 
 use crate::path::FilePath;
+use crate::write::WriteFailure;
 
 /// The folder that the process runs in, as the system gives it.
 ///
@@ -213,6 +214,50 @@ pub(crate) fn read(path: &Path) -> Result<Vec<u8>, NotRead> {
     Ok(bytes)
 }
 
+/// A file that is open for reading and writing.
+pub(crate) trait Opened: Read + Write + Seek {
+    /// How many bytes the file has, or `None` when this is no file.
+    fn len(&self) -> io::Result<Option<u64>>;
+
+    /// Cuts the file off after `len` bytes, or fills it up to there with zeros.
+    fn set_len(&mut self, len: u64) -> io::Result<()>;
+}
+
+impl Opened for File {
+    fn len(&self) -> io::Result<Option<u64>> {
+        let metadata = self.metadata()?;
+        Ok(metadata.is_file().then_some(metadata.len()))
+    }
+
+    fn set_len(&mut self, len: u64) -> io::Result<()> {
+        File::set_len(self, len)
+    }
+}
+
+/// Opens the file at `path`, or the one that a link there leads to, to change it. This neither makes
+/// a file nor empties one.
+pub(crate) fn open_to_change(path: &Path) -> Result<impl Opened + use<>, WriteFailure> {
+    match kind(path) {
+        Ok(Kind::File) => {}
+        Ok(Kind::Folder) => return Err(WriteFailure::WrongKind),
+        Err(failure) => return Err(failure.into()),
+    }
+    File::options()
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(|error| write_failure(&error))
+}
+
+/// The kind of an error of the system, met while a file was opened or changed.
+pub(crate) fn write_failure(error: &io::Error) -> WriteFailure {
+    match error.kind() {
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => WriteFailure::NoSpace,
+        io::ErrorKind::ReadOnlyFilesystem => WriteFailure::PermissionDenied,
+        _ => failure(error).into(),
+    }
+}
+
 /// The kind of an error of the system. Its own words are dropped, because they differ by platform and
 /// by language.
 fn failure(error: &io::Error) -> ReadFailure {
@@ -241,8 +286,23 @@ fn is_absent(error: &io::Error) -> bool {
 }
 
 /// Whether Windows says that another program holds the file. The standard library has no kind for
-/// these, so their numbers in the Windows documentation are used: `ERROR_SHARING_VIOLATION` and
-/// `ERROR_LOCK_VIOLATION`.
+/// these, so their numbers in the Windows documentation are used: `ERROR_SHARING_VIOLATION`,
+/// `ERROR_LOCK_VIOLATION`, and `ERROR_USER_MAPPED_FILE` for one that can't be made shorter.
 fn is_in_use(error: &io::Error) -> bool {
-    cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33))
+    cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33 | 1224))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_error_of_a_write_has_a_kind_of_its_own_for_a_full_disk() {
+        let kind = |kind| write_failure(&io::Error::from(kind));
+        assert_eq!(kind(io::ErrorKind::StorageFull), WriteFailure::NoSpace);
+        assert_eq!(kind(io::ErrorKind::QuotaExceeded), WriteFailure::NoSpace);
+        let read_only = kind(io::ErrorKind::ReadOnlyFilesystem);
+        assert_eq!(read_only, WriteFailure::PermissionDenied);
+        assert_eq!(kind(io::ErrorKind::InvalidData), WriteFailure::Other);
+    }
 }

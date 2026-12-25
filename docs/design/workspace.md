@@ -348,15 +348,26 @@ write starts, so the write is the only step that can stop part way.
    never makes a file and never empties one.
 3. Through that one handle, the file must be a file and must still hold exactly the bytes that were
    read. A file that already holds the new bytes is left alone. A file that holds anything else was
-   changed by another program, and is an error that says to run Ferrocup again. Nothing is written.
-4. The new bytes are written, and the file's length is set to theirs.
+   changed since, and is an error that says to run Ferrocup again. Nothing is written.
+4. The new bytes are written, and the file is cut off after them when they are fewer.
 
 The file is not synced to the disk. Permissions are never changed: a file that cannot be opened for
 writing is an error for that file.
 
+A failure to write has one of six kinds: the file is no longer there, permission is denied, it is
+something else than a file, another program holds it, which only Windows reports, there is no room
+for it on the disk, or anything else. A file on a disk that can only be read is one that permission
+is denied for. As for a read, a path that leads to a pipe or a device is told apart before it is
+opened. Proposed; not yet approved by the maintainer.
+
 **Why check what the file holds:** a person may save the file in an editor between the read and the
 write. Writing over that save would lose their work, which is worse than asking them to run the
 command again.
+
+Two things are not seen. A save that comes between the check and the end of the write is lost, or
+mixed with the new text. The time between them is that of one write, and no system offers a lock
+that every editor obeys. And since the file is not synced, a disk that takes the bytes and later
+fails to store them, as a network disk may when it is full, tells nobody.
 
 ### When a write stops part way
 

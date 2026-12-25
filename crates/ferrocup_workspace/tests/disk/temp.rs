@@ -94,6 +94,44 @@ impl Drop for Temp {
     }
 }
 
+/// A file that is read-only until this is dropped.
+pub(crate) struct ReadOnly {
+    path: PathBuf,
+    before: fs::Permissions,
+}
+
+impl ReadOnly {
+    /// Makes the file at `path` read-only. It is `None` when that holds nobody back, because the tests
+    /// run as the superuser. There is then nothing to test.
+    #[expect(
+        clippy::print_stderr,
+        reason = "whoever reads the output of the tests must see that one did nothing"
+    )]
+    pub(crate) fn new(path: &FilePath) -> Option<Self> {
+        let path = path.as_path().to_path_buf();
+        let before = fs::metadata(&path).unwrap().permissions();
+        let mut permissions = before.clone();
+        permissions.set_readonly(true);
+        fs::set_permissions(&path, permissions).unwrap();
+        let read_only = Self { path, before };
+        let is_held_back = fs::File::options()
+            .write(true)
+            .open(&read_only.path)
+            .is_err();
+        if !is_held_back {
+            eprintln!("not tested: this user may write everything");
+        }
+        is_held_back.then_some(read_only)
+    }
+}
+
+impl Drop for ReadOnly {
+    fn drop(&mut self) {
+        // On Windows a read-only file could not be removed.
+        drop(fs::set_permissions(&self.path, self.before.clone()));
+    }
+}
+
 /// Permissions taken from a file or a folder until this is dropped.
 #[cfg(unix)]
 pub(crate) struct Without {

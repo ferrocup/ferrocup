@@ -5,7 +5,8 @@
 //! gives the folder that a relative path starts from. A [`Workspace`] reads files as text,
 //! and gives the [facts](Workspace::facts) of a path: the settings that apply to it, from the closest
 //! `ferrocup.toml`, and what leaves it out, with the `.gitignore` files up to its root.
-//! It also [walks](Workspace::walk) from the paths that a person names to the Java files below them.
+//! It also [walks](Workspace::walk) from the paths that a person names to the Java files below them,
+//! and [writes](Workspace::write) a new text into a file.
 //!
 //! No other crate that ships touches the file system, and the lints in `clippy.toml` hold that. Here
 //! one private module does.
@@ -19,9 +20,11 @@ mod path;
 mod spelling;
 mod walk;
 mod workspace;
+mod write;
 
 pub use disk::current_folder;
 pub use facts::{FERROCUP_TOML, GITIGNORE};
 pub use path::{FilePath, PathError};
 pub use walk::{Found, Walk, WalkError, WalkErrorKind};
 pub use workspace::{ReadError, Workspace};
+pub use write::{WriteError, WriteFailure, Written};

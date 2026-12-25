@@ -79,6 +79,22 @@ The change that designs or builds a part of Ferrocup adds its area here.
   document lists: record Git's answer for each new case with `just record-git-ignore`, and never
   write one by hand. Run the fuzz targets `config` and `gitignore`.
 
+### Writing files
+
+- **Covers:** the code of `ferrocup_workspace` that changes a file on the disk: how the file is
+  opened, the check that it still holds what was read, the order of the steps of a write, and one
+  write at a time.
+  [The design document for the workspace](../design/workspace.md#writing-a-file-in-place) describes
+  it.
+- **Why:** a mistake loses a person's source, or a save they made a moment ago. A write goes into
+  the file itself, so there is no other copy to go back to.
+- **A change must:** finish everything that can fail, but the write itself, before the first byte of
+  the file changes. Never write into a file that does not hold what was read from it. Never make,
+  empty, rename or remove a file. Say in the error what the file holds afterwards, and never report
+  a file that may be damaged as one that is as it was. Test what a failure leaves in the file, and
+  not only the error. Run the tests on Linux as an ordinary user too, because nothing holds the
+  superuser back.
+
 ### The check of a download
 
 - **Covers:** the check of a downloaded or installed `ferr`, the public keys a checker carries, what

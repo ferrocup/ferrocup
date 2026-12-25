@@ -12,3 +12,4 @@ mod settings;
 mod spelling;
 mod temp;
 mod walk;
+mod write;

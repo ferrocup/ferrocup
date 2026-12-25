@@ -24,6 +24,8 @@ pub struct Workspace {
     pub(crate) reads_gitignore: bool,
     pub(crate) folders: Folders,
     pub(crate) warnings: Mutex<Vec<FactsWarning>>,
+    /// Held by the one write that is going on.
+    pub(crate) writing: Mutex<()>,
 }
 
 /// Why a file gives no text.
@@ -45,6 +47,7 @@ impl Workspace {
             reads_gitignore: true,
             folders: Folders::default(),
             warnings: Mutex::default(),
+            writing: Mutex::default(),
         }
     }
 
