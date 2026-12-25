@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PathProblem } from "../src/binary.ts";
-import { isHandled, pathMessage } from "../src/messages.ts";
+import { isHandled, pathMessage, protocolMessage } from "../src/messages.ts";
 
 test("each problem with the path has its words and its buttons", () => {
   const message = (problem: PathProblem) => pathMessage(problem, "linux");
@@ -26,6 +26,21 @@ test("each problem with the path has its words and its buttons", () => {
 
 test("on Windows the example is a path of Windows", () => {
   assert.match(pathMessage({ kind: "notSet" }, "win32").text, /C:\\tools\\ferr\.exe/);
+});
+
+test("a server that the extension does not work with is named with what it reported", () => {
+  assert.deepEqual(protocolMessage("/a/ferr", { protocolVersion: 3, ferr: "1.2.3" }, [1, 2]), {
+    text: `The Ferrocup extension cannot use ferr 1.2.3 at "/a/ferr". It speaks version 3 of Ferrocup's protocol, and the extension works with versions 1, 2.`,
+    buttons: ["Open Setting", "Show Log"],
+  });
+  assert.equal(
+    protocolMessage("/a/ferr", { ferr: "1.2.3" }, [1]).text,
+    `The Ferrocup extension cannot use ferr 1.2.3 at "/a/ferr". It reports no version of Ferrocup's protocol, and the extension works with version 1.`,
+  );
+  assert.equal(
+    protocolMessage("/a/other", {}, [1]).text,
+    `The Ferrocup extension cannot use "/a/other". It reports no version of Ferrocup's protocol, and the extension works with version 1.`,
+  );
 });
 
 test("Ferrocup handles Java files and ferrocup.toml files on disk", () => {

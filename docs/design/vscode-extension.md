@@ -205,6 +205,12 @@ That number is Ferrocup's own: it is not the version of the editor protocol, and
   which is to be confirmed by running it. If it does not, the server is stopped straight after the
   opening exchange.
 
+A number that is not among them does not fit, whether it is higher or lower, and neither does a
+value that is not a number, which counts as none reported. The version of `ferr` is named only when
+the server's name in the same answer is `ferrocup`, so another program is named by its path alone. A
+default test reads the number from the server's source and fails when the extension in the same
+commit does not work with it.
+
 This adds no safety and is not meant to. No signature is checked for a binary that a person names,
 so nothing here tells a real release from another build. It keeps the extension from working with a
 server whose protocol it was not made for, and keeps a path that names another program from leaving

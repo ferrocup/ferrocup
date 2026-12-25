@@ -1,6 +1,7 @@
 // The words of every notification, and the files that Ferrocup handles.
 
 import type { PathProblem } from "./binary.ts";
+import { PROTOCOL_VERSIONS, type Reported } from "./protocol.ts";
 
 /** A button of a notification. */
 export type Button = "Open Setting" | "Show Log";
@@ -35,6 +36,24 @@ export function pathMessage(problem: PathProblem, platform: NodeJS.Platform): Me
         buttons: ["Open Setting", "Show Log"],
       };
   }
+}
+
+/** What a person is told when the extension does not work with the server that `ferr` started. */
+export function protocolMessage(
+  path: string,
+  { protocolVersion, ferr }: Reported,
+  supported: readonly number[] = PROTOCOL_VERSIONS,
+): Message {
+  const program = ferr === undefined ? `"${path}"` : `ferr ${ferr} at "${path}"`;
+  const speaks =
+    protocolVersion === undefined
+      ? "reports no version of Ferrocup's protocol"
+      : `speaks version ${protocolVersion} of Ferrocup's protocol`;
+  const versions = `version${supported.length === 1 ? "" : "s"} ${supported.join(", ")}`;
+  return {
+    text: `The Ferrocup extension cannot use ${program}. It ${speaks}, and the extension works with ${versions}.`,
+    buttons: ["Open Setting", "Show Log"],
+  };
 }
 
 /** What is asked of a document. */
