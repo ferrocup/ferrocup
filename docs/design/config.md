@@ -508,11 +508,9 @@ pub struct PathFacts<'a> {
   and `include` does not take the path, the `exclude` entry is the one named, since a person wrote
   it for that file.
 - **`FactsError` is defined here too.** It is what `ferrocup_workspace` gives in place of the facts
-  when a `ferrocup.toml`, a `.gitignore` file or a folder that the answer needs could not be read,
-  and when a name of the path is spelled in another case than the disk spells it. It holds the path
-  that failed and the kind of failure, with the spelling on disk where one entry differs only in
-  case. This crate words it, and the warning for a `.gitignore` that is a link, so every caller
-  shows the same words.
+  when a `ferrocup.toml`, a `.gitignore` file or a folder that the answer needs could not be read.
+  It holds the path that failed and the kind of failure. This crate words it, and the warning for a
+  `.gitignore` that is a link, so every caller shows the same words.
 - **A failure to read has one of six kinds:** it is no longer there, permission is denied, it is
   something else than a file or a folder where one should be, another program holds it, which only
   Windows reports, it is too large, or anything else. "Too large" is for a `.gitignore` file alone,

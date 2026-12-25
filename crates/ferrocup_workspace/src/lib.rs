@@ -21,7 +21,6 @@ mod facts;
 mod folders;
 mod path;
 mod run;
-mod spelling;
 mod stop;
 mod walk;
 mod workspace;

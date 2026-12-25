@@ -21,26 +21,26 @@ platforms.
 
 ## Already decided
 
-| Decision                                                                                                                                                                                           | Recorded in                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `ferr config` prints the settings that apply to the path it is given, in TOML, as `ferrocup.toml` is written                                                                                       | [The product document](../product.md#configuration)                              |
-| A setting that the path's `ferrocup.toml` does not set is printed with its default value, and a comment in the TOML marks it as a default                                                          | The product document                                                             |
-| It also says whether the path is left out, and by which: a `.gitignore` file, or the configuration                                                                                                 | The product document                                                             |
-| 0 means success. Each command numbers its own exit codes from 1 up. 101 means Ferrocup itself failed                                                                                               | [The product document](../product.md#exit-codes)                                 |
-| `ferr config` exits 1 when the arguments can't be used, 2 when no settings apply to the path or a file or folder the answer needs could not be read, and 3 when the output could not be written    | The product document                                                             |
-| It answers for any path in a project, on all three platforms                                                                                                                                       | [The roadmap](../roadmap.md#3-configuration-and-files)                           |
-| The arguments of `ferr` are read with `lexopt`, and all output goes through one layer                                                                                                              | [The roadmap](../roadmap.md#1-groundwork)                                        |
-| Only `ferrocup_cli` and `ferrocup_lsp` write to standard output or standard error, and only `ferrocup_workspace` touches the file system                                                           | [The architecture document](../architecture.md)                                  |
-| The `toml` crate is approved for its parser alone. Writing TOML with it, or with another crate, is a dependency that would need the maintainer's yes                                               | Decided by the maintainer; recorded here                                         |
-| A path with no `ferrocup.toml` at or above it is an error that says so                                                                                                                             | Decided by the maintainer; recorded in the design document for the configuration |
-| The five lines of the header are `path`, `settings-from`, `left-out`, `left-out-by-gitignore` and `left-out-by-configuration`                                                                      | Decided by the maintainer; recorded here                                         |
-| The command takes one path, or none                                                                                                                                                                | Decided by the maintainer; recorded here                                         |
-| The keys of the `formatter` and `linter` tables are printed as the top-level keys are: under the table's header, in the order they are documented, each default marked                             | Decided by the maintainer; recorded here                                         |
-| The command has no option that turns off the skipping of ignored files, unless a person asks for one                                                                                               | Decided by the maintainer; recorded here                                         |
-| The header does not name the root that the `.gitignore` files were read up to. A line is added for it if people ask why a `.gitignore` file was not read                                           | Decided by the maintainer; recorded here                                         |
-| The facts about the path are written in comments, and not as real keys                                                                                                                             | Decided by the maintainer; recorded here                                         |
-| A path that the workspace refuses has a code: 1 for one that names a drive and no root, and 2 for one spelled in another case than the disk spells it and for one that leads to a pipe or a device | Decided by the maintainer; recorded here                                         |
-| When no `ferrocup.toml` is at or above a path that a `.gitignore` file ignores, the error has a note that says the path is ignored. Standard output still gets nothing, and the exit code stays 2  | Decided by the maintainer; recorded here                                         |
+| Decision                                                                                                                                                                                          | Recorded in                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `ferr config` prints the settings that apply to the path it is given, in TOML, as `ferrocup.toml` is written                                                                                      | [The product document](../product.md#configuration)                              |
+| A setting that the path's `ferrocup.toml` does not set is printed with its default value, and a comment in the TOML marks it as a default                                                         | The product document                                                             |
+| It also says whether the path is left out, and by which: a `.gitignore` file, or the configuration                                                                                                | The product document                                                             |
+| 0 means success. Each command numbers its own exit codes from 1 up. 101 means Ferrocup itself failed                                                                                              | [The product document](../product.md#exit-codes)                                 |
+| `ferr config` exits 1 when the arguments can't be used, 2 when no settings apply to the path or a file or folder the answer needs could not be read, and 3 when the output could not be written   | The product document                                                             |
+| It answers for any path in a project, on all three platforms                                                                                                                                      | [The roadmap](../roadmap.md#3-configuration-and-files)                           |
+| The arguments of `ferr` are read with `lexopt`, and all output goes through one layer                                                                                                             | [The roadmap](../roadmap.md#1-groundwork)                                        |
+| Only `ferrocup_cli` and `ferrocup_lsp` write to standard output or standard error, and only `ferrocup_workspace` touches the file system                                                          | [The architecture document](../architecture.md)                                  |
+| The `toml` crate is approved for its parser alone. Writing TOML with it, or with another crate, is a dependency that would need the maintainer's yes                                              | Decided by the maintainer; recorded here                                         |
+| A path with no `ferrocup.toml` at or above it is an error that says so                                                                                                                            | Decided by the maintainer; recorded in the design document for the configuration |
+| The five lines of the header are `path`, `settings-from`, `left-out`, `left-out-by-gitignore` and `left-out-by-configuration`                                                                     | Decided by the maintainer; recorded here                                         |
+| The command takes one path, or none                                                                                                                                                               | Decided by the maintainer; recorded here                                         |
+| The keys of the `formatter` and `linter` tables are printed as the top-level keys are: under the table's header, in the order they are documented, each default marked                            | Decided by the maintainer; recorded here                                         |
+| The command has no option that turns off the skipping of ignored files, unless a person asks for one                                                                                              | Decided by the maintainer; recorded here                                         |
+| The header does not name the root that the `.gitignore` files were read up to. A line is added for it if people ask why a `.gitignore` file was not read                                          | Decided by the maintainer; recorded here                                         |
+| The facts about the path are written in comments, and not as real keys                                                                                                                            | Decided by the maintainer; recorded here                                         |
+| A path that the workspace refuses has a code: 1 for one that names a drive and no root, and 2 for one that leads to a pipe or a device                                                            | Decided by the maintainer; recorded here                                         |
+| When no `ferrocup.toml` is at or above a path that a `.gitignore` file ignores, the error has a note that says the path is ignored. Standard output still gets nothing, and the exit code stays 2 | Decided by the maintainer; recorded here                                         |
 
 ## Decisions
 
@@ -192,12 +192,12 @@ reading every output back with the parser Ferrocup already has.
 
 The product document gives the codes of `ferr config`. This document adds what each one covers:
 
-| Code | What it covers                                                                                                                                                                                                                                            |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | The settings were printed, whether or not the path is left out                                                                                                                                                                                            |
-| 1    | Nothing was read. A path that names a drive and no root is such a mistake, because it is decided from the text of the argument alone                                                                                                                      |
-| 2    | No settings apply when no `ferrocup.toml` is at or above the path, when the one that applies has an error, and when it cannot be read. The path cannot be used when it is spelled in another case than the disk spells it, or leads to a pipe or a device |
-| 3    | The output is the answer on standard output, and the command's help                                                                                                                                                                                       |
+| Code | What it covers                                                                                                                                                                                     |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | The settings were printed, whether or not the path is left out                                                                                                                                     |
+| 1    | Nothing was read. A path that names a drive and no root is such a mistake, because it is decided from the text of the argument alone                                                               |
+| 2    | No settings apply when no `ferrocup.toml` is at or above the path, when the one that applies has an error, and when it cannot be read. The path cannot be used when it leads to a pipe or a device |
+| 3    | The output is the answer on standard output, and the command's help                                                                                                                                |
 
 A `.gitignore` file or a folder that cannot be read also stops the answer, though settings may apply
 to the path. The command gives code 2 for it as well, as the maintainer decided, and the product
@@ -207,8 +207,8 @@ The diagnostics say which problem it was, so a script has no use for a finer spl
 document for the command line says how a failed write to standard output is reported.
 
 A path that the workspace refuses before it can answer has a code too: 1 for one that names a drive
-and no root, and 2 for one spelled in another case than the disk spells it and for one that leads to
-a pipe or a device. The product document's words for 2 cover a path that cannot be used.
+and no root, and 2 for one that leads to a pipe or a device. The product document's words for 2
+cover a path that cannot be used.
 
 ### Where the code lives
 

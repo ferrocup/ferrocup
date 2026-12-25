@@ -5,7 +5,6 @@ use std::collections::{HashSet, VecDeque};
 use ferrocup_config::{FactsError, Kind, PathFacts, ReadFailure};
 
 use crate::disk::{self, ListedKind};
-use crate::facts::GIT;
 use crate::path::FilePath;
 use crate::workspace::Workspace;
 
@@ -127,17 +126,21 @@ impl Walk<'_> {
             Ok(entries) => entries,
             Err(failure) => return self.fail(folder.clone(), WalkErrorKind::Folder(failure)),
         };
-        // The three names need not be looked for again.
+        // The three names most often need not be looked for again.
         self.workspace.keep_names(folder, &entries);
         let place = self.workspace.place_of_entries(folder);
         for entry in entries {
             let kind = match entry.kind {
                 ListedKind::File => Kind::File,
-                ListedKind::Folder if entry.name != GIT => Kind::Folder,
-                ListedKind::Folder | ListedKind::Link | ListedKind::Other => continue,
+                ListedKind::Folder => Kind::Folder,
+                ListedKind::Link | ListedKind::Other => continue,
             };
             let path = folder.entry(&entry.name);
-            if kind == Kind::File && self.seen.contains(&path) {
+            let is_passed_over = match kind {
+                Kind::File => self.seen.contains(&path),
+                Kind::Folder => Workspace::is_git(path.as_path()),
+            };
+            if is_passed_over {
                 continue;
             }
             let facts = match &place {

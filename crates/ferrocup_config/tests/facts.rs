@@ -131,9 +131,6 @@ fn a_ferrocup_toml_that_is_refused() {
 
 #[test]
 fn facts_that_cannot_be_given() {
-    let spelling = |on_disk: Option<&str>| FactsErrorKind::Spelling {
-        on_disk: on_disk.map(str::to_owned),
-    };
     for (path, kind, expected) in [
         (
             "a/ferrocup.toml",
@@ -183,21 +180,6 @@ fn facts_that_cannot_be_given() {
             expect![[r#"
                 a/A.java: error: cannot look into this folder: it is not a folder
             "#]],
-        ),
-        (
-            "a/SRC",
-            spelling(Some("src")),
-            expect![[r#"
-            a/SRC: error: the last name of this path is spelled another way on the disk
-              = help: write it as `src`
-        "#]],
-        ),
-        (
-            "a/SRC",
-            spelling(None),
-            expect![[r#"
-            a/SRC: error: the last name of this path is spelled another way on the disk
-        "#]],
         ),
     ] {
         let error = FactsError {

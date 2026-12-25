@@ -383,10 +383,8 @@ A request to format is work for one version of one document:
   was asked: Ferrocup decided that the file stays as it is.
 - **A path whose facts cannot be read** is answered with no edits as well. That is when a
   `ferrocup.toml`, a `.gitignore` file or a folder the answer needs could not be read, and
-  `ferrocup_workspace` gives an error in place of the facts. It is also when the document's path is
-  spelled in another case than the disk spells it, which the workspace refuses as it refuses a named
-  path. The error goes to the log, worded as the command line words it, as for a file that is left
-  as it is.
+  `ferrocup_workspace` gives an error in place of the facts. The error goes to the log, worded as
+  the command line words it, as for a file that is left as it is.
 - **`textDocument/rangeFormatting`** is the same work, with the request's range turned into a byte
   range. A range with a position inside a character is answered with `InvalidParams`. What the
   formatter does with a range belongs to the design document for the formatter.

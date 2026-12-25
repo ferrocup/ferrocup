@@ -339,23 +339,6 @@ fn what_cannot_be_read_is_an_error_for_each_entry_it_may_leave_out() {
     assert_eq!(errors, expected[2..3]);
 }
 
-#[test]
-fn a_walk_takes_no_name_in_another_case() {
-    let temp = Temp::new();
-    temp.folder(".git");
-    temp.file("ferrocup.toml", toml(17));
-    temp.file(".gitignore", "A.java\n");
-    temp.file("a/FERROCUP.TOML", "");
-    temp.file("a/.GITIGNORE", "*.java\n");
-    temp.folder("a/.GIT");
-    temp.file("a/A.java", "");
-    temp.file("a/B.java", "");
-    check(&temp, &[""], &["a/B.java"]);
-    let workspace = temp.workspace();
-    let found = workspace.walk(&[temp.path("a")]).next().unwrap();
-    assert!(found.unwrap().facts.settings.is_ok());
-}
-
 #[cfg(unix)]
 #[test]
 fn a_walk_passes_over_a_pipe() {

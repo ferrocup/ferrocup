@@ -204,17 +204,6 @@ fn a_file_that_is_a_link_is_not_read_and_gives_one_warning() {
 }
 
 #[test]
-fn a_name_in_another_case_is_another_name() {
-    let temp = Temp::new();
-    temp.folder(".git");
-    temp.file(".gitignore", "A.java\n");
-    temp.file("a/.GITIGNORE", "B.java\n");
-    temp.folder("a/.GIT");
-    check(&temp, "a/A.java", Some(".gitignore:1:A.java"));
-    check(&temp, "a/B.java", None);
-}
-
-#[test]
 fn a_file_is_read_as_bytes_and_once() {
     let temp = Temp::new();
     temp.folder(".git");

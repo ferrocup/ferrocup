@@ -6,10 +6,10 @@
     reason = "tests make the files that they read, and one that can't fails"
 )]
 
+mod case;
 mod gitignore;
 mod read;
 mod settings;
-mod spelling;
 mod temp;
 mod walk;
 mod write;

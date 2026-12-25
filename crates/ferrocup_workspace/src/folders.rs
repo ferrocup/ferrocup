@@ -1,12 +1,10 @@
 //! What was learned of each folder.
 
-use std::collections::HashSet;
-use std::ffi::OsString;
 use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
 use std::sync::OnceLock;
 
-use ferrocup_config::{FactsError, NoSettings, PatternList, ReadFailure, Settings, TextPath};
+use ferrocup_config::{FactsError, NoSettings, PatternList, Settings, TextPath};
 
 use crate::disk::Entry;
 use crate::path::FilePath;
@@ -24,9 +22,6 @@ pub(crate) struct Folder {
     /// The lines of its `.gitignore` file, or `None` when that is a link. It is asked for only when
     /// the folder holds one.
     pub(crate) gitignore: OnceLock<Result<Option<PatternList>, FactsError>>,
-    /// The names of all its entries, or `None` when it can't be listed. It is asked for only when a
-    /// person names a path in the folder.
-    pub(crate) entries: OnceLock<Result<Option<HashSet<OsString>>, ReadFailure>>,
 }
 
 /// Which of the names that Ferrocup looks for a folder holds.
@@ -48,7 +43,6 @@ impl Folder {
             names: OnceLock::new(),
             settings: OnceLock::new(),
             gitignore: OnceLock::new(),
-            entries: OnceLock::new(),
         }
     }
 }

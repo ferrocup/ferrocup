@@ -21,7 +21,7 @@ pub const FERROCUP_TOML: &str = "ferrocup.toml";
 pub const GITIGNORE: &str = ".gitignore";
 
 /// The name of the entry that makes a folder the root of what is in it.
-pub(crate) const GIT: &str = ".git";
+const GIT: &str = ".git";
 
 /// Why a path has no settings when no `ferrocup.toml` applies to it.
 static NO_FILE: NoSettings = NoSettings::NoFile;
@@ -33,8 +33,6 @@ pub(crate) struct Place<'a> {
     settings: Option<(&'a Folder, &'a Result<Settings, NoSettings>)>,
     /// Each `.gitignore` file that applies, with its folder, from the root down.
     gitignores: Vec<(&'a TextPath, &'a PatternList)>,
-    /// The highest folder that patterns are matched from: the root or the one with the settings.
-    pub(crate) base: Option<&'a Path>,
 }
 
 impl<'a> Place<'a> {
@@ -63,13 +61,9 @@ impl Workspace {
     /// A `ferrocup.toml`, a `.gitignore` file or a folder that the answer needs can't be read. None of
     /// them is ever taken as absent, because the answer without it could be to format a file that
     /// should be left alone.
-    ///
-    /// Also, a name of the path is spelled in another way than on the disk. A pattern would then not
-    /// match it, though the system opens it.
     pub fn facts(&self, path: &FilePath, kind: Kind) -> Result<PathFacts<'_>, FactsError> {
         // A folder's own `.gitignore` file says nothing about the folder.
         let place = self.place(self.upward(path, kind), self.upward(path, Kind::File))?;
-        self.check_spelling(path, place.base)?;
         Ok(place.facts(path, kind))
     }
 
@@ -79,11 +73,31 @@ impl Workspace {
         self.place(folders(), folders())
     }
 
-    /// Keeps which names `folder` holds, as a whole listing of it says.
+    /// Whether `folder` is the `.git` of the folder it is in. Its path may have the name in another case,
+    /// and the system says whether that is the same folder.
+    pub(crate) fn is_git(folder: &Path) -> bool {
+        let Some(name) = folder.file_name() else {
+            return false;
+        };
+        name == GIT
+            || name.eq_ignore_ascii_case(GIT)
+                && disk::is_same_entry(folder, &folder.with_file_name(GIT))
+    }
+
+    /// Keeps which names `folder` holds, when a whole listing of it can tell.
     pub(crate) fn keep_names(&self, folder: &FilePath, listed: &[Listed]) {
         // One that can be listed and not entered is an error when it is asked for the names. That
         // must not depend on whether a walk came first.
         if !disk::can_be_entered(folder.as_path()) {
+            return;
+        }
+        // Only the system knows whether it finds an entry that has one of the names in another case.
+        let in_another_case = |listed: &Listed| {
+            [FERROCUP_TOML, GIT, GITIGNORE]
+                .iter()
+                .any(|name| listed.name != *name && listed.name.eq_ignore_ascii_case(name))
+        };
+        if listed.iter().any(in_another_case) {
             return;
         }
         let find = |name: &str| {
@@ -126,13 +140,6 @@ impl Workspace {
                 break;
             }
         }
-        let root = root.filter(|_| self.reads_gitignore);
-        let base = [root, settings.map(|(folder, _)| folder)]
-            .into_iter()
-            .flatten()
-            .map(|folder| folder.path.as_path())
-            // Both are above the same path, so the shorter one is the higher.
-            .min_by_key(|folder| folder.as_os_str().len());
         let mut gitignores = Vec::new();
         if self.reads_gitignore
             && let Some(root) = root.or(settings.map(|(folder, _)| folder))
@@ -145,7 +152,7 @@ impl Workspace {
             // No `.gitignore` file inside a `.git` folder is read, also for a path that is in one.
             let outside_git = folders
                 .into_iter()
-                .take_while(|folder| *folder == root || !folder.ends_with(GIT));
+                .take_while(|folder| *folder == root || !Self::is_git(folder));
             for folder in outside_git {
                 let folder = self.folders.get(folder);
                 if let Some(entry) = self.names(folder)?.gitignore
@@ -158,7 +165,6 @@ impl Workspace {
         Ok(Place {
             settings,
             gitignores,
-            base,
         })
     }
 
@@ -260,7 +266,7 @@ impl Workspace {
         read.as_ref().map(Option::as_ref).map_err(FactsError::clone)
     }
 
-    pub(crate) fn error(&self, path: &FilePath, kind: FactsErrorKind) -> FactsError {
+    fn error(&self, path: &FilePath, kind: FactsErrorKind) -> FactsError {
         FactsError {
             path: self.shown(path),
             kind,

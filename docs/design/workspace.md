@@ -43,13 +43,11 @@ to the design document for the engine.
 | A Java file with no `ferrocup.toml` is an error that says so                                                                                                                                                                                                                                                                                                             | Decided by the maintainer; recorded in the design document for the configuration   |
 | A file is written in place, and no new file is renamed over it. A rename would replace a symbolic link with a file, break hard links, and can lose the file's owner and permissions                                                                                                                                                                                      | Decided by the maintainer; recorded here                                           |
 | Work runs on the standard library's threads and a queue they share, with no dependency                                                                                                                                                                                                                                                                                   | Decided by the maintainer; recorded here                                           |
-| A named path that is spelled in another case than the disk spells it is an error                                                                                                                                                                                                                                                                                         | Decided by the maintainer; recorded here                                           |
+| A path that a person names is used as it is typed. When the system finds it, it is handled, and otherwise it is a failure. The case that the disk has is not checked, and neither is it for `ferrocup.toml`, `.git` and `.gitignore`                                                                                                                                     | Decided by the maintainer; recorded here                                           |
 | A command that writes files catches an interrupt. The write in hand is finished and no other is started                                                                                                                                                                                                                                                                  | [The product document](../product.md#the-formatter)                                |
 | A file is not synced to the disk after it is written, unless a measurement with `ferr fmt` shows that a sync costs little                                                                                                                                                                                                                                                | Decided by the maintainer; recorded here                                           |
 | Nothing stands in for a file. Settings are read from the disk alone, for the command line and for the language server: an unsaved `ferrocup.toml` in an editor is never consulted                                                                                                                                                                                        | Decided by the maintainer; recorded in the design document for the language server |
 | A `..` that follows a link to a folder is accepted. The text of the path decides, though the system would go to the folder above what the link leads to. The user guide says so                                                                                                                                                                                          | Decided by the maintainer; recorded here                                           |
-| The rule that a path is spelled as the disk spells it also holds for the path of `--stdin-filepath` and for a document open in an editor, for each name that exists                                                                                                                                                                                                      | Decided by the maintainer; recorded here                                           |
-| Where a folder can be entered but not listed, the name inside it is taken as typed                                                                                                                                                                                                                                                                                       | Decided by the maintainer; recorded here                                           |
 
 ## Decisions
 
@@ -73,7 +71,6 @@ A `Workspace` is made with the current folder, or with none, and with the skippi
 on or off. A command that writes files also gives it the stop flag that the section on writing
 describes. It remembers, for each folder it has looked at, which of three names the folder holds,
 and each `ferrocup.toml` and `.gitignore` file it has read. Each is read once for one `Workspace`.
-For a folder on the way to a path that a person names, it also remembers what the folder lists.
 Nothing is kept beyond that value. The command line makes one for a run. The language server makes
 one for each piece of work, as its design document says, because the files may have changed in
 between.
@@ -85,15 +82,14 @@ folder in its matched form, and this crate gives the shown form of a folder at o
 from that. Proposed; not yet approved by the maintainer.
 
 `facts` gives the facts, or a `FactsError`: a `ferrocup.toml`, a `.gitignore` file or a folder that
-the answer needs could not be read, or a name of the path is spelled in another case than the disk
-spells it. `FactsError` is a type of `ferrocup_config` too. It holds the path that failed and the
-kind of failure, and that crate words it, as it words why a path has no settings, so the command
-line and the language server show the same words. A walk gives a file whose facts cannot be given
-together with that error, and goes on. A `Workspace` also keeps the warnings it met, each a typed
-value of `ferrocup_config`, and a caller takes them once. At first there is one kind: a `.gitignore`
-that is a link and was not read. Every read of a file goes through one private function, and it
-reads the disk. Nothing else is ever put in a file's place: the maintainer decided that only saved
-files are consulted for settings, also in an editor.
+the answer needs could not be read. `FactsError` is a type of `ferrocup_config` too. It holds the
+path that failed and the kind of failure, and that crate words it, as it words why a path has no
+settings, so the command line and the language server show the same words. A walk gives a file whose
+facts cannot be given together with that error, and goes on. A `Workspace` also keeps the warnings
+it met, each a typed value of `ferrocup_config`, and a caller takes them once. At first there is one
+kind: a `.gitignore` that is a link and was not read. Every read of a file goes through one private
+function, and it reads the disk. Nothing else is ever put in a file's place: the maintainer decided
+that only saved files are consulted for settings, also in an editor.
 
 The crate depends on `ferrocup_text` and `ferrocup_config`, and on nothing outside the standard
 library. Its tests use `proptest`.
@@ -142,44 +138,43 @@ From the absolute path come two texts:
 that does not exist the same as for one that does, which an editor's unsaved document and
 `ferr config` both need.
 
-### Names are matched exactly, and a named path must be spelled as the disk spells it
+### No name is checked against the case that the disk has
 
-Ferrocup looks for three names: `ferrocup.toml`, `.git` and `.gitignore`. Each matches by its exact
-bytes on every platform. On a file system that ignores case, asking for `ferrocup.toml` can be
-answered by a file named `FERROCUP.TOML`. So a folder is first asked for each name, which is cheap,
-and only when one answers is the folder listed, to confirm the spelling.
+Ferrocup asks the system for what it needs by name, and uses what the system gives. It never lists a
+folder to find out how a name in it is written. This holds for two kinds of names:
 
-The same holds for a path that a person names. Each name of the path that exists must be spelled as
-its folder lists it. A name that the system answers to under another spelling is an error that says
-so, and shows the spelling on disk when exactly one entry differs only in case. A name that does not
-exist cannot be checked, and is taken as typed.
+- **A path that a person names** is used as it is typed. When the system finds it, it is handled.
+  When the system does not, it is the error for a path where nothing is. The same holds for the path
+  that `--stdin-filepath` names, and for the path of a document open in an editor.
+- **The three names that Ferrocup looks for:** `ferrocup.toml`, `.git` and `.gitignore`.
 
-Not every name is checked: only those below the highest folder that a pattern is matched from. That
-is the path's root, or the folder of the `ferrocup.toml` that applies, whichever is higher. With
-neither, only the last name is checked. No pattern sees how a name above that folder is spelled, nor
-the name of the folder itself, so no file is wrongly formatted or left out for it. A folder up there
-may also be one that cannot be listed as it is, such as one that a system mounts when it is asked
-for. The cost is that two spellings of such a name are two paths, and a file that is named by both
-is given twice. This is an exception to the rule as the maintainer decided it. Proposed; not yet
-approved by the maintainer.
+What follows depends on the file system:
 
-Some systems let a person enter a folder and not list it. The name inside such a folder cannot be
-checked either, so the maintainer decided that it is taken as typed, and the check goes on with the
-next name. The same holds for the three names that Ferrocup looks for. The cost is small: there, on
-a file system that ignores case, a name typed in another case is not caught. Refusing would stop
-Ferrocup from working anywhere under such a folder.
+| What is on the disk or typed                 | Where the file system ignores case                         | Where it respects case        |
+| -------------------------------------------- | ---------------------------------------------------------- | ----------------------------- |
+| `src/A.java` on the disk, `SRC/A.java` typed | The file is handled, under the path as it is typed         | Nothing is there              |
+| A file named `Ferrocup.toml` or `.GITIGNORE` | It is used                                                 | It is a file like any other   |
+| An entry named `.GIT`                        | It makes the folder it is in a root, and no walk enters it | It is an entry like any other |
 
-The rule also holds for a path that is not typed as an argument: the path that `--stdin-filepath`
-names, and the path of a document open in an editor, as the maintainer decided. Each name of it that
-exists must be spelled as its folder lists it. So the command line and an editor give one answer for
-one path.
+The patterns of `include`, `exclude` and the `.gitignore` files are matched against the path as it
+is typed, by case. A name whose accents are composed in another way is the same as one in another
+case here. Where the file system ignores the difference, that has two consequences:
 
-**Why:** patterns are matched by case on every platform. On a file system that ignores case,
-`SRC/Gen.java` opens the file `src/Gen.java`, but a pattern `src/` would not match the text
-`SRC/Gen.java`, and a file that should be left out would be formatted. Two alternatives were
-considered. Taking the text as typed is simplest and gives that wrong answer. Putting the disk's
-spelling in place of the typed one needs to know which entry the system matched, and the rules for
-that differ by file system. Refusing is exact and needs only a listing.
+- **A pattern can miss a path that is typed in another case.** `SRC/gen/A.java` opens the file
+  `src/gen/A.java`, and the pattern `src/gen/` does not match it. So the file is formatted when it
+  is typed that way, and left out when it is typed as the disk has it.
+- **A file that is named in two cases is two paths,** and is given twice.
+
+A walk reads names from the disk, and must agree with a path that is named. So when it meets a
+folder such as `.GIT`, it asks the system whether that is the folder that `.git` finds. The number
+of the entry says so on Linux and macOS, and its resolved path on Windows. The same question is
+asked of a folder with such a name in a named path. A listing that holds one of the three names in
+another case does not answer whether the folder has it, and the system is asked. A few file systems
+also ignore characters that show nothing, and a name with one is not looked for in a listing.
+Proposed; not yet approved by the maintainer.
+
+**Why:** the maintainer decided it. Ferrocup accesses what it is given, and either that works or it
+is a failure. Which case the disk has is not for Ferrocup to verify.
 
 ### Finding Java files
 
@@ -209,8 +204,8 @@ Where a `ferrocup.toml`, a `.gitignore` file or a folder above cannot be read, n
 about the entries of a folder. The walk then gives that one error for each file and each folder in
 it, as `facts` does for a named one, also where the name is not a Java file's. It does not enter
 those folders, because the file that could not be read may leave them out. A named folder whose own
-facts cannot be given, also because it is spelled in another case, is one error and is not walked. A
-caller can show equal errors once. Proposed; not yet approved by the maintainer.
+facts cannot be given is one error and is not walked. A caller can show equal errors once. Proposed;
+not yet approved by the maintainer.
 
 A path that no `ferrocup.toml` applies to cannot be judged by its `include`, and neither can a path
 under a `ferrocup.toml` with an error. The default of `include` is used then, for a walk and for a
@@ -405,12 +400,12 @@ at any number of threads. A second interrupt ends the process at once, as the de
 the command line records, and is a case of the kind above: the write in hand may be cut short.
 
 **Writes happen one at a time.** One lock in the `Workspace` is held from the check in step 3 of the
-write to its end. Two paths can name one file, through a link or through two spellings, and paths
-are never resolved to find that out. Two threads could then pass the check together and write
-different texts into the same file at once. With the lock the second thread finds a file that
-already holds its new text, and leaves it alone. When the two texts differ, it finds a file that
-holds neither its old text nor its new one, and reports it. A write is short next to parsing and
-formatting, so the lock costs little.
+write to its end. Two paths can name one file, through a link, or in two cases where the file system
+ignores case, and paths are never resolved to find that out. Two threads could then pass the check
+together and write different texts into the same file at once. With the lock the second thread finds
+a file that already holds its new text, and leaves it alone. When the two texts differ, it finds a
+file that holds neither its old text nor its new one, and reports it. A write is short next to
+parsing and formatting, so the lock costs little.
 
 ### Running work in parallel
 
@@ -463,7 +458,7 @@ pub fn run<T, R: Send>(
 | The separator                | On Windows both `\` and `/` separate names. Elsewhere `\` is a character of a name. Shown and matched paths use `/` everywhere                                                                  |
 | Windows drives               | A drive letter is written in upper case, so two spellings of one drive are one path. A path that names a drive and no root, such as `C:src`, is an error that asks for a full path              |
 | A name that is not Unicode   | Matched and shown with U+FFFD in place of each part that is not, and opened by its real name. A pattern matches that text, so it cannot tell two such names apart where only those parts differ |
-| How a name is composed       | A name is compared as the disk gives it. Ferrocup does not normalize Unicode. A pattern must be written as the name is stored                                                                   |
+| How a name is composed       | A walk compares a name as the disk gives it, and a named path is compared as it is typed. Ferrocup does not normalize Unicode. A pattern must be written as the name is stored                  |
 | Links                        | Symbolic links on every platform, and junctions on Windows, are links                                                                                                                           |
 | Long paths on Windows        | A path past 260 characters must work without a setting on the machine                                                                                                                           |
 | A file another program holds | On Windows a read or a write can be refused for that reason. It is an error for that file, with a kind of its own                                                                               |
@@ -482,20 +477,19 @@ The crate carries the thread half and the platform half of property 6 of
 [the architecture document](../architecture.md#how-correctness-is-shown), and property 2 for what
 the disk can hold: no folder, link or file makes it crash or hang.
 
-| Check                                                                                                                                                                                                                                                                                    | Kind                             |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Paths as text: joining, `.` and `..`, separators and drives, the shown form and the matched form. These touch no disk                                                                                                                                                                    | Default test                     |
-| In a temporary folder: roots with `.git` as a folder and as a file, a root from a `ferrocup.toml` alone, a `.gitignore` in each place from the file's folder up to the root and one above the root                                                                                       | Default test                     |
-| A walk and `facts` compared: over trees made at random, the files a walk yields are exactly the files `facts` does not leave out, apart from the three stated exceptions, which have tests of their own                                                                                  | Default test                     |
-| A path with a name in another case than the disk's, in each place of the path, with the settings above the root, below it, and with neither. A name that does not exist, and one that the system does not allow, are taken as typed                                                      | Default test                     |
-| A path through a folder that can be entered and not listed: the name inside it is taken as typed, and the names after it are still checked                                                                                                                                               | Default test, on Linux and macOS |
-| Each kind of file that is refused or cannot be read, and each row of the table of links                                                                                                                                                                                                  | Default test                     |
-| A write that changes nothing, one that makes the file longer, one that makes it shorter, one through a link, one to a file with two hard links, and one to a file changed since it was read                                                                                              | Default test                     |
-| A write made to fail after each possible number of bytes, through a private seam over the open file that nothing outside the crate can set: the file holds the old text after every failure but the one where putting it back fails                                                      | Default test                     |
-| The same items run on one thread and on many give the same set of results, a panic in one item leaves the others whole, and a stop is obeyed                                                                                                                                             | Default test                     |
-| The stop flag, set by the test: a write asked for after the flag is set is refused with its own kind and leaves the file as it is, and a write that had begun when the flag was set, held open through the private seam, is finished. A walk begun after the flag is set lists no folder | Default test                     |
-| A rule in the lint settings forbids `std::fs` and `std::env::current_dir` in every crate that ships but this one, as the design document for the command line forbids the standard streams. Test code is exempt. So no other crate can touch the file system                             | Default check                    |
-| Every row of the table of platform differences                                                                                                                                                                                                                                           | Default test                     |
+| Check                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Kind          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Paths as text: joining, `.` and `..`, separators and drives, the shown form and the matched form. These touch no disk                                                                                                                                                                                                                                                                                                                                                            | Default test  |
+| In a temporary folder: roots with `.git` as a folder and as a file, a root from a `ferrocup.toml` alone, a `.gitignore` in each place from the file's folder up to the root and one above the root                                                                                                                                                                                                                                                                               | Default test  |
+| A walk and `facts` compared: over trees made at random, the files a walk yields are exactly the files `facts` does not leave out, apart from the three stated exceptions, which have tests of their own                                                                                                                                                                                                                                                                          | Default test  |
+| A named file and a named folder in another case than the disk has: both are handled as typed where the file system ignores case, and are not found where it does not. A pattern does not match a path typed in another case. A `ferrocup.toml`, a `.gitignore` and a `.git` in another case are each used where the file system ignores case, and not where it does not, by a walk and for a named file alike. A name that the system does not allow has the facts of its folder | Default test  |
+| Each kind of file that is refused or cannot be read, and each row of the table of links                                                                                                                                                                                                                                                                                                                                                                                          | Default test  |
+| A write that changes nothing, one that makes the file longer, one that makes it shorter, one through a link, one to a file with two hard links, and one to a file changed since it was read                                                                                                                                                                                                                                                                                      | Default test  |
+| A write made to fail after each possible number of bytes, through a private seam over the open file that nothing outside the crate can set: the file holds the old text after every failure but the one where putting it back fails                                                                                                                                                                                                                                              | Default test  |
+| The same items run on one thread and on many give the same set of results, a panic in one item leaves the others whole, and a stop is obeyed                                                                                                                                                                                                                                                                                                                                     | Default test  |
+| The stop flag, set by the test: a write asked for after the flag is set is refused with its own kind and leaves the file as it is, and a write that had begun when the flag was set, held open through the private seam, is finished. A walk begun after the flag is set lists no folder                                                                                                                                                                                         | Default test  |
+| A rule in the lint settings forbids `std::fs` and `std::env::current_dir` in every crate that ships but this one, as the design document for the command line forbids the standard streams. Test code is exempt. So no other crate can touch the file system                                                                                                                                                                                                                     | Default check |
+| Every row of the table of platform differences                                                                                                                                                                                                                                                                                                                                                                                                                                   | Default test  |
 
 Every test that makes files uses a temporary folder, made with the standard library alone, and gives
 the `Workspace` that folder to stop at. The default tests need no network, no JVM and no Git: a

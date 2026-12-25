@@ -137,11 +137,6 @@ pub enum FactsErrorKind {
     Gitignore(ReadFailure),
     /// A folder could not be looked at.
     Folder(ReadFailure),
-    /// The last name of [`FactsError::path`] is spelled in another way than the disk spells it.
-    Spelling {
-        /// The name on the disk, when exactly one differs only in case.
-        on_disk: Option<String>,
-    },
 }
 
 /// Why something could not be read. It is chosen from the kind of the system's error, whose own
@@ -199,15 +194,6 @@ impl FactsError {
                 "cannot look into this folder: {}",
                 failure.words("folder")
             )),
-            FactsErrorKind::Spelling { on_disk } => {
-                let error = Diagnostic::error(
-                    "the last name of this path is spelled another way on the disk",
-                );
-                match on_disk {
-                    Some(name) => error.with_help(format!("write it as `{name}`")),
-                    None => error,
-                }
-            }
         }
     }
 }

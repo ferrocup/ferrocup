@@ -5,7 +5,6 @@
     reason = "this module alone, of all the code that ships, touches the file system"
 )]
 
-use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, Write};
@@ -55,7 +54,8 @@ pub(crate) enum Entry {
     Other,
 }
 
-/// Says for each of `names` whether `folder` holds an entry with exactly that name.
+/// Says for each of `names` whether the system finds an entry of that name in `folder`. Where the file
+/// system ignores case, that may be an entry whose name is in another case.
 ///
 /// A folder that is not there holds nothing.
 pub(crate) fn find<const N: usize>(
@@ -73,29 +73,31 @@ pub(crate) fn find<const N: usize>(
             },
         };
     }
-    if found.iter().all(Option::is_none) {
-        return Ok(found);
+    Ok(found)
+}
+
+/// Whether the system finds one and the same entry at both paths. It is false when one can't be asked
+/// about. A link is an entry of its own, but on Windows it counts as what it leads to.
+pub(crate) fn is_same_entry(one: &Path, other: &Path) -> bool {
+    match (identity(one), identity(other)) {
+        (Ok(one), Ok(other)) => one == other,
+        _ => false,
     }
-    // Where the file system ignores case, another name may have answered.
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        // A folder may let a person enter it and not list it. The names are then taken as they are.
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return Ok(found),
-        Err(error) => return Err(failure(&error)),
-    };
-    let mut confirmed = [None; N];
-    for entry in entries {
-        let on_disk = entry.map_err(|error| failure(&error))?.file_name();
-        for ((confirmed, found), name) in confirmed.iter_mut().zip(found).zip(names) {
-            if on_disk == name {
-                *confirmed = found;
-            }
-        }
-        if confirmed == found {
-            break;
-        }
-    }
-    Ok(confirmed)
+}
+
+/// What tells the entry at `path` from every other.
+#[cfg(unix)]
+fn identity(path: &Path) -> io::Result<impl PartialEq + use<>> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = fs::symlink_metadata(path)?;
+    Ok((metadata.dev(), metadata.ino()))
+}
+
+/// What tells the entry at `path` from every other: its path, in the case that the disk has it in. The
+/// standard library gives no number for it here.
+#[cfg(not(unix))]
+fn identity(path: &Path) -> io::Result<impl PartialEq + use<>> {
+    fs::canonicalize(path)
 }
 
 /// An entry that [`list`] found, and what it is itself: a link is not followed.
@@ -136,31 +138,6 @@ pub(crate) fn list(folder: &Path) -> Result<Vec<Listed>, ReadFailure> {
         });
     }
     Ok(listed)
-}
-
-/// The names of the entries of `folder`, or `None` when the system lets no one list it who may still
-/// enter it.
-pub(crate) fn names(folder: &Path) -> Result<Option<HashSet<OsString>>, ReadFailure> {
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return Ok(None),
-        Err(error) => return Err(failure(&error)),
-    };
-    let names: io::Result<_> = entries.map(|entry| Ok(entry?.file_name())).collect();
-    names.map(Some).map_err(|error| failure(&error))
-}
-
-/// Whether the system answers to `path`, which may be spelled in another way than on the disk. A link
-/// is there whether or not it leads to something.
-pub(crate) fn is_there(path: &Path) -> Result<bool, ReadFailure> {
-    match fs::symlink_metadata(path) {
-        Ok(_) => Ok(true),
-        // Nothing has a name that the system does not allow, such as one that is too long.
-        Err(error) if is_absent(&error) || error.kind() == io::ErrorKind::InvalidFilename => {
-            Ok(false)
-        }
-        Err(error) => Err(failure(&error)),
-    }
 }
 
 /// Whether the entries of `folder` can be asked about.

@@ -221,14 +221,6 @@ fn what_is_there_and_cannot_be_read_is_an_error() {
     }
 }
 
-#[test]
-fn a_name_in_another_case_is_another_name() {
-    let temp = Temp::new();
-    temp.file("ferrocup.toml", toml(17));
-    temp.file("a/FERROCUP.TOML", toml(8));
-    check_version(&temp, "a/A.java", Kind::File, 17);
-}
-
 #[cfg(unix)]
 #[test]
 fn what_permissions_hold_back_is_an_error() {
