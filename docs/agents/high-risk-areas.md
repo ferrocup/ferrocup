@@ -63,9 +63,9 @@ The change that designs or builds a part of Ferrocup adds its area here.
 ### The configuration file
 
 - **Covers:** what a `ferrocup.toml` means: its keys, the values each takes, its defaults, the form
-  of the line that sets `ferrocup-version` and the expression that finds it, and the code of each
-  problem. Also what a pattern matches, in its lists and in a `.gitignore` file alike, what leaves a
-  path out, and which `ferrocup.toml` applies to it.
+  of the line that sets `ferrocup-version` and the expression that finds it, the code of each
+  problem, and how settings are written as such a file. Also what a pattern matches, in its lists
+  and in a `.gitignore` file alike, what leaves a path out, and which `ferrocup.toml` applies to it.
   [The design document for the configuration](../design/config.md) describes them.
 - **Why:** a key is a contract with every project that sets it. A key that changes its meaning
   breaks a project without a word: a file is left out, or read as another Java version, and the

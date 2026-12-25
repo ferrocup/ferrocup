@@ -161,9 +161,10 @@ inline table, and a comment.
 A string is always a basic string, between quotation marks. The specification's section on strings
 requires a quotation mark, a backslash and every control character but a tab to be escaped. The
 writer escapes those, a tab as well, and every character that the design document for diagnostics
-replaces when it shows text, each with TOML's escape for a code point. So a path cannot make the
-output read as something else in a terminal, and a comment never holds a control character, which
-the specification's section on comments forbids.
+replaces when it shows text. A quotation mark and a backslash are written with a backslash before
+them, and every other one with TOML's escape for a code point, as in `\u202E`. So a path cannot make
+the output read as something else in a terminal, and a comment never holds a control character,
+which the specification's section on comments forbids.
 
 **Why by hand:** the writing side of the `toml` crate, and any other crate that writes TOML, is a
 dependency to approve, and the output still needs a comment after single values, which a writer made

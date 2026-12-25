@@ -3,7 +3,8 @@
 //! - each place in the settings is in the text and on the boundaries of characters;
 //! - there are settings, or problems, and never both;
 //! - the problems are in order, and each can be shown at its place;
-//! - the expression that other readers use finds the version in a file that is accepted.
+//! - the expression that other readers use finds the version in a file that is accepted;
+//! - settings that are written as a file and read again have the same values.
 //!
 //! The first byte of an input says how the rest is read. An odd one makes it the text itself. An
 //! even one makes each byte of the rest pick a line from a list, because a change to a byte of a
@@ -16,7 +17,7 @@
 )]
 
 use ferrocup_config::{
-    ConfigFile, FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION, Origin, PatternList, Problem,
+    ConfigFile, Entry, FERROCUP_VERSION, FERROCUP_VERSION_EXPRESSION, Origin, PatternList, Problem,
     Setting, Settings, read,
 };
 use ferrocup_diagnostics::{Diagnostic, Severity, Subject, to_text};
@@ -117,6 +118,34 @@ fn check_settings(settings: &Settings, text: &str) {
     assert_eq!(found.as_ref(), Some(settings.ferrocup_version().value()));
 }
 
+/// What `settings` hold, without where it was written.
+fn values(settings: &Settings) -> (u8, Vec<&str>, Vec<&str>, &str) {
+    let texts =
+        |list| -> Vec<&str> { PatternList::entries(list).iter().map(Entry::text).collect() };
+    (
+        settings.java_version().value().number(),
+        texts(settings.include().value()),
+        texts(settings.exclude().value()),
+        settings.ferrocup_version().value(),
+    )
+}
+
+fn check_written(settings: &Settings) {
+    let written = settings.to_toml();
+    assert!(!written.lines().any(|line| line.contains(char::is_control)));
+    let is_default = |origin| origin == Origin::Default;
+    let marked: Vec<bool> = written
+        .lines()
+        .map(|line| line.ends_with(" # default"))
+        .collect();
+    let include = is_default(settings.include().origin());
+    let exclude = is_default(settings.exclude().origin());
+    assert_eq!(marked, [false, include, exclude, false]);
+    let file = SourceText::from_string(written).map(|text| read(&text));
+    let again = file.as_ref().ok().and_then(ConfigFile::settings);
+    assert_eq!(again.map(values), Some(values(settings)));
+}
+
 fn check_problems(file: &ConfigFile, text: &SourceText) {
     let problems = file.problems();
     let has_error = problems
@@ -144,6 +173,7 @@ fuzz_target!(|data: &[u8]| {
         check_problems(&file, &text);
         if let Some(settings) = file.settings() {
             check_settings(settings, text.as_str());
+            check_written(settings);
         }
     }
 });
