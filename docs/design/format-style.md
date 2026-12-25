@@ -1,0 +1,1150 @@
+# Design: the formatter's style
+
+This document is the style of Ferrocup's formatter: what its output looks like, the options that
+change it, and every change it makes that is more than layout. The crate `ferrocup_java_format`
+applies the style, and milestone 4 of [the roadmap](../roadmap.md#4-formatter) builds it. How the
+crate works, with its document model, its printer, its edits and its checks, is in the design
+document for the formatter. Where this document disagrees with [the product document](../product.md)
+or [the architecture document](../architecture.md), they are right and this one changes.
+
+## What it is for
+
+- **It is the one place that says what the output is.** A layout rule is in the code only if it is
+  in this document, with the source it came from.
+- **It lists every rewrite beyond layout,** with the reason the rewrite cannot change what the
+  program does. A rewrite that is not listed here is not made.
+- **It lists every departure from google-java-format,** with its reason.
+- **It names the options.** The keys of the `formatter` table are a contract with users, so they are
+  decided before the code that reads them. The product document lists them, and this document says
+  what each one does.
+
+## Already decided
+
+| What                                                    | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Recorded in                                                                                |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| The promise                                             | An edit of the formatter never changes what the program does. It changes layout: where lines break, how they are indented, and the space between tokens. Beyond layout it applies only safe rewrites, each listed here                                                                                                                                                                                                                                                                                                                                    | [The product document](../product.md#the-formatter)                                        |
+| The style                                               | That of the Google Java Style Guide, at commit `c0dac57f2c52b7ddd228d5ffdf4040436f4d8880` of its repository, as google-java-format applies it. The guide comes first, and the tool is run when the guide is not enough                                                                                                                                                                                                                                                                                                                                    | The product document                                                                       |
+| The reference tool                                      | google-java-format 2.0.0. It is run to test the output. Its source is never read                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | The product document                                                                       |
+| A disagreement                                          | Where the guide and the tool disagree, neither is followed by default. The maintainer is asked, and the answer is written into the style                                                                                                                                                                                                                                                                                                                                                                                                                  | The product document                                                                       |
+| The options                                             | The width of an indent, the longest line, the line ending, and whether the formatter sorts imports, removes unused imports, reorders modifiers, reflows long strings and formats documentation comments, whether it removes each of three kinds of token that add nothing, whether it makes each of four rewrites that the guide asks for, with the keys of two more left open, and the text of the two markers                                                                                                                                           | The product document                                                                       |
+| Where options live                                      | They are the keys of the `formatter` table of `ferrocup.toml`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | The product document                                                                       |
+| The options' keys                                       | `indent-width`, an integer from 1 to 16, default 2. `line-width`, an integer from 1 to 1000, default 100, counted in Unicode code points. `line-ending`, `"lf"`, `"crlf"` or `"cr"`, default `"lf"`. `sort-imports`, `remove-unused-imports`, `reorder-modifiers`, `reflow-long-strings` and `format-doc-comments`, each `true` or `false`, default `true`. `sort-module-directives`, `add-braces`, `uppercase-long-suffix` and `sort-doc-tags`, the same. `off-marker` and `on-marker`, each a string, defaults `"@formatter:off"` and `"@formatter:on"` | [The product document](../product.md#the-formatter)                                        |
+| Turning formatting off                                  | A comment whose content is exactly `@formatter:off` starts a region that is left as written, apart from its line endings, which become the configured one. A comment whose content is exactly `@formatter:on` ends it. Ferrocup has no marker of its own. A project can set another text for each marker, with `off-marker` and `on-marker`                                                                                                                                                                                                               | The product document                                                                       |
+| Tokens that add nothing                                 | A redundant semicolon, the empty parentheses of an annotation, and the parentheses around a lambda's single parameter are removed, each under an option of its own: `remove-redundant-semicolons`, `remove-empty-annotation-parentheses` and `remove-lambda-parameter-parentheses`. Each defaults to `true`, because google-java-format 2.0.0 makes each of the three removals                                                                                                                                                                            | [The product document](../product.md#the-formatter)                                        |
+| The unit of a line                                      | A line's length is counted in Unicode code points, as section 4.4 of the guide says. The tool counts UTF-16 code units, which is a listed departure                                                                                                                                                                                                                                                                                                                                                                                                       | Decided by the maintainer; recorded here                                                   |
+| A text block's content                                  | It is moved to the indentation of the code around it as the tool does, with no option, when every line of it starts with the same run of whitespace. Any other block is left as written                                                                                                                                                                                                                                                                                                                                                                   | Decided by the maintainer; recorded here                                                   |
+| A long `//` comment                                     | It is never wrapped. The tool wraps one, which is a listed departure                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Decided by the maintainer; recorded here                                                   |
+| What is the formatter's and what is the linter's        | A rule of the guide belongs to the formatter when applying it cannot change what the program does and it can be decided from the syntax tree of one file. A rule that may change the program, or that needs more than one file's tree, belongs to the linter, as a rule with a fix                                                                                                                                                                                                                                                                        | Decided by the maintainer; recorded in [the product document](../product.md#the-formatter) |
+| Rewrites the guide asks for                             | Six rules of the guide that the tool applies to no file are rewrites of the formatter, each with an option of its own: special escapes in literals, the order of a module's directives, braces, one variable in a declaration with no C-style arrays, the uppercase `L`, and the order of block tags. Each is a listed departure                                                                                                                                                                                                                          | Decided by the maintainer; recorded here                                                   |
+| The modifiers of a `requires` directive                 | They are put in the guide's order, `transitive static`. The tool leaves them as written, which is a listed departure                                                                                                                                                                                                                                                                                                                                                                                                                                      | Decided by the maintainer; recorded here                                                   |
+| A comment among the imports                             | No file is refused for one, and a comment on a line of its own moves with the import below it. The tool refuses some such files and moves that comment with the import above it, and both are listed departures                                                                                                                                                                                                                                                                                                                                           | Decided by the maintainer; recorded here                                                   |
+| Changes to other comments                               | The changes of whitespace inside a comment that is not a documentation comment have no option                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Decided by the maintainer; recorded here                                                   |
+| An import of the file's own package                     | It is removed, as the tool removes it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Decided by the maintainer; recorded here                                                   |
+| An import that changes nothing                          | An import is removed only where removing it cannot change what the program does. `import java.lang.*;` and a wildcard import of the file's own package are removed, as the tool removes them. A single-type import of a class of `java.lang` whose name the file uses is kept, because removing it can change which class the name means. The tool removes it, which is a listed departure                                                                                                                                                                | Decided by the maintainer; recorded here                                                   |
+| A wildcard import written out                           | A wildcard import may be rewritten to single-type imports where that cannot change what the program does. What a wildcard import brings in is written in other files, so by the test for what is the formatter's this is a rule of the linter with a fix, and the formatter never does it                                                                                                                                                                                                                                                                 | Decided by the maintainer; recorded here                                                   |
+| A long switch label                                     | Its later lines and its guard are at a continuation indent, as section 4.5.2 of the guide asks. The tool puts them at the label's own indentation, which is a listed departure                                                                                                                                                                                                                                                                                                                                                                            | Decided by the maintainer; recorded here                                                   |
+| A marker's value                                        | `off-marker` or `on-marker` is refused, as an error of the configuration, when it is empty, starts or ends with whitespace, holds a line terminator or `*/`, or is the same as the other marker's                                                                                                                                                                                                                                                                                                                                                         | Decided by the maintainer; recorded here                                                   |
+| The line ending                                         | The formatter writes the one the configuration names: a line feed, a carriage return followed by a line feed, or a carriage return. It never works out which one a file uses                                                                                                                                                                                                                                                                                                                                                                              | The product document                                                                       |
+| An escaped line end                                     | A line terminator written as a Unicode escape stays an escape in the file. One that is half escape and half bytes is replaced whole by the configured line ending                                                                                                                                                                                                                                                                                                                                                                                         | The product document, and the architecture document                                        |
+| Syntax errors                                           | A file with a syntax error is reported and left as it is, so the style describes only files that parse                                                                                                                                                                                                                                                                                                                                                                                                                                                    | The product document                                                                       |
+| What the result uses                                    | Only the file, the Java version and the configuration. No other file is read, so no rule can depend on what a name refers to                                                                                                                                                                                                                                                                                                                                                                                                                              | The product document                                                                       |
+| Java versions                                           | Java 8 through the newest release that is generally available. A file is read as one version. Preview features are not supported                                                                                                                                                                                                                                                                                                                                                                                                                          | [The product document](../product.md#java)                                                 |
+| The checks                                              | Properties 4, 5 and 6: formatting a formatted file changes nothing; formatting keeps the program and its comments, apart from the rewrites this document lists; the result is the same everywhere                                                                                                                                                                                                                                                                                                                                                         | [The architecture document](../architecture.md#how-correctness-is-shown)                   |
+| Outside tools                                           | Run and never read. Pinned to a version, fetched when a check needs them, never committed. The tests of a tool Ferrocup competes with are never fetched                                                                                                                                                                                                                                                                                                                                                                                                   | The architecture document, and [the provenance rules](../agents/provenance.md)             |
+| Expected output                                         | Output made by running an upstream tool on an input written for Ferrocup may be committed                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | The provenance rules                                                                       |
+| What is decided here                                    | Every departure, and each rewrite beyond layout and why it is safe. The options, the unit a line's length is counted in and the comments that turn formatting off are in the product document                                                                                                                                                                                                                                                                                                                                                             | [The roadmap](../roadmap.md#4-formatter)                                                   |
+| Running the tool                                        | It is fetched when the comparison is asked for, and run on a JDK that it supports, which need not be one that the comparison with javac pins. The tool runs only on the JDKs it supports, so the rule that a check runs each version's own JDK cannot hold for it                                                                                                                                                                                                                                                                                         | Decided by the maintainer; recorded here                                                   |
+| Comments among the imports                              | A comment after an import on its line moves with that import. A comment on a line of its own moves with the import below it, also across a blank line, which is removed. A comment before the first import that a blank line separates from it stays. A comment inside an import's name stays between the same two tokens. A comment on a line of its own after the last import stays with the declaration below it. No comment stops the sort, but for a documentation comment that would then document something else                                   | Decided by the maintainer; recorded here                                                   |
+| A rewrite that makes the text longer or the tree deeper | It is made all the same, also where the result is nested deeper than Ferrocup reads. Only a result of more bytes than a `u32` can count is refused, as the product document says                                                                                                                                                                                                                                                                                                                                                                          | Decided by the maintainer; recorded here                                                   |
+| An empty statement alone in a `switch` group            | It is kept. The tool removes it, which is a listed departure                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Decided by the maintainer; recorded here                                                   |
+| Imports at Java 8                                       | They are not sorted when a static import names a type that the file declares, or a member of one                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Decided by the maintainer; recorded here                                                   |
+| What a documentation comment documents                  | No rewrite changes it. A rewrite that would is left out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Decided by the maintainer; recorded here                                                   |
+| An inline tag the JDK does not know                     | The text of an inline tag that the JDK of the file's version does not know is copied as written, at every version                                                                                                                                                                                                                                                                                                                                                                                                                                         | Decided by the maintainer; recorded here                                                   |
+
+## Decisions
+
+### The references, and the order they are used in
+
+| Reference                                                    | What it settles                                | How it is used                                                                                                                                                   |
+| ------------------------------------------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Google Java Style Guide, file `javaguide.md`, at the pin | Layout, wherever it requires one layout        | Cited by section number. Every rule is written in Ferrocup's own words. Its examples are not rules, as its section 1.2 says, so an example alone settles nothing |
+| google-java-format 2.0.0                                     | Layout, wherever the guide leaves a choice     | Run on inputs written for Ferrocup. Its output, its command line, its `--help` text and its user documentation are used. Its source and its tests never are      |
+| The Java Language Specification, and the JVM Specification   | Whether a rewrite is safe                      | Cited by section number. Never used for layout. Section numbers in this document are those of the Java SE 25 edition                                             |
+| The specifications of documentation comments                 | What the text of a documentation comment means | Through the design document for the documentation comment parsers. The formatter keeps a comment's content as those parsers read it                              |
+
+A layout rule is settled in this order:
+
+1. **The guide requires one layout.** That layout is the rule. The tool is run on an input for the
+   rule, to show that it agrees.
+2. **The guide permits several layouts, or says nothing.** The tool is run, and what it does is the
+   rule.
+3. **The guide requires one layout and the tool gives another.** This is a disagreement. The work on
+   that rule stops, the maintainer is asked, and the answer is written here as the rule. If the
+   answer is not what the tool does, it is also a departure.
+4. **What the tool does cannot be followed.** That is so when following it would break property 4 or
+   5, when the tool refuses a file that Ferrocup must format, or when the product document decides
+   otherwise. A departure is proposed to the maintainer.
+
+A guide rule that is not about layout is not a disagreement when the tool leaves the code alone. The
+next decision covers those rules.
+
+Each rule under "The layout rules, by area" ends with its source. **(§4.1.2)** names a section of
+the guide. **(tool)** marks a rule that rests on the tool's behavior. Only the **(tool)** rules that
+"What was consulted" names are confirmed. Each other says what google-java-format 2.0.0 is expected
+to do, and is to be confirmed by running it on an input written for the rule. A **(tool)** rule is
+not built before it is confirmed, and the test made from that run is then its record. How expected
+outputs are made and kept is decided in the design document for the formatter.
+
+**Why:** the product document fixes the order. The marks keep in view which rules have a written
+source and which rest on the behavior of one version of one tool, so that a move of the pin shows
+what must be run again.
+
+### What the guide asks that the formatter leaves alone
+
+The guide has rules that are met only by adding, removing, moving or renaming tokens. The formatter
+applies none of them, unless the rule is one of the rewrites listed below. It lays the code out as
+it is written.
+
+| The guide's rule                                                    | Section               |
+| ------------------------------------------------------------------- | --------------------- |
+| File names, one top-level class in a file, a package declaration    | 2.1, 3.2, 3.4.1       |
+| Which characters outside ASCII are written as themselves            | 2.3.3                 |
+| No wildcard imports, no module imports, no static import of a class | 3.3.1, 3.3.1.1, 3.3.4 |
+| The order of a class's contents, and overloads kept together        | 3.4.2                 |
+| Grouping parentheses                                                | 4.7                   |
+| A comment on a fall-through, and a `default` label in every switch  | 4.8.4.2, 4.8.4.3      |
+| A type-use annotation written right before its type                 | 4.8.5.1               |
+| Naming, and programming practices                                   | 5, 6                  |
+| The summary fragment, where Javadoc is needed                       | 7.2, 7.3              |
+
+**Why:** the style is the guide's as google-java-format applies it, and the tool applies none of
+these. Run on inputs that break them, apart from module imports, naming and programming practices,
+google-java-format 2.0.0 changed no token and moved no block tag. Several of them need judgement, or
+the meaning of a name, which the formatter does not have, and a change of tokens is made only when
+it is a rewrite this document lists as safe. The maintainer decided the test that sorts these rules:
+a rule is the formatter's when applying it cannot change what the program does and it can be decided
+from the syntax tree of one file, and it is the linter's otherwise, as a rule with a fix where one
+can be written. Sorted by that test:
+
+| The guide's rule                                                                                                       | Can applying it change the program?                                                                     | Is one file's tree enough?                                                | By the test         |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------- |
+| File names, one top-level class in a file, a package declaration                                                       | No                                                                                                      | No: the fix renames, moves or splits a file                               | Linter              |
+| A special escape in place of an octal or a Unicode one, and an escape for whitespace other than a space (2.3.1, 2.3.2) | No: the literal has the same value                                                                      | Yes                                                                       | Formatter           |
+| Which characters outside ASCII are written as themselves (2.3.3)                                                       | No                                                                                                      | The guide leaves it to judgement                                          | Neither             |
+| No wildcard imports, no module imports, no static import of a class                                                    | No                                                                                                      | No: what such an import brings in is written in other files               | Linter              |
+| The order of a class's contents, and overloads kept together                                                           | Yes: fields and initializers run in the order written, and the order of methods can be read at run time | Yes                                                                       | Linter              |
+| The order of a module's directives                                                                                     | No                                                                                                      | Yes                                                                       | Formatter           |
+| Braces on every `if`, `else`, `for`, `do` and `while`                                                                  | No                                                                                                      | Yes                                                                       | Formatter           |
+| Grouping parentheses                                                                                                   | No                                                                                                      | The guide leaves it to the author and the reviewer                        | Neither             |
+| One variable in a declaration, and no C-style array declarations                                                       | No                                                                                                      | Yes                                                                       | Formatter           |
+| A comment on a fall-through                                                                                            | No                                                                                                      | Yes, but the comment's words are the author's                             | Linter, with no fix |
+| A `default` label in every switch                                                                                      | Yes: it changes which paths the compiler sees                                                           | Yes                                                                       | Linter              |
+| A type-use annotation written right before its type                                                                    | No                                                                                                      | No: whether an annotation is a type-use one is written in its declaration | Linter              |
+| The uppercase `L` on a `long` literal                                                                                  | No                                                                                                      | Yes                                                                       | Formatter           |
+| Naming                                                                                                                 | A rename reaches every file that uses the name                                                          | No                                                                        | Linter              |
+| Programming practices                                                                                                  | Yes                                                                                                     | Some need types                                                           | Linter              |
+| The order of block tags                                                                                                | No                                                                                                      | Yes                                                                       | Formatter           |
+| The summary fragment, and where Javadoc is needed                                                                      | No                                                                                                      | The words are the author's                                                | Linter, with no fix |
+
+This sorting is a first pass, and each row is settled when its rule is designed. The six rows that
+the test gives to the formatter are rewrites of it, as the maintainer decided. They are not in the
+first table above, and "Rewrites the guide asks for" describes them.
+
+### The options
+
+The maintainer chose the keys below for the `formatter` table, with these values and defaults. Every
+key may be left out. The defaults give the style of google-java-format, apart from the four rewrites
+with a key that the guide asks for and the tool does not make, which are on.
+
+| Key                                   | Values                     | Default            | What it sets                                                                          |
+| ------------------------------------- | -------------------------- | ------------------ | ------------------------------------------------------------------------------------- |
+| `indent-width`                        | An integer from 1 to 16    | `2`                | The number of spaces in one indent                                                    |
+| `line-width`                          | An integer from 1 to 1000  | `100`              | The longest line, in the unit decided below                                           |
+| `line-ending`                         | `"lf"`, `"crlf"` or `"cr"` | `"lf"`             | The line ending the formatter writes                                                  |
+| `sort-imports`                        | `true` or `false`          | `true`             | Whether imports are put in order                                                      |
+| `remove-unused-imports`               | `true` or `false`          | `true`             | Whether imports that add nothing are removed                                          |
+| `reorder-modifiers`                   | `true` or `false`          | `true`             | Whether a declaration's modifiers are put in the guide's order                        |
+| `reflow-long-strings`                 | `true` or `false`          | `true`             | Whether a string literal that is too long is split, and split strings are joined      |
+| `format-doc-comments`                 | `true` or `false`          | `true`             | Whether documentation comments are filled and laid out                                |
+| `remove-redundant-semicolons`         | `true` or `false`          | `true`             | Whether a semicolon that adds nothing is removed                                      |
+| `remove-empty-annotation-parentheses` | `true` or `false`          | `true`             | Whether an annotation's empty parentheses are removed                                 |
+| `remove-lambda-parameter-parentheses` | `true` or `false`          | `true`             | Whether the parentheses around a lambda's single parameter are removed                |
+| `sort-module-directives`              | `true` or `false`          | `true`             | Whether a module's directives are put in the guide's order                            |
+| `add-braces`                          | `true` or `false`          | `true`             | Whether braces are put around the body of every `if`, `else`, `for`, `do` and `while` |
+| `uppercase-long-suffix`               | `true` or `false`          | `true`             | Whether the suffix of a `long` literal is written `L`                                 |
+| `sort-doc-tags`                       | `true` or `false`          | `true`             | Whether the block tags of a documentation comment are put in the guide's order        |
+| `off-marker`                          | A string                   | `"@formatter:off"` | The content of the comment that turns formatting off                                  |
+| `on-marker`                           | A string                   | `"@formatter:on"`  | The content of the comment that turns it on again                                     |
+
+```toml
+[formatter]
+indent-width = 4
+line-width = 120
+line-ending = "crlf"
+reflow-long-strings = false
+```
+
+- **The names are written with hyphens,** as every key of `ferrocup.toml` is.
+- **Each name says what is set,** with the verb the product document uses for it. No name has "skip"
+  or "no" in it, so `false` always means that the formatter does less.
+- **Indentation is spaces.** The guide forbids tabs for indentation (§2.3.1), and the product
+  document names the width of an indent as the option, not its character.
+- **The bounds catch a mistake.** `indent-width = 0` or `line-width = 100000` is far more likely a
+  slip than a wish, and each is reported as an error of the configuration. The lower bound of
+  `line-width` is 1 because the printer never fails: a line that cannot be made to fit goes over.
+  The upper bound of 1000 also keeps a joined string far below the longest constant a class file can
+  hold (section 4.4.7 of the JVM Specification).
+- **`"lf"` is the default** because the product document forbids working out a file's line ending,
+  and a default that depends on the platform would break its promise of the same result on every
+  platform. A project that keeps its files with another line ending names it.
+- **When an option is `false`, the formatter does not make that rewrite at all.** With
+  `sort-imports = false` the imports stay in the order written, each still on a line of its own, and
+  an unused one is still removed where it stands if `remove-unused-imports` is `true`. With
+  `format-doc-comments = false` a documentation comment is laid out as any other block comment or
+  line comment. Its references still count as uses of an import.
+
+The `--help` text of google-java-format 2.0.0 lists an option that turns off each of the five
+rewrites, `--aosp` for an indent of 4, `--max-line-length` for the longest line, and
+`--cleanup=false`, which turns the three removals off together. So the tool can be the reference at
+any `line-width`, at an `indent-width` of 2, and with the three removals all on or all off. With
+`--aosp` it also puts the imports in another order, in more groups with a blank line between them,
+as a run for this document showed. So at an `indent-width` of 4 it is the reference only with the
+sorting of imports turned off on both sides. It makes none of the six rewrites that the guide asks
+for, so it is the reference only with each of them that has a key turned off. At any other value,
+the style is this document's rules with the numbers changed, and properties 4 and 5 are its checks.
+
+The three removals default to `true`, because the tool makes each of them unless it is told not to.
+
+The six rewrites that the guide asks for each get a key of the same kind, `true` or `false`. The
+maintainer decided four of them, each with the default `true`, because the guide comes first and
+asks for each: `sort-module-directives`, `add-braces`, `uppercase-long-suffix` and `sort-doc-tags`.
+The keys of the other two, the special escapes in literals and one variable in a declaration, are
+left for later, and the roadmap lists both rewrites among what comes after its milestones. Neither
+of the two is built before its key is decided.
+
+**Why:** the product document lists these options and no others. One flat table of keys is easier to
+read, and to print from `ferr config`, than nested tables. The alternative of two keys for
+indentation, one for a block and one for a continuation line, is not what the product document lists
+and has no reference to test against.
+
+### How the width of an indent scales the style
+
+The guide gives two indents: +2 for a block (§4.2) and at least +4 for a continuation line (§4.5.2).
+The style writes every indent of code in those two units:
+
+- **A block indent** is `indent-width` spaces.
+- **A continuation indent** is twice `indent-width` spaces.
+- **No other number in a code rule changes** with the option. A rule that counts columns of content,
+  such as one that fills short items, keeps its number.
+- **Inside a documentation comment nothing scales.** The indents there are the guide's own for
+  Javadoc (§7.1.3), and in a Markdown comment a deeper indent would turn text into a code block.
+
+With `indent-width = 4` the indents are those of the tool's style for the Android Open Source
+Project, which it offers as a command-line option. Run with that option on an input written for this
+document, google-java-format 2.0.0 gave a block indent of 4 and a continuation indent of 8, and left
+the indents inside a documentation comment as they were. That option also changes the order of the
+imports, which `indent-width` does not, as "The options" says.
+
+**Why:** the guide ties the two indents together, and one number that sets both keeps the style
+recognizable at any width.
+
+### The unit a line's length is counted in
+
+A line's length is the number of Unicode code points in it, from its first character to the last one
+before the line ending. Indentation and comment markers count. A tab inside a comment or a literal
+counts as one. A Unicode escape counts as the characters written, not as the one it stands for.
+Display width is not used: a wide character and a combining character each count as one.
+
+The limit applies to code and to documentation comments. A line may still go over it, and the
+formatter never fails because of that. These lines go over: a package declaration or an import,
+which are never wrapped (§3.2, §3.3.2); the content of a text block (§4.8.9); a single token longer
+than the room left; a word of a documentation comment that is longer than the room left (§4.4,
+exception 1); and text that is copied as written.
+
+**Why:** section 4.4 of the guide defines the limit in these words: a character is any Unicode code
+point, whatever its display width. The count does not depend on an encoding, and Ferrocup's text is
+UTF-8, where a code point is cheap to count.
+
+The tool counts UTF-16 code units instead, so that a character outside the Basic Multilingual Plane
+counts as two. Run on lines with ten such characters in a string or in a comment, google-java-format
+2.0.0 kept a line of 90 code points and broke one of 91. A wide character and a combining mark
+inside the plane each counted as one. So the guide and the tool disagree. The maintainer decided
+that the unit is code points, and the tool's count is a listed departure. The tool also refuses a
+file in which a name holds a character outside the plane, which javac accepts.
+
+### The rewrites beyond layout
+
+Layout is the whitespace between tokens. Every other change is a rewrite, and these are all of them.
+"Safe" means that the compilation unit has the same meaning under the Java Language Specification
+before and after. A rewrite may turn a file that javac rejects into one that it accepts, such as by
+removing an import of a class that does not exist. That is not a change to what a program does.
+
+| Rewrite                                              | Turned off by                                 | What changes                                                                                                                                  |
+| ---------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sorting imports                                      | `sort-imports = false`                        | The order of the import declarations                                                                                                          |
+| Removing unused imports                              | `remove-unused-imports = false`               | Import declarations are removed                                                                                                               |
+| Reordering modifiers                                 | `reorder-modifiers = false`                   | The order of a declaration's keyword modifiers                                                                                                |
+| Reflowing long strings                               | `reflow-long-strings = false`                 | String literals are split and joined around `+`                                                                                               |
+| Formatting documentation comments                    | `format-doc-comments = false`                 | The text of a documentation comment                                                                                                           |
+| Removing a redundant semicolon                       | `remove-redundant-semicolons = false`         | A `;` token is removed                                                                                                                        |
+| Removing an annotation's empty parentheses           | `remove-empty-annotation-parentheses = false` | A `(` and a `)` token are removed                                                                                                             |
+| Removing the parentheses around one lambda parameter | `remove-lambda-parameter-parentheses = false` | A `(` and a `)` token are removed                                                                                                             |
+| Sorting a module's directives                        | `sort-module-directives = false`              | The order of a module's directives                                                                                                            |
+| Adding braces                                        | `add-braces = false`                          | A `{` and a `}` token are added                                                                                                               |
+| Writing the uppercase `L`                            | `uppercase-long-suffix = false`               | The suffix of a `long` literal                                                                                                                |
+| Sorting block tags                                   | `sort-doc-tags = false`                       | The order of a documentation comment's block tags                                                                                             |
+| Writing special escapes                              | A key not yet named                           | An escape, or a whitespace character, inside a string or character literal                                                                    |
+| Splitting declarations                               | A key not yet named                           | Declarations are added, and brackets move to the type                                                                                         |
+| Moving the content of a text block                   | Nothing                                       | The whitespace that starts each line of a text block. A closing delimiter that ends a line of content moves to a line of its own, after a `\` |
+| Writing the configured line ending                   | Nothing                                       | Line endings inside comments and text blocks                                                                                                  |
+| Re-indenting a comment                               | Nothing                                       | Whitespace at the start and end of a comment's lines                                                                                          |
+| Putting a space after `//`                           | Nothing                                       | One space inside a line comment                                                                                                               |
+
+A rewrite is made only where everything it would touch is outside every region that has formatting
+turned off. Writing the configured line ending is the one exception: it reaches into a region, as
+the maintainer decided.
+
+**No rewrite changes which declaration a documentation comment documents.** The maintainer decided
+this. javac marks a declaration as deprecated from the text of its documentation comment, so a
+comment that comes to document another declaration changes that one's class file. Where removing a
+semicolon, removing an import or sorting the imports would do that, that rewrite is left out: the
+semicolon or the import stays, or the imports keep their order. The same holds where a declaration
+would lose its comment. Compiled before and after, on JDK 8, 11, 17, 21 and 27, each of these marked
+a declaration that was not marked before:
+
+- `/** @deprecated */ ; int x;` with the semicolon removed;
+- `/** @deprecated */ import java.util.List;` before a class, with the import removed;
+- `import java.util.Map; /** @deprecated */`, then `import java.util.List;`, then a class, with the
+  two imports sorted.
+
+**A rewrite is made even where it makes the text longer or the tree deeper,** as the maintainer
+decided. Braces and the splitting of a string each add a level to the tree. A file nested close to
+the limit can then come out nested deeper than the parser reads. Ferrocup writes that result, and
+the next run reports the file as nested too deeply and leaves it as it is. One limit stands: a
+result of more bytes than a `u32` can count is not written, and the file is reported.
+
+The rewrites of program tokens were also tried against javac for this document. One file was written
+twice, before and after these rewrites: imports sorted, unused and repeated imports removed,
+modifiers reordered, strings split in seven of the positions that "Reflowing long strings" allows,
+and a text block moved to another indent. Compiled without debug information, the two gave the same
+class files, byte for byte, with javac 27.0.1.1 and, without the text block, with the javac of
+JDK 8.
+
+#### Sorting imports
+
+The import declarations are put in the order that "The file" gives below.
+
+**Why it is safe:** an import declaration is in scope over the whole compilation unit (section 6.3
+of the Java Language Specification), and neither that scope nor the shadowing rules (section 6.4.1)
+depend on the order the declarations are written in.
+
+**Except on javac 8, in one case.** This file compiled with javac 1.8.0_502 as it is written, and
+failed with its two imports in the other order, because the class `B` was then not found:
+
+```java
+package p;
+
+import q.B;
+import static p.D.In.*;
+
+public class D {
+  static class In extends B {
+    static int X = 1;
+  }
+
+  int y = X;
+}
+```
+
+The javac of JDK 11, 17, 21 and 27 took both orders. So, as the maintainer decided, the imports of a
+file read as Java 8 are not sorted when a static import names a type that the file declares, or a
+member of one. That is decided from the file alone: the name starts with the file's package and one
+of its top-level types. Unused imports are still removed. JDK 9 and 10 were not run, and neither was
+an import that reaches the fault through another file. Both are tried when the rewrite is built, and
+a failure found there is brought to the maintainer.
+
+A comment in the import section is never dropped. Run on inputs written for this document,
+google-java-format 2.0.0 did this with one:
+
+- a `//` comment after an import on its line moves with that import;
+- a `//` comment on a line of its own between two imports moves with the import above it;
+- a comment before the first import, or after the last, stays where it is;
+- a block comment after an import or between two, a comment that follows a blank line among the
+  imports, and a comment inside an import's name each make the tool refuse the file.
+
+Ferrocup refuses no file for a comment. A comment on a line of its own moves with the import below
+it, because the design document for comments has such a comment belong to what follows it. The
+maintainer decided both, and each is a listed departure.
+
+Those two decisions leave some comments open, and the maintainer decided these as well:
+
+- a comment after an import on its line moves with that import, whether it is a `//` comment or a
+  block comment. A documentation comment there that documents the declaration after the imports is
+  not such a comment: it belongs to that declaration, and stays before it;
+- a comment on a line of its own moves with the import below it even when a blank line stands
+  between the two, and that blank line is removed like any other among the imports;
+- a comment before the first import that a blank line separates from it is the one exception. It is
+  not part of the import section, and it stays where it is, so that a comment at the head of a file
+  with no package declaration is never carried down among the imports;
+- a comment inside an import's name stays between the same two tokens and moves with the import;
+- a comment on a line of its own after the last import belongs to the declaration below it, and
+  stays there.
+
+No comment stops the imports from being sorted, but for a documentation comment that would then
+document something else, as above. The comments of an import that is removed stay where they are, in
+the order they were written.
+
+#### Removing unused imports
+
+Four kinds of import declaration are removed:
+
+- **An unused one.** A single-type import or a single-static import is unused when its simple name
+  is used nowhere in the file. A use is an identifier with that name, after Unicode escapes are
+  translated, anywhere outside the import declarations, unless the identifier is the name being
+  declared by a declaration, a label, the name after `::`, or a name after a `.`. A use is also the
+  first name of a reference in a documentation comment, such as the class in a `@see`, a `@throws`
+  or a `{@link}`, and in a Markdown comment a reference link. So is each type among a reference's
+  parameter types, such as `Foo` in `{@link #m(Foo)}`, because the documentation tool needs the
+  import to find it. google-java-format 2.0.0 keeps an import that only such a type names, and one
+  that only a reference link of a Markdown comment names. It removes one named only by a plain word
+  of a comment, by `{@code}` or by `<code>`. It also removes one whose name stands only where the
+  four exceptions say: run on an input written for this document, it removed an import named only by
+  a declared name, by a label, by the name after `::` or by a name after a `.`.
+- **A repeated one.** An import declaration that is the same as an earlier one, of any kind, a
+  module import included.
+- **One of the file's own package (tool).** A single-type import of a top-level type of the package
+  the file declares.
+- **A wildcard import that adds nothing (tool).** `import java.lang.*;`, and a wildcard import of
+  the package the file declares.
+
+No other wildcard import and no module import is removed for being unused, and no import is ever
+added or widened. Writing a wildcard import out as single-type imports is safe only where it does
+not change what any name means, and that takes the files the import names. So it is left to a rule
+of the linter, as the sorting above says of wildcard imports.
+
+**Why it is safe:**
+
+- **Unused.** A single-type import only gives a meaning to its simple name (section 7.5.1), and a
+  single-static import to the simple name of its member (section 7.5.3). When that name is never
+  looked up, no name in the file changes its meaning. The four exceptions are names that are never
+  looked up in the scope of an import: a declared name, a label (section 14.7), and the names after
+  `::` and `.`, which are found in what stands to their left (sections 6.5.2 and 15.13). Counting a
+  use that is not one only keeps an import, so the count errs on that side. A reference in a
+  documentation comment is counted because the documentation tool reads imports to resolve it.
+- **Repeated.** A repeated single-type or single-static import is ignored (sections 7.5.1 and
+  7.5.3), and a repeated import on demand is redundant (section 7.5.2). So is a repeated module
+  import (section 7.5.5). The javac of JDK 25.0.1 and of 27.0.1.1 each gave the same class file with
+  and without the repeat, in six arrangements written for this document, and no warning for a
+  repeat.
+- **Own package.** The type is in scope in every compilation unit of its package, and shadows what
+  an import on demand brings in (section 6.4.1), just as the single-type import did. The removal
+  would be unsafe only if a class and a package could have the same name, so that the import named a
+  member of the class. Section 7.1 forbids that, and javac 27.0.1.1 rejected both arrangements of it
+  that were tried for this document.
+- **A wildcard that adds nothing.** Every compilation unit imports `java.lang` on demand already
+  (section 7.3), and an import on demand that names `java.lang` or the file's own package is ignored
+  (section 7.5.2). The types of the file's own package are in scope without it (section 6.3). javac
+  27.0.1.1 gave the same class file for one file with and without both imports, in a package that
+  declares classes with the names of classes of `java.lang` and of another package imported on
+  demand, with the imports in either order. From another package, a use of such a name was the same
+  error with and without `import java.lang.*;`. With a module import in the file as well, the javac
+  of JDK 25.0.1 and of 27.0.1.1 each gave the same class file with and without the wildcard import
+  of the file's own package, where that package declares a class with the name of one that the
+  module brings in.
+
+**Left out, because it cannot be shown to be safe from one file:** removing a single-type import of
+a class of `java.lang`. A package may declare a class with the name of a `java.lang` class, in
+another file, and the single-type import is what hides it. In a test for this document, with a class
+`p.String` in the package, removing `import java.lang.String;` from another file of `p` changed
+which class `String` named. The tool removes such an import. The maintainer decided that the
+formatter does nothing that changes what the program does, so Ferrocup keeps it, which is a listed
+departure.
+
+#### Reordering modifiers
+
+The keyword modifiers of a declaration are put in the order of section 4.8.7 of the guide: `public`,
+`protected`, `private`, `abstract`, `default`, `static`, `final`, `sealed`, `non-sealed`,
+`transient`, `volatile`, `synchronized`, `native`, `strictfp`. The modifiers of a `requires`
+directive are put in the order `transitive`, `static` (§4.8.7). google-java-format 2.0.0 leaves
+those two as written. The maintainer decided that Ferrocup follows the guide, which is a listed
+departure. Only keywords that stand next to each other are reordered: an annotation between two
+keywords stays where it is, and the keywords on each side of it are ordered apart (tool). A comment
+among the keywords keeps its place and the keywords change places around it, as google-java-format
+2.0.0 does: `static /* c */ public` becomes `public /* c */ static`. So a comment before the first
+keyword stays before it and no other comment gets there. That matters because javac takes
+`@deprecated` only from a comment before the first modifier, and a comment that crossed that place
+could change the class file.
+
+**Why it is safe:** the Java Language Specification gives the order of modifiers no meaning. For the
+modifiers of a class, a field, a method, a constructor, an interface and a field of an interface it
+calls one order customary and not required (sections 8.1.1, 8.3.1, 8.4.3, 8.8.3, 9.1.1 and 9.3). For
+a method of an interface, section 9.4 lists the modifiers and says nothing of their order. For
+`requires`, section 7.7.1 gives each of the two modifiers a meaning of its own, and gives their
+order none. A class file records modifiers as a set of flags (sections 4.1, 4.5 and 4.6 of the JVM
+Specification).
+
+#### Reflowing long strings
+
+A string literal that does not fit on its line is split into shorter literals joined by `+`, and
+literals joined by `+` that would fit as one are joined (tool). Where a literal is split, how the
+pieces are laid out, and which strings the tool leaves alone are all **(tool)** rules. Whatever they
+turn out to be, Ferrocup makes the rewrite only inside these limits:
+
+- **Only string literals.** A text block and a character literal are never split or joined.
+- **Only where `+` already binds, or anything may stand.** A literal is split only when it is an
+  operand of a `+` expression, or when nothing binds it more tightly than `+` would: it is a whole
+  argument, initializer, element, returned value or parenthesized expression, or an operand of an
+  operator of lower precedence than `+`. It is never split when it is the receiver of a call, a
+  field access or a method reference, the array of an array access, or the operand of a cast or of
+  an operator of higher precedence. No parentheses are added to make room for a split.
+- **Only neighbors are joined.** Two literals are joined only when they are next to each other in
+  one chain of `+` with no parenthesis between them.
+- **Never across an escape.** A split never falls inside an escape sequence or a Unicode escape. Two
+  literals are not joined when the first ends with an octal escape that the start of the second
+  would make longer (section 3.10.7). Nor are they when the first ends with a backslash character
+  and the second starts with `u`, because the join could make a Unicode escape that neither had. The
+  backslash may itself be the second half of an escape, one of its halves written as a Unicode
+  escape. javac 8, 11, 17, 21 and 27 each gave a joined string of that form another value.
+- **A join never makes a literal longer than its line.**
+
+**Why it is safe:** the value of `"a" + "b"` is the characters of the first followed by the
+characters of the second (section 15.18.1). Two literals joined by `+` are a constant expression, so
+they are also the same object as the single literal, and may stand wherever a constant is required,
+such as in an annotation or a `case` label (sections 15.29 and 3.10.5). In a chain with other
+operands, the operand before a literal has already been made into a string by the time the next
+literal is added, because `+` groups to the left and one of its operands is a string. So adding two
+pieces one after the other gives the same string as adding the whole. The limits above are what keep
+the pieces in the same chain of `+`, so that nothing else is regrouped.
+
+#### Formatting documentation comments
+
+A documentation comment is filled to the longest line and laid out as "Documentation comments"
+describes below. This changes the comment's whitespace and line breaks, and the few markers that the
+rules below name, such as the `<p>` that starts a paragraph.
+
+**Why it is safe:** comments are not tokens (sections 3.5 and 3.7), so the program cannot change
+unless the comment ends somewhere else. No rule writes `*/` inside a comment that did not have it
+there. If one did, the comment would end early, the tokens after it would differ, and the check of
+property 5 would fail.
+
+One part of a documentation comment does reach the compiler: javac marks a declaration as deprecated
+in its class file (section 4.7.15 of the JVM Specification) from the text of its documentation
+comment. Run on JDK 8, 11, 17, 21 and 23 to 27, on inputs written for this document, javac gave the
+same answers at every version:
+
+- **A line marks the declaration** when its first text, after whitespace and any run of `*`, is
+  `@deprecated` followed by whitespace or by the end of the line. The line straight after `/**`
+  counts. So does a line inside `{@code}`, where the documentation tool sees no block tag, and a
+  line inside `<pre>`.
+- **Nothing else does:** not the word in the middle of a line, not `@deprecated` with another
+  character straight after it, such as `.`, `:` or `}`, not `@Deprecated`, and not the word after a
+  `*` or a `-` that is itself set off by a space.
+- **Only a comment before the declaration's first modifier or annotation counts.** The same comment
+  after an annotation, or between two modifiers, marks nothing.
+- **A Markdown documentation comment never marks,** in any of twelve forms tried, on JDK 23 to 27.
+
+So the rule is about lines and not about block tags alone, and the formatter keeps both:
+
+- **The content is kept as the documentation comment parser reads it:** the same block tags, in the
+  same order apart from what the rewrite that sorts block tags moves, the same inline tags, the same
+  words, and every piece of code, preformatted text and table as written.
+- **No line starts with a word that would begin a block tag, or a Markdown block, unless it began
+  one before.**
+- **In a traditional comment, a line starts with `@deprecated` after formatting exactly when it did
+  before,** whatever the parser makes of that line.
+- **A comment that cannot be reflowed with those guarantees is only re-indented.**
+
+From Java 23, a run of `///` lines before a declaration is a Markdown documentation comment (JEP
+467), and the formatter fills it as one. Below Java 23 the same lines are line comments and are not
+filled. Which comment is a declaration's documentation comment is decided by the design document for
+comments. One that documents nothing is laid out in the same way. google-java-format 2.0.0 did that
+for the first of two before a method, one before a statement, one before an import and one at the
+end of a class body.
+
+#### Changes that have no option
+
+These three are made everywhere outside a region with formatting turned off. None has an option,
+because the product document lists none for them. The first reaches into a region as well, as "The
+comments that turn formatting off" says.
+
+- **The configured line ending** replaces each line terminator inside a block comment and inside a
+  text block, so that a file has one line ending. This is safe in a text block because its line
+  terminators are read as a line feed whatever they are (section 3.10.6); javac 27.0.1.1 gave the
+  same class file for one text block written with each of the three line endings. Here and between
+  tokens, the line terminators that are replaced are the ones that are written out, as the design
+  document for the lexer defines that: each holds a carriage return or a line feed as a byte of the
+  file. One that is escaped stays an escape. One that is half escape and half bytes is written out,
+  so the configured line ending replaces all of it, its escaped half included.
+- **Re-indenting.** When a block comment that spans lines moves to another column, its later lines
+  move with it (§4.8.6.1). Whitespace at the end of a comment's line is removed (tool).
+- **A space after `//`.** Where text follows `//` directly, a space is put between them (§4.6.2,
+  item 7). Which comments the tool leaves without one is a **(tool)** rule.
+
+**Why they are safe:** each changes only whitespace inside a comment, or a line terminator that the
+language reads the same way.
+
+#### Further rewrites the tool makes
+
+google-java-format 2.0.0 makes three more changes, each seen by running it on inputs written for
+this document. The maintainer decided what Ferrocup does with each:
+
+- **The content of a text block is moved to the indentation of the code around it,** as the tool
+  does, with no option. It is safe when the same leading whitespace is replaced on every line that
+  counts and on the closing delimiter's line. Section 3.10.6 of the Java Language Specification
+  takes that whitespace off as `String.stripIndent` does, and that method's documentation has the
+  lines that count, and section 4.8.9 of the guide asks for it. The lines that count are the lines
+  of content that are not blank, and the closing delimiter's line. A block is moved when every line
+  that counts starts with exactly the whitespace of the one that has the least, character for
+  character, tabs included. That whitespace is replaced as one piece, and what a deeper line has
+  after it is kept, so each line keeps its place relative to the others. The tool moved such a block
+  that was indented with tabs, and wrote spaces. A block whose lines start with different
+  whitespace, such as tabs on one line and spaces on another, is left as written, as the maintainer
+  decided. The tool moves such a block too, by the number of characters it takes off each line, so
+  leaving it is a listed departure. A block whose content starts at the left margin stays there, as
+  the tool leaves it and the guide allows.
+
+  Where the closing delimiter of a block that is moved follows content on its line, the same rewrite
+  moves it to a line of its own, and writes a `\` at the end of that content so that the string
+  gains no line terminator (section 3.10.7). Whitespace between the content and the delimiter is
+  removed first. It was not part of the string, because whitespace at the end of a line of a text
+  block is taken off (section 3.10.6, again as `String.stripIndent` does), and after a `\` it would
+  be. The tool does the same: run on content followed by three spaces and the delimiter, it removed
+  the spaces and wrote the `\`, and javac gave the same class file before and after. With the spaces
+  kept before the `\`, javac gave another.
+
+- **A `//` comment that is longer than the line is never wrapped.** The tool wraps one, whether it
+  is on a line of its own or after code, so this is a listed departure. A wrap splits a comment that
+  another tool may read as one line, and section 4.4 of the guide excepts lines that cannot be
+  wrapped.
+- **Tokens that add nothing are removed, each kind under an option of its own:** a semicolon that is
+  an empty declaration or statement, the empty parentheses of an annotation, and the parentheses
+  around a lambda's single parameter. These are rewrites of the formatter, like the five above. The
+  keys are `remove-redundant-semicolons`, `remove-empty-annotation-parentheses` and
+  `remove-lambda-parameter-parentheses`.
+
+Each of the three removals is made only where it cannot change the program, and the exact places are
+written here, each with its test, before the rewrite is built. What the tool did, on inputs written
+for this document, is the start of that list:
+
+- **A semicolon.** It removed one after an import, a member, a statement, the body of a method or of
+  a class, and at the top level of a file, and a second one after an enum's constants. It kept the
+  one that ends an enum's constants, one after a trailing comma there, the empty parts of a `for`,
+  and the empty statement that is the body of an `if` or a `while`.
+- **An annotation's parentheses.** It removed `()`, with or without a space inside. It kept
+  parentheses with a comment inside, and `({})`.
+- **A lambda's parentheses.** It removed them around one bare name. It kept them when the parameter
+  has a type, `var` or a modifier, and when a comment lies inside.
+
+Four limits hold whatever the tool does. An empty statement that is the whole body of an `if`, a
+loop or a label is never removed (section 14.6 of the Java Language Specification). An empty
+statement that is the only statement of its `switch` group is never removed, as the maintainer
+decided: without the `;`, javac 21 and 27 refuse `case String s: ; default:` as a fall-through from
+a pattern. A semicolon stays where removing it would change what a documentation comment documents.
+The parentheses of a lambda stay when its parameter has a type or a modifier (section 15.27.1).
+
+**Why options:** each removes a token of the program, so a project must be able to keep its tokens
+as written. The five rewrites above each have an option for the same reason.
+
+#### Rewrites the guide asks for
+
+The maintainer decided that six rules of the guide, which the tool applies to no file, are rewrites
+of the formatter. Each cannot change the program and is decided from the tree of one file. Each has
+an option of its own, is made nowhere inside a region with formatting turned off, and is a listed
+departure. One file was written before and after all six, in a test for this document, and javac 17
+and javac 27 each wrote the same class file for both, apart from the two cases below that the
+rewrites leave alone.
+
+- **Special escapes in literals (§2.3.1, §2.3.2).** In a string literal or a character literal, an
+  octal escape or a Unicode escape that stands for a character with a special escape is written as
+  that escape, and a whitespace character other than a space that is written as itself is written as
+  its escape. The rule is about the characters of the literal's value. A Unicode escape is
+  translated before the literal is read (section 3.3 of the Java Language Specification), so one
+  that gives a backslash starts an escape sequence, and one that gives the literal's own quote ends
+  the literal. Neither is a character of the value, and neither is changed, nor is any part of an
+  escape sequence. A space is left alone however it is written, and `\s` is never written. Within
+  those limits the literal has the same value (section 3.10.7). A text block is never changed: an
+  escape there is read after the block's indentation is taken off, so a tab written as `\t` gives
+  another string, as javac showed.
+- **The order of a module's directives (§3.5.1).** The directives are put in the guide's order:
+  `requires`, `exports`, `opens`, `uses`, `provides`. Those of one kind keep the order they were
+  written in, and a comment moves with the directive it belongs to. Section 7.7 gives the order of
+  directives no meaning.
+- **Braces (§4.1.1).** The body of an `if`, an `else`, a `for`, a `do` or a `while` that is not a
+  block is put in braces. An `else` followed directly by `if` stays as it is, and an empty statement
+  that is a body becomes `{}`. The braces follow the tree, so an `else` stays with the `if` it
+  belonged to (section 14.5), and a block that holds one statement completes as that statement does
+  (section 14.2), so a pattern variable keeps its scope (section 6.3.2).
+- **One variable in a declaration, and no C-style arrays (§4.8.2.1, §4.8.3.2).** A declaration of a
+  field or of a local variable that declares several variables becomes one declaration for each, in
+  order, with the modifiers, the annotations and the type written again. Brackets after the name of
+  a variable or of a parameter, or after a method's parameters, are moved to the type (sections 8.3,
+  10.2 and 14.4). Three declarations are left as written. The header of a `for`, which the guide
+  excepts. One with a documentation comment, because javac marks every variable of it as deprecated
+  from that one comment, and after a split marked the first alone. And one with a comment among its
+  variables, or an annotation on a dimension.
+- **The uppercase `L` (§4.8.8).** The suffix `l` of a `long` literal is written `L` (section
+  3.10.1).
+- **The order of block tags (§7.1.3).** The tags `@param`, `@return`, `@throws` and `@deprecated` of
+  a documentation comment are put in that order, among the places those four kinds held. Tags of one
+  kind keep their order, and any other tag keeps its place. `@exception` is sorted as `@throws`,
+  because the two are one kind to the documentation tool. Each `@deprecated` still starts a line, so
+  the mark javac reads is kept. It is made only in a comment that the formatter reflows.
+
+The exact places each of the six is made are written here, each with its test, before it is built.
+
+**Why options:** each adds, moves or rewrites tokens that the reference tool leaves alone, so a
+project that wants the tool's own output must be able to turn each off.
+
+### The comments that turn formatting off
+
+Two comments mark a region that the formatter copies:
+
+```java
+// @formatter:off
+int[][] grid = {
+  {1, 0, 0},
+  {0, 1, 0},
+};
+// @formatter:on
+```
+
+- **A marker is a comment whose content is exactly `@formatter:off` or `@formatter:on`,** once the
+  comment's delimiters and the whitespace around the content are taken away. It may be a `//`
+  comment or a `/* */` comment on one line. A documentation comment is never a marker, and neither
+  is a comment that has any other text.
+- **A region runs from the start of an `off` marker to the end of the next `on` marker,** or to the
+  end of the file when there is none. An `on` marker outside a region and an `off` marker inside one
+  do nothing. An `off` marker before the package declaration turns formatting off for the whole
+  file.
+- **A region is copied as written,** byte for byte, with one exception that the maintainer decided:
+  its line endings become the configured one, like every other line ending in the file, so that a
+  file has one line ending. A region that runs to the end of the file ends the file as written.
+- **A region need not follow the structure of the code.** It may start in one method and end in the
+  next. Tokens outside the region are laid out by the usual rules, and the `off` marker itself is
+  placed as any comment is.
+- **No rewrite reaches into a region.** A declaration's modifiers are not reordered, a chain of
+  strings is not reflowed and a documentation comment is not formatted unless all of it is outside
+  every region. A region or a marker inside the import section leaves the whole section as written:
+  nothing is sorted and nothing is removed.
+- **A use of an import inside a region still counts as a use.**
+- **A marker is never changed.** No space is added after its `//`.
+- **The text of each marker can be set.** The maintainer decided that a project can name its own
+  markers in the `formatter` table. `@formatter:off` and `@formatter:on` are the defaults. The keys
+  are `off-marker` and `on-marker`, each a string. A comment is then a marker when its content is
+  exactly that string, by the same rule as above. A value is refused, as an error of the
+  configuration, when it is empty, starts or ends with whitespace, holds a line terminator or `*/`,
+  or is the same as the other marker's.
+
+**Why:** the two markers are the ones that the formatters of Eclipse and of IntelliJ IDEA read, so
+code that already carries them keeps its meaning. Eclipse's published documentation of its
+formatter's options gives `@formatter:off` and `@formatter:on` as the default tags, and has their
+use on by default. IntelliJ IDEA's help gives the same two as the predefined markers of a setting,
+and tells its reader to turn that setting on. It does not say whether the setting is on at first.
+One thing differs: Eclipse's documentation says that it finds a tag anywhere inside a comment, and
+Ferrocup asks for a comment that holds nothing else. So a marker that shares its comment with other
+text turns nothing off in Ferrocup. The match is exact so that prose that mentions a marker cannot
+turn formatting off, and so that the rule fits in one sentence of the user guide. A rewrite that
+reached into a region, or that sorted imports across a marker, could carry code out of the region or
+put an `on` above its `off`. Copying a region keeps properties 4 and 5 without further rules.
+
+Ferrocup has no marker of its own: a project that wants another comment sets one. The tool reads no
+such comment: run on a marked region for this document, google-java-format 2.0.0 formatted the code
+between the markers. So a region is a listed departure, and a file with a marker is left out of the
+comparison with the tool on the corpus.
+
+### The layout rules, by area
+
+These rules hold at the default options. Where a rule says +1 indent it means a block indent, and
+where it says a continuation it means a continuation indent, as decided above. One rule holds
+everywhere and needs no reference: two tokens are never written so that they read as one token or as
+other tokens, so `- -a` keeps its space.
+
+The **(tool)** rules are the ones known to be needed so far, and only those that "What was
+consulted" names are confirmed. The list is not complete: where the guide leaves a choice that no
+rule here covers, the tool is run, and the rule is written here in the change that builds it.
+
+#### The file
+
+- The parts of a file come in the order written: comments before the package declaration, the
+  package declaration, the imports, the type declarations. Exactly one blank line separates each
+  part that is present (§3).
+- The package declaration is on one line and is never wrapped (§3.2). Each import is on one line and
+  is never wrapped (§3.3.2).
+- All static imports form one group and all other imports a second, with one blank line between the
+  two groups and no other blank line among the imports (§3.3.3).
+- Within a group, imports are in ASCII order of the imported names, dots included, and not of the
+  lines (§3.3.3). How a name with a character outside ASCII is ordered is a **(tool)** rule, since
+  the guide allows only ASCII in a name (§5.1).
+- Module imports form a group of their own, between the two (tool). The guide gives them no place,
+  because it does not use them (§3.3.1.1).
+- The file ends with one line ending, and has no blank line at its start or its end (tool).
+- Two top-level declarations have one blank line between them (tool).
+
+#### Comments
+
+- A comment stays beside the code it was written beside. The design document for comments says which
+  token a comment belongs to, and layout never carries a comment past a token.
+- A comment is indented with the code around it (§4.2, §4.8.6.1).
+- In a block comment that spans lines, later lines that start with `*` have their stars lined up
+  under the first star (§4.8.6.1). When some later line has no star, the later lines keep their
+  indentation relative to each other (tool).
+- A `//` comment after code on its line has one space before it (§4.6.2, item 6).
+- The line breaks before and after a comment are those of the input, with at most one blank line
+  (tool). The guide allows a comment before any line break (§4.8.6).
+- A comment at the end of a line counts toward the length of the line (tool).
+
+#### Type declarations
+
+- The `{` of a body ends the last line of its header after one space. Each member starts a line at
+  +1 indent, and the `}` is on a line of its own (§4.1.2, §4.2). An empty body is `{}` (§4.1.3).
+- A header that does not fit breaks before `extends`, `implements` or `permits`, each clause moving
+  to a line of its own at a continuation only when it does not fit where it is. A clause whose types
+  do not fit puts them one to a line at a further continuation (tool).
+- One blank line stands between two members (§4.6.1). Between two fields with nothing else between
+  them, a blank line is kept if the input has one and not added if it has none (§4.6.1, exception).
+- More than one blank line becomes one (tool). The guide permits more and asks for none (§4.6.1).
+- A blank line after the `{` of a class body is kept, and one before its `}` is removed (tool). The
+  guide leaves both open (§4.6.1).
+- Each enum constant is on a line of its own, and blank lines between constants are kept (tool). The
+  guide leaves the line break after a constant's comma open (§4.8.1). An enum is never laid out as
+  an array initializer, which the guide permits and does not require (§4.8.1).
+- A record's components break as a method's parameters do (tool).
+- The value after `default` in an annotation type breaks as a variable's value does (tool).
+
+#### Members
+
+- A field or variable is its modifiers, its type, its name and its value, each after one space
+  (§4.6.2, item 8). When it does not fit, the line breaks after the `=` (§4.5.1, item 2), and the
+  value is at a continuation (§4.5.2).
+- An array initializer as the value keeps its `{` on the line of the `=` (tool; §4.8.3.1 permits
+  it).
+- A declaration with several variables keeps them, unless the rewrite that splits declarations is
+  on. When they do not fit they go one to a line at a continuation (tool).
+- A method's or constructor's name stays attached to its `(` (§4.5.1, item 3), and a comma stays
+  attached to what is before it (§4.5.1, item 4).
+- Parameters are all on the line of the name if they fit. Otherwise they are all on the next line at
+  a continuation if they fit there. Otherwise there is one to a line at a continuation (tool).
+- `throws` stays on the line of the `)` if it fits, and otherwise starts the next line at a
+  continuation (tool).
+- A return type and name that do not fit on one line break between the two (tool).
+- An empty body is `{}` (§4.1.3).
+
+#### Annotations and modifiers
+
+- Each annotation of a class, a package, a module, a method or a constructor is on a line of its
+  own, at the indentation of the declaration (§4.8.5.2, §4.8.5.3). The guide lets a single
+  annotation without arguments share a method's first line. The formatter does not use that (tool).
+- A field's annotations share the field's line when none has arguments and the field fits (tool;
+  §4.8.5.4 permits it). Otherwise each is on a line of its own (tool).
+- The annotations of a parameter and of a local variable follow what the tool does, since the guide
+  has no rule for them (§4.8.5.5): on the line for a parameter, and on lines of their own for a
+  local variable with two or more annotations or one with arguments (tool).
+- An annotation after a keyword modifier stays on the modifier's line (tool).
+- The formatter cannot know which annotations apply to a type (§4.8.5.1), because that is written in
+  the annotation's own declaration. It never moves an annotation among the modifiers. The tool is
+  expected to keep a few well-known annotations on the line of the type, going by the package they
+  are imported from (tool).
+- No space stands between an annotation's name and its `(`, nor before the `{` of an array in its
+  arguments (§4.6.2, item 3). Arguments that do not fit go one to a line at a continuation (tool).
+- One space stands between a type annotation and the `[]` or `...` after it (§4.6.2, item 10).
+- Modifiers are separated by one space, in the order that "Reordering modifiers" gives.
+
+#### Types and lists
+
+- No space stands inside `<` and `>` or before `<`, and one stands after each comma (§4.6.2, item
+  5). The `&` between bounds has a space on both sides, and a break comes before it (§4.5.1, item 1;
+  §4.6.2, item 4).
+- A list in brackets that does not fit breaks after its opening bracket. Its items go on one line at
+  a continuation if they fit there, and otherwise one to a line. The closing bracket follows the
+  last item (tool). This is the shape of type parameters, type arguments, parameters and arguments.
+- A list whose items are all short is filled instead: as many to a line as fit (tool).
+- A qualified name that does not fit breaks before a `.` (§4.5.1, item 1). Where, when there are
+  several, is a **(tool)** rule.
+- `[]` stays where the input has it, after the type or after the name, unless the rewrite that
+  splits declarations moves it to the type.
+- The types after `throws`, and the types of a `catch` joined by `|`, go one to a line when they do
+  not fit, the `|` starting its line (§4.5.1, item 1; tool).
+
+#### Blocks and local variables
+
+- A block's `{` ends the line of what it belongs to, after one space. Its statements start lines at
+  +1 indent, and its `}` is on a line of its own (§4.1.2, §4.2, §4.6.2, item 3).
+- Each statement is on a line of its own (§4.3).
+- An empty block is `{}`, except in a statement with several blocks, an `if` with an `else` or a
+  `try` with a `catch` or a `finally`, where the `{` and the `}` are on two lines (§4.1.3). Which
+  other empty blocks the tool writes on two lines is a **(tool)** rule.
+- A block that is a statement of its own has its `{` on a new line (§4.1.2, exception).
+- Blank lines between statements are kept, at most one (§4.6.1; tool). A blank line before a `}` is
+  removed, and whether one after a `{` is kept depends on the block (tool).
+- A local variable is laid out as a field is.
+
+#### Control flow
+
+- One space stands between a keyword and the `(` after it (§4.6.2, item 1), between a `}` and the
+  `else`, `catch`, `finally` or `while` after it on its line (§4.6.2, item 2), and before a `{`
+  (§4.6.2, item 3).
+- `else`, `catch`, `finally` and a `do` statement's `while` follow their `}` on its line (§4.1.2).
+- Braces are added only by the rewrite that adds them. With `add-braces = false`, a body without
+  braces follows its header on the same line if it fits, and otherwise starts the next line at +1
+  indent (tool).
+- A `for` header that does not fit breaks after each `;`, all together, with the later parts at a
+  continuation (tool). An enhanced `for` breaks after its `:` (§4.5.1, item 2), which has a space on
+  both sides (§4.6.2, item 4).
+- A label is on a line of its own, with its statement on the next line at the same indentation
+  (tool).
+- `return`, `throw` and `yield` are followed by their expression after one space, and break only
+  inside it. An `assert` breaks before its `:` (tool).
+
+#### Switch and try
+
+- The content of a switch block is at +1 indent, and each label starts at that indent (§4.8.4.1).
+- In a switch with colons, a line break follows the colon of each label, and the statements of a
+  group are at a further +1 indent (§4.8.4.1).
+- In a switch with arrows, a rule is on one line if it fits. An expression that does not fit starts
+  the next line at a continuation, right after the arrow, and no other break stands next to the
+  arrow (§4.5.1, item 5; §4.8.4.1). A `throw` is treated as an expression is (tool). A block after
+  the arrow has its lines at +1 indent from the label (§4.8.4.1).
+- A switch expression is laid out as a switch statement (§4.8.4.4).
+- A label that does not fit breaks after each comma. Its later lines and its guard are at a
+  continuation indent (§4.5.2).
+- One resource of a `try` stays on its line, and two or more go one to a line at a continuation
+  (tool).
+
+#### Operators
+
+- A binary operator, an assignment operator, and the `?` and `:` of a conditional have one space on
+  each side (§4.6.2, item 4). A unary operator has none between it and its operand (tool).
+- A line breaks before an operator that is not an assignment, and after one that is (§4.5.1, items 1
+  and 2). The break at the higher level of the syntax is taken first (§4.5.1), and each line after
+  the first is at a continuation from the line the expression starts on (§4.5.2).
+- A run of operators of one precedence stays on one line or breaks before every operator in it, all
+  together (tool). A conditional that breaks puts its `?` and its `:` each at the start of a line
+  (§4.5.1, item 1; tool).
+- A cast has one space after its `)` (§4.6.2, item 5), and `instanceof` breaks before the keyword
+  (§4.5.1, item 1).
+- Grouping parentheses are never added and never removed (§4.7).
+
+#### Calls and chains
+
+- A method's name stays attached to its `(` (§4.5.1, item 3). Arguments are laid out as the lists
+  under "Types and lists" are (tool).
+- No space stands around a `.` or a `::` (§4.6.2, item 4), and a break comes before either (§4.5.1,
+  item 1).
+- A chain of calls that does not fit breaks before every `.` after its first part, all together, at
+  a continuation (tool). What the first part is depends on the shape of the chain: a short name, a
+  type's name, or the calls up to a `stream()` (tool). The formatter tells a type's name from
+  another name by its letters alone.
+- An object creation is laid out as a call, and the body of an anonymous class as a class body,
+  indented from the line the expression starts on (§4.1.2).
+
+#### Lambdas, method references, arrays and patterns
+
+- A lambda's arrow has one space on each side (§4.6.2, item 4). No break stands next to the arrow,
+  except right after it when the body is one expression without braces (§4.5.1, item 5).
+- A lambda's block starts on the arrow's line and is laid out as any block (§4.1.2).
+- A lambda that is a call's only argument stays on the call's line when its start fits there (tool).
+- An array initializer that fits is on one line, with no space inside its braces (tool; §4.6.2, item
+  9 leaves the space open). One that does not fit is laid out as a block, with its elements at +1
+  indent (§4.8.3.1), filled when they are all short and otherwise one to a line (tool). Elements
+  that the input wrote in rows of equal length keep their rows (tool).
+- The opening `"""` of a text block starts a line (§4.8.9). Its content is moved to the indentation
+  of the code (tool). The closing delimiter is on a line of its own at the same indentation
+  (§4.8.9). Where it ended the last line of content, a `\` is written at the end of that line, after
+  the whitespace there is removed, so that the string gains no line terminator (tool; section 3.10.7
+  of the Java Language Specification). "Further rewrites the tool makes" says which blocks are moved
+  and why this is safe.
+- A record pattern's parts are laid out as arguments are (tool).
+- No literal is changed, except by a rewrite that "The rewrites beyond layout" lists.
+
+#### Documentation comments
+
+These rules apply when `format-doc-comments` is `true`. A traditional comment is one written between
+`/**` and `*/`.
+
+- A traditional comment is written as `/**` on a line, then one line for each line of text, each
+  starting with a star under the first star and one space, then `*/` on a line. A comment whose
+  whole text fits on one line with its markers, and that has no block tag, is written on one line
+  (§7.1.1; tool, for choosing the short form whenever it is allowed).
+- Text is filled: its lines are joined and broken again where the next word does not fit (tool). A
+  word is never split.
+- In a traditional comment, one line that holds only the star stands between two paragraphs and
+  before the first block tag. Each paragraph but the first has `<p>` right before its first word. No
+  `<p>` stands before another block element, such as a list or a table (§7.1.2).
+- A block tag's later lines are at +4 from its `@` in a traditional comment, and at exactly +2 in a
+  Markdown comment (§7.1.3).
+- In a Markdown comment each line starts with `///` and one space, a line that holds only `///`
+  stands between two paragraphs, and no `<p>` is added (§7.1.1, §7.1.2).
+- Block tags keep their order, unless the rewrite that sorts them is on. A tag with no description
+  is kept, though §7.1.3 asks for none.
+- Preformatted text, code, tables and snippets are copied as written. So is the text of an inline
+  tag that the JDK of the file's version does not know, as the maintainer decided. In a file read as
+  Java 17, `{@snippet}` is such a tag, and a reflow must not join the lines of its body. Lists,
+  headings and block quotes have layouts of their own (tool).
+
+#### Modules
+
+- Each annotation of a module is on a line of its own (§4.8.5.2).
+- Each directive is on a line of its own. Directives keep their order, unless the rewrite that sorts
+  them is on. One blank line stands between two directives of different kinds, and none between two
+  of the same kind (§3.5.1; tool, for input that is not in the guide's order).
+- The names after `to` and after `with` go one to a line at a continuation (tool).
+
+### Departures from google-java-format
+
+The table lists the departures that are decided. Each follows from a decision of the product
+document or of the maintainer that "Already decided" records, and the tool's side of each was seen
+in a run for this document. A further departure is found by running the tool, proposed to the
+maintainer, and added to the table when it is approved.
+
+| Name                     | Input                                                                                                                                       | google-java-format 2.0.0 gives                                                     | Ferrocup gives                                                | Reason                                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `line-ending`            | A file whose line ending is not the configured one                                                                                          | The line ending the file has, and in a file with two kinds, the one it finds first | The configured line ending                                    | The product document decides it                                                                                                   |
+| `region`                 | Code between the two markers                                                                                                                | The code formatted like any other                                                  | The code as written, with the configured line ending          | The product document decides it                                                                                                   |
+| `line-unit`              | A line with a character outside the Basic Multilingual Plane                                                                                | A break where the count of UTF-16 code units passes the limit                      | A break where the count of Unicode code points passes it      | The guide and the tool disagree, and the maintainer decided for the guide                                                         |
+| `long-line-comment`      | A `//` comment that is longer than the line                                                                                                 | The comment wrapped                                                                | The comment as written                                        | The maintainer decided                                                                                                            |
+| `requires-modifiers`     | `requires static transitive`                                                                                                                | The two modifiers as written                                                       | `requires transitive static`, while `reorder-modifiers` is on | The maintainer decided to follow the guide                                                                                        |
+| `import-comment-below`   | A `//` comment on a line of its own between two imports                                                                                     | The comment moved with the import above it                                         | The comment moved with the import below it                    | The maintainer decided                                                                                                            |
+| `import-comment-refused` | A block comment after an import or between two, a comment that follows a blank line among the imports, or a comment inside an import's name | The file refused                                                                   | The file formatted                                            | The tool refuses a file that Ferrocup must format, and the maintainer decided                                                     |
+| `switch-label`           | The label of a switch with colons that does not fit on its line                                                                             | Its later lines and its guard at the label's own indentation                       | Its later lines and its guard at a continuation indent        | The maintainer decided to follow the guide                                                                                        |
+| `guide-rewrites`         | Code that one of the six rewrites that the guide asks for changes                                                                           | The code laid out as written                                                       | The rewrite made, while its option is on                      | The maintainer decided to follow the guide                                                                                        |
+| `text-block-whitespace`  | A text block whose lines start with different whitespace                                                                                    | The content moved                                                                  | The block as written                                          | The maintainer decided                                                                                                            |
+| `java-lang-import`       | A single-type import of a class of `java.lang` whose name the file uses                                                                     | The import removed                                                                 | The import kept                                               | Removing it can change which class the name means, and the maintainer decided that the formatter changes nothing the program does |
+| `doc-comment-owner`      | A documentation comment that would document something else once a semicolon or an import is removed, or the imports are sorted              | The rewrite made, or the file refused                                              | The rewrite left out                                          | It would change what the program's class files say, and the maintainer decided                                                    |
+| `java-8-static-import`   | At Java 8, a static import that names a type the file declares, not in the style's order                                                    | The imports sorted                                                                 | The imports in the order written                              | javac 8 can refuse the sorted file, and the maintainer decided                                                                    |
+| `switch-empty-statement` | An empty statement that is the only statement of a `switch` group                                                                           | The `;` removed                                                                    | The `;` kept                                                  | Without it, code with a pattern label does not compile, and the maintainer decided                                                |
+
+- **A departure has one of five reasons:** following the tool would break property 4; following it
+  would break property 5 or change what the documentation tool shows; the tool refuses a file that
+  Ferrocup must format; the product document decides otherwise; or the maintainer decides otherwise,
+  whether or not the guide and the tool disagree.
+- **A departure is shown by cases.** Each row has at least one case, small enough to read. A row
+  that covers several rules, as `guide-rewrites` does, has one for each.
+- **Each case records both outputs,** or the tool's refusal where it gives no output. The comparison
+  with the tool checks that the tool still gives its side, so a departure that a later version of
+  the tool no longer makes is seen when the pin moves.
+- **Each row has a name.** The check of the departures, in the design document for the formatter,
+  ties each case to a row by it.
+
+**Why:** the roadmap closes milestone 4 only when every remaining difference from the tool is a
+listed departure, so the list must be exact, and each entry must be something a check can run.
+
+These are further places where a departure is proposed or expected. None is decided. Each says what
+a run of google-java-format 2.0.0 has shown so far, and the rest is checked against the tool before
+the departure is proposed:
+
+- **Documentation comments whose formatted form the tool is expected to change again on a second
+  run,** or whose content it is expected to change, such as the indentation inside preformatted
+  text.
+- **A documentation comment that Ferrocup only re-indents,** because it cannot be reflowed with the
+  guarantees that "Formatting documentation comments" gives. The tool is expected to reflow some of
+  them. One case is not such a difference: run on a paragraph with `@deprecated` in the middle of a
+  line, at fourteen lengths of that line, the tool never started a line with the word.
+- **`///` comments below Java 23.** The tool does not know the file's Java version. Ferrocup reads
+  them as line comments there.
+- **Other code that an older Java version reads differently.** The tool reads every file as the
+  newest Java does. Run on inputs written for this document, it refused a file that uses a variable
+  named `_`, and one that declares a class named `var`, `record`, `sealed` or `permits`, and it
+  wrote the call `yield(1);` as a `yield` statement, `yield (1);`. Ferrocup reads each as the file's
+  Java version does.
+- **A name with a character outside the Basic Multilingual Plane.** The tool refuses the file.
+- **A range.** Given a range of lines, the tool still sorts the imports of the whole file and
+  removes the unused ones. Ferrocup changes the imports only when the range touches one.
+- **Very deep expressions.** If each level of a long chain of conditionals or casts is indented from
+  the one before, the output grows with the square of the input. A cap on that indentation would be
+  a departure, and belongs to the design document for the formatter.
+
+## How it is checked
+
+The style carries properties 4, 5 and 6 of
+[the architecture document](../architecture.md#how-correctness-is-shown). The checks themselves are
+designed in the design document for the formatter. What the style asks of them is this.
+
+- **Property 4, a default test and a fuzz target.** Every test input is formatted twice, at the
+  default options and at other values of each option, narrow values of `line-width` among them. A
+  rule whose output changes on a second run is wrong, whatever the tool does.
+- **Property 5, a default test and a fuzz target.** The check accepts a difference between the two
+  trees only when it is one of the rewrites listed above, and only when that rewrite's option is on:
+  - the imports are the same set, apart from removed ones, and the check works out for itself that
+    each removed import was unused, repeated, of the file's own package or a wildcard that adds
+    nothing;
+  - a declaration's keyword modifiers are the same set;
+  - a chain of `+` gives the same string values in the same order, with neighboring literals read as
+    one value;
+  - a documentation comment has the same content as its parser reads it, and any other comment the
+    same text apart from the whitespace changes listed;
+  - a traditional documentation comment has as many lines that start with `@deprecated`, by the rule
+    of lines that "Formatting documentation comments" gives, as it had before;
+  - a text block has the same value;
+  - a `;`, an annotation's empty parentheses, or the parentheses around one lambda parameter is gone
+    only where this document lets it go;
+  - a string literal, a character literal and a `long` literal have the same value;
+  - a module has the same directives, and a documentation comment the same block tags;
+  - braces are new only around the one statement that was a body, and a declaration is split, or its
+    brackets moved, only where this document lets it.
+- **Property 6.** No rule reads anything but the file, its Java version and the options, so the
+  style adds nothing to check beyond the tests the design document for the engine describes.
+- **The comparison with google-java-format 2.0.0, a check that is asked for.** It needs a JVM and
+  the fetched tool. Every rule, from the guide or from the tool, has an input written for it, and
+  Ferrocup's output on that input is compared with the tool's. An option is compared only at values
+  the tool can be run with. A difference between the guide and the tool's output stops the work, as
+  decided above.
+- **A check of each rewrite against javac, a check that is asked for.** For each rewrite of program
+  tokens, a set of self-contained inputs is compiled before and after formatting, without debug
+  information, and the class files are compared byte for byte. Each input is compiled by the JDK of
+  each compared version at which it is valid, each as itself, as the architecture document asks of a
+  check that runs a JDK. The reflow of documentation comments and the sorting of block tags are
+  compared in the same way, on declarations whose comments have `@deprecated` in them, because that
+  mark is in the class file. It is the test that was run by hand for this document. Whether it holds
+  for every input is not known: where a rewrite is safe and the class files still differ, the case
+  is written down.
+
+## What was consulted
+
+- [The product document](../product.md), [the architecture document](../architecture.md),
+  [the roadmap](../roadmap.md) and [the provenance rules](../agents/provenance.md).
+- The Google Java Style Guide, file `javaguide.md`, at commit
+  `c0dac57f2c52b7ddd228d5ffdf4040436f4d8880`: all of it, cited above by section.
+- The Java Language Specification, sections 3.3, 3.5, 3.7, 3.10.1, 3.10.5 to 3.10.7, 6.3, 6.3.2,
+  6.4.1, 6.5.2, 7.1, 7.3, 7.5.1 to 7.5.5, 7.7, 7.7.1, 8.1.1, 8.3, 8.3.1, 8.4.3, 8.8.3, 9.1.1, 9.3,
+  9.4, 10.2, 14.2, 14.4 to 14.7, 15.13, 15.18.1, 15.27.1 and 15.29, and the JVM Specification,
+  sections 4.1, 4.4.7, 4.5, 4.6 and 4.7.15. Each was read in the Java SE 25 edition, by its title
+  and by the sentence this document leans on. One citation was wrong and is corrected: the order of
+  the modifiers of an interface's field is in section 9.3, and section 9.4 has none for a method.
+- The documentation of `String.stripIndent` in the Java SE 25 API, which section 3.10.6 points to,
+  for the lines that count and for the whitespace taken off the end of a line.
+- The published API documentation of Eclipse JDT for the options of its formatter, for the two
+  default tags and for the option that turns them on, and IntelliJ IDEA's help pages on reformatting
+  code and on the code style settings, for its two markers and the setting that turns them on. No
+  source of either was read, and neither formatter was run.
+- javac 25.0.1 (Corretto) and 27.0.1.1 (Temurin), run on inputs written for this document: a
+  repeated module import in six arrangements, and a wildcard import of the file's own package beside
+  a module import, each with the class files compared.
+- JEP 467, for the Java version from which `///` is a documentation comment.
+- javac 27.0.1.1 (Temurin), and the javac of Corretto 8.502.07.1, run on inputs written for this
+  document: the comparison of class files before and after each rewrite, the `java.lang` import, the
+  class and package of one name, and the three line endings in a text block. javac 27.0.1.1 was also
+  run on one file with and without the two wildcard imports that add nothing, and on seven text
+  blocks before and after google-java-format 2.0.0 moved them, with the class files compared.
+- javac of Corretto 8.502.07.1, 17.0.17, 21.0.11, 25.0.1 and 26.0.1 and of Temurin 11.0.32, 23.0.2,
+  24.0.2 and 27.0.1.1, run on 40 forms of a comment with `@deprecated`, written for this document.
+  Which declarations each marked was read from its class files.
+- javac of Corretto 17.0.17 and of Temurin 27.0.1.1, run on one file written before and after the
+  six rewrites that the guide asks for, with the two class files compared.
+- google-java-format 2.0.0, as the jar with its dependencies from its release, whose SHA-256 was
+  checked against the one its release page lists. It was run on Temurin 27.0.1.1, on inputs written
+  for this document, and needs Java 21 or later to run. Its `--help` text gave the options. The runs
+  cover the three removals, the unit of a line, comments among imports and among modifiers, the
+  references of documentation comments, the rules it leaves alone, text blocks, long comments, the
+  markers, a module's directives, annotations on fields, the wider indent, ranges of lines, the
+  three line endings, a long switch label and wildcard imports. Later runs cover text blocks whose
+  lines start with different whitespace and whose closing delimiter follows content, the order of
+  imports with `--aosp`, imports named only where the four exceptions say, code that an older Java
+  version reads differently, and a line that could start with `@deprecated`. The other **(tool)**
+  rules are not confirmed.
+
+## Open questions
+
+| Question                                                                                            | Decided in                                                                                  | Recommendation                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What are the exact places each of the three removals of a token is made, and left alone?            | Milestone 4, Formatter                                                                      | Write them under "Further rewrites the tool makes", each with its test, before the rewrite is built. What the tool did is the start of the list and not its end              |
+| What are the exact places each of the six rewrites that the guide asks for is made, and left alone? | Milestone 4, Formatter, for the four that have a key. For the other two, when each is built | Write them under "Rewrites the guide asks for", each with its test and its comparison of class files, before the rewrite is built. The limits known so far are there already |

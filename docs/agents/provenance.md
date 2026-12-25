@@ -60,6 +60,10 @@ that.
   grammar text.
 - **Observable behavior:** run an upstream tool and study what it produces. "What does javac report
   for this input?" is answered by running javac, and the answer becomes a test.
+- **The declarations of a JDK's classes, as `javap` prints them:** the names and signatures of
+  classes and their members. That includes classes a JDK does not export, so that a check can call
+  them when it runs the JDK. Never `javap -c`, or any other output that shows the code of a method,
+  and never the source.
 - **Names and concepts:** rule names, option names and general ideas. What Ferrocup says about them
   is written in your own words, and may link to the upstream documentation it relates to.
 - **Output of upstream tools on Ferrocup's own inputs.** Expected output made by running an upstream

@@ -1,0 +1,400 @@
+# Design: the command-line frame
+
+This document covers the frame of `ferr`, in the crate `ferrocup_cli`: how arguments are read,
+`--help` and `--version`, the exit codes when no command runs, the one layer all output goes
+through, and the report when Ferrocup itself fails.
+[Milestone 1 of the roadmap](../roadmap.md#1-groundwork) builds it. Each command has a design
+document of its own, and this one says only what the frame gives a command. Where it disagrees with
+[the product document](../product.md) or [the architecture document](../architecture.md), they are
+right and this one changes.
+
+## What it is for
+
+The frame is everything `ferr` does that is the same for every command. A command is then only its
+own arguments and its own work, and cannot print, exit or fail in a way of its own.
+
+The command line is the first thing a person or a script depends on. Once Ferrocup is released, its
+options, the line `--version` prints, its exit codes and the shape of what it prints are relied on,
+and a change to any of them can break a script. So the frame starts strict: something refused now
+can be allowed later without breaking anyone, and the reverse is not true.
+
+## Already decided
+
+| Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Recorded in                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ferrocup is one native binary, `ferr`. It runs without a JVM and never uses the network                                                                                                                                                                                                                                                                                                                                                                             | [The product document](../product.md#what-it-is)                                                                                                           |
+| 0 means success, from every command                                                                                                                                                                                                                                                                                                                                                                                                                                 | [The product document](../product.md#exit-codes)                                                                                                           |
+| Each command numbers its own exit codes from 1 up, and the same number can mean different things from different commands                                                                                                                                                                                                                                                                                                                                            | The product document                                                                                                                                       |
+| 101 means Ferrocup itself failed, from every command, and no command gives 101 another meaning                                                                                                                                                                                                                                                                                                                                                                      | The product document                                                                                                                                       |
+| When no command runs, `ferr` exits 1 when the arguments can't be used, and 2 when help or the version could not be written                                                                                                                                                                                                                                                                                                                                          | The product document                                                                                                                                       |
+| `ferr --version` prints the version alone: one line, `ferr <version>`, with no commit, target or build time                                                                                                                                                                                                                                                                                                                                                         | Decided by the maintainer; recorded here                                                                                                                   |
+| The frame is: arguments read with `lexopt`, help, version, exit codes, one layer that all output goes through, and a report when Ferrocup itself fails                                                                                                                                                                                                                                                                                                              | [The roadmap](../roadmap.md#1-groundwork)                                                                                                                  |
+| `ferr --help` and `ferr --version` run from the built binary                                                                                                                                                                                                                                                                                                                                                                                                        | The roadmap                                                                                                                                                |
+| Library crates never panic, print or exit. Only `ferrocup_cli` and `ferrocup_lsp` write to standard output or standard error                                                                                                                                                                                                                                                                                                                                        | [The architecture document](../architecture.md#rules-that-hold-everywhere)                                                                                 |
+| `ferrocup_workspace` is the only crate that touches the file system                                                                                                                                                                                                                                                                                                                                                                                                 | [The architecture document](../architecture.md#the-crates)                                                                                                 |
+| Snapshot tests use `expect-test`                                                                                                                                                                                                                                                                                                                                                                                                                                    | The roadmap                                                                                                                                                |
+| Ferrocup's repository is `https://github.com/nrayburn-tech/ferrocup`                                                                                                                                                                                                                                                                                                                                                                                                | Decided by the maintainer; recorded here                                                                                                                   |
+| A panic on a thread that a command started is caught around the work for one file, in the code that runs work in parallel, so the other files are still finished. It is handed to the frame, which reports it once they are done and ends the run with exit code 101                                                                                                                                                                                                | Decided by the maintainer; recorded here                                                                                                                   |
+| A run that writes files catches an interrupt. The write in hand is finished, no other is started, and the run stops                                                                                                                                                                                                                                                                                                                                                 | [The product document](../product.md#the-formatter)                                                                                                        |
+| The `ctrlc` crate catches the interrupt. A second interrupt ends the process at once with exit code 5, by the one call of `std::process::exit` in Ferrocup, made from the handler. The file that is being written may then be left part written, so the promise that a write is never cut short covers the first interrupt alone                                                                                                                                    | Decided by the maintainer; recorded here and in [the product document](../product.md#the-formatter), and named in [the roadmap](../roadmap.md#4-formatter) |
+| `ferr fmt` exits 5 when it is interrupted                                                                                                                                                                                                                                                                                                                                                                                                                           | [The product document](../product.md#exit-codes)                                                                                                           |
+| Text that is written to a terminal is colored where color helps a person, such as to mark an error in the pretty form, unless the environment variable `NO_COLOR` is set to a value that is not empty. Any such value turns color off, `0` and `false` included. An empty value is ignored, as if the variable were not set. No command-line option turns color on or off. Text that does not go to a terminal is never colored. Color is added in the output layer | Decided by the maintainer; recorded here                                                                                                                   |
+| What is colored is the word for the severity, and the marks under a source excerpt                                                                                                                                                                                                                                                                                                                                                                                  | Decided by the maintainer; recorded here                                                                                                                   |
+| An option without the value it needs is ``option `--lines` needs a value``. An argument too many for a command, and a `--help` in the wrong place, are each ``unexpected argument `x` ``. Each has a help line that names the command's own `--help`                                                                                                                                                                                                                | Decided by the maintainer; recorded here                                                                                                                   |
+| A test sends a real interrupt to the built `ferr` by calling the system's own function for it, declared in the test and called in `unsafe` code. No shell is run and no dependency is added. The maintainer approved `unsafe` code in a test on Linux, macOS and Windows, where the test needs it. It never ships                                                                                                                                                   | Decided by the maintainer; recorded here and in [the architecture document](../architecture.md#rules-that-hold-everywhere)                                 |
+| On Windows the test of a real interrupt is tried when it is built, with the system's function that sends a console control event. If Windows cannot send a child what Ctrl-C sends, there is no such test there, and that is written down                                                                                                                                                                                                                           | Decided by the maintainer; recorded here                                                                                                                   |
+
+## Decisions
+
+### A library with a thin `main`
+
+`ferrocup_cli` is one package with a library and the binary `ferr`. The binary's `main` does four
+things: it opens standard input, standard output and standard error, it takes the arguments, it
+reads the environment variable `NO_COLOR`, and it hands all of them to the library inside the guard
+that reports a failure. It returns what the library gives back as the exit code. Nothing else in
+Ferrocup calls `std::process::exit`. The one call is in the handler of a second interrupt, as the
+maintainer decided.
+
+**Why:** everything the frame does can then be tested with arguments and streams made in a test,
+without starting a process. The tests that do start the binary check that `main` joins the pieces
+correctly.
+
+### The frame reads the arguments, the three streams and one environment variable
+
+The frame reads one environment variable, `NO_COLOR`, and asks whether standard error is a terminal,
+both for the output layer's color. `main` reads the variable and hands the library what it found, as
+a value. So a test of the library gives the value, and never changes the environment of its own
+process, which the tests that run beside it share. The frame reads no other variable, no file and
+not the current folder. The arguments are taken as the operating system gives them, with
+`std::env::args_os`, and the program's own name is dropped.
+
+In every message, the program is written `ferr`, and never the name it was started by.
+
+**Why:** the architecture document lets only `ferrocup_workspace` touch the file system, and the
+current folder is part of it. A run that depended on the environment would differ from one machine
+to the next. Color is the one thing that does, by the maintainer's decision, and it changes no byte
+of text that does not go to a terminal, so a script and a test see the same bytes everywhere. The
+name a program is started by differs between platforms, so printing it would make the same mistake
+give different bytes.
+
+### Arguments are read strictly
+
+`lexopt` splits the arguments into options and values. Ferrocup decides what each means, and writes
+its own help and its own errors.
+
+- **The first value names the command.** A value that names no command is an error.
+- **`ferr` has two options of its own,** `--help` and `--version`. `-h` means `--help`. `--version`
+  has no short form.
+- **Each stands alone.** `ferr`, `ferr --help`, `ferr -h` and `ferr --version` take nothing after
+  them. An argument after one is an error, and so is a value given to one, as in `--help=x`.
+- **An option comes after the command it belongs to.** `ferr` has no option that applies to every
+  command, so any other option before the command is an unknown option.
+- **After `--`, every argument is a value** and never an option. A `--` with nothing after it is an
+  error.
+- **An argument that is not valid Unicode** is kept as it is when it is a value, so a command can
+  use it as a path. In a message it is shown with U+FFFD in place of each part that is not valid.
+
+What `lexopt` makes of each unusual argument is learned by running it, and each answer is kept as a
+test.
+
+**Why:** each of these can be loosened later. A short form for `--version`, an option before the
+command, or a second argument after `--help` could each be given a meaning one day, and none could
+if it were quietly accepted now.
+
+### `ferr` with no arguments prints the help
+
+`ferr` alone does what `ferr --help` does: the help on standard output, and exit code 0.
+
+**Why:** a person who types `ferr` wants to know what it does. Treating it as an error was
+considered, and loses because nothing was asked for that could not be done.
+
+### The help lists only what this build can do
+
+`ferr --help` prints, on standard output:
+
+```text
+Ferrocup formats and lints Java code.
+
+Usage: ferr [OPTIONS]
+
+Options:
+  -h, --help     Print this help
+      --version  Print the version
+```
+
+When the first command is added, the usage line becomes `ferr [COMMAND]` and a `Commands:` list
+appears above the options, with one line for each command. A command's line is added by the change
+that adds the command.
+
+Every command takes `--help` and `-h`, and prints its own help on standard output with exit code 0.
+The frame words and answers the two options for every command, so a command supplies only its help
+text. A command finds them as it reads its own arguments, so that `--help` given as the value of
+another option, or after `--`, is not taken for the option.
+
+**Why:** help that lists a command the binary does not have sends a person to an error.
+
+### `ferr --version` prints one line
+
+```text
+ferr 0.1.0
+```
+
+The line is `ferr`, a space, the version of the package as Cargo knows it, and a line feed, on
+standard output, with exit code 0. The number above is an example.
+
+Nothing else is printed: no commit, no target and no build time. So the line is the same bytes from
+every build of one version, and it cannot differ between the builds of one release.
+
+### The exit codes when no command runs
+
+The product document gives them: 1 when the arguments can't be used, and 2 when help or the version
+could not be written. 0 then means that the help or the version was printed.
+
+These are the codes of a run that names no command: `ferr`, `ferr --help`, `ferr --version`, and
+arguments in which the frame finds no command, such as a command that does not exist or an option
+that `ferr` does not have.
+
+Once the arguments name a command, every code but 0 and 101 is that command's own. The product
+document's table gives them, and the command's design document says what each covers. That includes
+the code for arguments the command can't use, and the code for its help when that could not be
+written. A command does not take the frame's codes for these: each command has its own numbering,
+and `ferr lsp` uses 1 for something else.
+
+### A command's exit codes are one type
+
+Each command writes its codes as one enum, with the number beside each name. The frame has such an
+enum for the codes above. `main` turns the value a run ends with into the process's exit code. The
+value for 101 can be made only by the frame.
+
+A test goes through every such enum and fails if a number is 0, is 101 or more, or is used twice in
+one enum.
+
+**Why:** a code that is a bare number in the middle of a command can drift from its document. An
+enum is one place to read, and the test keeps 101 for the one meaning the product document gives it.
+
+### One layer for all output
+
+The output layer is the only code that writes to standard output or standard error. `main` opens the
+streams and hands them to it.
+
+- **Standard output holds only a command's result:** the help, the version, and later such things as
+  settings or formatted text.
+- **Standard error holds everything else.** Every error and warning goes there as a diagnostic, in
+  the text form of the design document for diagnostics. The layer is given the text of one subject
+  at a time, as `ferrocup_diagnostics` made it, and writes it in one piece. That text comes with the
+  places of its colored parts. The layer adds the escape sequences for color around them when
+  standard error is a terminal and `NO_COLOR` is not set or is empty, and writes the plain text
+  otherwise. Any value that is not empty turns color off, whatever it says: `0` and `false` do, as
+  `1` does.
+- **Text that Ferrocup words itself is UTF-8, and each of its lines ends with a line feed,** on
+  every platform: the help, the version, a diagnostic, and a list such as the one a check prints. A
+  result that is a file's text, such as the formatted text of standard input, is written as the
+  bytes the command gives, with nothing changed. How a Windows console shows text outside ASCII is
+  to be confirmed by running the binary there.
+- **The layer is used from one thread,** the one `main` runs on.
+- **The layer buffers standard output.** It flushes when the run ends and when a command asks, and
+  checks every write and every flush.
+
+A rule in the lint settings forbids `std::io::stdout`, `std::io::stderr` and the printing macros
+everywhere in the workspace. `main` is the one exception, with the reason written beside it.
+
+The language server writes through streams that the layer lends it. Whether it needs more than that
+is for its own design document.
+
+**Why:** one layer is the only way to promise that standard output holds a result and nothing else,
+which a script that reads the result depends on. One thread means a file's report cannot be split by
+another file's.
+
+### A write that fails
+
+- **A write or a flush to standard output that fails is an error.** The frame reports it once on
+  standard error and stops. When no command runs, the exit code is 2.
+- **The message is Ferrocup's own words.** Only the kind of the failure chooses them: a note is
+  added when the program reading the output had gone away.
+- **A write to standard error that fails is ignored,** because there is nowhere left to report it.
+  The exit code is not changed by it.
+
+Whether Ferrocup sees a reader go away depends on how much it still had to write when the reader
+left. So `ferr --help | head -1` can end with 0 on one run and 2 on another. That is said in the
+user guide when there is one.
+
+**Why:** the result did not arrive, and a script that asked for it has to be told. Ending quietly
+with 0 when the reader has gone was considered. It loses because the same code would then mean both
+"here is the result" and "there is none".
+
+What the standard library does with a standard output that was closed before `ferr` started, on each
+of the three platforms, is not yet known. It is found by running the binary, and kept as a test.
+
+### The report when Ferrocup itself fails
+
+Ferrocup has failed when it panics, or when a command hands the frame an error that should not be
+possible, such as edits that overlap, or the engine's result that says Ferrocup itself failed on a
+file. Both are bugs in Ferrocup, and never a problem with a person's code or configuration. Both get
+the same report and exit code 101.
+
+```text
+error: Ferrocup failed, and that is a bug in Ferrocup
+  = note: panicked at src/example.rs:42:9: an example of a panic's message
+  = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+```
+
+- **A guard around the whole run catches a panic.** It needs panics to unwind, so the crate fails to
+  compile under a profile that aborts on a panic.
+- **Ferrocup's own panic hook replaces the standard library's** while the run goes on. It keeps
+  where the panic happened and what it said, and prints nothing, so the report is in the same form
+  as every other error. The place is written with `/` on every platform.
+- **What the run had already written to standard output is flushed first,** then the report is
+  written to standard error.
+- **A backtrace is added as a note** when the environment asks the standard library for one, through
+  the variable it reads. The frame does not read the variable itself.
+- **The shipped binary has no way to be made to fail on purpose:** no hidden option and no
+  environment variable.
+
+101 is also the code a Rust program ends with when a panic is not caught, so a panic that gets past
+the guard still gives the failure code. That is to be confirmed by a test that runs a binary.
+
+**Why:** a person who sees the standard library's own panic text cannot tell a bug in Ferrocup from
+a mistake of their own. The report says which it is and what to do.
+
+### What the report cannot catch
+
+- **An abort.** A stack overflow, or memory that runs out, ends the process at once with the
+  platform's own status, and not 101. The architecture document's limit on nesting exists so that
+  deep code is an error and not a stack overflow.
+- **A panic in a destructor while another panic unwinds.** Rust aborts when it leaves the
+  destructor, and no destructor of Ferrocup's catches one. So the hook writes the report of the
+  first panic itself, straight to standard error, because nothing runs after it. That is the one
+  write outside the output layer. It goes to a handle that `main` takes and gives the frame, so the
+  lint keeps its one exception. The exit status is the platform's.
+  - **The hook keeps a mark of its own for each thread,** set when it records a panic and cleared by
+    the code that catches that panic. A hook that finds the mark set is in this case. The standard
+    library's `std::thread::panicking` cannot tell: on Rust 1.88.0 it is already true in the hook
+    for the first panic.
+  - **It writes the report once.** On Rust 1.88.0 the hook runs a third time, for the abort itself.
+
+### A panic on a thread that a command started
+
+This one is caught. The hook runs on the thread that panicked, and puts the place and the message
+into one list that the frame owns, behind a lock. The code that runs work in parallel catches the
+panic around the work for that file and passes the fact on as the file's outcome, as the design
+document for the workspace says. When the other files are done, the frame reports what the list
+holds and ends the run with exit code 101.
+
+That is the rule for a command whose work runs through the workspace's runner. A command that
+catches a worker's panic itself and goes on, as the language server does, takes that panic's place
+and message out of the list when it catches it, and reports them its own way. The frame then has
+nothing of that panic to report, and it does not change the exit code. A panic that is still in the
+list when the run ends is reported, and the run ends with exit code 101.
+
+### What the frame gives a command
+
+- **Its arguments,** not yet read, with `lexopt` placed after the command's name.
+- **The shared mistakes,** already worded: an unknown option, an option given a value it does not
+  take, an option without the value it needs, an argument too many, and `--help` in the wrong place.
+  Each is a diagnostic about no file.
+- **The output layer,** and standard input for the command that reads it.
+- **A type for its exit codes,** as above.
+- **The guard,** a way to hand over an error that should not be possible, and a way to take out of
+  the frame's list a panic that the command caught and handled itself.
+
+A command gives the frame its name, one line for the help, and its help text.
+
+A command gets no file, no folder and no setting from the frame.
+
+### The words
+
+The wording is part of what a script can match. Each is written in the text form of the design
+document for diagnostics.
+
+| When                                    | Message                                                  | Note                                                                    |
+| --------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| A value that names no command           | ``unknown command `frmt` ``                              | ``help: run `ferr --help` to see what `ferr` can do``                   |
+| An option `ferr` does not have          | ``unknown option `--fast` ``                             | ``help: run `ferr --help` to see the options``                          |
+| An argument after one that stands alone | ``unexpected argument `x` after `--help` ``              | ``help: `--help` and `--version` are each used alone``                  |
+| A value given to an option without one  | ``option `--help` takes no value``                       | ``help: run `ferr --help` to see the options``                          |
+| An option without the value it needs    | ``option `--lines` needs a value``                       | ``help: run `ferr fmt --help` to see the options``                      |
+| An argument too many for a command      | ``unexpected argument `x` ``                             | ``help: run `ferr fmt --help` to see the options``                      |
+| `--help` in the wrong place             | ``unexpected argument `--help` ``                        | ``help: run `ferr fmt --help` to see the options``                      |
+| A `--` with nothing after it            | ``nothing follows `--` ``                                | ``help: remove the `--` ``                                              |
+| Standard output could not be written    | `Ferrocup could not write its output to standard output` | `note: the program reading it stopped before the end`, when that is why |
+| Ferrocup failed                         | `Ferrocup failed, and that is a bug in Ferrocup`         | As shown above                                                          |
+
+Three of the shared mistakes cannot be made with the frame's own options: an option without the
+value it needs, an argument too many for a command, and `--help` in the wrong place. Their rows show
+them with the options of `ferr fmt`, and the help line of each names the command's own `--help`.
+
+### Dependencies
+
+`lexopt`, `ferrocup_diagnostics`, and `ferrocup_text` through it. `expect-test` and `proptest`, for
+tests only. From milestone 4, `ctrlc`: a command that writes files registers it once, before its
+first write, and its handler sets the stop flag that the design document for the workspace
+describes. A command that writes no file registers nothing, and an interrupt ends it as it ends any
+program. All are already approved. The frame needs no build script.
+
+## How it is checked
+
+The frame carries part of two of the architecture document's properties. For property 2, no
+arguments make it panic. For property 6, what it prints and how it exits are the same on every
+platform.
+
+Every check below is a default test.
+
+- **Tests that run the built binary,** and hold its standard output, its standard error and its exit
+  code together in one `expect-test` snapshot: `ferr`, `--help`, `-h`, `--version`, an unknown
+  command, an unknown option, an argument after `--help`, `--help=x`, `--help` with `--version`,
+  `--` alone, and `-V`. The same snapshots run on Linux, macOS and Windows, which is what shows the
+  bytes are the same. The version in a snapshot is taken from the package, so a new version changes
+  no snapshot by hand.
+- **Tests through the library, with streams made in the test:** a standard output that fails every
+  write, one that fails only the flush, one that is full, a standard error that fails, and a
+  standard output that takes everything and keeps nothing. Each checks the exit code and what
+  reached standard error.
+- **A test that runs the binary with a reader that has already gone,** on all three platforms. How
+  the test gives the binary such a reader is settled when it is written, and no dependency is added
+  for it without the maintainer's yes.
+- **The failure report.** A second binary, built only for tests, runs a function that panics inside
+  the same guard that `ferr` uses. Tests run it and check the report and exit code 101: a panic with
+  a message, a panic without one, a panic after some output was written, and a panic during a panic,
+  where only Ferrocup's own lines are checked, because the rest, the exit status included, is the
+  platform's. A snapshot hides the line and column of the panic, so adding a line above it changes
+  nothing.
+- **Color.** Tests through the library, with a standard error that says it is a terminal and one
+  that says it is not, and with `NO_COLOR` given as not set, as empty, and as `1`, `0` and `false`.
+  Without color the bytes are the plain text. With it they differ only by the escape sequences
+  around the colored parts.
+- **The interrupt, from milestone 4.** The handler's work is a function of the library, and a test
+  calls it once: it sets the stop flag and does nothing else. What a command then does is checked by
+  the design documents for the engine and for the workspace. The second call ends the process, so it
+  is checked only with a real interrupt. On Linux and macOS a test of the built `ferr` sends one. It
+  starts `ferr fmt` on a project in a temporary folder, declares the C library's `kill` in the test,
+  and calls it in `unsafe` code with the child's process id: once for the stop, and a second time
+  for exit code 5. No shell is run and no dependency is added. The maintainer approved `unsafe` code
+  in a test where the test needs it, on Linux, macOS and Windows. It never ships, and the lint
+  settings allow it in the test files that need it and nowhere else. How the test knows that `ferr`
+  has registered its handler before the first interrupt is sent is settled when the test is written.
+  On Windows the same test is tried on a runner in CI when it is built: it starts `ferr` in a
+  process group of its own, and calls the system's function that sends a console control event,
+  declared in the test as `kill` is. If Windows cannot send a child what Ctrl-C sends, there is no
+  such test there, and this document then says so. The maintainer decided this.
+- **A property test,** with `proptest`, that hands the library any list of arguments, valid Unicode
+  or not: it never panics, and when the arguments name no command it ends with 0, 1 or 2.
+- **The test of the exit code enums** described above.
+
+An argument that is not valid Unicode can be made on Unix and on Windows in different ways, and on
+neither in the other's. A test that runs on one platform only is asked for before it is written.
+
+## What was consulted
+
+- [The product document](../product.md), [the architecture document](../architecture.md),
+  [the roadmap](../roadmap.md) and [AGENTS.md](../../AGENTS.md).
+- The documentation of Rust's standard library, for `std::env::args_os`, `std::process::ExitCode`,
+  `std::panic::catch_unwind`, `std::panic::set_hook` and `std::backtrace::Backtrace`.
+
+Nothing was run for this document. A statement above about what `lexopt`, the standard library or a
+platform does is either from that documentation, or is marked as still to be confirmed by a test.
+
+## Open questions
+
+| Question                                                           | Decided in                                     | Recommendation                                                                                                                                        |
+| ------------------------------------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does an older Windows console show the escape sequences for color? | Milestone 1, Groundwork, with the output layer | Find out by running `ferr` there. If it does not show them without a call that the standard library does not offer, color stays off in such a console |

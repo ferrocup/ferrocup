@@ -22,6 +22,7 @@ AGENTS.md             these instructions
 CLAUDE.md             imports AGENTS.md and adds what only Claude Code needs
 docs/product.md       what Ferrocup promises, and to whom
 docs/architecture.md  the planned crates and the rules between them
+docs/design/          the design documents, one for each component
 docs/roadmap.md       the milestones, in order
 docs/agents/          agent guidance: provenance, high-risk areas, verification
 .agents/skills/       task playbooks any agent can follow (see "Skills" below)

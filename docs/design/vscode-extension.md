@@ -1,0 +1,535 @@
+# Design: the VS Code extension
+
+This document covers the VS Code extension: the package that starts `ferr lsp` for a person who
+works in VS Code, so that Java files are formatted there. It is not a crate. Milestone 5, Editor, of
+[the roadmap](../roadmap.md#5-editor) builds it, and milestone 6, First release, publishes it and
+adds the check of a download. Where it disagrees with [the product document](../product.md) or
+[the architecture document](../architecture.md), they are right and this one changes.
+
+## What it is for
+
+The extension is the smallest thing that lets VS Code use Ferrocup. It finds one `ferr` binary,
+starts `ferr lsp`, and connects it to the editor. VS Code's own Format Document, Format Selection
+and format on save then go to Ferrocup, and the problems of `ferrocup.toml` show as a person types.
+
+It holds no knowledge of Java. Of `ferrocup.toml` it knows one line, the one that names the version
+of Ferrocup, and of formatting one thing, the line ending of a document. Everything else about a
+file comes from the server, so the extension is no second source of a result. What VS Code itself
+does to a file's text and to an edit is listed below.
+
+It does decide one thing that matters: which program runs on a person's machine. That is where a
+mistake here is costly, and it is why the only way to name the program in this milestone is a path
+the person types.
+
+## Already decided
+
+| Decision                                                                                                                                                                                                                                                                                                                                                            | Recorded in                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| VS Code is the first editor                                                                                                                                                                                                                                                                                                                                         | The roadmap                                                                                                                   |
+| Milestone 5 is done when the server's edits for a text give the bytes of `ferr fmt` for the same text, and formatting a file in VS Code saves those bytes when the file is UTF-8 with no byte-order mark and the configured line ending is LF or CRLF. That is the editor half of property 6                                                                        | The roadmap                                                                                                                   |
+| The extension is published to GitHub releases, the VS Code Marketplace and the Open VSX Registry, in milestone 6                                                                                                                                                                                                                                                    | The product document, and the roadmap                                                                                         |
+| The extension has a setting for the path of `ferr`, for special cases. When it is set, nothing is downloaded and no signature is checked. Without it, the extension runs the build of the version the project names, from the cache that every client tool of Ferrocup shares, and downloads it when it is not there                                                | The product document                                                                                                          |
+| Anything that downloads a build for a user must check it. The download and its check are built in milestone 6                                                                                                                                                                                                                                                       | The product document, and the roadmap                                                                                         |
+| `ferr` never uses the network                                                                                                                                                                                                                                                                                                                                       | The product document                                                                                                          |
+| Code completion and navigation in the editor are not goals                                                                                                                                                                                                                                                                                                          | The product document                                                                                                          |
+| `oxfmt` formats the files that are not Rust. It is pinned in a `package.json` file and installed with `pnpm`                                                                                                                                                                                                                                                        | The roadmap                                                                                                                   |
+| An outside tool is pinned to a version, fetched when a check needs it, and never committed. Default tests need no network and no fetched files                                                                                                                                                                                                                      | The architecture document                                                                                                     |
+| Dependencies are few, and each is approved by the maintainer                                                                                                                                                                                                                                                                                                        | The architecture document                                                                                                     |
+| The extension is written in TypeScript, with the language client library that VS Code's makers publish                                                                                                                                                                                                                                                              | Decided by the maintainer; recorded here, and named in [the roadmap](../roadmap.md#5-editor)                                  |
+| Its dependencies are installed with `pnpm`                                                                                                                                                                                                                                                                                                                          | Decided by the maintainer; recorded here                                                                                      |
+| In milestone 5 the extension finds `ferr` by a setting that names a path, and by nothing else. The search path is never searched, so that a program that happens to be called `ferr` is never run                                                                                                                                                                   | Decided by the maintainer; recorded here                                                                                      |
+| The extension is tested in a real VS Code with a locally built `ferr`, which the setting for the path names. With that setting nothing is downloaded and no signature is checked. The test runs on a developer's machine and in CI                                                                                                                                  | Decided by the maintainer; recorded here                                                                                      |
+| The package's development tools are the TypeScript compiler, the type packages for VS Code's interface and for the runtime, and Rolldown as the bundler. The tool that runs the test in a real VS Code and the tool that makes the package file are not chosen yet                                                                                                  | Decided by the maintainer; recorded here, and named in [the roadmap](../roadmap.md#5-editor)                                  |
+| The extension supports the newest stable VS Code at the time it is released, and newer. The manifest states that version, and the test in a real VS Code is pinned to the same one                                                                                                                                                                                  | Decided by the maintainer; recorded here                                                                                      |
+| The server's edits carry the configured line ending, and an editor's extension may keep it or change it                                                                                                                                                                                                                                                             | Decided by the maintainer; recorded in the design document for the language server                                            |
+| The server formats the text the editor hands it, and what the editor did to the file first is not checked. The extension makes no check of a document's encoding                                                                                                                                                                                                    | Decided by the maintainer; recorded in the design document for the language server for the server, and here for the extension |
+| When it formats, the extension sets the document's line ending to the configured one, where VS Code has it: LF and CRLF                                                                                                                                                                                                                                             | Decided by the maintainer; recorded here                                                                                      |
+| `ferr lsp` says which version of its own protocol it speaks, in the opening exchange. The extension holds the protocol versions it works with, and no list of versions of `ferr`. A server that reports another is stopped, and the person is told. A binary is not asked for its version before it is started                                                      | [The product document](../product.md#how-a-download-is-checked), and decided by the maintainer; recorded here                 |
+| The package has a short README of its own, which the registries show as the extension's page. It says what the extension is, how to install it and what its settings are, and links to the user guide                                                                                                                                                               | Decided by the maintainer; recorded in the design document for the user guide                                                 |
+| The extension does not show the state of the file in front in milestone 5. That waits for the message that milestone 7 decides                                                                                                                                                                                                                                      | Decided by the maintainer; recorded in the design document for the language server                                            |
+| Formatting a selection does not set the line ending of the whole document. Only formatting the whole document does                                                                                                                                                                                                                                                  | Decided by the maintainer; recorded here                                                                                      |
+| After five stops within three minutes the extension stops starting the server again, unless the client library has such a rule of its own, whose numbers are then used                                                                                                                                                                                              | Decided by the maintainer; recorded here                                                                                      |
+| The extension runs the `ferr` of the version that the project's `ferrocup.toml` names, and downloads it when no installed copy is there. When the server of that build speaks a protocol version the extension does not work with, a notification says so and says the two ways out: another version of the extension, or another `ferrocup-version` in the project | Decided by the maintainer; recorded here                                                                                      |
+| The extension reads the version from the `ferrocup.toml` closest to each document, and runs one server for each version that the open documents need. Each server is sent only the documents whose `ferrocup.toml` names its version                                                                                                                                | Decided by the maintainer; recorded here                                                                                      |
+| The extension reads `ferrocup-version` with a regular expression, and not with a TOML parser                                                                                                                                                                                                                                                                        | Decided by the maintainer; recorded in the design document for configuration                                                  |
+| Where a project's version cannot be read, the extension's own message is all a person sees. With the setting for the path set, every document goes to the one server                                                                                                                                                                                                | Decided by the maintainer; recorded here                                                                                      |
+| When the saved `ferrocup.toml` names another version, its open documents move to a server of that version. A server with no document left is stopped                                                                                                                                                                                                                | Decided by the maintainer; recorded here                                                                                      |
+| With several servers in one window, each formats only its own documents                                                                                                                                                                                                                                                                                             | Decided by the maintainer; recorded here                                                                                      |
+| A document that no `ferrocup.toml` applies to, or whose `ferrocup.toml` has no version the extension can read, is an error. It gets no server, and the extension falls back to no version                                                                                                                                                                           | Decided by the maintainer; recorded here                                                                                      |
+
+## Decisions
+
+One throwaway extension was run for this document, and "What VS Code does with a document's text"
+has what it showed. Any other point below that rests on what VS Code or its client library does is
+to be confirmed, and the test in a real VS Code is where it is confirmed.
+
+### What the extension does, and what it never does
+
+It does these things: reads its settings, reads the version a project names and gets the `ferr` of
+that version, starts a server for each version, checks the version of the protocol the server
+speaks, sets the line endings of the edits it hands on and of the document, restarts a server when
+asked or when it stops, shows where its words went, and stops each server when the window closes.
+Reading the version, and getting and choosing a `ferr` by it, begin in milestone 6. In milestone 5
+the setting for the path names the one `ferr`.
+
+It never does these:
+
+- **It never searches the search path,** and never looks for `ferr` in a folder of the project.
+- **It never downloads anything** in milestone 5, and uses the network for nothing.
+- **It never reads more of `ferrocup.toml` than the line that names the version,** and has no
+  setting about formatting. Every such setting comes from `ferrocup.toml`, through the server.
+- **It never formats anything itself.** It changes one thing in the edits the server sends, their
+  line endings, as "Starting the server" says.
+- **It never turns format on save on,** and never makes itself the formatter for Java. Both are the
+  person's choice, in VS Code's own settings.
+
+**Why:** each thing the extension knew about a file would be a second place where the editor could
+differ from the command line. A person who sets `editor.defaultFormatter` for Java to this extension
+and turns on `editor.formatOnSave` has asked for it; the extension does not ask for them.
+
+### Where the package lives, and how it is built
+
+- **The package is `editors/vscode/`,** a member of the repository's `pnpm` workspace. The folder is
+  named for the editor, so a later editor gets a folder beside it.
+- **Its source is TypeScript** in `src/`. The rules that need no editor are in modules that do not
+  import the `vscode` module: reading the setting, deciding what to say about a path, deciding when
+  to stop restarting, deciding from the protocol version a server reports, and working out the line
+  endings of an answer's edits. The module that VS Code loads stays thin.
+- **One runtime dependency:** the language client library. Anything more needs the maintainer's yes.
+- **Its checks join the one command that runs every default check:** the type check, the unit tests
+  and the build. `oxfmt` already formats its files.
+- **Unit tests run on Node's own test runner,** so they add no dependency. They cover the modules
+  that do not import `vscode`. Whether the Node in use runs the TypeScript source as it is, or the
+  tests run on the compiler's output, is to be confirmed when the package is added.
+- **It is private until milestone 6,** and nothing is published in milestone 5. Its version is a
+  copy of the one in the root `Cargo.toml` from the start, held equal by a default test, because one
+  release publishes `ferr` and the extension under one version, as the design document for a release
+  says.
+- **Its license is the same as Ferrocup's:** the MIT license or the Apache License 2.0.
+
+The tools the package needs beyond the client library are dependencies, and each is the maintainer's
+choice. The compiler, the type packages and the bundler, which is Rolldown, are chosen. The two that
+are not are listed under "Open questions".
+
+### What the manifest declares
+
+- **It is activated** when a Java file is opened, and when the workspace holds a `ferrocup.toml`, so
+  that a `ferrocup.toml` that is opened shows its problems before any Java file is opened.
+- **It runs where the files are.** Its kind is `workspace`, so with a remote window, such as one
+  over SSH or in a container, the extension and `ferr` run on the machine that holds the files.
+- **It has no web version.** A browser has nowhere to run a program.
+- **It is a formatter,** in the Marketplace's list of categories.
+- **The oldest VS Code it supports** is the newest stable release when the extension is released. An
+  editor built from VS Code's source that lags behind waits for a release it can run.
+
+### Finding `ferr`
+
+The usual way is the cache that every client tool of Ferrocup shares. The extension runs the build
+of the version the project names from there, and downloads and checks it when it is not there, as
+the design document for the check of a download describes. That arrives in milestone 6.
+
+One setting names a binary by its path instead. It is for the cases the usual way does not fit: a
+`ferr` that a person built themself, a machine that must not download, a platform with no published
+build, and the test in a real VS Code. In milestone 5 nothing is downloaded yet, so until milestone
+6 the setting is the only way to give the extension a `ferr`. Its name is not chosen.
+`ferrocup.path` is the recommendation, and a name is permanent, so it is listed under "Open
+questions".
+
+- **Its value is an absolute path to the `ferr` binary.** On Windows that includes `.exe`.
+- **A workspace cannot set it.** The setting's scope is `machine`, which VS Code describes as a
+  setting for user or remote settings only. The extension also reads only the value from the
+  person's own settings, and never a value from a workspace or a folder. So a repository cannot
+  choose which program runs on the machine of someone who opens it. That VS Code's own rule and the
+  extension's reading both hold is checked by the test in a real VS Code. A change to which program
+  the extension starts is a high-risk change, as the maintainer decided.
+- **A relative path is refused,** and never looked up, because what it names would depend on the
+  folder VS Code was started in.
+- **The path is used as it is.** No link is resolved, and nothing is copied.
+- **When the setting changes,** the server is stopped and started with the new value.
+
+What the extension says when it cannot start the server:
+
+| The setting                                                                    | What the person sees, once for each value                                                                                             |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Is not set, in milestone 5                                                     | Ferrocup needs the path of `ferr`, with a button that opens the setting. From milestone 6 the extension gets the build from the cache |
+| Is not an absolute path                                                        | The value, and that it must be absolute, with the same button                                                                         |
+| Names nothing, or something that is not a file                                 | The path, and that no file is there, with the same button                                                                             |
+| Names a file that cannot be run                                                | The path and the system's reason, with the same button and one for the log                                                            |
+| Names a program that does not answer as `ferr lsp` does                        | The path, and that the program did not answer the opening exchange, with both buttons                                                 |
+| Names a `ferr` that speaks a protocol version the extension does not work with | The path, the version of `ferr`, the protocol version it reported and the ones the extension works with, with both buttons            |
+
+In milestone 5, the message for a setting that is not set appears only once a Java file or a
+`ferrocup.toml` is open, so a person who installed the extension and uses it in one project is not
+asked in every window.
+
+### The version of the protocol is checked in the opening exchange
+
+The maintainer decided that the binary is not asked for its version before it is started, and that
+the extension holds no list of versions of `ferr`. `ferr lsp` reports the version of its own
+protocol in its answer to `initialize`, as the design document for the language server describes.
+That number is Ferrocup's own: it is not the version of the editor protocol, and not the version of
+`ferr`. The extension decides from that number alone.
+
+- **The extension holds the protocol versions it works with,** in its own code. At first that is the
+  one number.
+- **A server that reports one of them is used.**
+- **A server that reports another, or none, is stopped,** with the shutdown and the exit, and no
+  request to format is sent to it. The person is shown one notification for each such `ferr`. It
+  names the version of `ferr`, which the same answer carries, the protocol version it reported and
+  the ones the extension works with.
+- **A program that does not answer the opening exchange is stopped** after a limit, with the message
+  that it did not answer as `ferr lsp` does. The limit is 10 seconds, and is not final.
+- **Neither is started again by itself.** It is started again when the setting changes, when the
+  project's `ferrocup-version` changes, or when the person asks for a restart.
+- **The check comes before any document is sent** to the server, if the client library allows that,
+  which is to be confirmed by running it. If it does not, the server is stopped straight after the
+  opening exchange.
+
+This adds no safety and is not meant to. No signature is checked for a binary that a person names,
+so nothing here tells a real release from another build. It keeps the extension from working with a
+server whose protocol it was not made for, and keeps a path that names another program from leaving
+a process that never answers, with nothing for the person to see.
+
+**Why a protocol version and not a list of versions of `ferr`:** a list would have to be kept in
+step with every release, and an extension that is already installed could run no `ferr` that is
+newer than itself. The protocol between the two changes far less often than `ferr` does, so one
+extension works with every release that speaks a protocol it knows.
+
+### The number of workers
+
+A second setting gives the number of workers the server starts. The extension sends it as an
+initialization option when the server starts, and leaves the option out when the setting is not set,
+so the server's default applies. The maintainer decided this, and the design document for the
+language server records it. The names of the setting and of the option wait with the extension's
+other names. The server takes the numbers that `--threads` takes on the command line, as its design
+document records. The extension reads this setting from the person's own settings only, as it reads
+the path of `ferr`, so that a repository cannot choose it. A value that is not a whole number is
+shown to the person as a path that cannot be used is, and no server is started. The maintainer
+decided this.
+
+### The version a project names
+
+A project names the version of Ferrocup it uses with the required key `ferrocup-version` of its
+`ferrocup.toml`, and the extension reads it there. The maintainer decided what the extension does
+with it:
+
+- **The extension runs the `ferr` of that version.** It finds that build among the installed copies
+  or downloads it, as the design document for the check of a download describes, and it asks first
+  when the setting for downloads says so. It holds no list of the versions it may run, and no lowest
+  version: any version that was released, and whose download checks, is run.
+- **The protocol version decides whether the two fit.** When the server of that build reports a
+  protocol version the extension does not work with, the server is stopped, as "The version of the
+  protocol is checked in the opening exchange" says, and nothing is formatted for that project. The
+  notification names the version the project asks for, the protocol version it speaks and the ones
+  this extension works with. It says the two ways out: install a version of the extension that works
+  with it, or change `ferrocup-version` in the project's `ferrocup.toml`.
+- **A version that cannot be got starts nothing.** That is a version with no release, one with no
+  build for the machine, and a download that fails its check. The design document for the check of a
+  download says what the person is told.
+- **When the setting for the path of `ferr` is set,** nothing is downloaded, as decided. The binary
+  at the path is started, and its protocol version is checked as any server's is. If a project names
+  another version than the binary's, `ferr` itself reports that `ferrocup.toml`, as the design
+  document for configuration says.
+
+**The extension reads the version from the `ferrocup.toml` closest to each document,** and runs one
+server for each version, as "Starting the server" says.
+
+**It reads the key with a regular expression,** and not with a TOML parser, as the maintainer
+decided for extensions and for build tools. The design document for configuration gives the one form
+the line may have. **A document with no version to read gets no server.** When no `ferrocup.toml`
+applies to a document, or the one that applies has no line that the extension can read a version
+from, that is an error, as the maintainer decided. Nothing is downloaded or started for the
+document, and it is not formatted or checked. The extension tells the person which of the two it is,
+once for each folder or `ferrocup.toml`. There is no version to fall back to, because the extension
+holds no `ferr` of its own. The message is all the person sees, as the maintainer decided: with no
+server, `ferr`'s own words for a missing or badly written `ferrocup-version` do not appear. So the
+message shows the one form of the line.
+
+**With the setting for the path set, none of this section applies.** The version is not read, and
+every Java file and every `ferrocup.toml` goes to the one server. `ferr` itself then reports a
+version that is missing, badly written or not its own.
+
+**When the version changes while documents are open,** the maintainer decided what happens. The
+saved `ferrocup.toml` counts, and not the text in the editor, as it does for every setting. When a
+saved file names another version, or a `ferrocup.toml` is made or deleted, the extension finds the
+version again for each open document. A document whose version changed is closed on its old server
+and opened on one of the new version, which is started if there is none. A server with no document
+left is stopped. The extension asks VS Code to watch files named `ferrocup.toml`. Whether that
+covers a file above the open folders is to be confirmed by running it, and until a change is seen
+the version is read again when a document opens.
+
+### Starting the server
+
+- **One server for each version of `ferr` that the open documents need,** as the maintainer decided.
+  For each document the extension finds the closest `ferrocup.toml`, in the document's folder or a
+  folder above it, as `ferr` does, and reads the version it names. A server of that version is
+  started when the first such document opens, and it is sent only the documents whose
+  `ferrocup.toml` names its version. A window whose documents all name one version has one server.
+  When the setting for the path of `ferr` is set there is one binary, and so one server.
+- **The command is the path, with the one argument `lsp`,** started with no shell, over standard
+  input and output. If the client library adds `--stdio` after it, the server accepts that, as its
+  design document says.
+- **The server needs no folder.** It does not use its current folder, so a window with several
+  folders, or with none, needs nothing special: each document's settings follow from its own path.
+- **Two kinds of document are sent to the server:** files on disk whose language is `java`, and
+  files on disk named `ferrocup.toml`. The second is chosen by its name and not by a language,
+  because VS Code may know no language for TOML.
+- **Formatting is registered by the client library** from what the server says it can do. The
+  extension registers no formatter of its own.
+- **Each server is the formatter of its own documents alone,** as the maintainer decided. Each
+  server asks to be registered for every Java file. With two versions open VS Code would hold two
+  formatters of one extension for each file, and could ask the server that was never sent it. So the
+  extension narrows each server's registration to the documents that are sent to it, and keeps it so
+  as documents open, close and move. From milestone 7 the same holds for diagnostics and code
+  actions. How the client library lets a registration be narrowed is confirmed by running it. If it
+  does not, the extension must register one formatter and pass each request on, which departs from
+  the point above and is asked first.
+- **The extension sets the document's line ending when it formats,** as the maintainer decided. It
+  does so in three steps on the server's answer to a request to format.
+  1. It reads the configured line ending from the answer: the first line ending in the new text of
+     the server's edits, which the server writes with the configured one. It reads no configuration.
+  2. It rewrites every line ending in the new text of every edit to the document's own, so that
+     nothing is left to VS Code's own rewriting of new text. An edit that then changes nothing is
+     left out.
+  3. When a whole document was formatted, the configured line ending is LF or CRLF, and it is not
+     the document's, it adds VS Code's edit that sets the document's line ending to the edits it
+     hands on. The save then writes the configured line ending on every line.
+- **Where it adds no such edit.** With `line-ending = "cr"` it adds none, because VS Code has no
+  document whose lines end with CR, and the file keeps the editor's line ending. When no edit's new
+  text holds a line ending it adds nothing and rewrites nothing: for a whole document that means the
+  line endings are the configured ones already, and an answer with no edits means the text is
+  formatted, line endings included.
+- **A selection keeps the document's line ending,** as the maintainer decided. The server's edits
+  for a range change only the line endings inside it, as `ferr fmt` does for a range, and VS Code
+  has no document with two line endings. So the extension does step 2 for a range and not step 3:
+  the selection is formatted, and the file keeps the line ending it had.
+- **The edits are changed in the client library's hook** on the answer to a formatting request,
+  which is to be confirmed by running it. That VS Code applies an edit unchanged when its new text
+  already has the document's line ending is an open question below, with what it does with a lone
+  carriage return.
+- **The server's version and its protocol version,** from its answer to the opening exchange, are
+  written to the log.
+
+### Where the server's words go
+
+- **One output channel,** named for the extension, holds everything: what the extension did to find
+  and start `ferr`, the server's log messages, and what the server wrote to standard error. That the
+  client library sends the last two there is to be confirmed by running it.
+- **The channel never opens by itself.** A file with a syntax error writes a line at every save, and
+  a panel that opened each time would be worse than the problem.
+- **A notice pops up only for what stops Ferrocup for every file:** a path that cannot be used, a
+  server that keeps stopping, and the two things the server itself asks to show. Each is shown once
+  for its cause, with a button that opens the log.
+- **The problems of `ferrocup.toml`** are shown by VS Code as it shows any problem, on the file and
+  in its list of problems. The extension does nothing for that.
+
+### When the server stops
+
+- **A server that stops without being asked is started again.** After five stops within three
+  minutes the extension stops trying and says so once, with a button that restarts it. The
+  maintainer decided both numbers. If the client library has such a rule of its own for when to try
+  again, that rule is used and its numbers are written here.
+- **Every start goes through the extension's own start path,** a start after a stop included. The
+  client library may decide when to try again. It never starts the program by itself: it is handed
+  the extension's function that starts the server, and that function runs each time. That the
+  library calls it for a restart of its own is to be confirmed by running it. If it does not, the
+  extension restarts the server itself and the library's rule is turned off. So whatever the
+  extension does before a start is done before every start. The design document for the check of a
+  download needs this, so that its check can run before each start once downloads exist.
+- **A server that the extension stopped is not started again by this rule.** That is one that
+  reported a protocol version the extension does not work with, and a program that never answered.
+- **The exit code is written to the log,** with what the product document says it means.
+- **When the window closes or the extension is turned off,** the client is stopped, which is to send
+  the shutdown and the exit, so the server ends with code 0. The test in a real VS Code confirms the
+  code.
+
+### The commands
+
+| Title                    | Recommended identifier   | What it does                                                                                           |
+| ------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Ferrocup: Restart Server | `ferrocup.restartServer` | Stops every server, reads the setting and each version afresh, and starts what the open documents need |
+| Ferrocup: Show Log       | `ferrocup.showLog`       | Opens the output channel                                                                               |
+
+Restart Server is the way back after the extension stopped trying, and after a developer builds a
+new `ferr` at the same path. An identifier is permanent once a person binds a key to it, so both are
+listed under "Open questions".
+
+### Workspaces that are not trusted
+
+The extension works in a workspace that the person has not trusted, and says so in its manifest.
+
+**Why:** in milestone 5 nothing in a workspace can choose what the extension runs, because the path
+comes from the person's own settings. `ferr lsp` reads the workspace's `ferrocup.toml` and
+`.gitignore` files as data, runs nothing from them, writes no file and uses no network. A build that
+the extension downloads is another matter. The maintainer decided, in the design document for the
+check of a download, that it is treated the same as in a trusted workspace: nothing in a workspace
+chooses what is downloaded or what runs, but for the version that its `ferrocup.toml` names. That
+can be any release whose download checks.
+
+### The name and the publisher
+
+Both are permanent public names. They are the maintainer's choice, and this document does not
+choose. The constraints:
+
+- **The identifier is `<publisher>.<name>`.** A person writes it in their settings to make Ferrocup
+  the formatter for Java, a project writes it in its list of recommended extensions, and the user
+  guide prints it. A change after the first release breaks all three.
+- **Both must be free in the VS Code Marketplace and in the Open VSX Registry,** where milestone 6
+  publishes, and the same in both, so one identifier works in VS Code and in the editors built from
+  its source.
+- **Being free can only be learned from each registry, and can change until the name is claimed.**
+  Looking is the maintainer's to do, close to the decision. Claiming the publisher in both
+  registries early is the only way to hold a name, and making those accounts is the maintainer's
+  too. How the release job signs in to them is a question of milestone 6.
+- **The form each registry allows** for a name and for a publisher is to be confirmed with its
+  documentation when the names are chosen.
+- **The display name** is what a person sees in the list of extensions. It is easier to change than
+  the identifier, and should say Ferrocup.
+- **The names of the two settings and the commands follow the name,** as `ferrocup.path` follows
+  `ferrocup`.
+- **A publisher named for the project outlives a change of maintainer;** one named for a person or
+  an account does not. The product document already plans for the maintainer changing.
+
+| Choice    | Options                                                | What each costs                                                                                                       |
+| --------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Name      | `ferrocup`                                             | Nothing known. It is the project's name, and the setting and the commands already read as its                         |
+| Name      | `ferr`                                                 | Shorter, and the binary's name, but a short word is more likely to be taken, and it is not what a person searches for |
+| Name      | A name that adds the editor, such as `ferrocup-vscode` | It repeats what the registry already says, and reads oddly in an editor that is not VS Code                           |
+| Publisher | The account that owns the repository                   | Nothing to set up on GitHub's side. The identifier then names an account and not the project                          |
+| Publisher | A publisher made for the project                       | Two more accounts to make and keep. The identifier survives a change of maintainer                                    |
+
+### What VS Code does with a document's text
+
+A throwaway extension, written for this document and run in VS Code Insiders 1.152.0 on macOS,
+showed what VS Code does between a file's bytes and the text an extension is given. It used VS
+Code's own interface and not the client library, so what the library adds is still to be confirmed.
+
+- **A document has one line ending, LF or CRLF.** A file with both arrives with the one it has more
+  of. A file whose lines end with a lone CR arrives with CRLF. A save writes the document's one line
+  ending.
+- **An edit's line endings are rewritten to the document's own.** New text with LF, with CRLF or
+  with CR was applied with the document's line ending every time, for an edit of the whole text and
+  for one inserted line. A lone CR at the very end of the new text was dropped.
+- **An edit that sets the line ending works.** VS Code's interface has an edit that sets a
+  document's line ending. Returned with the formatting edits, it turned a CRLF document into an LF
+  one and an LF document into a CRLF one, and the save wrote that. The protocol has no such edit, so
+  only the extension can add it.
+- **A UTF-8 byte-order mark is removed** from the text, and written back on a save. VS Code reports
+  the document's encoding as UTF-8 with a mark.
+- **UTF-16 is decoded** when the file starts with its mark, and saved as UTF-16 again. VS Code
+  reports that encoding too.
+- **A byte that is not UTF-8 arrives as U+FFFD.** A save then writes U+FFFD in its place, whoever
+  made the edit, and the reported encoding is still UTF-8.
+- **A file with a NUL byte is not opened as text.**
+- **A closed document is told of before the one that takes its place:** 9 milliseconds before when
+  one file replaced another in a tab, and 23 when a tab was closed and another file opened. The
+  server clears a file's problems when the file closes, so the problems of a `ferrocup.toml` go when
+  another file takes its tab, and come back when it is opened again.
+- **A request goes through the proxy that the editor's settings name,** whether it is made with the
+  runtime's `http` and `https` modules or with `fetch`.
+- **A file the extension writes on macOS is not marked as downloaded,** however it was written, and
+  it runs.
+
+### The test in a real VS Code
+
+One test program runs the extension inside a real VS Code and compares what is saved with what
+`ferr fmt` gives.
+
+- **`ferr` is built locally first,** with Cargo, from the same commit. The test sets the path
+  setting to that binary, so nothing is downloaded and no signature is checked.
+- **VS Code is fetched, at a pinned version,** the first time the test runs, and is never committed.
+  That is why the test is a check that is asked for and not a default test.
+- **It touches nothing of the developer's own.** VS Code runs with a folder for its user data, a
+  folder for its extensions and a workspace that the test makes in a temporary folder, with every
+  other extension off. The developer's settings and their own VS Code are not read or changed.
+- **It formats as a person does.** For each input it opens the file, runs VS Code's own Format
+  Document command, saves, and reads the bytes from disk. It then runs the same `ferr` as `ferr fmt`
+  on a copy of the input and compares the two files byte for byte.
+- **The inputs** are those of the formatter's own tests, with a `ferrocup.toml` beside them, each
+  UTF-8 with no byte-order mark. Each is run as an LF file and as a CRLF file, with the
+  configuration naming LF and naming CRLF. One input is also run as a file with both line endings,
+  and as a file whose lines end with a lone CR, because VS Code rewrites both before it hands the
+  text over.
+- **With `line-ending = "cr"`** one input is run, as an LF file and as a CRLF file. The saved file
+  must keep the editor's line ending, and must otherwise be what `ferr fmt` gives: the two are
+  compared byte for byte once each CR in the output of `ferr fmt` is written as the document's line
+  ending. So a line that VS Code joined to the next, or split, fails the test.
+
+Beyond the comparison, the same program checks, in the real editor:
+
+| What                                                                                                                                                                                                                         | Why it needs the real editor                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Format on save gives the bytes of `ferr fmt` for the same file. Format Selection gives them for the same file and range, on a file that is already in the configured line ending                                             | They are other paths through VS Code to the same server                                                           |
+| A file with a syntax error is unchanged after Format Document, and nothing is marked on its text                                                                                                                             | The product document's promise, as the editor shows it                                                            |
+| A mistake typed into `ferrocup.toml`, not saved, appears in VS Code's list of problems, and goes when it is undone or the file is closed                                                                                     | The milestone's second promise                                                                                    |
+| With the setting not set, no server starts and the message is shown once                                                                                                                                                     | The message and its button are VS Code's                                                                          |
+| A value of the setting in the workspace's settings is not used                                                                                                                                                               | It rests on what VS Code does with the setting's scope                                                            |
+| Restart Server gives a new server process                                                                                                                                                                                    | The command is registered with VS Code                                                                            |
+| From milestone 6: with two projects of different versions in one window, each Java file is formatted by the server of its own version. When one project's saved version changes, its open files are formatted by the new one | It rests on how VS Code picks a formatter, and on the client library                                              |
+| A server that is killed is started again                                                                                                                                                                                     | It rests on the client library                                                                                    |
+| With a build of the extension that holds another protocol version, the server is stopped, nothing is formatted, and the message is shown once                                                                                | It rests on the client library handing the extension the server's answer to the opening exchange                  |
+| VS Code is killed, and the `ferr lsp` it started ends by itself. Run on each platform                                                                                                                                        | It rests on the system closing the server's input when the editor goes, which is the server's only signal to stop |
+
+**In CI** the test is a job of its own, on Linux, macOS and Windows, and runs the same command a
+developer runs. Whether the Linux job needs a virtual display is to be confirmed by running it.
+
+**Why a real editor and not a stand-in:** the done condition of milestone 5 is about what VS Code
+writes to disk. Between the server's edits and the saved bytes are the client library, VS Code's way
+of applying edits, and its handling of line endings, and none of them is Ferrocup's.
+
+## How it is checked
+
+The extension carries no property of the architecture document alone. With the language server it
+shows the editor half of property 6 of
+[the architecture document](../architecture.md#how-correctness-is-shown): the test above is that
+check, and it is the done condition of the milestone.
+
+| Check                                 | What is run, and against what                                                                                                                                                                                                                                                                         | Kind                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| The type check                        | The TypeScript compiler over the source and the tests, with nothing written                                                                                                                                                                                                                           | Default check                                         |
+| Unit tests                            | The modules that do not import `vscode`: each row of the table of messages, the rule for restarts, the decision from a protocol version, reading a version line, and the line endings of an answer's edits for each pair of configured and document line ending, for a whole document and for a range | Default test                                          |
+| The build                             | The package is built, and the build fails on anything the manifest names that is missing                                                                                                                                                                                                              | Default check                                         |
+| The same bytes as `ferr fmt`          | The test in a real VS Code, with a locally built `ferr`                                                                                                                                                                                                                                               | Asked for. In CI, a job of its own on three platforms |
+| What the manifest declares            | A unit test reads the manifest: each setting's scope, the kind, the commands, and that nothing names the network                                                                                                                                                                                      | Default test                                          |
+| The manifest's version                | Following the design document for a release, a test of the extension reads the manifest and the root `Cargo.toml`, and fails when the two versions differ                                                                                                                                             | Default test                                          |
+| The settings the user guide describes | Following the design document for a release, a test of the extension reads the manifest and the user guide's page on the editor, and fails when the page's sections for settings are not the settings the manifest declares                                                                           | Default test                                          |
+
+The default checks need the package's dependencies installed, which `pnpm` does from its lock file,
+as Cargo does for crates. They need no network after that, no VS Code and no built `ferr`.
+
+## What was consulted
+
+- Ferrocup's product document, architecture document and roadmap.
+- VS Code's documentation of an extension's manifest and of the scopes of a setting, from memory. No
+  copy was open while this document was written. Every point that rests on what VS Code or its
+  client library does is marked above as to be confirmed, apart from what the run below showed.
+- VS Code Insiders 1.152.0 on macOS, on ARM64, run with a folder of its own for its user data and
+  for its extensions, and a throwaway extension written for this document with no dependency. It
+  formatted files through VS Code's own Format Document command, saved them and read the bytes from
+  disk. The client library was not part of it, and neither Windows nor Linux was run.
+
+## Open questions
+
+| Question                                                                                                                                                    | Decided in                                                                         | Recommendation                                                                                                                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| What are the extension's name and its publisher?                                                                                                            | Milestone 5, Editor                                                                | None: both are the maintainer's. The constraints and the options are above. The package cannot be made until they are chosen                                                                                                                                                                           |
+| What are the two settings and the two commands called?                                                                                                      | Milestone 5, Editor                                                                | `ferrocup.path`, `ferrocup.restartServer` and `ferrocup.showLog`, if the name is `ferrocup`. None yet for the setting for the number of workers, which the design document for the language server lists with the option it fills. Each is a permanent public name, so each needs the maintainer's yes |
+| Which tool runs the test in a real VS Code, and which makes the package file? Each is a dependency. The options are below                                   | Milestone 5, Editor, for the test, and milestone 6, First release, for the package | None: each is the maintainer's choice, and the maintainer has put both off                                                                                                                                                                                                                             |
+| How does the extension show the state of the file in front, such as why it was not formatted?                                                               | Milestone 7, Linter                                                                | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone                                                                                                                                                                         |
+| Does VS Code apply an edit unchanged when its new text already has the document's line ending, and what does it do with a lone carriage return in new text? | Milestone 5, Editor                                                                | Confirm both in the test in a real VS Code, on each platform. The run for this document saw a lone CR at the end of new text dropped, which is why the extension hands VS Code no line ending but the document's own                                                                                   |
+
+### The tools the package needs
+
+The maintainer approved the first three rows: the TypeScript compiler, the two type packages, and
+Rolldown as the bundler. What Rolldown brings with it, and its license, are confirmed from its
+published metadata in the change that adds it. The last two rows are not chosen, and each is a
+dependency that needs the maintainer's yes when it is. None ships to a person except the client
+library and what it depends on.
+
+| Need                                             | Options                                                                                                                                        | What each costs                                                                                                                                                                                                                                              |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The TypeScript compiler, for the type check      | The compiler its makers publish                                                                                                                | One development dependency. Writing in TypeScript is decided, so this follows from it                                                                                                                                                                        |
+| The types of VS Code's interface and the runtime | The type packages for each                                                                                                                     | Two development dependencies, each pinned to the VS Code the extension supports                                                                                                                                                                              |
+| One file for VS Code to load                     | Rolldown, which the maintainer chose. The other choice was no bundler: the compiler's output shipped with the client library's files beside it | One more development dependency, which gives one file and a small package. Without a bundler, the package would have to carry the installed files of the client library, and whether the packaging tool can do that from a `pnpm` install is to be confirmed |
+| Running the test in a real VS Code               | The test tools that VS Code's makers publish, which fetch VS Code and start it, or a script of Ferrocup's own                                  | The tools are development dependencies and bring a test framework with them. A script of Ferrocup's own must learn where VS Code is fetched from and how it is started on each platform                                                                      |
+| Making the package file                          | The packaging tool that VS Code's makers publish                                                                                               | One development dependency. It may wait for milestone 6, which is the first to need the file                                                                                                                                                                 |

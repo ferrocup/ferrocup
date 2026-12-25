@@ -1,0 +1,699 @@
+# Design: the formatter
+
+This document covers `ferrocup_java_format`, the crate that turns a syntax tree and the formatter's
+options into text edits, and the checks that show its result can be trusted. One of those checks is
+a crate of its own, `ferrocup_java_format_check`, and this document covers that crate too.
+[Milestone 4, Formatter](../roadmap.md#4-formatter) builds it. What the style says (each layout
+rule, each option's name, values and default, each departure, and why each rewrite is safe) belongs
+to the design document for the formatter's style. Which file is formatted, skipped or reported, and
+the `ferr fmt` command, belong to the design document for the engine. Where it disagrees with
+[the product document](../product.md) or [the architecture document](../architecture.md), they are
+right and this one changes.
+
+## What it is for
+
+The formatter answers one question: given a tree with no syntax error and the options, which edits
+lay the file out in the style? It answers for a whole file and for ranges of one. It reads no file,
+parses nothing and decides nothing about a path, so it gives the same answer in a test, from the
+command line and in an editor.
+
+It must be trusted with source code. So most of this document is about how a mistake in a layout
+rule is kept from changing a program: what text the formatter is able to write at all, what it
+checks about its own work on every run, and what a separate check compares afterwards.
+
+## Already decided
+
+| Decision                                                                                                                                                                                                                                                                                                                                                                                                                          | Recorded in                                                                                     |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Formatting keeps the program. It changes layout, and beyond layout it applies only safe rewrites, each of which the style lists                                                                                                                                                                                                                                                                                                   | [The product document](../product.md#the-formatter)                                             |
+| The options are the seventeen keys of the `formatter` table of `ferrocup.toml` that the product document lists: the width of an indent, the longest line, the line ending, the twelve rewrites that can be turned off, and the texts of the two comments that turn formatting off and on. Two more rewrites, the special escapes in literals and one variable in a declaration, each get a key when the product document names it | [The product document](../product.md#the-formatter)                                             |
+| The formatter writes the line ending the configuration names: a line feed, a carriage return followed by a line feed, or a carriage return. It never works out which one a file uses                                                                                                                                                                                                                                              | The product document, and the architecture document                                             |
+| A line terminator written as a Unicode escape stays an escape in the file. One that is half escape and half bytes is replaced whole by the configured line ending                                                                                                                                                                                                                                                                 | The product document, and the architecture document                                             |
+| A file with a syntax error is reported and left as it is                                                                                                                                                                                                                                                                                                                                                                          | The product document                                                                            |
+| The result depends only on the file, the Java version and the configuration                                                                                                                                                                                                                                                                                                                                                       | The product document                                                                            |
+| The style is the Google Java Style Guide's, as google-java-format applies it. The output is tested against google-java-format 2.0.0, which is run and never read. Where the guide and the tool disagree, the maintainer is asked                                                                                                                                                                                                  | The product document                                                                            |
+| The formatter reads a tree through `ferrocup_java_syntax` alone, never through the parser                                                                                                                                                                                                                                                                                                                                         | [The architecture document](../architecture.md#the-crates)                                      |
+| The tree is lossless, immutable and flat. Every change to a file is an edit to its text: the formatter gives text edits and never builds or changes a tree                                                                                                                                                                                                                                                                        | The architecture document                                                                       |
+| A position is a `u32` byte offset. No `unsafe` code. A library crate never panics, prints or exits, and returns typed errors. Only `ferrocup_workspace` touches the file system                                                                                                                                                                                                                                                   | The architecture document                                                                       |
+| Code that recurses over nested Java runs on a thread with a large stack, and nesting deeper than a fixed limit is an error of the parser. The size of that stack is one constant, and every thread that such code runs on is started with it                                                                                                                                                                                      | The architecture document                                                                       |
+| That constant lives in `ferrocup_java_syntax`, so that the formatter, which may not depend on the parser, can name it                                                                                                                                                                                                                                                                                                             | Decided by the maintainer; recorded in the design document for the syntax tree                  |
+| A run of operators of one precedence, a chain of `else if`, and a chain of calls and selections are each one node of the tree, so a long chain is not deep                                                                                                                                                                                                                                                                        | The architecture document                                                                       |
+| Property 2: no input makes Ferrocup crash or hang. Property 4: formatting a formatted file changes nothing. Property 5: formatting keeps the program and its comments, apart from the safe rewrites the style lists, and it is checked by parsing the result and comparing the two trees, comments included                                                                                                                       | [The architecture document](../architecture.md#how-correctness-is-shown)                        |
+| The check of property 5 is a crate of its own, `ferrocup_java_format_check`, and the formatter does not depend on it. It is above `ferrocup_java_format` in the table of crates, so it may depend on `ferrocup_java_syntax`, `ferrocup_java_parser`, `ferrocup_config` and the crates above them                                                                                                                                  | [The architecture document](../architecture.md#the-crates), and the roadmap                     |
+| An outside tool is run and never read, pinned to a version, fetched when a check needs it and never committed. Every known difference is written down. Default tests need no network, no JVM and no fetched files                                                                                                                                                                                                                 | The architecture document                                                                       |
+| The tests of a tool Ferrocup competes with are never fetched. Expected output made by running such a tool on an input written for Ferrocup may be committed                                                                                                                                                                                                                                                                       | [The provenance rules](../agents/provenance.md)                                                 |
+| A fuzz target is built on `libfuzzer-sys`, lives in the workspace for nightly Rust under `tools/`, arrives in the first change of what it covers, and runs for 30 seconds while a feature is written and 3 minutes before it is called done                                                                                                                                                                                       | [The architecture document](../architecture.md#how-fuzzing-is-done)                             |
+| Formatting has a benchmark on a fixed set of inputs. Its numbers are written down, and no threshold is set                                                                                                                                                                                                                                                                                                                        | [The architecture document](../architecture.md#how-speed-is-measured)                           |
+| The reference tool is fetched when the comparison is asked for, and run on a JDK that it supports, which need not be one that milestone 2 pins, because the tool runs only on the JDKs it supports                                                                                                                                                                                                                                | Decided by the maintainer; recorded here                                                        |
+| `kept`, of `ferrocup_java_format_check`, runs in tests only, until what it costs is measured on the corpus. If it is then turned on, the engine calls it                                                                                                                                                                                                                                                                          | Decided by the maintainer; recorded in the design document for the engine                       |
+| `TooLarge` is a report on the file, and not a failure of Ferrocup's own                                                                                                                                                                                                                                                                                                                                                           | Decided by the maintainer; recorded in the design document for the engine                       |
+| Each difference from the reference tool on the corpus is tied to a listed departure by hand at first, from the differences the comparison prints. It is automated only if the count stays large                                                                                                                                                                                                                                   | Decided by the maintainer; recorded here                                                        |
+| The reference tool's version and the SHA-256 of its file are pinned in a committed file. A small tool of Ferrocup's own in `tools/stable` runs `curl` to fetch the file from the project's release page, and checks the hash with the `sha2` crate. The JDK that runs the reference tool is the newest one it supports, found by running it. google-java-format 2.0.0 does not start on Java 17, and ran on Java 21, 25 and 27    | Decided by the maintainer; recorded here, and named in [the roadmap](../roadmap.md#4-formatter) |
+| A reflowed documentation comment is read back before it is used. The cost is measured on the corpus, and the reading back goes only if that cost is large                                                                                                                                                                                                                                                                         | Decided by the maintainer; recorded here                                                        |
+
+## Decisions
+
+### The crate takes a tree and gives edits
+
+```rust
+pub fn format(tree: &Tree, settings: &FormatterSettings) -> Result<Vec<TextEdit>, FormatError>;
+
+pub fn format_ranges(
+    tree: &Tree,
+    settings: &FormatterSettings,
+    ranges: &[TextRange],
+) -> Result<Vec<TextEdit>, FormatError>;
+
+pub enum FormatError {
+    /// The tree carries the mark of a syntax error. Nothing is formatted.
+    SyntaxError,
+    /// The result would have more bytes than a `u32` can count.
+    TooLarge,
+    /// The formatter's own count of what it wrote did not come out. Nothing is formatted.
+    Internal(InternalError),
+}
+```
+
+The names of the types of other crates are those crates' to choose. The edits are in order, do not
+overlap, and are offsets into the tree's text. An empty list means the file is formatted already: no
+edit replaces text with the same text.
+
+`Internal` means Ferrocup itself is wrong, and never the file. The engine gives it as its result for
+a failure of Ferrocup's own, as its design document says. `TooLarge` is not such a failure: the
+engine reports it for the file, which is left as it is.
+
+The crate depends on `ferrocup_text`, `ferrocup_java_syntax`, `ferrocup_java_doc` and
+`ferrocup_config`. It needs these things of them:
+
+- **From `ferrocup_java_syntax`:** the generated typed views; whitespace, line terminators and
+  comments as tokens; where each comment belongs, and which comment is a declaration's documentation
+  comment; whether the tree carries the mark of a syntax error; and the Java version the tree was
+  read at.
+- **From `ferrocup_java_doc`:** the tree of a documentation comment, whose pieces give their places
+  in the comment's text. The formatter hands it the Java version the tree was read at, and a comment
+  is read as the JDK of that version reads it.
+- **From `ferrocup_text`:** ranges, edits, and the width of text in the unit the style counts a line
+  in. The design document for the formatter's style records the unit the maintainer decided, Unicode
+  code points, and the design document for `ferrocup_text` offers that count.
+- **From `ferrocup_config`:** the type that holds the options, described below.
+
+`ferrocup_java_parser` and `ferrocup_java_format_check` are dependencies of the crate's tests only.
+
+**Why:** edits are the one form the architecture document gives every change, and the engine and an
+editor both want them. A whole new text would have to be compared with the old to find what changed.
+The formatter does not parse because a reader of the tree never depends on the parser, and because
+the engine has the tree and its diagnostics already. The formatter refuses a tree that carries the
+mark of a syntax error itself, as well as the engine, so that no caller can lay out code that was
+not read. The mark does not cover every error of the parser: a construct newer than the Java
+version, and an error the parser finds on the finished tree, leave none, as the design document for
+the syntax tree says. For those the formatter relies on its caller. The engine decides on the errors
+the parser returned, never on the mark alone, and calls the formatter only when there are none.
+
+### The options are defined once, in `ferrocup_config`
+
+`ferrocup_config` owns the `formatter` table. It defines the type that holds the options, reads each
+key, reports each mistake with its place, and holds each default, which is what `ferr config`
+prints. `ferrocup_java_format` depends on `ferrocup_config` and takes that type:
+
+```rust
+// In ferrocup_config. The field names are internal: the keys are the style's to name.
+pub struct FormatterSettings {
+    pub indent_width: u8,
+    pub line_width: u16,
+    pub line_ending: LineEnding,
+    pub sort_imports: bool,
+    pub remove_unused_imports: bool,
+    pub reorder_modifiers: bool,
+    pub reflow_strings: bool,
+    pub format_doc_comments: bool,
+    pub remove_redundant_semicolons: bool,
+    pub remove_empty_annotation_parentheses: bool,
+    pub remove_lambda_parameter_parentheses: bool,
+    pub sort_module_directives: bool,
+    pub add_braces: bool,
+    pub uppercase_long_suffix: bool,
+    pub sort_doc_tags: bool,
+    pub off_marker: String,
+    pub on_marker: String,
+}
+```
+
+The formatter reads no TOML and never sees the name of a key. It works for every value the type can
+hold, so which values a key accepts is decided where the key is read.
+
+**Why:** the architecture document's table puts `ferrocup_config` above this crate, so this crate
+may depend on it and not the other way round. With one definition, the keys, the defaults that
+`ferr config` prints and the values the formatter reads cannot drift apart.
+
+Two alternatives were considered. The formatter could define its own type, with the engine turning
+one into the other. That keeps the formatter free of the configuration crate, but leaves two lists
+of options and two sets of defaults to keep equal, since the formatter's tests need defaults too. Or
+the list in `ferrocup_config` could be generated from a description kept beside the formatter. That
+is more machinery than these keys earn. Two more `bool` fields join the settings, for the special
+escapes in literals and for one variable in a declaration, when the product document names their
+keys.
+
+### One pass, in five steps
+
+1. **Find the regions** where formatting is turned off, in one walk of the comments.
+2. **Plan the rewrites** that are decided from the input alone: which imports stay and in what
+   order, and the parsed form of each documentation comment and string that will be reflowed.
+3. **Build the document** with the rules, from the root of the tree.
+4. **Print** the document to text, deciding where lines break.
+5. **Make the edits** from the record the printer kept.
+
+**Why:** every rewrite is decided from the input before anything is laid out, so the document holds
+the rewrites and the layout together. A second run on the result plans the same rewrites and builds
+the same document, which is what property 4 asks. A formatter that laid out first and rewrote
+afterwards would have to lay out again.
+
+### The document is a flat list of elements
+
+The form a layout is described in is the group-and-line model of Wadler's paper "A prettier
+printer". A document is one array of elements. A container is a start element that records the index
+of its end, so building a document, printing it and dropping it never recurse.
+
+| Element             | Prints as                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| Token               | A token's text, taken from the tree by the token's index                             |
+| Copied text         | A span of the tree's text that is placed and not laid out                            |
+| Made text           | Text that is not in the input. It exists only inside a rewrite                       |
+| Filled text         | A documentation comment or a string, filled by the printer at the column it lands on |
+| Space               | One space, or nothing at the start of a line                                         |
+| Line                | A space when its group is flat, a line break when the group is broken                |
+| Soft line           | Nothing when flat, a line break when broken                                          |
+| Hard line           | A line break. The groups around it cannot be flat                                    |
+| Blank line          | A line break and an empty line. The groups around it cannot be flat                  |
+| Group, to its end   | Its contents, flat if they fit on the rest of the line, otherwise broken             |
+| Indent, to its end  | Its contents, with the lines that start inside it indented by one step of its kind   |
+| Fill, to its end    | Items and separators. A separator breaks only when the next item does not fit        |
+| Rewrite, to its end | Its contents. It names its kind and the span of the input it replaces                |
+
+An indent names a kind, such as the inside of a block or the rest of a broken line, and never a
+number of columns. The printer turns a kind into columns from the width of an indent, as the style
+says.
+
+Line elements that meet are merged: two hard lines print one line break, and a hard line beside a
+blank line prints the blank line. So each rule asks for a break where it needs one, without counting
+what the rules around it asked for.
+
+Further elements are added only when a rule of the style cannot be said with these, and each is
+written into this table with the rule that needs it. Three are expected: a group that breaks when an
+earlier group broke, an indent that applies only when a named group broke, and a container that
+keeps the forced breaks inside it from breaking the groups around it, for a block that hangs from
+the end of a line.
+
+**Why:** the model gives the choices the style needs from a few parts: the outermost group breaks
+first, a forced break breaks everything around it, and a group is measured with what follows it on
+its line. A flat array is how the architecture document builds the tree, for the same reason: deep
+nesting cannot overflow the stack in a loop.
+
+### The document can only hold text that is safe to write
+
+Text that is not whitespace reaches the output from three places, and each is limited by the types
+the builder accepts.
+
+- **A token** is named by its index, and the printer copies its text from the tree. A rule cannot
+  alter it.
+- **Copied text** is a span of the tree's text.
+- **Made text** can be appended only through a value that the rewrite modules alone can make, and
+  only inside a rewrite's container.
+
+So outside a rewrite, the tokens of the output are the tokens of the input. The builder also counts.
+Every token goes through one helper, which holds the index of the next token it expects. A token
+that arrives out of order, twice or not at all sets a mark, and so does a token left over at the
+end. Inside a rewrite, the helper allows what that kind of rewrite allows, and moves to the end of
+the rewrite's span when the container ends. A marked document is never printed: `format` returns
+`Internal`.
+
+**Why:** this is the first of three guards that run on every file. `kept`, the check of property 5,
+runs in tests alone. It costs one comparison for each token. It turns the commonest mistakes in a
+rule, a token dropped or a child visited twice, into a file that is left as it is, where it would
+have been a file with code missing. It is an error and not a debug assertion, because a release
+build leaves a debug assertion out, and a release build must not write the file either.
+
+### The printer decides each group once
+
+The printer is one loop over the elements, with a stack of the open containers. A group that holds a
+forced break is broken. Any other group is flat when its flat width, plus the width of what follows
+it up to the next place a line can break, fits in what is left of the line. Inside a flat group,
+every group is flat.
+
+Both widths are worked out while the document is built: each open group adds up what is appended to
+it, and one backward pass at the end adds the width that follows. So deciding a group is a lookup,
+and printing is linear in the number of elements and the size of the output.
+
+- **Width** is counted in the unit the style names, once for each token. A Unicode escape counts as
+  the characters written in the file.
+- **Indentation** is written when the first text of a line is written, so the printer never writes
+  whitespace before a line ending.
+- **Line endings** are the one the options name, for every line break the printer writes.
+- **The printer never fails.** A line goes over the longest line when nothing in its groups lets it
+  break.
+
+The printer keeps two rules of its own, whatever the layout rules asked for:
+
+- **Text never follows a line comment on its line.** If a rule appends text after one with no line
+  break, the printer writes the line break.
+- **Two pieces of text never run together into other tokens.** When two pieces are written side by
+  side that were not side by side in the input, and the last character of one and the first of the
+  other could be read together, such as two `-`, two `>`, or a keyword and a name, the printer
+  writes a space between them. The test is a small table and errs toward the space.
+
+**Why these two:** they are the second guard. A line break or a space is allowed between any two
+tokens, so adding one cannot change a program, while leaving one out can. Both mistakes would pass
+the count above, because every token is still there.
+
+### Rules are organized by area of the language
+
+A rule is a function for one kind of node. It reads the node through its typed view and appends the
+node's tokens, its children and the whitespace between them. The rules live in modules by area: the
+file, with its package declaration, its imports and the declarations of a module; type declarations;
+members; annotations and modifiers; types and lists; blocks and local variables; control flow;
+`switch` and `try`; operators; calls and chains; and the remaining expressions. What more than one
+area lays out, such as a list between brackets or a comment, is in a module they share.
+
+- **The match over the kinds of node is exhaustive.** A kind added to the grammar description does
+  not compile until it has a rule or is named in the list of kinds that are copied.
+- **A kind that is copied** is written as it stands in the input, as copied text. So the formatter
+  gives a whole, safe result for every tree before every rule exists, and the checks below run on
+  whole files from the first rule on.
+- **A rule keeps no state.** What a rule needs from elsewhere in the file is held by the builder.
+- **A rule may judge by spelling.** The formatter has no types, so where the style tells a type from
+  a variable by how a name is written, the rule does too, and the style records it.
+- **Blank lines.** The tree does not say how many lines lie between two tokens. The builder counts
+  the line terminator tokens there that are written out, as the design document for the lexer
+  defines that, leaving out the escaped ones, and the style says where that count is kept.
+
+**Why:** one rule for one kind keeps a rule small enough to check against the style by reading it,
+and the layout can be built and checked one area at a time, as the roadmap asks.
+
+### Comments are laid out by the token helper
+
+The helper that appends a token also appends the comments that belong before it and the comments
+that trail it, in the order they have in the file. No rule appends a comment. A rule may only ask
+for the comments before a token to be placed early, inside an indent the rule has opened.
+
+- **Layout never moves a comment across a token.** A rewrite may, as the table of rewrites below
+  says: a comment moves with its import or with its module directive, and the keywords of a run of
+  modifiers change places around a comment.
+- **Where a comment goes follows where it belongs:** before its construct, after it, or inside its
+  brackets, as `ferrocup_java_syntax` classifies it.
+- **Whether a comment has a line of its own** is taken from the input: the line endings before and
+  after it there become a space, a line break or a blank line, merged with what the rules ask for.
+  They are counted as `ferrocup_java_syntax` counts them for a comment, in the file's bytes, so only
+  a line terminator token that is written out is among them.
+- **A line comment ends its line.** The line break after it is owed, and is paid before the next
+  text, after any containers that end at the comment. So it breaks the groups that hold the comment,
+  and not the ones that end before it.
+- **A comment's text is kept.** A block comment that spans lines is copied with its later lines
+  moved to its new column. What else the style changes in a comment is a rewrite that the style
+  lists.
+
+**Why:** comments are part of what property 5 keeps. With one place that writes them, each comment
+is written once, and its order among the tokens is the file's.
+
+### Text that is copied
+
+Some text is placed and not laid out: a block comment that spans lines, a text block, a region where
+formatting is off, and a kind of node with no rule. Its first line counts toward the line it starts
+on, and its last line sets the column after it.
+
+- **Line terminators inside copied text become the line ending the options name.** This cannot
+  change a program. In a text block, section 3.10.6 of the Java Language Specification turns every
+  line terminator into a line feed before the string's value is worked out, and compiling one text
+  block with each of the three line endings gave the same class file. Elsewhere, a line terminator
+  in copied text lies inside a comment or between two tokens. The ones replaced are those that are
+  written out, by the test the design document for the lexer gives: a carriage return or a line feed
+  is a byte of the file. An escaped one is kept as it is.
+- **A text block's lines are moved only as a rewrite.** Otherwise its content and its closing
+  delimiter are copied, because the value of the string depends on their indentation. The style has
+  the content moved to the indentation of the code around it. That is a rewrite beyond layout, with
+  an entry in the style and an allowance in the check of property 5, both below.
+- **Whitespace written as a Unicode escape is text, not layout.** A whitespace token that holds a
+  Unicode escape, or a line terminator token that is escaped as the design document for the lexer
+  defines that, is written where it stands, straight after the text before it, and the layout's own
+  whitespace is written around it as if it were not there. It takes part in no decision about
+  layout. An escaped line terminator still ends a line comment, as the lexer has read it, and the
+  printer's line break follows it.
+- **A line terminator that is half escape and half bytes is layout.** The lexer calls such a token
+  written out, so it is a line break like any other. Where the printer writes a line break there, it
+  writes the line ending the options name, and the escaped half goes with the rest of the token. The
+  check of property 5 leaves every written-out line terminator out of its lists, so it allows this.
+
+### A region where formatting is off
+
+The style says which comments turn formatting off and on, and the settings carry the text of each.
+The mechanism is this. A region runs from the start of the comment that turns formatting off to the
+end of the comment that turns it on, or to the end of the file. When the token helper reaches the
+first token of a region, it appends the whole region as one piece of copied text, and until the
+region ends, tokens and comments append nothing.
+
+- **The whitespace before the region is the formatter's.** The comment that opens it is placed like
+  any other comment, so that a region is indented as its surroundings are.
+- **Its line terminators become the line ending the options name,** as those of all copied text do.
+  The maintainer decided this, as the style records, and every other byte of the region is kept.
+- **No rewrite reaches into a region.** A list of modifiers, a chain of strings or a documentation
+  comment that a region touches is not rewritten, and the import section is not rewritten when a
+  region or one of its comments lies inside it. A sort could otherwise carry the comment that closes
+  a region above the one that opens it.
+
+**Why copy and not skip:** the rules around a region still run, so the code after it is laid out as
+if the region were one tall token.
+
+### Each rewrite beyond layout is one module and one allowance, and most have an option
+
+The style lists the rewrites and says why each is safe. This document says how each is carried and
+held to what the style allows. Every rewrite has the same four parts, apart from the two that only
+change whitespace inside copied text, which the printer makes as it copies:
+
+- **A plan,** made from the input before anything is laid out.
+- **A rewrite container** in the document, with its kind and the span it replaces.
+- **A reason to leave it out.** When the option is off, or the plan cannot show that the rewrite is
+  safe on this input, the construct is laid out from its own tokens like any other code.
+- **An allowance** in the check of property 5, written from the style's entry and not from the
+  rewrite's code.
+
+| Rewrite                                              | In the document                                                                                                                                                                                                                                                                         | Left out when                                                                                                                                                                                                                         | What the check allows                                                                                                                                     |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sorting imports                                      | The import section is one rewrite. Its import declarations are appended in the new order, each with the comments the style says move with it                                                                                                                                            | A region or one of its comments lies in the section. No other comment stops the sort, but for a documentation comment that would then document something else. At Java 8, a static import that names a type of the file also stops it | The same import declarations in any order, and every comment of the section still there once                                                              |
+| Removing unused imports                              | The same rewrite. A removed import's tokens are not appended                                                                                                                                                                                                                            | The style's entry does not cover the import, or a documentation comment would then document something else                                                                                                                            | An import that is gone must be one that the check's own reading of the result shows the style lets go                                                     |
+| Reordering modifiers                                 | A run of keyword modifiers is one rewrite, with its keywords appended in the style's order and each comment among them left in its place                                                                                                                                                | A region touches the list of modifiers                                                                                                                                                                                                | The same keywords in each run, in any order, with each comment at the same place among them                                                               |
+| Reflowing long strings                               | A chain of string literals joined by `+` is one rewrite, holding filled text. The printer writes the pieces as made text                                                                                                                                                                | A comment lies between the literals, or a literal holds something the style does not split                                                                                                                                            | Neighbouring string literals in a chain of `+` count as one literal, compared element by element                                                          |
+| Formatting documentation comments                    | The comment is one piece of filled text                                                                                                                                                                                                                                                 | The comment's parse reports a problem that the style says stops reflow, or the reflowed comment does not read back the same                                                                                                           | The comment's content, as the style defines it, is the same                                                                                               |
+| Removing a redundant semicolon                       | The `;` is one rewrite that appends nothing                                                                                                                                                                                                                                             | The place is one the style keeps, such as an empty statement that is the whole body of an `if`, a loop or a label, or the only statement of a `switch` group, or a documentation comment would then document something else           | A `;` that is gone must be one that the check's own reading of the input shows the style lets go                                                          |
+| Removing an annotation's empty parentheses           | The `(` and the `)` are one rewrite that appends nothing                                                                                                                                                                                                                                | A comment lies between them                                                                                                                                                                                                           | An annotation with no arguments compares as equal with and without empty parentheses                                                                      |
+| Removing the parentheses around one lambda parameter | The `(` and the `)` are one rewrite that appends neither                                                                                                                                                                                                                                | The parameter has a type or a modifier, or a comment lies inside the parentheses                                                                                                                                                      | A lambda's one parameter with no type compares as equal with and without its parentheses                                                                  |
+| Moving the content of a text block                   | The text block is one rewrite, with the same leading whitespace replaced on every line that counts and on the closing delimiter's line, and a `\` appended to the last line of content when the closing delimiter is moved off it, after the whitespace that ended that line is removed | The lines that count do not all start with the whitespace of the one that has the least. It has no option                                                                                                                             | The text block has the same value, worked out as section 3.10.6 of the Java Language Specification gives it                                               |
+| Writing special escapes                              | The literal is one rewrite that appends its token with other text                                                                                                                                                                                                                       | The literal is a text block. An escape that gives a backslash, the literal's own quote or a space is left as written, and so is every part of an escape sequence                                                                      | A string literal and a character literal compare by value                                                                                                 |
+| Sorting a module's directives                        | The directives are one rewrite, appended in the guide's order, each with its comments                                                                                                                                                                                                   | A region touches the directives                                                                                                                                                                                                       | The same directives, in any order                                                                                                                         |
+| Adding braces                                        | The body is one rewrite that appends `{`, the body and `}`                                                                                                                                                                                                                              | The body is a block already, or an `if` straight after `else`                                                                                                                                                                         | A block that holds one statement, as the body of an `if`, an `else` or a loop, compares as that statement, and an empty statement there as an empty block |
+| Splitting declarations                               | The declaration is one rewrite that appends one declaration for each variable, and brackets after a name are appended after the type                                                                                                                                                    | It is the header of a `for`, has a documentation comment, has a comment among its variables, or has an annotation on a dimension                                                                                                      | A declaration of several variables compares as the declarations of each, and brackets after a name as brackets on the type                                |
+| Writing the uppercase `L`                            | The literal is one rewrite that appends its token with the other suffix                                                                                                                                                                                                                 | Never                                                                                                                                                                                                                                 | A `long` literal compares by value                                                                                                                        |
+| Sorting block tags                                   | It is part of the reflow of the comment                                                                                                                                                                                                                                                 | The comment is only re-indented                                                                                                                                                                                                       | The same block tags, with those of the four kinds in any order                                                                                            |
+| Writing the configured line ending                   | Copied text is written with each written-out line terminator inside it replaced. It needs no container, because the printer writes every line break                                                                                                                                     | Never. It has no option                                                                                                                                                                                                               | A comment compares line by line, and a text block by its value                                                                                            |
+| Re-indenting a comment                               | A block comment that spans lines is copied text, with its later lines moved to its new column and the whitespace that ended a line left off. It needs no container                                                                                                                      | Never. It has no option                                                                                                                                                                                                               | A comment compares without the whitespace that ends a line or starts a later one                                                                          |
+| Putting a space after `//`                           | The comment is one rewrite that appends its `//`, a space and the rest of its text                                                                                                                                                                                                      | Text does not follow the `//` directly, the comment is a marker, or the style leaves that comment without a space. It has no option                                                                                                   | A line comment compares without the whitespace straight after its `//`                                                                                    |
+
+Some of these need more said.
+
+- **Modifiers.** A run is keyword modifiers with only whitespace or comments between them. An
+  annotation ends a run and stays where it is. A comment inside a run keeps its place, and the
+  keywords change places around it, as the style says. So a comment before the first keyword stays
+  before it. The allowance sorts the keywords of a run and leaves its comments where they are.
+- **Strings.** A string literal is split only between two of its elements, where an element is one
+  character or one escape sequence as it is written (section 3.10.5 of the Java Language
+  Specification). Neighbouring literals are joined only when they are operands of the same chain of
+  `+`. A chain of string literals joined by `+` is a constant expression with the same value as the
+  one literal (sections 15.18.1 and 15.29). Compiling a class with whole literals and with split
+  ones, in a field, an annotation, a `case` label, an `==` and a chain with a variable, gave the
+  same class file. A literal that is the operand of anything that binds tighter than `+`, such as a
+  cast or a method call on it, is not split, because the `+` would take one piece and leave the
+  other behind. The check refuses such a split as well, because the pieces are then not neighbours
+  in one chain.
+- **Filled text is laid out by the printer.** Where a documentation comment or a string breaks
+  depends on the column it starts at, which only the printer knows. The plan does everything that
+  does not depend on the column: it cuts the text into words, places where a break is allowed, and
+  runs that are copied. The printer fills greedily, breaking only where the next word does not fit.
+  Greedy filling is linear, and filling its own result gives the same lines.
+- **A reflowed documentation comment is read back before it is used.** The plan lays the comment out
+  at two columns, the first and one near the longest line, parses each result with
+  `ferrocup_java_doc`, and compares its content with the original's, as the style defines a
+  comment's content. Where the block tags were sorted, the comparison allows the order the style
+  gives and no other. It also counts the lines that start with `@deprecated`, by the style's rule of
+  lines, which must be as many as before. The comparison is the formatter's own code.
+  `ferrocup_java_format_check` compares the same content with code of its own, and the formatter
+  uses none of it. If either result differs, the comment is only moved to its column, like any block
+  comment. Joining the lines of a comment can change how it reads in ways no rule names, most of all
+  in a Markdown comment, where the start of a line decides what the line is. This is the third
+  guard. A mistake in the comparison can only leave a comment unreflowed.
+- **The printer never breaks before a word that must not start a line.** Reading back at two columns
+  does not by itself stand for the column the printer fills at: a fill at another column can put a
+  word at the start of a line where neither trial did. So the plan marks each word that would be
+  read as something else at the start of a line, such as one that would begin a block tag or a
+  Markdown block there, and the printer never breaks before a marked word. The maintainer decided
+  this.
+- **Each rewrite is compiled before and after.** For each rewrite, a few Java files written for
+  Ferrocup are compiled as they are and as the formatter leaves them, by the JDK of each compared
+  version at which they are valid, with no debugging information, since line numbers change with
+  layout. The class files must be the same, but for a case that the style writes down. This checks
+  the allowance itself, which `kept` takes on trust. It needs a JDK, so it is a check that is asked
+  for.
+
+### Edits are made from the printer's record
+
+When it writes a token, a piece of copied text or a rewrite, the printer records the span of the
+input the piece came from and the range of the output it went to. The pieces are in the order of the
+input, because only a rewrite reorders and a rewrite is one piece. The edits come from one walk of
+the record:
+
+- **A gap** is the whitespace between two neighbouring pieces. Where the output's gap differs from
+  the input's, that is one edit, without the bytes the two share at either end.
+- **A piece whose text changed** is one edit over its whole span: a moved block comment, or a
+  rewrite. A rewrite is never split, so no list of edits holds half of one.
+
+That is what "minimal" means here: no edit touches a token or a comment that does not change, and no
+edit replaces text with the same text. It is not the shortest possible list.
+
+**Why:** the edits fall out of what the printer knows, with no comparison of two texts. A general
+comparison of the old text and the new could pair the wrong lines and move a cursor or a marker in
+an editor for no reason. The edits applied to the input must give the printer's text, and the checks
+below compare the two.
+
+### A range is formatted by formatting the file and keeping some edits
+
+`format_ranges` builds and prints the whole document, makes the edits, and keeps those that belong
+to the ranges.
+
+- **A range is widened to units.** A unit is a statement, a member, an import, the package
+  declaration or a directive of a module, with the comments that lead it. A statement or declaration
+  that holds a block is cut into the runs of its own tokens around the block, such as the header up
+  to its `{`, and the statements inside are units of their own. A range that touches only whitespace
+  gives no edits.
+- **The edits kept** are those inside the widened range, the gap before it, which holds the
+  indentation of its first line, and the line breaks of the gap after it.
+- **A rewrite is kept only when its whole span is inside the widened range.** The import section is
+  one unit when it would be rewritten, so a range that touches an import takes the whole rewrite.
+- **Several ranges** keep the edits of the union of their widened ranges, each edit once.
+- **A tree with a syntax error is refused,** wherever the error is. The product document's rule has
+  no exception for a range.
+
+google-java-format 2.0.0, run on ranges of lines of an input written for this document, widens them
+the same way. A line inside a statement gave the whole statement. A line that holds only the header
+of a block gave the header, and the statements inside were left. It differs in one thing: whatever
+the range, it sorts the imports of the whole file and removes the unused ones. Ferrocup does not, by
+the rule above. The style names that among the places where a departure is expected, which are not
+yet in its table.
+
+**Why:** a statement broken across lines in part can leave the rest over the longest line, so a
+whole unit is the least that can be laid out. Formatting the whole file costs what `ferr fmt` costs
+for that file, and it keeps one path through the rules. It also gives the property the checks hold a
+range to: formatting a range and then the whole file gives what formatting the whole file gives.
+
+### Deep nesting and linear work
+
+- **The rules recurse** over nested constructs, to the depth the parser's limit allows, so `format`
+  is called on a thread that was started with `STACK_SIZE` bytes of stack. That is the one constant
+  the architecture document asks for, and it lives in `ferrocup_java_syntax`. Giving `format` that
+  thread is the caller's part: the formatter starts no thread.
+- **Nothing else recurses.** The builder, the printer, the making of edits and the check of property
+  5 are loops over flat arrays.
+- **A chain is a loop.** A run of operators of one precedence, a chain of `else if`, and a chain of
+  calls and selections are each one node of the tree. The rule for such a node walks its children in
+  a loop, so a long chain is not deep in the formatter either.
+- **The output can be much larger than the input,** because indentation grows with depth. A result
+  of more bytes than a `u32` can count is `TooLarge`.
+
+### `ferrocup_java_format_check` compares two trees
+
+```rust
+pub fn kept(before: &Tree, after: &Tree, settings: &FormatterSettings) -> Result<(), Difference>;
+```
+
+The check of property 5 is the crate `ferrocup_java_format_check`. No other design document covers
+it, so its design is here. A change to it is a high-risk change, as the maintainer decided, because
+a mistake in it lets a changed program through. It takes the tree of the input and the tree of the
+result, and its caller parses the result. It depends on `ferrocup_text`, `ferrocup_java_syntax`,
+`ferrocup_java_doc` and `ferrocup_config`.
+
+Neither crate uses the other. The check is above the formatter in the architecture document's table,
+so it cannot depend on the formatter, and the formatter does not depend on the check. That boundary
+stands where a test of the check's source would have stood: the compiler holds that the check shares
+no code with the formatter. What the two share is what lies above both in the table: the tree, the
+documentation comment parsers and the settings.
+
+It works in three steps:
+
+1. **The result must be sound.** A syntax error in `after` is a difference. There is one exception.
+   A rewrite is made even where it nests the result deeper than the parser reads, as the maintainer
+   decided. When `after` has the error for that, `kept` cannot compare the two, and says so with an
+   answer of its own, which is neither yes nor a difference. A test accepts that answer only for an
+   input written to give it. The fuzz target skips it, and the check over the corpus counts it as a
+   failure.
+2. **Each tree is reduced to a list,** in the order of the file: every node with its kind and the
+   number of entries beneath it, every token with its kind and text, and every comment. Whitespace
+   is left out, and so is every line terminator token that is written out, as the design document
+   for the lexer defines that, even one that is half escape. A whitespace token that holds a Unicode
+   escape is kept, and so is an escaped line terminator token. Comparing nodes as well as tokens
+   catches what tokens alone cannot, such as two `>` that the result's layout turned into a shift.
+3. **The allowances are applied to both lists by the same functions, and the lists are compared.**
+   An allowance rewrites a list into a normal form: each run of modifiers sorted with its comments
+   left in place, each chain of neighbouring string literals made one, the import declarations
+   sorted, each documentation comment reduced to its content, to the declaration it documents, if
+   any, and to the number of its lines that start with `@deprecated` as the style counts them, each
+   other comment taken line by line, without the whitespace that ends a line or starts a later one
+   and without the whitespace straight after the `//` of a line comment, each text block reduced to
+   its value as section 3.10.6 of the Java Language Specification gives it, an annotation's empty
+   parentheses dropped, and the parentheses around a lambda's one parameter with no type dropped.
+   The six rewrites that the guide asks for add theirs: a string literal, a character literal and a
+   `long` literal each reduced to its value, a module's directives sorted, the four kinds of block
+   tag sorted among their places, a block that holds one statement as the body of an `if`, an `else`
+   or a loop reduced to that statement, and an empty block there to an empty statement, a
+   declaration of several variables made one declaration for each, and brackets after a name moved
+   to the type. A removed import and a removed semicolon are the two allowances that are not normal
+   forms, and the check judges each from the two trees alone.
+
+Three rules keep it honest:
+
+- **It never asks the formatter what it did.** It sees two trees and the settings. The formatter
+  never calls it: the formatter reads back a reflowed documentation comment with code of its own.
+- **An allowance is on only when its option is.** With an option off, the check demands that the
+  construct is unchanged. So the check also shows that a rewrite is left out when its option says
+  so.
+- **No allowance reaches into a region.** Where formatting is turned off, by the markers in the
+  settings, the two texts must be the same but for their line endings. No rewrite is made there, so
+  nothing is allowed there either.
+- **There is no other allowance.** Whatever is not in the list above must be equal, entry for entry.
+
+**Who calls it:** the formatter's tests and its fuzz target, which take the crate as a test
+dependency. Nothing calls it at run time, until its cost is measured on the corpus. If it is then
+turned on, the caller is the engine, and never the formatter. The crate is one that ships, and is
+not under `tools/`, so that the engine can call it.
+
+### Expected outputs are the reference tool's output on Ferrocup's inputs
+
+Every input is written for Ferrocup. A case is a Java file in a folder for its area, and the files
+beside it say what is expected.
+
+| File                    | What it is                                           | Who writes it                                                                                                                  |
+| ----------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `<name>.java`           | The input                                            | A person or an agent, for Ferrocup                                                                                             |
+| `<name>.reference.java` | What google-java-format 2.0.0 gives for the input    | The comparison, and never a hand                                                                                               |
+| `<name>.expected.java`  | What Ferrocup gives, where that is not the reference | A hand, from the style's entry for the departure. In a folder with no reference files, Ferrocup's own output, reviewed by hand |
+
+- **A folder of cases is read as a project is.** A `ferrocup.toml` in the folder gives its Java
+  version and its options, read by `ferrocup_config` as any other is.
+- **The default test** formats each input and compares the result with the expected file if there is
+  one, and otherwise with the reference file. It also checks properties 4 and 5 on every case, and
+  that the edits applied to the input give the same text as the printer wrote. It needs no JVM.
+- **The comparison,** a check that is asked for, fetches the pinned tool, runs it on every input and
+  fails when a reference file is not what the tool gives. An option of the comparison writes the
+  reference files, and the difference is reviewed before it is committed.
+- **The tool is run on its own output until nothing changes,** up to a fixed number of times, and
+  the last output is the reference. Ferrocup's result must be a result that formatting leaves alone,
+  so it is compared with one. A case that needed a second run is reported, so that the style can say
+  what it does there.
+- **A case with a reference file and an expected file is a departure.** The comparison fails when
+  the two files are the same, because the case no longer shows a departure. Where the tool refuses
+  the input there is no reference file. The list of departures says so, and the comparison fails
+  when the tool formats that input.
+- **One file beside the cases lists the departure cases.** Each entry gives a case and the name of
+  its departure, from the first column of the style's table of departures. A default test reads the
+  names from that table in the style document. It fails when a departure case is not in the list,
+  when an entry names a case that is not there or a name the table does not have, and when a row of
+  the table has neither a case nor an entry that marks it as not built yet. A folder with no
+  reference files, described below, is not held to this.
+- **The comparison turns off the rewrites that the guide asks for.** The reference tool makes none
+  of the six. So a folder of cases with reference files sets each of them that has a key to `false`,
+  and the comparison on the corpus does the same. The two that have no key yet are not built before
+  they have one, which the roadmap leaves until after its milestones. The folder for the six
+  themselves is the exception. It leaves them on, and its cases are departures like any other: each
+  has the reference file the tool gives, and an expected file with the rewrite made.
+- **An option the tool has no match for.** Where the tool has a flag that matches a switch, the
+  folder's cases are run with that flag. Each such flag is confirmed from the tool's own help text
+  when the comparison is built. A folder whose options the tool cannot match has no reference files:
+  its expected files are Ferrocup's own output, reviewed by hand, and the checks of properties 4 and
+  5 are what stands behind them.
+
+**Why:** the provenance rules allow exactly this and no more: the tool's tests are never fetched,
+and its output on Ferrocup's own inputs may be committed. Committing the reference keeps the default
+tests free of a JVM, and running the comparison keeps the committed files from drifting. Keeping the
+reference and the expected file apart means that an expected output is written by hand only for a
+departure, which the maintainer has approved.
+
+### The comparison on the corpus
+
+A second mode of the comparison runs both formatters on every file of the corpus and counts the
+files that are the same and the lines that differ. The counts are written down. Files that the tool
+refuses, files that Ferrocup reports, and files with a region where formatting is off are left out
+and counted apart.
+
+A line that differs is a departure the style lists, a mistake in Ferrocup, or a new question for the
+maintainer. The milestone is not done while one is left that no departure explains. A difference
+that a test needs is reduced first to a case that does not come from the file it was found in, as
+the architecture document says.
+
+### The fuzz target
+
+One target, added with the checks and before any layout rule. It reads its input as a few bytes that
+choose the Java version and the options, then a file. If the file parses with no error, the target:
+
+1. formats it, applies the edits, and parses the result;
+2. checks property 5 with `kept`;
+3. checks property 4: formatting the result gives no edits;
+4. formats a range chosen from the input's bytes, and checks that its edits lie inside the widened
+   range and the gaps around it that the rule for a range keeps, that `kept` holds for the result,
+   that the same range formatted again gives no edits, and that formatting the whole result gives
+   what formatting the whole input gave.
+
+A finding is reduced to a small case and added to the default tests. Because the options come from
+the input, each rewrite is fuzzed on and off.
+
+### The benchmark
+
+The benchmark formats the inputs that the benchmarks for lexing and parsing use, with the same
+runner, from trees parsed before the clock starts. So it measures `format` alone. It is run once
+with the default options and once with every switch off, so that the cost of the rewrites can be
+seen apart from layout. The first numbers are written where the numbers for lexing and parsing are.
+
+## How it is checked
+
+The formatter carries properties 4 and 5, and its part of property 2. Property 6 is the engine's.
+
+| Check                            | What is run, and against what                                                                                                                                                                                                                                                                                                                                                                                           | Kind                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| The cases                        | Each input is formatted and compared with its expected or reference file. Properties 4 and 5 are checked, and the edits are compared with the printer's text                                                                                                                                                                                                                                                            | Default                               |
+| The document and the printer     | Unit tests that build documents by hand and compare the printed text                                                                                                                                                                                                                                                                                                                                                    | Default                               |
+| The count of tokens              | Rules written wrong on purpose, in tests, must give `Internal`                                                                                                                                                                                                                                                                                                                                                          | Default                               |
+| `kept`                           | Pairs of files that differ by one thing it must refuse, such as a token changed, a comment dropped, a comment moved across a token, a string split inside an escape sequence, a used import removed, a documentation comment that came to document another declaration, or modifiers sorted inside a region with formatting turned off. Each must be refused, and each allowance must be refused when its option is off | Default                               |
+| The safety of each rewrite       | Java files compiled before and after each rewrite give the same class files                                                                                                                                                                                                                                                                                                                                             | Asked for, needs a JDK                |
+| Words that must not start a line | Hand-written documentation comments, each filled at every column up to the line width and read back. The content must be the original's at each column                                                                                                                                                                                                                                                                  | Default test                          |
+| Ranges                           | Cases with a marked range and an expected result, and the four checks of the fuzz target                                                                                                                                                                                                                                                                                                                                | Default                               |
+| Deep nesting                     | Inputs nested to the parser's limit, and long chains, and an `if` with no braces nested so deep that its braces pass the limit, formatted on a thread started with `STACK_SIZE` bytes of stack                                                                                                                                                                                                                          | Default                               |
+| Linear work                      | A count of the printer's steps on inputs of growing size grows no faster than the input and the output                                                                                                                                                                                                                                                                                                                  | Default                               |
+| The departures                   | Each case with a reference file and an expected file is in the list of departures. Each entry of the list names a case that exists and a row of the style's table. Each row of the table has a case, or an entry that marks it as not built yet                                                                                                                                                                         | Default                               |
+| The fuzz target                  | As above, for 30 seconds while a rule is written and 3 minutes before it is called done                                                                                                                                                                                                                                                                                                                                 | Asked for                             |
+| The comparison on the cases      | Each reference file is what the pinned tool gives                                                                                                                                                                                                                                                                                                                                                                       | Asked for, needs a JVM                |
+| The corpus                       | Properties 4 and 5 on every file, the counts of the comparison, and what `kept` costs for each file                                                                                                                                                                                                                                                                                                                     | Asked for, needs the corpus and a JVM |
+| The benchmark                    | As above                                                                                                                                                                                                                                                                                                                                                                                                                | Asked for                             |
+
+## What was consulted
+
+- [The product document](../product.md), [the architecture document](../architecture.md),
+  [the roadmap](../roadmap.md) and [the provenance rules](../agents/provenance.md).
+- The Java Language Specification, Java SE 25 edition: sections 3.10.5 (string literals), 3.10.6
+  (text blocks), 15.18.1 (string concatenation) and 15.29 (constant expressions).
+- javac of Corretto 8 (8.502.07.1), Temurin 11.0.32, Corretto 17.0.17 and Corretto 27.0.1, run with
+  `-g:none` on inputs written for this document. A class with whole string literals and the same
+  class with the literals split with `+` gave the same class file on all four. On 17 and 27, so did
+  modifiers in two orders, and a text block written with each of the three line endings.
+- The model of Philip Wadler's paper "A prettier printer", from general knowledge. The paper was not
+  read again for this document.
+- google-java-format 2.0.0, run for this document on ranges of lines of an input written for it, and
+  started on Java 17, 21, 25 and 27 to find which it runs on. Every other place here that depends on
+  its behavior names the design document for the formatter's style, which records the runs, or says
+  that the behavior is to be learned by running the tool.
+
+## Open questions
+
+None.

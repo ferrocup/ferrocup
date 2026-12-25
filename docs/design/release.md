@@ -1,0 +1,755 @@
+# Design: a release
+
+This document covers a release of Ferrocup: how versions are numbered, the job that builds, checks,
+signs and publishes the eight builds of `ferr` and the VS Code extension's package, the tool that
+signs, and the keys. Milestone 6, "First release", of [the roadmap](../roadmap.md#6-first-release)
+builds it. Where it disagrees with [the product document](../product.md) or
+[the architecture document](../architecture.md), they are right and this one changes.
+
+## What it is for
+
+A release is the only way `ferr` reaches a person who did not build it. A mistake in one reaches
+every user at once and cannot be taken back, so a release is made by one job that checks everything
+it can before anything is signed, and signs before anything is public.
+
+Three other design documents cover parts of a release and are not repeated here: the one for the
+license notices (the list each build carries, and `ferr licenses`), the one for the check of a
+download (what the VS Code extension does with a build and its signature), and the one for the user
+guide.
+
+## Already decided
+
+| What                              | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                | Recorded in                                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| The builds                        | Eight, from one commit: Linux for glibc 2.28 and later and for musl, macOS and Windows, each for x86-64 and ARM64. The musl build links nothing from the system when it runs                                                                                                                                                                                                                                                                            | [The product document](../product.md#releases)                                                                             |
+| The runs                          | Each build runs on its own platform, the musl builds also on Alpine and the glibc builds also on AlmaLinux 8. All twelve runs give the same results, byte for byte, whatever order files are reported, but for the notices, which are each build's own                                                                                                                                                                                                  | [The product document](../product.md#releases)                                                                             |
+| Builds that need too much         | A glibc build that needs a glibc newer than 2.28 fails the release, and so does a Windows build that needs a C runtime DLL                                                                                                                                                                                                                                                                                                                              | [The product document](../product.md#releases)                                                                             |
+| Where a release is published      | The builds of `ferr` to GitHub releases. The VS Code extension to GitHub releases, the VS Code Marketplace and the Open VSX Registry                                                                                                                                                                                                                                                                                                                    | [The product document](../product.md#where-a-release-is-published)                                                         |
+| The signature                     | A detached ECDSA signature on P-384 with SHA-384, in DER, signed by RFC 6979, over the ASCII line `ferr <version> <target>`, a line feed, and the bytes of the binary                                                                                                                                                                                                                                                                                   | [The product document](../product.md#how-a-download-is-checked)                                                            |
+| The targets                       | Named as Rust names them; the product document lists the eight names                                                                                                                                                                                                                                                                                                                                                                                    | [The product document](../product.md#how-a-download-is-checked)                                                            |
+| The keys                          | The private key is a secret that only the release job can read. A checker carries two public keys. The next key's private half stays offline with the maintainer                                                                                                                                                                                                                                                                                        | [The product document](../product.md#how-a-download-is-checked)                                                            |
+| A change of key                   | When the key may have been exposed, or when the maintainer changes, and not on a schedule                                                                                                                                                                                                                                                                                                                                                               | [The product document](../product.md#how-a-download-is-checked)                                                            |
+| The attestation                   | Each release gets an artifact attestation that ties each build to the job that made it. Nothing in Ferrocup checks it; a person can                                                                                                                                                                                                                                                                                                                     | [The product document](../product.md#how-a-download-is-checked)                                                            |
+| The network                       | `ferr` never uses it                                                                                                                                                                                                                                                                                                                                                                                                                                    | [The product document](../product.md#what-it-is)                                                                           |
+| Agents                            | No agent sees a private key, starts a release, publishes or tags                                                                                                                                                                                                                                                                                                                                                                                        | [The product document](../product.md#how-a-download-is-checked), and the guardrails of [AGENTS.md](../../AGENTS.md)        |
+| The crates                        | They are not published                                                                                                                                                                                                                                                                                                                                                                                                                                  | [The architecture document](../architecture.md#the-crates)                                                                 |
+| Where the signing tool lives      | In `tools/`, in the workspace for stable Rust, outside the main workspace                                                                                                                                                                                                                                                                                                                                                                               | [The architecture document](../architecture.md#rules-that-hold-everywhere)                                                 |
+| Starting a release                | The maintainer, by hand. Nothing else can                                                                                                                                                                                                                                                                                                                                                                                                               | Decided by the maintainer; recorded here                                                                                   |
+| What `ferr --version` prints      | The version alone: one line, `ferr <version>`, with no commit, target or build time                                                                                                                                                                                                                                                                                                                                                                     | Decided by the maintainer; recorded in the design document for the command-line frame                                      |
+| The signing tool                  | A crate of its own, outside the crates that ship, so that no signing code is in `ferr`                                                                                                                                                                                                                                                                                                                                                                  | Decided by the maintainer; recorded here                                                                                   |
+| Reports of security problems      | Made privately, through GitHub's private vulnerability reporting, and not in a public issue. The policy aims to acknowledge a report within seven days                                                                                                                                                                                                                                                                                                  | Decided by the maintainer; recorded here                                                                                   |
+| The checks before a release       | Every check that is asked for, can fail and has a CI job of its own must have passed on the commit before a real release starts: the comparisons with javac, with the JDK's reading of documentation comments and with the reference formatter, the check of the identifier tables, each fuzz target for 3 minutes, and any other such check that exists then. A benchmark never fails and a check made by hand has no CI job, so neither is waited for | Decided by the maintainer; recorded here                                                                                   |
+| The image for the glibc builds    | AlmaLinux 8 itself, with the pinned toolchain installed in it. It is one image for building and for the run                                                                                                                                                                                                                                                                                                                                             | Decided by the maintainer; recorded here                                                                                   |
+| The signing library               | The `p384` crate gives the signing tool ECDSA on P-384, in the `tools/` workspace only, on one condition: the vectors of RFC 6979 pass with it. It brings `subtle`, which is under the BSD 3-Clause license, so the check of licenses allows that license for the `tools/` workspace. None of it is built into `ferr`                                                                                                                                   | Decided by the maintainer; recorded here, and named in [the roadmap](../roadmap.md#6-first-release)                        |
+| The systems' own signing          | The macOS and Windows builds are not signed with those systems' own schemes, at first                                                                                                                                                                                                                                                                                                                                                                   | Decided by the maintainer; recorded here                                                                                   |
+| The last stages                   | No stage downloads a published build to try it, and the Publish stage does not download the draft release's files to check them before it makes the release public. The Extension stage follows the Publish stage directly                                                                                                                                                                                                                              | Decided by the maintainer; recorded here                                                                                   |
+| The tool for the job's checks     | `ferrocup_tool_release`, a new crate in `tools/stable/release`, holds the logic of the stages that decides pass or fail. It signs nothing, holds no secret and publishes nothing                                                                                                                                                                                                                                                                        | Decided by the maintainer; recorded here and in [the architecture document](../architecture.md#rules-that-hold-everywhere) |
+| The maintainer's approvals        | A real release takes four: to start it, before the key is read, before anything is public, and before the extension goes to the registries                                                                                                                                                                                                                                                                                                              | Decided by the maintainer; recorded here                                                                                   |
+| The publishing tools              | The Extension stage publishes with each registry's own tool: `@vscode/vsce` for the VS Code Marketplace and `ovsx` for the Open VSX Registry, each pinned to one version                                                                                                                                                                                                                                                                                | Decided by the maintainer; recorded here, and named in [the roadmap](../roadmap.md#6-first-release)                        |
+| What `tools/` holds for a release | Besides the tools: the fixed set of Java files that the twelve runs format, which is a small project, and one POSIX `sh` script, which drives a run                                                                                                                                                                                                                                                                                                     | [The architecture document](../architecture.md#rules-that-hold-everywhere), and decided by the maintainer; recorded here   |
+| Programs the job runs             | The runner's own `readelf`, to read what a glibc build needs and imports; the macOS runner's own `nm` and `codesign`, to read what a macOS build imports and the ad hoc signature it carries; `llvm-readobj`, from the `llvm-tools` component of the pinned toolchain, to read what a Windows build imports; and the runner's own `tar`, `zip` and `unzip`, to make and open archives. No dependency is added for any of them                           | [The roadmap](../roadmap.md#6-first-release), and decided by the maintainer; recorded here                                 |
+| The first versions                | The version starts at 0.0.1. Releases may be made before 0.1.0, which is the first official release, meant for early public use                                                                                                                                                                                                                                                                                                                         | Decided by the maintainer; recorded here                                                                                   |
+| A linker for the glibc builds     | If the AlmaLinux 8 image holds none, the job installs one from AlmaLinux's own repositories, with each package pinned to an exact version. No image of Ferrocup's own is made                                                                                                                                                                                                                                                                           | Decided by the maintainer; recorded here                                                                                   |
+| A pair with no runner             | A pair of system and CPU that GitHub offers no runner for is dropped: its builds are not made                                                                                                                                                                                                                                                                                                                                                           | [The product document](../product.md#releases), and decided by the maintainer; recorded here                               |
+| The tracer of system calls        | `strace`, for the four native runs on Linux. The runner's own copy is used if it has one. If not, the job installs it from Ubuntu's archive at an exact version                                                                                                                                                                                                                                                                                         | [The roadmap](../roadmap.md#6-first-release), and decided by the maintainer; recorded here                                 |
+
+## Decisions
+
+### A version is three numbers, and one release holds everything
+
+A version is `MAJOR.MINOR.PATCH`: three decimal numbers with no leading zero, joined by full stops,
+in the form Semantic Versioning 2.0.0 gives. There is no prerelease part and no build part. The
+version starts at 0.0.1, which the root `Cargo.toml` holds from its first change. Releases may be
+made before 0.1.0. 0.1.0 is the first official release, the one meant for early public use. The
+maintainer decided this.
+
+One release holds the eight builds of `ferr` and the VS Code extension's package, all with the same
+version and all made from one commit. There is never a release of one without the other.
+
+**Why:** the version is written into the line that is signed, into file names and into a tag, so its
+form has to be small enough for every checker to test before it uses it. A trial of the release job
+is a dry run (below), so no prerelease form is needed. One version for `ferr` and the extension
+means one number names a release, and one set of notes covers both. The extension does not run only
+the `ferr` of its own version: it runs the version a project names, and the two agree on a protocol
+version, as the design document for the VS Code extension describes.
+
+An alternative is to give the extension a version of its own. It lets the extension be fixed without
+a new `ferr`, and it costs a second number for a person to follow and a second kind of release. It
+loses while there is one editor extension and one maintainer.
+
+### What stays the same between versions
+
+In every version, whatever its number:
+
+- the form of a version, the tag `v<version>`, the names of a release's files, the names of the
+  targets, the line that is signed and the algorithm of the signature;
+- the line that `ferr --version` prints, which is `ferr <version>`;
+- that 0 means success and 101 means Ferrocup itself failed.
+
+**Why:** a checker or a script written for one release has to be able to read another.
+
+Between two versions that differ only in `PATCH`:
+
+- the formatter's output for the same file, Java version and configuration is the same, except where
+  the old output was wrong: it broke a property of
+  [the architecture document](../architecture.md#how-correctness-is-shown), or it was not the
+  written style;
+- every key of `ferrocup.toml`, its values and its default stay; so do every command, option and
+  exit code;
+- the version of its own protocol that `ferr lsp` reports is the same, so an extension that works
+  with one of the two works with the other.
+
+While `MAJOR` is 0, a change of `MINOR` may change anything not in the first list. The release notes
+name each change that alters the formatter's output, or that changes or removes a key, an option or
+an exit code.
+
+**Why:** a team that checks formatting in CI needs to know which updates can make that check fail. A
+patch release then never does, unless the team's files were formatted wrongly before.
+
+What 1.0.0 promises is an open question below.
+
+### One place holds the version
+
+The version is the `version` of `[workspace.package]` in the root `Cargo.toml`. Every crate that
+ships takes it from there. `ferr --version` prints what Cargo gives the build, and nothing else in
+Rust code writes the number.
+
+The extension's manifest has a `version` of its own, because its format has to hold one. It is a
+copy. A default test fails when it differs from the root `Cargo.toml`. The extension's own tests
+make that comparison: they read the manifest with the runtime's own reader of JSON, and the one
+`version` line of the root `Cargo.toml` as text, so no dependency is added for it. The user guide's
+mentions of a version are copies too, and its own design document says how they are checked.
+
+**Why:** a copy that is checked on every change cannot drift, and each format keeps a file its own
+tools can read. An alternative is to write the manifest's version when the package is made. It loses
+because the extension, run from the repository, would then carry no real version.
+
+### Release notes are part of a release
+
+The repository has one `CHANGELOG.md` at its root, with a heading for each version, newest first.
+The text under a version's heading becomes the text of its GitHub release. A release does not start
+when the heading for its version is missing. That text links to the user guide at the tag
+`v<version>`, which the design document for the user guide relies on, and a release does not start
+when the link is missing.
+
+**Why:** the promise about what stays the same is only useful if each release says what changed.
+
+### One job makes a release, in stages
+
+A release is made by one workflow of GitHub Actions with one trigger: it is started by hand, with
+the version typed in and a `dry-run` choice that is on unless it is turned off. It has no schedule
+and no trigger from a push, a tag or a pull request. Its stages, in order:
+
+| Stage     | What it does                                                                                                                                                                                     | Holds a secret |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| Ready     | Checks that the release may start (below)                                                                                                                                                        | No             |
+| Build     | Builds the eight targets from the one commit, and the signing tool                                                                                                                               | No             |
+| Run       | The twelve runs                                                                                                                                                                                  | No             |
+| Check     | Compares the runs; checks what each glibc and Windows build needs; checks that no traced run used the network                                                                                    | No             |
+| Pack      | Makes the archives and the extension's package                                                                                                                                                   | No             |
+| Sign      | Waits for the maintainer, then signs each build. Does nothing else                                                                                                                               | The key        |
+| Verify    | On each platform, checks each signature with the extension's own checker and the public keys in the packed extension. One job then makes the list of checksums, now that every other file exists | No             |
+| Publish   | Waits for the maintainer, then publishes to GitHub releases with the attestation                                                                                                                 | No             |
+| Extension | Straight after Publish, waits for the maintainer, then sends the extension's package to the VS Code Marketplace and to the Open VSX Registry, each in a job of its own                           | One token each |
+
+Rules that hold for every stage:
+
+- **Every stage uses the same commit,** the one the workflow was started on.
+- **A job that holds a secret does one thing.** It builds nothing, restores no cache, and runs only
+  a program that an earlier job built. A job that publishes to a registry is the one exception: it
+  runs the publishing tool for that registry, at a pinned version: `@vscode/vsce` for the VS Code
+  Marketplace and `ovsx` for the Open VSX Registry, as the maintainer decided. Each file passes from
+  job to job with its SHA-256 as an output of the job that made it, and the receiving job checks the
+  hash before it uses the file.
+- **Every action is pinned to a full commit, and every container image to a digest,** with a comment
+  that says how it is raised.
+- **The workflow's own permissions are none,** and each job asks for only what it needs.
+- **A dry run does every stage up to Verify and stops.** It signs with a key pair made inside the
+  run, names no protected environment and reads no secret. Its Verify stage checks against that
+  run's public key. Its Pack stage does not fail for a package that holds no public keys yet: it
+  lists that, as Ready lists what a real run would still need. It may run on any branch, once the
+  workflow's file is on `main`: GitHub offers a start by hand only for a workflow on the default
+  branch, which is to be confirmed when the workflow is added.
+- **A version that the real key has signed is published or never used again.** If a real run stops
+  after Sign, the next release takes a new number. The Ready stage holds a real run to this, as the
+  maintainer decided. GitHub does not keep a run for ever, so the check covers the runs that it
+  still lists.
+
+Ready checks, for any run: the version typed is three numbers and equals the root `Cargo.toml`'s.
+For a real run it also checks that the run is on `main`, at its newest commit; that the default
+checks passed on that commit; that the checks that are asked for passed on it too, as the job learns
+from the runs of their CI jobs on that commit, which it asks GitHub for; that the extension's
+manifest has the version and `CHANGELOG.md` has its heading, with the link to the user guide at the
+tag under it; that no tag `v<version>` exists; that no earlier real run for that version reached the
+Sign stage, which it asks GitHub for; that the extension carries two different public keys; and that
+the protected environments exist, require the maintainer's approval and take only `main`. A dry run
+lists what a real run would still need and goes on.
+
+The maintainer named three kinds of check that is asked for: the comparisons with javac and with the
+reference formatter, and each fuzz target for 3 minutes. Other design documents list more checks of
+that kind. The maintainer decided that a real release waits for every check that is asked for, can
+fail and has a CI job of its own. A benchmark never fails, and a check made by hand has no CI job,
+so neither is waited for.
+
+**Why:** stages with no secret can be written and reviewed by anyone, an agent included, and tried
+in a dry run, which the maintainer starts. The dry run is how a change to the job is tried, because
+a published release can't be tried twice.
+
+**What a dry run does not reach:** the Publish and Extension stages, and a part of four others.
+Those parts are the Ready checks that only a real run makes, as they run against GitHub itself; the
+Sign stage's environment, its approval and its reading of the real key; the Pack stage's refusal of
+a package with no public keys; and the Verify stage's check against the two keys the extension
+ships. Each is tested on made-up inputs where it can be, and runs whole for the first time in a real
+release. A change to one of them says so.
+
+The logic of the stages that decides pass or fail is a Rust tool, `ferrocup_tool_release`, in the
+folder `tools/stable/release` of the `tools/` workspace for stable Rust: the comparison of runs, the
+two checks of what a build needs, the packing and the Ready checks. Making a `.tar.gz` and a `.zip`,
+and opening the extension's package, needs code for those formats. The maintainer decided that the
+tool runs the runner's own `tar`, `zip` and `unzip` as programs for it, and no dependency is added.
+The maintainer approved the new crate, and
+[the architecture document](../architecture.md#rules-that-hold-everywhere) lists it among the tools.
+The alternative, shell in the workflow file, can't be tested by the one command that runs every
+default check.
+
+### Only the maintainer starts a release
+
+- The signing key is the one secret of a protected environment, `release-sign`, which only the Sign
+  job names.
+- The Publish stage names a second environment, `release-publish`, which holds no secret. It is
+  there for the approval.
+- The two registry tokens are the secrets of a third, `release-registries`, which only the two
+  Extension jobs name.
+- Each environment requires the maintainer's approval and takes only `main`.
+- The only account that can approve is the maintainer's. If anyone else starts the workflow as a
+  real run, it stops before the key is read, and signs and publishes nothing, so it is no release.
+- A rule on the repository that keeps every tag that starts with `v` to the release workflow is
+  wanted. Whether GitHub has one that the Publish job can pass while it holds no secret is not
+  known, and is an open question below.
+- [AGENTS.md](../../AGENTS.md) forbids an agent to start a release, publish or tag.
+
+So a real release takes the maintainer's hand four times, as the maintainer decided: to start it,
+before the key is read, before anything is public, and before the extension goes to the registries.
+
+**Why three environments:** a job can reach every secret of the environment it names. Keeping the
+key alone in its environment means no publishing job can reach it. Keeping the tokens out of the
+Publish stage's environment means the job that makes the release and its tag holds no secret, and a
+job that holds a token cannot write to the repository.
+
+How GitHub's environments, their approvals and its rules for tags behave is to be confirmed when the
+repository is set up, and the Ready stage's check of them is the test.
+
+### The eight builds
+
+- **Each target is built on a runner of its own architecture and system.** Nothing is emulated and
+  nothing is cross-compiled, with one exception: a musl build is made on the glibc Linux runner of
+  the same CPU. The build refuses to start when the compiler's host is not the one expected.
+- **All eight run the same build command,** with the locked dependencies and the release profile.
+  The build refuses to start when `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` is set, because either
+  would replace the flags the repository's Cargo configuration gives.
+- **The glibc builds are made inside a container whose glibc is 2.28,** on each architecture's own
+  runner. The image is AlmaLinux 8 itself, with the pinned toolchain installed in it. A Rust build
+  also needs a linker. Whether the image holds one is an open question below. If it does not, the
+  job installs one from AlmaLinux's own repositories, with each package pinned to an exact version,
+  as the maintainer decided. The image then stays AlmaLinux 8 itself. The job fails when a pinned
+  version is no longer offered, and a dry run finds that before a release does.
+- **The Windows builds link the C runtime into `ferr`,** with the `crt-static` target feature, set
+  for the two Windows targets in the repository's Cargo configuration.
+- **A release is built once.** The bytes that are run, checked, signed and published are the same
+  files. Ferrocup does not promise that building the commit again gives the same bytes.
+
+GitHub's list of the runners it hosts has a standard runner for each of the six pairs of system and
+CPU, macOS on x86-64 among them, for public and for private repositories. So no pair is dropped.
+Which label the job names for each pair is chosen when the job is written. The maintainer decided
+that a pair with no runner of its own is dropped. No build for it is made on another CPU, and none
+is run under emulation. [The product document](../product.md#releases) says so, and its list of
+builds changes in the change that drops the pair.
+
+### A build says its version, and nothing of how it was made
+
+`ferr --version` prints the version alone: no commit, no target and no time. No build script or
+macro of Ferrocup's reads the clock, the machine's name or a path on the machine. Whether the
+compiler itself leaves paths of the runner in a build's bytes is an open question below. What ties a
+build to its commit is the attestation, which records the job that made it.
+
+**Why:** the twelve runs compare `ferr --version` byte for byte, and the one line it prints is the
+same from all eight builds.
+
+### The twelve runs
+
+Each run does the same thing with one build: it formats a fixed set of Java files and records what
+`ferr` printed.
+
+The fixed set is a small project committed under `tools/`, written for Ferrocup, with a
+`ferrocup.toml` of its own for each Java version, each in its own folder. It holds files at more
+than one Java version, a file with characters outside ASCII, files with each line ending, a file
+with a syntax error, a file that is refused (one with a byte-order mark), a file that a `.gitignore`
+file leaves out, and a documentation comment in each of the two forms. Git is told never to convert
+the line endings of these files. The set is not a tool. The maintainer approved it as an addition to
+what `tools/` holds, and [the architecture document](../architecture.md#rules-that-hold-everywhere)
+lists it.
+
+A run records, for each command below, the bytes of standard output, the bytes of standard error and
+the exit code:
+
+1. `ferr --version`, `ferr --help` and `ferr licenses`.
+2. `ferr config` for two paths of the set, one of them left out.
+3. Each Java file of the set alone, formatted from standard input to standard output.
+4. The whole set at once, checked without writing.
+5. A copy of the whole set, formatted in place. The run then records the bytes of every file of the
+   copy.
+6. The formatted copy, checked without writing.
+
+The options that ask `ferr fmt` for each of these are the ones the design document for the engine
+gives. The run is driven by one small POSIX `sh` script in `tools/`, because it must also run inside
+a bare Alpine container, which has a shell and nothing of Rust. The script decides nothing: it runs
+the commands and keeps what they printed. A shell script is an addition to what `tools/` holds too.
+The maintainer approved it, and the architecture document lists it.
+
+The twelve runs are the eight builds, each on the runner that built it; the two musl builds again in
+an Alpine container; and the two glibc builds again in an AlmaLinux 8 container. Both containers run
+with the network turned off.
+
+**Why:** the commands that take one file have one right output, so they can be compared exactly. The
+commands that take the whole set show that many files at once, on real threads, still give each file
+the same bytes.
+
+### The comparison of the runs
+
+The comparison passes when:
+
+- there are exactly twelve runs, the expected ones;
+- for commands 1, 2 and 3, standard output, standard error and the exit code are the same bytes in
+  every run, with one exception: what `ferr licenses` writes to standard output is each build's own,
+  as the maintainer decided, so it is the same bytes only in the two runs of one Linux build;
+- for commands 4, 5 and 6, the exit code is the same in every run, the lines of standard output and
+  of standard error are the same in every run once each is sorted, and after command 5 every file of
+  the copy has the same bytes in every run;
+- for command 6, the output and the exit code are the expected ones, the same in every run. Command
+  6 does not exit with 0: the set holds a file with a syntax error and a file that is refused, so
+  every check of it ends with the code for a file that was reported. What is expected is that code,
+  those two files reported, and no file named as one that would change. That last part is property 4
+  of [the architecture document](../architecture.md#how-correctness-is-shown) on the release builds;
+- `ferr --version` prints `ferr`, a space and the version typed, and nothing else. This checks the
+  version alone. That a build was made from the commit is what the attestation records, and no
+  output of `ferr` says it;
+- in each run, `ferr licenses` prints the two license files and then exactly the committed list for
+  the target of the build that ran, which the design document for the license notices describes.
+
+When runs differ, the output that most runs gave is taken as the reference and each run that differs
+is named, with a short difference.
+
+**Why sorted lines:** the order files are reported in is not fixed. Sorting the lines takes the
+order away and still shows any byte that differs. The exact form of one file's report is already
+compared by command 3.
+
+This needs one thing from the design document for the workspace: a path is printed the same way on
+every platform. If Windows printed another separator, the runs could not be the same byte for byte.
+
+### A glibc build that needs too much is refused
+
+The job runs `readelf --dynamic --version-info --program-headers` on each glibc build, and the tool
+reads its output. `readelf` is a tool of the runner's. The maintainer approved its use here, and the
+roadmap names it. The build is refused when:
+
+- it asks for a `GLIBC_` symbol version above 2.28, or one that is not a number;
+- it needs a library that is not on a short list: glibc's own libraries, the loader of its CPU, and
+  the unwinder `libgcc_s`;
+- the loader it asks the system to start it with is not the path the tool expects for its CPU;
+- the output names no needed library or no glibc version at all, which means it was not the output
+  of that command for a glibc build.
+
+The design document for the check of a download needs the loader's path: the extension picks the
+glibc build only when its own runtime was started by the same loader. A default test holds the path
+the extension carries for each CPU equal to the tool's.
+
+**Why:** building in a container with glibc 2.28 is how the builds are kept old enough, and this
+check is how it is shown. Running on AlmaLinux 8 shows only that the fixed set's paths through the
+code start there. The list of libraries fails closed: a new library is a failure until a person adds
+it.
+
+The form of `readelf`'s output and the exact list are to be confirmed by running: the output for a
+real build is kept as an input of the tool's tests. An alternative is to read the ELF file in the
+tool itself. It needs either a dependency or a hand-written reader of a format the job's own
+`readelf` already reads, so it loses.
+
+### A Windows build that imports a DLL outside the list is refused
+
+The job runs `llvm-readobj --coff-imports` on each Windows build, from the `llvm-tools` component
+that goes with the pinned toolchain, and the tool reads its output. The maintainer approved
+installing that component, and the roadmap names it. The build is refused when it imports, directly
+or by delayed loading, a DLL that is not on a list of the system DLLs a build is known to need. When
+the name is one of the C runtime's, the message says so and names `crt-static`.
+
+**Why:** the runners have the C runtime installed, so running a build there shows nothing. A list of
+what is allowed fails closed, where a list of the C runtime's names would pass a DLL nobody thought
+of.
+
+The list is set from the output for the first real builds, which is kept as an input of the tool's
+tests, and the names of the C runtime's DLLs are taken from Microsoft's documentation when the check
+is written. Rust 1.88.0 has an `llvm-tools` component, and as installed with Rust 1.100.1 on macOS
+for ARM64 that component holds `llvm-readobj`. The form of that program's output is to be confirmed
+by running.
+
+### The files of a release
+
+A release is the tag `v<version>` and these files:
+
+| File                                                             | What it is                                              | For                              |
+| ---------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------- |
+| `ferr-<target>`, or `ferr-<target>.exe` for a Windows target     | The binary alone                                        | A checker, which unpacks nothing |
+| `ferr-<target>.sig`                                              | The signature of that binary, in DER                    | A checker                        |
+| `ferr-<version>-<target>.tar.gz`, or `.zip` for a Windows target | An archive of the binary with the license files         | A person                         |
+| `<name>-<version>.vsix`                                          | The VS Code extension's package, one for every platform | A person, and the registries     |
+| `SHA256SUMS`                                                     | The SHA-256 of every other file, one line each          | A person                         |
+
+That is eight binaries, eight signatures, eight archives, one package and one list: 26 files.
+`<name>` is the extension's name, which the design document for the VS Code extension settles.
+
+- **An archive has no signature of its own.** The attestation covers it. A signature that only
+  Ferrocup's checkers can read adds nothing for a person.
+- **The extension's package holds no binary,** so one package serves every platform.
+
+**Why both a bare binary and an archive:** a checker should not need code that unpacks, and a person
+should get a file that keeps its permission to run and has the licenses beside it.
+
+### How the files are packed
+
+- An archive holds four files and no folder: `ferr` (or `ferr.exe`), `LICENSE-MIT`, `LICENSE-APACHE`
+  and `NOTICES.txt`. `NOTICES.txt` is what the build in the archive printed for `ferr licenses` in
+  the compared runs, so each archive holds its own build's notices.
+- The files are added in that order, each with the commit's time, and `ferr` may be run by everyone
+  and written by its owner. The same input always gives the same archive.
+- The binary in an archive is the same bytes as the bare binary, and the tool checks that before it
+  packs.
+- The extension's package is made by a packaging tool, which is not chosen yet, from the same
+  commit. `ferrocup_tool_release` then opens it and checks that it holds exactly the files that
+  ship, that its manifest has the version, and that its code holds the two public keys.
+
+The packaging tool and the tools that publish to the two registries are dependencies of the
+extension's package. The maintainer chose the publishing tools: each registry's own, `@vscode/vsce`
+and `ovsx`, each pinned to one version. Their licenses and versions are confirmed when the stage is
+written. The packaging tool is not chosen, and is an open question in the design document for the VS
+Code extension. Choosing `@vscode/vsce` to publish does not choose it to make the package.
+
+### The signing tool
+
+The tool is the package `ferrocup_tool_sign`, in the folder `tools/stable/sign`, named as the
+architecture document names a tool. It has two commands:
+
+```text
+ferrocup_tool_sign keygen <private key file> <public key file>
+ferrocup_tool_sign sign <version> <target> <binary> <signature file>
+```
+
+- **`sign` reads the private key from the environment variable `FERROCUP_SIGNING_KEY`,** never from
+  an argument, which other programs on a machine can see, and never from a file.
+- **It signs the bytes** of `ferr <version> <target>`, one line feed, and the binary, with ECDSA on
+  P-384 and SHA-384, choosing its number as section 3.2 of RFC 6979 says. The same key and input
+  always give the same signature. It writes the signature in DER.
+- **It checks each signature against the key's public half before it writes it.** A fault while
+  signing can give a key away, so nothing leaves unchecked.
+- **It refuses** a version that is not three numbers, a target that is not one of the eight, and an
+  empty binary.
+- **`keygen` writes a new pair:** the private key as PKCS#8 in PEM, to a file that only its owner
+  can read where the system allows that, and the public key as an X.509 `SubjectPublicKeyInfo` in
+  PEM. It is the only part that needs random numbers.
+- **It never replaces or deletes a file,** and it stops when a file it would write exists.
+- **No message holds any part of a key.** A library's own error about a key is never passed on, and
+  the type that holds a private key cannot be printed.
+
+```rust
+pub const TARGETS: [&str; 8];
+pub fn sign(private_key_pem: &str, version: &str, target: &str, binary: &[u8])
+    -> Result<Vec<u8>, SignError>;
+```
+
+**Why a tool of Ferrocup's own:** the signature must be made by RFC 6979, and the line that is
+signed is Ferrocup's. A tool that takes the version and the target as arguments can refuse the
+mistakes a general tool would sign. The library that gives it ECDSA on P-384 is the `p384` crate, in
+the `tools/` workspace only, approved on the condition that the vectors of RFC 6979 pass with it.
+
+### The keys
+
+- **The maintainer makes both key pairs, with `keygen`, on a machine of their own,** in a folder
+  that nothing copies elsewhere. No agent runs `keygen` for a real key or opens a private key's
+  file.
+- **The first private key becomes the secret of `release-sign`,** put there from its file, so that
+  it passes through no clipboard and no shell history. The copy on the machine is then destroyed.
+- **The second private key stays offline.** How is the maintainer's choice, and the options are
+  under "Open questions".
+- **The two public keys are committed** in the VS Code extension, where the design document for the
+  check of a download says.
+- **Tests never use a real key.** The signing tool's tests use the example key that RFC 6979
+  publishes, and a dry run makes its own pair and throws the private half away.
+
+### A key that may have been exposed
+
+A checker that is already installed goes on trusting the two keys it carries until it is updated.
+Nothing can tell it otherwise, because its check uses no network and no other service. So an exposed
+key is answered by replacing the checkers, and by what the exposed key still cannot do alone.
+
+When the key in use may have been exposed, the maintainer:
+
+1. Removes the secret, and the two registry tokens with it if the job's secrets as a whole may have
+   been read.
+2. Makes the next key the key in use, and makes a new next pair.
+3. Publishes a release signed with the new key. Its extension carries the new key in use and the new
+   next key, and no longer the exposed one. A checker that is one change of key behind can still
+   check this release, because it already carries the key that signed it. The VS Code extension is
+   such a checker: it downloads the version a project names, which may be newer than itself. A later
+   integration with a build tool may be another.
+4. Publishes a security advisory on the repository that names the exposed public key and says which
+   versions of the extension still trust it.
+
+What limits the harm before a person updates:
+
+- **A checker asks for a release by its tag, over HTTPS.** The extension downloads the `ferr` of the
+  version a project names from the release with that tag, in Ferrocup's own repository. Someone who
+  holds the exposed key must also change what that address serves, or write into the person's own
+  folders, before a forged build reaches a checker.
+- **The extension itself does not rule out a version published after the key was exposed.** It holds
+  no list of versions, as the maintainer decided, so it asks for whatever version a project names.
+  An installed extension that still trusts the exposed key is protected by the point above and the
+  one below, and by nothing of its own, until it is updated.
+- **A published release can't be changed,** if GitHub's setting for that is on. Whether it is, and
+  how it behaves, is to be confirmed when the repository is set up.
+
+If both keys may have been exposed, or the next key is lost while the key in use is exposed, no
+installed checker carries the key that signs the next release. An installed extension then cannot
+check a release signed with the new key: a project that names such a version gets no `ferr` until
+the extension is updated from its registry, and the advisory says so. The extension goes on checking
+the releases that its own keys signed.
+
+**Why not a list of revoked keys that a checker fetches:** the product document decides that the
+check needs no network and no other service.
+
+### The attestation
+
+In the Publish stage, before the release is made public, the job asks GitHub for an artifact
+attestation of each binary, each archive and the extension's package. The signatures and the list of
+checksums get none: each is checked through the files it is about. Only this workflow asks for the
+permission to write attestations. No setting of GitHub's is known to hold every other workflow to
+that, so a person relies on the check below, which names the release workflow as the signer.
+
+A person checks one with GitHub's command-line tool, naming the repository and the release workflow
+as the signer. `gh attestation verify` in version 2.105.0 has `--repo` and `--signer-workflow` for
+this. The user guide shows the command, and it can only be tried once a release exists.
+
+### Publishing, and the order it goes in
+
+1. The job makes a draft GitHub release for `v<version>`, on the commit that was built and not on
+   whatever `main` holds by then, with every file and the release notes.
+2. It writes the attestations.
+3. It publishes the release, which makes the tag.
+4. The Extension stage is next, with no other stage between. Once the maintainer approves it, the
+   extension's package goes to the VS Code Marketplace and to the Open VSX Registry, each in a job
+   of its own.
+
+**Why the extension goes last:** the extension downloads the release, so it must never be in a
+person's editor before the release it downloads is public.
+
+No stage downloads a published build to try it, as the maintainer decided. Before anything is
+public, each binary has been run on its platform and each signature has been checked with the
+extension's own checker. What is left is that the extension asks for the files by the names the job
+gave them, and a default test holds the two lists of names equal.
+
+If one registry fails, its job is run again with the same package. Whether each registry refuses a
+version it already has is to be confirmed when the stage is written.
+
+### Signing in to the two registries
+
+- The maintainer makes the publisher's account on each registry, and the token each gives for
+  publishing.
+- Each token is a secret of `release-registries`. Each is read by one job, which publishes to that
+  registry and does nothing else, and which cannot write to the repository.
+- Each token is given the narrowest reach its registry offers: publishing for Ferrocup's publisher
+  and nothing more. Where a token must expire, the maintainer renews it.
+- No agent sees a token.
+
+**Why:** a token can publish an extension that every user's editor installs by itself, so it is
+guarded as the key is.
+
+What kind of token each registry gives today, its reach and how long it lasts are to be confirmed
+when the stage is written.
+
+### What macOS and Windows do with a downloaded build
+
+Both systems mark a file that a browser downloads, and may refuse or question a marked program that
+its maker has not signed with the system's own scheme. The builds of `ferr` are not signed that way
+at first: Ferrocup holds no Apple Developer ID and no Windows code-signing certificate, and does not
+notarize.
+
+What Ferrocup does:
+
+- **The ARM64 macOS build carries the ad hoc signature the linker gives it,** which that system
+  needs before it runs any program. Rust 1.88.0 on macOS 27 gives one, marked `adhoc` and
+  `linker-signed`. The job checks with `codesign` that the build has it.
+- **The user guide tells a person how to get a build that is not marked,** by downloading it from a
+  terminal, and how to clear the mark from one that is.
+- **The extension's own download is tried in a real editor** on Windows, because whether a file it
+  writes is marked decides whether a person has anything to do. On macOS a file that an extension
+  wrote was not marked, in the run that the design document for the VS Code extension records.
+
+What each system does with a marked `ferr`, started from a terminal and from an editor, is to be
+confirmed by trying a real release on each, and the guide is written from what is seen.
+
+**Why:** each scheme needs a paid account in the maintainer's own name, more secrets in the release
+job and, for macOS, a service that the job must reach. Ferrocup's own signature and the attestation
+already let a person tell a real build. If either system's signing is added later, it changes the
+bytes of the binary, so it must happen before Ferrocup's signature is made.
+
+### How it is shown that `ferr` never uses the network
+
+Three checks, each of a different kind:
+
+1. **The code.** A lint forbids `std::net` in every crate that ships, and the check of dependencies
+   forbids a list of crates that open connections. Both are default checks.
+2. **The builds.** The job reads what each build imports, with `readelf --dyn-syms` for a glibc
+   build, `nm` for a macOS build and `llvm-readobj` for a Windows build. It fails when the output
+   lists no import at all, since each of these builds has some, and when the build imports a
+   function that opens a connection or looks up a name, such as `socket`, `connect` or
+   `getaddrinfo`. On macOS with Rust 1.88.0, a program that never uses `std::net` imports none of
+   these and one that does imports all three. Whether the same holds for the glibc and Windows
+   builds is to be confirmed by running. A musl build imports nothing, so this check does not cover
+   it.
+3. **The runs.** On Linux, each of the four native runs is made under a tracer of system calls, and
+   the job fails if `ferr` makes any network call. The four runs in containers are made with the
+   network off and must still give the same results.
+
+**Why three:** the first is cheap and catches the mistake when it is made. The second covers code
+that the fixed set never reaches. The third covers what only happens when `ferr` runs. The tracer is
+`strace`, as the maintainer decided. The job uses the runner's own copy if the runner has one. If it
+has none, the job installs `strace` from Ubuntu's archive, pinned to an exact version. Whether the
+runner has one is found out when the check is added. Ferrocup only runs `strace` and links nothing
+from it.
+
+### Reports of security problems
+
+The repository has a `SECURITY.md` at its root. It says that a report is made privately, through
+GitHub's private vulnerability reporting, and not in a public issue; what a report should hold; that
+the maintainer aims to acknowledge it within seven days; and that only the newest release gets
+fixes. It covers `ferr`, the VS Code extension, the release job and the signing key.
+
+## How it is checked
+
+A change to the release job, the signing tool, the tools the job's stages run or the keys a checker
+carries is high-risk: a mistake reaches every user at once and cannot be taken back. It gets the
+second review that [AGENTS.md](../../AGENTS.md) describes.
+
+The twelve runs carry property 6 of
+[the architecture document](../architecture.md#how-correctness-is-shown) for release builds on every
+platform, and command 6 of a run carries property 4 there: it names no file that would change.
+
+| Check                                                                                                               | Against                                                                                                                                    | Kind                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| The signing tool signs RFC 6979's messages as the RFC does                                                          | The P-384 and SHA-384 vectors of RFC 6979, appendix A.2.6                                                                                  | Default test                                                                                                                        |
+| The same key and input give the same signature; each refusal refuses; no message holds a key                        | The tool's own tests                                                                                                                       | Default test                                                                                                                        |
+| Every signature the tool makes is accepted by the extension's checker, and a changed version, target or byte is not | The extension's checker, run in Node                                                                                                       | Default test                                                                                                                        |
+| The tool's list of targets is the extension's and the job's                                                         | Each other                                                                                                                                 | Default test                                                                                                                        |
+| The manifest's version is the root `Cargo.toml`'s                                                                   | Each other                                                                                                                                 | Default test                                                                                                                        |
+| The comparison finds a missing run, an extra run and a run that differs in one byte                                 | Made-up runs in a temporary folder                                                                                                         | Default test                                                                                                                        |
+| The two checks of what a build needs refuse a newer glibc, an unknown library and a C runtime DLL                   | Output kept from real builds, and changed copies of it                                                                                     | Default test                                                                                                                        |
+| The same input gives the same archive, and the package check refuses a missing or extra file                        | Made-up files                                                                                                                              | Default test. The archives are made and compared on Linux alone, where the Pack stage runs, because macOS's `tar` lacks the options |
+| The whole job up to Verify                                                                                          | A dry run on GitHub, started by the maintainer                                                                                             | Asked for                                                                                                                           |
+| The file names the extension asks for are the names the release job gives its files                                 | Each other                                                                                                                                 | Default test                                                                                                                        |
+| Each Ready check refuses what it should, the checks that only a real run makes included                             | Made-up inputs: a manifest, a change log, a list of tags, an earlier run that signed the version, and answers written as GitHub gives them | Default test                                                                                                                        |
+| The loader the extension expects for each CPU is the one the tool expects of a glibc build                          | Each other                                                                                                                                 | Default test                                                                                                                        |
+| No crate that ships uses `std::net`, and no dependency is on the list of crates that open connections               | The lint, and the check of dependencies                                                                                                    | Default check                                                                                                                       |
+| The check of imports refuses a build that imports a function that opens a connection or looks up a name             | Output kept from real builds, and changed copies of it                                                                                     | Default test                                                                                                                        |
+| The check of a traced run refuses a run that made a network call                                                    | Output kept from a real traced run, and a changed copy of it                                                                               | Default test                                                                                                                        |
+| The check of the ARM64 macOS build refuses a build with no ad hoc signature                                         | Output kept from a real build, and a changed copy of it                                                                                    | Default test                                                                                                                        |
+
+No test of any stage uses the real key, and none publishes.
+
+Still to be confirmed by running, each named where it is used above: GitHub's environments, rules
+for tags and unchangeable releases; the output of `readelf` and of `llvm-readobj`; what each
+registry's token is; what macOS and Windows do with a marked build; and what the glibc and Windows
+builds import.
+
+Rust 1.88.0, which most of what was run for this document used, is older than the toolchain the
+workspace pins. Each thing seen with it is seen again with the pinned toolchain in the change that
+relies on it.
+
+## What was consulted
+
+- [The product document](../product.md), [the architecture document](../architecture.md),
+  [the roadmap](../roadmap.md), [AGENTS.md](../../AGENTS.md) and
+  [the provenance rules](../agents/provenance.md).
+- RFC 6979: section 3.2 for how the number of a signature is chosen, and appendix A.2.6 for the test
+  vectors on P-384.
+- RFC 5280, section 4.1.2.7, and RFC 5480, section 2, for the form of the public key. RFC 5958 for
+  the form of the private key. RFC 3279, section 2.2.3, for the form of the signature.
+- Semantic Versioning 2.0.0, for the form of a version.
+- Node 26.12.1, run: it accepts a DER signature on P-384 with SHA-384 against a public key in PEM,
+  and refuses it for another version in the signed line. Over 200 signatures the DER was 101 to 104
+  bytes long. Node's own signing gave different bytes each time, so it is not a way to sign by
+  RFC 6979.
+- Rust 1.88.0 on macOS 27.2.1 for ARM64, run: the linker's ad hoc signature, read with `codesign`,
+  and what a program imports with and without `std::net`, read with `nm`.
+- The documents that come with Rust 1.88.0: the Cargo book's page on configuration, for the four
+  sources of compiler flags and which one wins, and the Rust Reference's page on linkage, for the
+  `crt-static` target feature.
+- GitHub's documentation of the runners it hosts. Its two tables, for public and for private
+  repositories, list the same labels: for Linux, `ubuntu-24.04` and others on x86-64 and
+  `ubuntu-24.04-arm` and others on ARM64; for macOS, `macos-15-intel` and `macos-26-intel` on x86-64
+  and `macos-15` and `macos-26` on ARM64; for Windows, `windows-2025` and others on x86-64 and
+  `windows-11-arm` on ARM64. The page marks none of them as a preview or as deprecated.
+- `gh` 2.105.0, for the options its help lists for `gh attestation verify`, and rustup 1.29.3, for
+  the components it lists for Rust 1.88.0.
+- The folder of the `llvm-tools` component as installed with Rust 1.100.1 on macOS for ARM64,
+  listed: it holds `llvm-readobj`. The program was not run.
+- The crates.io metadata and the documentation of `p384` 0.14.0 and of what it depends on, and for
+  comparison the metadata and the signature pages of `ring` 0.17.14 and `aws-lc-rs` 1.20.0, which
+  list signing with P-384 and SHA-384 and do not say whether it is by RFC 6979. No source was read
+  and nothing was built.
+
+## Open questions
+
+| Question                                                                                                                  | Decided in                                                                   | Recommendation                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How is the next key's private half kept offline?                                                                          | Milestone 6, First release                                                   | None: this is the maintainer's to choose. The options are below                                                                                                                                                            |
+| Is every system where glibc is 2.28 or later sure to have `libgcc_s`?                                                     | Milestone 6, First release                                                   | Find out which libraries a real build needs. If it needs `libgcc_s`, the user guide says so and names the musl build as the way out                                                                                        |
+| Can a rule of GitHub's keep every tag that starts with `v` to the release workflow while the Publish job holds no secret? | Milestone 6, First release                                                   | Find out when the repository is set up. If GitHub has no such rule, drop the rule and keep the Publish job without a secret: an unchangeable release, the signature and the attestation already show which release is real |
+| Does the AlmaLinux 8 image hold a linker?                                                                                 | Milestone 6, First release                                                   | Find out by running the image. If it holds none, the job installs one as the builds' section says                                                                                                                          |
+| Do the bytes of a build hold paths of the runner, such as the places that the message of a panic names?                   | Milestone 6, First release                                                   | Find out from the first real builds. No promise depends on it, because a build is not promised to be the same twice. Whether such paths are taken out, and how, is chosen then                                             |
+| What does 1.0.0 promise, above all for the formatter's output?                                                            | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it                                                                                                              |
+
+### Options for keeping the next key offline
+
+The private half has to be readable again one day, because it becomes the release job's secret when
+the key changes. So a device that never gives up its key cannot be the only copy.
+
+| Option                                                                       | Costs                                                                                                                            |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| An encrypted file on removable storage that is kept unplugged, in two places | The storage can fail unseen, so it has to be read back now and then. The passphrase has to be kept somewhere else                |
+| The key printed on paper, kept locked away                                   | It must be typed or scanned back in without a mistake. Anyone who sees the paper has the key                                     |
+| An offline password store, never synced                                      | Easy to use. It is offline only as long as the machine and its backups are; one sync to a service ends that                      |
+| A hardware key that holds a copy, with one of the above as the backup        | Cost of the device. The device alone cannot feed the release job, so it adds safety for daily handling and not a second way back |
+
+Losing the next key costs little while the key in use is safe: a new pair is made, and its public
+half goes out in the next release. Losing it while the key in use is exposed is the case above where
+no installed checker carries the key that signs the next release.
+
+### Options for the library
+
+The maintainer chose the first kind. The table is kept as the record of what was weighed.
+
+| Option                                                                      | Costs and what is known                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A crate in pure Rust that gives ECDSA on P-384, such as RustCrypto's `p384` | A new dependency and what it brings with it, in the `tools/` workspace only. `p384` is offered under the Apache License 2.0 or the MIT license, brings `subtle` under the BSD 3-Clause license, and has had no independent audit. That it signs by RFC 6979 is what the vectors confirm |
+| A crate that binds a C library, such as one over OpenSSL                    | A C library on the runner, whose version then decides whether signing by RFC 6979 is possible at all. To be confirmed for each candidate                                                                                                                                                |
+| ECDSA on P-384 written for Ferrocup                                         | No dependency. Cryptography written by hand, with no outside review, in the one program that holds the key. It should lose unless no library fits                                                                                                                                       |
+
+The vectors of RFC 6979 are the test that it signs as the product document requires, and the check
+of dependencies and their licenses has to cover the `tools/` workspace.
+
+### Options for the image
+
+The maintainer chose the first. The table is kept as the record of what was weighed.
+
+| Option                                                        | Costs                                                                                                             |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| AlmaLinux 8 itself, with the pinned toolchain installed in it | One image for building and for the run. The run then shows less on its own, and the check of symbols carries more |
+| An image made for building against glibc 2.28                 | A second image to pin and to trust. Its glibc and what else it holds are to be confirmed                          |
+| A linker that targets a chosen glibc from a newer system      | A new tool, and a build that is no longer made where it runs                                                      |

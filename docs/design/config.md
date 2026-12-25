@@ -1,0 +1,490 @@
+# Design: configuration
+
+This document covers `ferrocup_config`, the crate that reads the text of `ferrocup.toml`, reports
+what is wrong with it, matches paths against patterns, and works out the settings for a path.
+[Milestone 3 of the roadmap](../roadmap.md#3-configuration-and-files) builds it. Where it disagrees
+with [the product document](../product.md) or [the architecture document](../architecture.md), they
+are right and this one changes.
+
+## What it is for
+
+A formatter that gives one result in a shell and another in an editor cannot be trusted. So the
+settings for a file are worked out in one place, from text alone, and every caller asks there.
+`ferrocup_config` answers four questions:
+
+- **What does this `ferrocup.toml` say?** Its text becomes settings, and each key and value keeps
+  the place it was written.
+- **What is wrong with it?** Every mistake is reported in one reading, each with its place.
+- **Does this pattern match this path?** One matcher serves the lists of `ferrocup.toml` and the
+  text of a `.gitignore` file.
+- **What are the settings for this path?** Which `ferrocup.toml` applies, what it sets, and whether
+  the path is left out and by what.
+
+It never touches the file system. The design document for the workspace says how the files are found
+and read. This crate is handed their text.
+
+## Already decided
+
+| Decision                                                                                                                                                                                                                                                                                                                                                                                                      | Recorded in                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| One file, `ferrocup.toml`, in TOML. The file closest to a Java file, in its folder or a folder above it, applies. Files further up are not read or merged                                                                                                                                                                                                                                                     | [The product document](../product.md#configuration)                                                                      |
+| The Java version is a required key. Ferrocup does not guess it                                                                                                                                                                                                                                                                                                                                                | The product document                                                                                                     |
+| The formatter's options are the keys of a `formatter` table, and the linter's settings are the keys of a `linter` table                                                                                                                                                                                                                                                                                       | The product document                                                                                                     |
+| Which files are included and which are left out is written in the syntax of a `.gitignore` file                                                                                                                                                                                                                                                                                                               | The product document                                                                                                     |
+| Milestone 3 defines the keys it already knows about. Each later milestone adds its own: milestone 7 the keys of the `linter` table, milestone 8 a project's. The keys of the `formatter` table are decided, and the product document lists them                                                                                                                                                               | [The roadmap](../roadmap.md#3-configuration-and-files)                                                                   |
+| The crate reads the text, reports every problem with its position, and works out the settings for a path. A configuration with several mistakes reports all of them at once. Two mistakes are the exceptions, and each is reported alone: one in the TOML itself, because no key can be checked until the text can be read, and a `ferrocup-version` that names another version than the `ferr` that reads it | The roadmap                                                                                                              |
+| The settings for a path follow from the path and the text of the configuration files alone                                                                                                                                                                                                                                                                                                                    | [The architecture document](../architecture.md#rules-that-hold-everywhere)                                               |
+| Only `ferrocup_workspace` touches the file system. A library crate never panics, prints or exits. There is no `unsafe` code                                                                                                                                                                                                                                                                                   | The architecture document                                                                                                |
+| `ferr config` prints a setting that the file does not set with its default value, marked by a comment                                                                                                                                                                                                                                                                                                         | The product document                                                                                                     |
+| A fuzz target is built on `libfuzzer-sys`, lives in the workspace for nightly Rust under `tools/`, and arrives in the first change of what it covers                                                                                                                                                                                                                                                          | [The architecture document](../architecture.md#how-fuzzing-is-done)                                                      |
+| A key Ferrocup does not know is an error, so that a misspelled key is caught. The error names the closest key that Ferrocup knows                                                                                                                                                                                                                                                                             | Decided by the maintainer; recorded here                                                                                 |
+| A Java file with no `ferrocup.toml` is an error that says so, because the Java version is required                                                                                                                                                                                                                                                                                                            | Decided by the maintainer; recorded here                                                                                 |
+| TOML is read with the `toml` crate, its parser alone, which keeps the place of every key and value                                                                                                                                                                                                                                                                                                            | Decided by the maintainer; recorded here                                                                                 |
+| A path is matched against a pattern with the `globset` crate                                                                                                                                                                                                                                                                                                                                                  | Decided by the maintainer; recorded here                                                                                 |
+| The four keys of milestone 3 are `ferrocup-version`, `java-version`, `include` and `exclude`. The words of a key are joined by hyphens, in these and in every later key                                                                                                                                                                                                                                       | Decided by the maintainer; recorded here                                                                                 |
+| The number of threads is not a key of `ferrocup.toml`. A command-line option sets it for a command, and the language server sets its own                                                                                                                                                                                                                                                                      | Decided by the maintainer; recorded in the design document for the engine                                                |
+| `regex-automata` is not a direct dependency: a path is matched once for each folder, unless a measurement of `ferr fmt` on a real tree shows the matching as a cost                                                                                                                                                                                                                                           | Decided by the maintainer; recorded here                                                                                 |
+| The list of rule names that the `linter` table accepts is generated into this crate from the one place a rule is described, so a rule and its key cannot drift apart                                                                                                                                                                                                                                          | Decided by the maintainer; recorded here                                                                                 |
+| There are two lists and not one: `include` says which files are Java files, and `exclude` leaves files out                                                                                                                                                                                                                                                                                                    | Decided by the maintainer; recorded here                                                                                 |
+| A small tool in `tools/stable` runs Git to record the cases that the `.gitignore` syntax is checked against. It is a new crate, which the maintainer approved                                                                                                                                                                                                                                                 | [The architecture document](../architecture.md#rules-that-hold-everywhere), and decided by the maintainer; recorded here |
+| The recorded cases name the version of Git that answered. The check that is asked for uses the machine's own Git and refuses another version                                                                                                                                                                                                                                                                  | Decided by the maintainer; recorded here                                                                                 |
+| This crate words why a path has no settings, also where no `ferrocup.toml` applies or the one that applies was refused as text, so that `ferr config`, `ferr fmt` and an editor show the same words                                                                                                                                                                                                           | Decided by the maintainer; recorded here                                                                                 |
+| A project names the version of Ferrocup it uses in its `ferrocup.toml`. An editor's extension and a build tool read it there                                                                                                                                                                                                                                                                                  | [The product document](../product.md#configuration)                                                                      |
+| The key that names Ferrocup's version is `ferrocup-version`, at the top level. It is required, and its value is one exact version. This crate knows the key from milestone 3 on, so it is required from the start                                                                                                                                                                                             | Decided by the maintainer; recorded here                                                                                 |
+| A `ferrocup.toml` that names another version than the `ferr` that reads it is an error of that `ferrocup.toml`, so no file under it is formatted or linted by a version the project does not name                                                                                                                                                                                                             | Decided by the maintainer; recorded here and in [the product document](../product.md#configuration)                      |
+| An editor's extension and a build tool read `ferrocup-version` with a regular expression, so that neither needs a TOML parser for one line                                                                                                                                                                                                                                                                    | Decided by the maintainer; recorded here                                                                                 |
+| The line that sets `ferrocup-version` has one fixed form, and `ferr` enforces it: the bare key, a basic string that holds the version, and the first line of the file with that form. `ferr` reports a `ferrocup.toml` where its TOML parser and the regular expression would not find the same key                                                                                                           | Decided by the maintainer; recorded here                                                                                 |
+| Only a version that is not the running `ferr`'s is reported alone. A `ferrocup-version` that is missing or badly written is reported with the file's other mistakes                                                                                                                                                                                                                                           | Decided by the maintainer; recorded here                                                                                 |
+| Each problem of a `ferrocup.toml` has a code, which an editor shows: a short name in lower case with its words joined by hyphens, that says what is wrong, such as `unknown-key` or `missing-key`                                                                                                                                                                                                             | Decided by the maintainer; recorded here                                                                                 |
+
+## Decisions
+
+### The crate takes text and gives values
+
+Every function here takes text, or a path written as text, and returns a value. None reads a file,
+the environment, the clock or the current folder.
+
+```rust
+/// Reads the text of one `ferrocup.toml`. It never fails: what is wrong is in the result.
+pub fn read(text: &SourceText) -> ConfigFile;
+
+impl ConfigFile {
+    /// The settings, when the text has no error.
+    pub fn settings(&self) -> Option<&Settings>;
+    /// Every problem, ordered by place. One about the whole file comes first.
+    pub fn problems(&self) -> &[Problem];
+}
+```
+
+`SourceText` is the checked text of `ferrocup_text`. A `ferrocup.toml` passes the same three checks
+as a Java file: its size, no byte-order mark, and UTF-8. A file that fails one never reaches `read`.
+It has no settings, and the refusal is its one problem. The workspace hands the refusal on as the
+typed error of `ferrocup_text`, and this crate words it, as the maintainer decided.
+
+**Why:** one rule for every file Ferrocup reads as text is easier to state than two, and it keeps
+every place in a `ferrocup.toml` inside a `u32`. It also means nothing depends on what the TOML
+parser does with a byte-order mark.
+
+A path given to this crate is text in one form: names joined by `/`, none of them empty, `.` or
+`..`. Every path of one question is relative to one base folder that the caller chooses: the path
+asked about, the folder of the `ferrocup.toml`, and the folder of each `.gitignore` file. A small
+type holds such a path and refuses any other form when it is made, so no function has to decide what
+a doubled `/` means.
+
+The crate depends on `ferrocup_text`, `ferrocup_java_version` and `ferrocup_diagnostics`, and on the
+`toml` and `globset` crates. Its tests use `expect-test` and `proptest`. No other crate is needed.
+
+### Reading takes two steps: the TOML, then the keys
+
+1. **The text is parsed as TOML.** When the parser reports a mistake, each mistake it reports
+   becomes a problem at the place it gives, with the parser's own words after Ferrocup's: "this is
+   not valid TOML". No key is checked.
+2. **Otherwise every key is checked,** table by table, and every mistake found becomes a problem.
+
+**No key is checked after a syntax mistake, as the roadmap decides:** a mistake in the TOML itself
+is reported alone, because no key can be checked until the text can be read. What a parser recovers
+from broken text is a guess, and checking keys in it could report a missing Java version that is
+there, two lines below the mistake. A person fixes the TOML first and then sees the rest.
+
+This document adds one detail. Alone means with no mistake of a key or a value beside it: every
+syntax mistake that the parser can report in one pass is still reported.
+
+To be confirmed in the change that adds the `toml` crate, from its documentation, and kept as tests:
+that its parser can be built without its `serde` support, that it gives a byte range for every key
+and every value, that it goes on after a mistake and reports more than one, and which version of
+TOML it accepts. That version is then written into this document. If it reports only the first
+mistake, this document changes before the code does.
+
+### A problem is a kind, a place and a severity
+
+The kind is an enum with one case for each mistake, holding what the message needs: the key, the
+value as written, the closest key. The place is a range of the text, or nothing when the problem is
+about the whole file. The crate also turns a problem into the one form of `ferrocup_diagnostics`, so
+the command line and an editor show the same words.
+
+The problems of milestone 3:
+
+| Problem                                                                     | Its place                |
+| --------------------------------------------------------------------------- | ------------------------ |
+| The text is not valid TOML, once for each mistake                           | Where the parser puts it |
+| No Java version, or no version of Ferrocup                                  | The whole file           |
+| A key that is not known where it is written                                 | The key                  |
+| A value of the wrong type, such as a string for the Java version            | The value                |
+| A Java version older than 8, or newer than this Ferrocup knows              | The value                |
+| A version of Ferrocup that is not the running `ferr`'s, reported alone      | The value                |
+| A version of Ferrocup that is not one exact version                         | The value                |
+| A line that sets the version of Ferrocup in another form than the one below | The key                  |
+| `formatter` or `linter` that is not a table                                 | The value                |
+| An entry of a pattern list that is not a string                             | The entry                |
+| A pattern that can never match, or that is blank or a comment               | The entry                |
+| A pattern that holds a line break                                           | The entry                |
+
+Each is an error, and no warning exists yet. A message says what is wrong, names the key, and shows
+one line that would be right. A blank pattern or a comment is an error here, though a `.gitignore`
+file allows both: in a list of strings it does nothing, so it is a mistake.
+
+Each problem also has a code, which an editor shows beside the message. The maintainer decided its
+form: a short name in lower case with its words joined by hyphens, that says what is wrong. People
+search for a code and refer to it, so once released it stays as it is. The names themselves are an
+open question below.
+
+### An unknown key names the closest known key
+
+The closest key is the one with the smallest edit distance to what was written: the fewest
+characters added, removed or changed. Only the keys that are valid at that place are candidates.
+When two are equally close, the one that comes first wins: in this document for a top-level key, and
+in the product document's table for a key of the `formatter` table. When the key is valid in another
+table, the message says which. When the place has no keys at all, as the `formatter` table has none
+before milestone 4, the message says that instead.
+
+**Why always name one:** the decision asks for the closest key, and a rule with a cut-off needs a
+number that someone must defend. A far-off suggestion costs a reader a second. A missing one costs a
+search of the documentation.
+
+### The keys this milestone defines
+
+Four keys, all at the top level. A key is a permanent public name, and the maintainer chose these.
+
+| Key                | Value                                          | Default        |
+| ------------------ | ---------------------------------------------- | -------------- |
+| `java-version`     | An integer                                     | None: required |
+| `include`          | A list of strings, one pattern each            | `["*.java"]`   |
+| `exclude`          | A list of strings, one pattern each            | `[]`           |
+| `ferrocup-version` | A string: one exact version, such as `"0.3.0"` | None: required |
+
+**The Java version** is a TOML integer from 8 to the newest version in `ferrocup_java_version`. A
+string such as `"17"` and a number such as `1.8` are errors that show the right form.
+
+A version newer than this Ferrocup knows is an error that names the newest it knows. The alternative
+is a warning, with the code read as the newest known version. It loses: the same text can mean
+different things in different versions, which is the reason the key is required at all. A team that
+moves to a new Java version gets one clear message to update Ferrocup.
+
+**The version of Ferrocup** is `ferrocup-version`. `ferr` compares it with its own version, and a
+difference is an error of that `ferrocup.toml`: the file then gives no settings, so no file under it
+is formatted or linted. The maintainer decided both. The key is checked before any other. A
+`ferrocup.toml` written for a newer Ferrocup then gets one message, which names both versions, and
+not also one for each key that this version does not know. Only that difference is reported alone.
+When the key is missing or badly written there is no version to compare, so the maintainer decided
+that this mistake is reported with every other one in the file. The key is required, as
+`java-version` is, so an editor's extension and a build tool always find the version to run. Its
+value is a string that holds one exact version, such as `"0.3.0"`, and never a range. The maintainer
+decided both. The version is written as `ferr --version` prints it, and a range, a part of a version
+such as `"0.3"`, and a value that is not a string are each an error that shows the right form.
+
+**A reader that is not `ferr` finds the key with a regular expression.** The maintainer decided that
+an editor's extension and a build tool read the version this way, so that neither needs a TOML
+parser for one line. TOML lets one key be written in several ways, and a line that looks like the
+key can stand inside a multi-line string or under a table. So the maintainer decided that the line
+has one form, and that `ferr` holds every `ferrocup.toml` to it:
+
+```toml
+ferrocup-version = "0.3.0"
+```
+
+- **The line starts with the bare key.** Spaces and tabs may stand before the key, around the `=`
+  and after the string, and a comment may end the line.
+- **The value is a basic string that holds a version** in the form the design document for a release
+  gives: three decimal numbers joined by full stops.
+- **The key is the first line of the file that has this form.** `ferr` runs the same expression over
+  the text. It reports an error of that `ferrocup.toml` when the first match is not the place where
+  its TOML parser found the top-level key. That covers a quoted key, a literal string, a key under a
+  table, and a line of this form inside a multi-line string.
+
+The expression itself is written here when the key is built, and the extension and each build tool
+copy it from here.
+
+**The two lists** say which files Ferrocup takes. A file is taken when `include` matches it and
+`exclude` does not. Each entry is one line of `.gitignore` syntax, and each list is matched as a
+`.gitignore` file with those lines, kept in the folder of the `ferrocup.toml`, would be: a later
+entry wins over an earlier one, `!` takes a file back out of the list, and a file inside a folder
+the list matches is matched whatever a later `!` says.
+
+- **`include` is what makes a file a Java file.** Its default takes every file whose name ends in
+  `.java`, in lower case, at any depth. No other rule about file names exists, so a walk and a file
+  that a person names are judged by the same list. A person who names `notes.txt` gets nothing done
+  to it, and `ferr config` says why. The default is also what is asked of a path that has no
+  settings, as "The settings for a path" says, so the same `notes.txt` is left out there too, and is
+  not reported for having no `ferrocup.toml`.
+- **`exclude` leaves out what `include` took.** Generated code is the usual use.
+- **Neither list reaches into `.gitignore`.** A file that a `.gitignore` file ignores is left out
+  whatever the lists say. The command-line switch that turns that skipping off is the only way back.
+
+One consequence follows from using one meaning for both lists: a folder named `gen.java` is matched
+by `*.java`, and so is every file inside it. Git does the same with that pattern, and the case is
+rare enough to accept.
+
+**Why the default of `include` and not a fixed rule in the walk:** a fixed rule would apply to a
+walk and not to a named file, and the two would then answer differently for the same file. With the
+default, the answer for a path is one function of the path and the text.
+
+### The `formatter` and `linter` tables before their milestones
+
+Both names are known from milestone 3 on, because the product document fixes them. Until its
+milestone, a table has no keys:
+
+- An empty table, `[formatter]` alone, is accepted and sets nothing.
+- A key inside it is an unknown key, like any other. The message says that this version of Ferrocup
+  has no settings in that table.
+
+**Why:** it is the rule for unknown keys, applied without an exception. A `ferrocup.toml` written
+for a later Ferrocup then fails with a message that names the key, instead of being half applied.
+The alternative, accepting the keys and ignoring them, would let a misspelled option pass in every
+version. Refusing the empty table as well gains nothing.
+
+### Every key is defined once, in this crate
+
+`ferrocup_config` holds the definition of every key of every table: its name, its type, the values
+it takes and its default. A later milestone adds its keys here, and the type that holds their
+values: milestone 4 adds the formatter's options and a `FormatterSettings` type, milestone 7 the
+linter's. The crate that uses the values is given them as that type. It never reads TOML and never
+sees the name of a key.
+
+This is how a later crate's keys are known without `ferrocup_config` depending on that crate: the
+dependency runs the other way. The architecture document's table puts `ferrocup_config` above
+`ferrocup_java_format` and the linter's crates, so each of them may depend on it.
+
+One table of definitions serves three uses: reading a key, naming the closest key, and printing a
+setting with its default. The three cannot drift apart.
+
+**Alternative considered:** the top crate could hand this crate a description of each table when it
+reads a file. It loses. Every caller would have to pass the same descriptions, and the settings
+would follow from the text and a second input, which is more than the architecture document allows.
+
+### One matcher for the lists and for `.gitignore` text
+
+One type, `PatternList`, holds the lines of one `.gitignore` file, or the entries of one list of
+`ferrocup.toml`, ready to match. A line of a `.gitignore` file that can never match is left out, as
+Git leaves it out. The patterns of a list are relative to the folder it was written in, and the
+folder is given when a path is matched, not when the list is read. So one `.gitignore` file is read
+once however many files lie below it.
+
+A `.gitignore` file is bytes, not checked text, because Git reads it as bytes. Bytes that are not
+UTF-8 become U+FFFD, a byte-order mark at the start is dropped, lines end at a line feed, and one
+carriage return before the line feed is dropped. Git 2.54.0 drops the mark and the carriage return
+too.
+
+### How a line becomes a pattern that `globset` can match
+
+Ferrocup reads the line itself, and hands `globset` only a glob it has written. `globset` never sees
+a person's text.
+
+**Why:** `globset` has syntax that a `.gitignore` file does not, and the reverse. Reading the line
+here lets every character that Git treats as ordinary be escaped, and lets a line that can never
+match be reported with its place.
+
+A line is read in this order. The words are those of the pattern format in Git's documentation of
+`.gitignore`.
+
+1. An empty line, and a line that starts with `#`, is no pattern.
+2. Trailing spaces are dropped, unless a backslash comes before one.
+3. A `!` at the start makes the pattern a negation, and is dropped.
+4. A `/` at the end makes the pattern match folders only, and is dropped.
+5. A `/` anywhere in what is left, the start included, ties the pattern to the folder of its file. A
+   `/` at the start is then dropped. With nothing left, the line is no pattern.
+6. What is left is read one character at a time:
+
+| In the line                 | What the glob must mean                                |
+| --------------------------- | ------------------------------------------------------ |
+| A backslash and a character | That character, as itself                              |
+| A backslash at the end      | The line can never match                               |
+| `**/` at the start          | Any number of folders, or none                         |
+| `/**/` in the middle        | One `/`, or any number of folders between two          |
+| `/**` at the end            | Everything inside, at any depth                        |
+| Any other run of `*`        | Any characters but `/`                                 |
+| `?`                         | One character but `/`                                  |
+| `[` up to its `]`           | One character of the set, read as described below      |
+| `[` with no `]`             | The line can never match                               |
+| Any other character         | Itself, escaped when `globset` would read it as syntax |
+
+7. A pattern that is not tied to its folder is given a leading part that matches any number of
+   folders, so it matches at any depth.
+
+A bracket expression is read here, not passed through: a `!` or `^` first negates it, `a-z` is a
+range, a backslash makes the next character ordinary, and `[:alpha:]` and the other named classes
+name sets of ASCII characters. It is then written again as a set that `globset` reads the same way.
+A name that is no class makes the line one that can never match.
+
+All the globs of one list are built into one `globset` set, with three options: `/` is matched only
+by a `/` in the glob, a backslash escapes, and case counts. The answer for a path is the last line
+that matches it. A line for folders only is passed over when the path is a file.
+
+What is to be confirmed in the change that adds the matcher: `globset`'s exact syntax and options,
+from its documentation; and by running Git, with the answers kept as tests: a trailing tab, a line
+that is only `/`, a `/` inside a bracket expression, and a set that holds a character of more than
+one byte.
+
+### Where Ferrocup differs from Git on purpose
+
+- **Case always counts,** on every platform. Git has a setting that turns case off, and a repository
+  made on macOS has it on: Git 2.54.0 sets it there. Ferrocup reads nothing inside `.git`, so it
+  cannot follow the setting, and a result that differed by platform would break property 6.
+- **A file Git tracks is skipped too** when a pattern matches it. Git applies the patterns only to
+  files it does not track. Which files are tracked is written inside `.git`, which Ferrocup never
+  reads.
+
+### What a list leaves out
+
+Given the lists that apply to a path, each with its folder, from the highest folder down:
+
+1. Take each folder above the path in turn, from the top, and then the path itself.
+2. For each, find the last line that matches it. The line of a deeper list wins over the line of a
+   higher one. A list in a folder is never asked about that folder itself, only about what is
+   inside.
+3. If that line is not a negation, the path is left out, and the answer names the list and the line.
+   The search stops: nothing deeper can bring the path back.
+4. If the path itself is reached and its last line is a negation, or no line matches, it is not left
+   out.
+
+For a `.gitignore` file, "matched" means ignored. For `exclude` it means left out. For `include` it
+means taken. `include` is asked only of a file: a folder that it does not match may hold files that
+it does, so a folder is left out by a `.gitignore` file or by `exclude` alone.
+
+The cost is one match for each folder above the path, so it grows with the square of the depth. No
+real tree is deep enough to notice, and the fuzz target keeps its paths within what an operating
+system accepts.
+
+### The settings for a path
+
+```rust
+/// What leaves `path` out. `settings` is the folder of the `ferrocup.toml` that applies and what
+/// that file sets, or `None` when the path has no settings.
+pub fn left_out(
+    settings: Option<(&TextPath, &Settings)>,
+    path: &TextPath,
+    kind: Kind,
+    gitignores: &[(&TextPath, &PatternList)],
+) -> LeftOut;
+
+pub struct LeftOut {
+    /// The `.gitignore` file and the line that ignore the path.
+    pub by_gitignore: Option<GitignoreHit>,
+    /// `exclude` and the entry that matches, or `include` when no entry of it does.
+    pub by_configuration: Option<ConfigurationHit>,
+}
+
+/// What is known about one path before its text is looked at.
+pub struct PathFacts<'a> {
+    /// The settings for the path, or why it has none.
+    pub settings: Result<&'a Settings, &'a NoSettings>,
+    /// What leaves the path out.
+    pub left_out: LeftOut,
+}
+```
+
+- **`PathFacts` is defined here, once.** `ferrocup_workspace` fills it in for a path, and
+  `ferrocup_engine` decides from it. Both depend on this crate, so neither defines the type and the
+  engine needs nothing of the workspace's. `NoSettings` says why a path has no settings: no
+  `ferrocup.toml` is in its folder or a folder above it, the one that applies has problems, or the
+  one that applies was refused as text. In the last two it holds that `ferrocup.toml`'s path as it
+  is shown. With problems it holds them and the file's `SourceText` too, in the shared form, because
+  the ranges of the problems are places in that text and not in the Java file's.
+- **A path with no settings is still matched.** `left_out` is then given no settings. The
+  `.gitignore` files are matched as they always are. The default of `include` is asked in place of
+  the file's own. It needs no folder, because it matches at any depth. Nothing is excluded. So
+  whether a path is ignored, and whether it is a Java file at all, never waits for a `Settings`
+  value. This holds both where no `ferrocup.toml` applies and where the one that applies has an
+  error.
+- **The answers are used in one order,** which the design document for the engine gives: a path that
+  a `.gitignore` file ignores is left out; then a path that `include` does not take is left out;
+  then a path with no settings is reported; then a path that `exclude` matches is left out.
+- **`Kind` is a file or a folder, and the caller gives it.** A path where nothing is is given as a
+  file, unless it was written with a separator at its end, which makes it a folder. The design
+  document for `ferr config` says the same.
+- **The closest file is the whole configuration.** A second function, `closest`, is given the
+  folders that hold a `ferrocup.toml` and picks the deepest one at or above the path. Nothing of any
+  other `ferrocup.toml` is used. For a folder, its own `ferrocup.toml` is the closest.
+- **Every value says where it comes from:** the place in the text where it is set, or that it is the
+  default. That is what lets `ferr config` mark a default.
+- **In milestone 3 the settings are the same for every path under one file.** Only what is left out
+  differs by path, so that is all this function returns.
+- **Both fields are set when both hold:** a `.gitignore` file ignores the path, and the
+  configuration leaves it out. Within the configuration one reason is named. When `exclude` matches
+  and `include` does not take the path, the `exclude` entry is the one named, since a person wrote
+  it for that file.
+- **`FactsError` is defined here too.** It is what `ferrocup_workspace` gives in place of the facts
+  when a `ferrocup.toml`, a `.gitignore` file or a folder that the answer needs could not be read,
+  and when a name of the path is spelled in another case than the disk spells it. It holds the path
+  that failed and the kind of failure, with the spelling on disk where one entry differs only in
+  case. This crate words it, and the warning for a `.gitignore` that is a link, so every caller
+  shows the same words.
+- **This crate does not know what a root is.** The caller passes the `.gitignore` texts that apply,
+  and passes none when the skipping is turned off.
+- **That no `ferrocup.toml` applies is found by the caller.** `closest` gives `None`, and the caller
+  puts that into the path's facts as the reason it has no settings. This crate still words that
+  reason, as it words the others.
+
+### The settings are written as TOML here
+
+`ferrocup_config` also writes settings out as the text of a `ferrocup.toml`: every key in a fixed
+order, each default followed by the comment `# default`. The top-level keys come in the order of
+this document. The keys of the `formatter` table come after them, in the order of the product
+document's table. It is a function from values to text, and prints nothing. The design document for
+`ferr config` says why it is written by hand and what the command adds around it.
+
+**Why here:** the writer walks the same table of definitions as the reader, so a key added to one is
+added to the other. It also gives a strong check: text that is written and read again gives the
+settings it was written from.
+
+## How it is checked
+
+The crate carries property 2 of
+[the architecture document](../architecture.md#how-correctness-is-shown) for the text of a
+configuration file and of a `.gitignore` file, and half of property 6: the settings are the same
+everywhere because they follow from text alone.
+
+| Check                                                                                                                                                                                                                                                                                                | Kind                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| A snapshot test for each problem in the table above, with its message and its place, and one file with several mistakes that reports all of them                                                                                                                                                     | Default test                                                |
+| A file that sets every key, with an empty table of each name, reads without a problem                                                                                                                                                                                                                | Default test                                                |
+| A set of cases, each a few `.gitignore` files and paths with Git's answer for every path, replayed against the matcher. The answers are made by running Git on inputs written for Ferrocup, and are committed                                                                                        | Default test                                                |
+| The same cases run through Git again, to show that the committed answers are still Git's                                                                                                                                                                                                             | Asked for                                                   |
+| Property tests: every problem's range lies inside the text and on character boundaries; settings are given exactly when no problem is an error; settings written as TOML and read again are equal; a path's answer is the same whether its folders are asked one by one from the top or all at once  | Default test                                                |
+| A fuzz target for the text of a configuration file, and one for the text of a `.gitignore` file with a path. Each checks that nothing panics or hangs, and the same properties as above                                                                                                              | Fuzzing                                                     |
+| `ferrocup-version`: the regular expression and `ferr` give the same version for every file that `ferr` accepts, and `ferr` refuses a file where the two would differ, such as one with a quoted key, a literal string, the key under a table, or a line of the key's form inside a multi-line string | Default test, with files written for it and a property test |
+
+A fuzz target runs for 30 seconds while its reader is written or changed, and for 3 minutes without
+a finding before the change is called done. An input that finds a bug becomes a test. Every test of
+this crate works on text it holds. That the crate opens no file is kept by the rule in the lint
+settings that the design document for the workspace gives.
+
+## What was consulted
+
+- The product document, the architecture document and the roadmap of Ferrocup.
+- The pattern format in Git's documentation of `.gitignore`, as installed with Git 2.54.0.
+- Git 2.54.0 (Apple Git-157), run with `check-ignore --no-index -v` and `status --ignored` on small
+  cases: a byte-order mark, a carriage return before a line feed, trailing spaces, an escaped
+  trailing space, an unclosed `[`, a trailing backslash, `**` alone, a negation under an ignored
+  folder, a folder matched by `*.java`, and a pattern that differs from a name only in case.
+- The TOML specification, version 1.0.0, for what a key and an integer are.
+
+The `toml` and `globset` crates were not run or read for this document. What this document needs of
+each is marked above as to be confirmed.
+
+## Open questions
+
+| Question                                                                          | Decided in                           | Recommendation                                                                                                                                                               |
+| --------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is the code of each problem in the table of problems?                        | Milestone 3, Configuration and files | One code for each kind of mistake, such as `invalid-toml`, `missing-key` and `unknown-key`. The maintainer approves the full list before the change that builds the problems |
+| What are the keys of the `linter` table?                                          | Milestone 7, Linter                  | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default                                                               |
+| Which keys does a project need, and may a setting differ by path within one file? | Milestone 8, Project analysis        | None yet                                                                                                                                                                     |

@@ -13,4 +13,77 @@ area, and are not repeated here.
 
 ## Areas
 
-No area is listed yet. The change that designs or builds a part of Ferrocup adds its area here.
+The change that designs or builds a part of Ferrocup adds its area here.
+
+### The check of a download
+
+- **Covers:** the check of a downloaded or installed `ferr`, the public keys a checker carries, what
+  is downloaded and from where, and which program an editor's extension starts: the one a setting
+  names, or the copy it downloaded. [The design document for the check](../design/download-check.md)
+  describes the check, and [the one for the VS Code extension](../design/vscode-extension.md) the
+  choice of program.
+- **Why:** it decides which program runs on a person's machine.
+- **A change must:** keep the keys and the address where no setting, environment variable or test
+  can change them in the package that ships. Test with keys that the test makes, never with the real
+  ones. Leave the real keys to the maintainer, who supplies them. Read the path of `ferr` only from
+  a person's own settings, never from a workspace or a folder. Let a repository choose only the
+  version of a signed release, never a path or an address.
+
+### The release job and the signing tool
+
+- **Covers:** the workflow that makes a release, the tool that signs, and the tools the job's stages
+  run. [The design document for a release](../design/release.md) describes them.
+- **Why:** a mistake reaches every user at once and cannot be taken back.
+- **A change must:** keep every action pinned to a full commit and every container image to a
+  digest. Keep a job that holds a secret to one thing. A change to a stage that a dry run reaches is
+  tried in one, which the maintainer starts, before it is called done. A change to a stage, or to a
+  part of one, that only a real release runs says in the PR that no run has tried it. No agent sees
+  a private key or a token, starts a release, publishes or tags.
+
+### The comparison with javac
+
+- **Covers:** the code that compares Ferrocup with javac, the Java program that drives javac, and
+  the list of known differences.
+  [The design document for the comparison](../design/javac-comparison.md) describes them. It also
+  covers the comparison of the documentation comment parsers with the JDK: its comparing code, its
+  Java program and its list of known differences, which
+  [the design document for documentation comments](../design/doc-comments.md) describes.
+- **Why:** this is the check behind property 3, so a mistake in it hides a real difference and
+  nothing else shows it. The comparison of the documentation comment parsers is the one outside
+  check of those parsers, so the same holds for it.
+- **A change must:** get the maintainer's yes for each new entry in the list, and keep an entry as
+  narrow as its rule can be made. A recorded answer is written only by running javac, and a change
+  to one says why the old answer was wrong or what moved it.
+
+### The check that formatting kept the program
+
+- **Covers:** `ferrocup_java_format_check`, which checks property 5, and each change it allows
+  between the input and the result. [The design document for the formatter](../design/formatter.md)
+  describes it.
+- **Why:** it is the guard against a formatter that changes a program. A mistake in it lets such a
+  result through, and the result still looks formatted.
+- **A change must:** allow only a rewrite that the style lists, as narrowly as its rule can be made,
+  and refuse it when its option is off. Keep the crate free of the formatter's code, so that one
+  mistake cannot be in both. Come with a pair of files that the check must refuse for each thing it
+  guards.
+
+### Keeping open documents in step with the editor
+
+- **Covers:** the code of the language server that applies an editor's changes to the text it holds,
+  and that turns the editor's positions into offsets and Ferrocup's edits into the editor's units.
+  [The design document for the language server](../design/language-server.md) describes it.
+- **Why:** an edit worked out from text that differs from the editor's damages unsaved work, and
+  nothing reports it.
+- **A change must:** let go of a document whose text the server can no longer be sure of, and never
+  guess. Be tested in each unit for positions the server offers, with each line ending, and with
+  characters outside ASCII.
+
+### The allocator that counts memory
+
+- **Covers:** the global allocator in the benchmark package, which is the one place with `unsafe`
+  code outside a test. [The design document for the benchmarks](../design/benchmarks.md) describes
+  it.
+- **Why:** a mistake in an allocator corrupts memory in ways no test of Ferrocup's own would show.
+- **A change must:** keep it to one small file that passes each call on to the system's allocator
+  and adds to a counter. It stays in the benchmark package and is never built into anything that
+  ships. `unsafe` code anywhere else still needs the maintainer's yes.

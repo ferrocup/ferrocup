@@ -1,0 +1,534 @@
+# Design: the documentation comment parsers
+
+This document covers `ferrocup_java_doc`, the crate that reads the inside of a documentation
+comment: the traditional form, written between `/**` and `*/`, and the Markdown form of JEP 467,
+written on lines that start with `///`. It also covers how both parsers are compared with the JDK.
+The crate is built in [milestone 2, Java syntax](../roadmap.md#2-java-syntax). Where it disagrees
+with [the product document](../product.md) or [the architecture document](../architecture.md), they
+are right and this one changes.
+
+## What it is for
+
+To Java's grammar a documentation comment is one token. To a person it has structure: a description,
+tags such as `@param`, inline tags such as `{@link}`, HTML, and in the Markdown form headings, lists
+and code blocks. A tool that changes a comment must know that structure, or it will join a code
+block into a paragraph, break a tag across lines, or miss a type that only a comment names.
+
+`ferrocup_java_doc` turns the text of one comment into a tree that says what each byte of it is.
+Nothing reads that tree in milestone 2. The formatter is the first reader, when it reflows
+documentation comments, and rules of the linter may follow.
+
+The crate does not decide which comments are documentation, or which declaration a comment belongs
+to. The design document for where a comment belongs covers that.
+
+## Already decided
+
+| Decision                                                                                                                                                                                                                                                                                                                                              | Recorded in                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `ferrocup_java_doc` reads the inside of documentation comments. It may depend only on the crates above it in the table of crates                                                                                                                                                                                                                      | The architecture document                                                              |
+| Both parsers are Ferrocup's own, the one for Markdown comments included. Neither is a dependency                                                                                                                                                                                                                                                      | The roadmap                                                                            |
+| The parser for traditional comments starts from the JDK's specification of documentation comments, and is compared with the JDK by running it                                                                                                                                                                                                         | The roadmap                                                                            |
+| The parser for Markdown comments starts from CommonMark and takes on the JDK's adjustments to it, which are learned by running the JDK. It is compared with the JDK by running it                                                                                                                                                                     | The roadmap                                                                            |
+| Property 1: the tree of a documentation comment gives back the comment's text, byte for byte. It is checked by property tests, by fuzzing and by a run over the corpus                                                                                                                                                                                | The architecture document                                                              |
+| Property 2: no input makes Ferrocup crash or hang                                                                                                                                                                                                                                                                                                     | The architecture document                                                              |
+| Each parser has a fuzz target, built on `libfuzzer-sys`, run by `cargo-fuzz`, in the workspace for nightly Rust under `tools/`. A target arrives with the parser it covers, runs for 30 seconds while it is changed and 3 minutes before it is done                                                                                                   | The architecture document                                                              |
+| A position is a `u32` byte offset into UTF-8 text. Library crates never panic, print or exit. There is no `unsafe` code                                                                                                                                                                                                                               | The architecture document                                                              |
+| A line terminator written as a Unicode escape ends a line where the lexer translates escapes, and the escape stays in the file's text                                                                                                                                                                                                                 | The architecture document                                                              |
+| The JDK is run and never read. It is pinned, and a comparison with it is a check that is asked for and not a default test                                                                                                                                                                                                                             | The architecture document                                                              |
+| The names and signatures of a JDK's classes may be learned from what `javap` prints, classes the JDK does not export included, so that a check can call them when it runs the JDK. Never `javap -c`, or any other output that shows the code of a method                                                                                              | The provenance rules                                                                   |
+| The comparison runs each compared version's own JDK, pinned as the comparison with javac pins it, and no JDK is told to act as an older version. A Markdown comment is compared on the JDKs that read one, which are those from 23                                                                                                                    | Decided by the maintainer; recorded here                                               |
+| A run of `///` lines is a documentation comment from Java 23. In a file read as an older version it is not one, and this crate is never given it, as the JDK of that version reads it                                                                                                                                                                 | Decided by the maintainer; recorded in the design document for where a comment belongs |
+| `/**/` is an empty `/* */` comment and not a documentation comment, so this crate is never given it                                                                                                                                                                                                                                                   | Decided by the maintainer; recorded in the design document for the lexer               |
+| The crate holds its tree in storage, a builder and kinds of its own, a small copy of the form of the syntax tree. It does not use the storage or the builder of `ferrocup_java_syntax`                                                                                                                                                                | Decided by the maintainer; recorded here                                               |
+| The Markdown parser starts from version 0.31.2 of the CommonMark specification, which the JDK's documentation of documentation comments links to. That was read for JDK 25, and is confirmed for each pinned JDK that reads Markdown comments when the parser is written. If a later JDK names another version, each place it differs is written down | Decided by the maintainer; recorded here                                               |
+| The limit on nesting inside one comment is 32. The deepest comment of the corpus and what a level costs are still measured, and the limit changes only if one of the two says it must                                                                                                                                                                 | Decided by the maintainer; recorded here                                               |
+| The parsing of documentation comments has a benchmark of its own, which milestone 2 builds                                                                                                                                                                                                                                                            | The architecture document, and the roadmap                                             |
+| The small Java programs that run a JDK for a check live in `tools/`                                                                                                                                                                                                                                                                                   | The architecture document                                                              |
+| Snapshot tests use `expect-test`, and property tests use `proptest`                                                                                                                                                                                                                                                                                   | The roadmap                                                                            |
+| The milestone is done when both parsers are compared with the JDK on the corpus, and on hand-written comments for a form the corpus lacks, and each difference is written down                                                                                                                                                                        | The roadmap                                                                            |
+| A problem in a documentation comment is shown to a person by a rule of the linter, as a finding. The formatter shows none, and leaves a comment it cannot understand as it is written. Until the linter exists, nothing shows a problem                                                                                                               | Decided by the maintainer; recorded here                                               |
+| Each parser takes the Java version the file is read at, and reads a comment as the JDK of that version does: which tags it knows, and each other reading that changed between JDKs                                                                                                                                                                    | Decided by the maintainer; recorded here                                               |
+
+## Decisions
+
+### What the crate takes and gives
+
+Two functions, one for each form. Each takes the text of the whole file and says where the comment
+is in it, with the range type of `ferrocup_text`.
+
+```rust
+pub fn parse_traditional(
+    text: &str,
+    comment: TextRange,
+    version: JavaVersion,
+) -> Result<DocComment, RangeError>;
+pub fn parse_markdown(
+    text: &str,
+    lines: &[TextRange],
+    version: JavaVersion,
+) -> Result<DocComment, RangeError>;
+```
+
+- **`comment`** is the range of one comment token, from its `/**` to its `*/`.
+- **`lines`** are the ranges of the `///` comment tokens of one run, in the order of the file. The
+  comment is everything from the start of the first to the end of the last, so the line terminators
+  and the white space between two lines are part of it.
+- **Every offset in the result is an offset into `text`.** A reader can use one in an edit or a
+  message without adding anything.
+- **A range the function cannot use is the only error:** one that is outside the text, splits a
+  character, or, for the Markdown form, lines that are out of order or have anything but a line
+  terminator and white space between them. That is a mistake of the caller, and it is returned as a
+  value and never a panic.
+- **Any text is parsed.** A comment that is malformed inside gives a tree with pieces marked as
+  erroneous, and a list of problems. It never gives an error.
+- **`version`** is the Java version the file is read at. The maintainer decided that each parser
+  reads a comment as the JDK of that version does, as the parser for Java itself reads a file. Which
+  tags a parser knows, and the few other readings that changed between JDKs, follow the version.
+  "How the parsers are compared with the JDK" lists what was seen to change.
+- **The crate does not decide what is documentation.** Whether a run of `///` lines is documentation
+  at the file's version, and which lines make one run, are decided where comments are classified.
+
+**Why text and ranges, and not a token of the syntax tree:** the parsers can then be tested and
+fuzzed on a comment alone, and the crate needs nothing of the tree to do its work.
+
+### One lossless tree for both forms
+
+A `DocComment` is a tree in the same form as the syntax tree of a file: nodes and pieces in arrays,
+named by index, never changed after they are built, and walked without recursion. A piece is a run
+of bytes with a kind, as a token is in the syntax tree.
+
+- **Every byte of the comment is in exactly one piece.** The opening and closing marks, the white
+  space and asterisks at the start of a line, each `///`, each line terminator and each white space
+  are pieces like any other. The text of the pieces, in order, is the comment.
+- **The builder refuses a tree that does not cover every byte,** as the builder of the syntax tree
+  does, so property 1 holds by how a tree is made and not only by its tests.
+- **A piece never splits a character or a Unicode escape.**
+- **Decoration and content are told apart by kind.** A reader that reflows a comment must know which
+  bytes are the comment's own words and which are the frame around them.
+
+The kinds of piece:
+
+| Piece        | What it covers                                                                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Open`       | `/**`, with any asterisks that follow it at once, but for the one that belongs to the closing `*/`                                                                                                |
+| `Close`      | `*/`, with any asterisks before it                                                                                                                                                                |
+| `LineMarker` | The `///` of one line                                                                                                                                                                             |
+| `Margin`     | What the form takes off the start of a line: white space and asterisks in a traditional comment, white space before `///` and the indentation that all lines share after it in a Markdown comment |
+| `LineBreak`  | One line terminator: a line feed, a carriage return, the two together, or one written as a Unicode escape                                                                                         |
+| `Whitespace` | White space inside the content                                                                                                                                                                    |
+| `Text`       | Words of the comment                                                                                                                                                                              |
+| `Name`       | The name of a tag, an HTML element, an attribute or an entity, and an identifier in a reference or after `@param`                                                                                 |
+| `Mark`       | A mark of the comment's own syntax, such as `{@`, `}`, `<`, `</`, `>`, `=`, a quote, `#`, a backtick fence or a list marker. Its text says which                                                  |
+
+The kinds of node:
+
+| Node                                                                                                                                                    | Form        | What it is                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `Comment`                                                                                                                                               | Both        | The root: the description, then the block tags                                                                               |
+| `Description`                                                                                                                                           | Both        | The main description, and the description of a tag                                                                           |
+| `BlockTag`                                                                                                                                              | Both        | From its `@` to the start of the next block tag or the end of the content: its name, what the tag takes, and its description |
+| `InlineTag`                                                                                                                                             | Both        | From `{@` to its `}`: its name and what the tag takes                                                                        |
+| `Reference`                                                                                                                                             | Both        | A reference to a program element: an optional module, a type's name, and after `#` a member with its parameter types         |
+| `Snippet`, `Attribute`                                                                                                                                  | Both        | The parts of `{@snippet}`: its attributes and its body                                                                       |
+| `HtmlStartTag`, `HtmlEndTag`, `HtmlComment`, `Entity`                                                                                                   | Traditional | HTML in the content. A start tag holds `Attribute` nodes. Elements are not matched: a start and an end are separate nodes    |
+| `Escape`                                                                                                                                                | Traditional | `@@`, `@*` and `@/`, in the places where the JDK reads them as an escape                                                     |
+| `Paragraph`, `Heading`, `BlockQuote`, `List`, `ListItem`, `CodeBlock`, `HtmlBlock`, `ThematicBreak`, `Table`, `TableRow`, `TableCell`, `LinkDefinition` | Markdown    | The blocks of CommonMark, and the pipe table                                                                                 |
+| `CodeSpan`, `Emphasis`, `Strong`, `Link`, `Image`, `Autolink`, `HtmlInline`, `HardBreak`, `Entity`, `BackslashEscape`                                   | Markdown    | The inlines of CommonMark. A `Link` whose label is a reference to a program element holds a `Reference`                      |
+| `Erroneous`                                                                                                                                             | Both        | Bytes that could not be read as what they started as. Its pieces are kept as text                                            |
+
+What a tag takes is read by its name: a name for `@param`; a `Reference` for `@throws`,
+`@exception`, `@provides`, `@uses`, `{@link}`, `{@linkplain}` and `{@value}`; a reference, a quoted
+string or HTML for `@see`; text that is not read further for `{@code}` and `{@literal}`; a term for
+`{@index}`. A tag whose name the parsers do not know is kept, with its content as a description. It
+is not a problem: custom tags are allowed.
+
+**Why one tree for both forms:** a reader that wants the block tags, or every type a comment names,
+asks the same question of either form. Only the description's content differs.
+
+**Why elements are not matched:** HTML in comments is often unbalanced, and the JDK's own tree keeps
+a start and an end apart. Whether HTML is balanced is a question for a rule.
+
+**Why a reference has parts:** a reader must be able to list every type a comment names, with the
+range of each name.
+
+The crate holds its tree in storage, a builder and kinds of its own: a small copy of the form of the
+syntax tree, and not the storage and the builder of `ferrocup_java_syntax`. The maintainer decided
+it.
+
+**Why:** the builder of the syntax tree is made from the lexer's output for a whole file, takes the
+file's kinds, and refuses a tree whose root is not a compilation unit. A Markdown comment is also a
+run of lines with other bytes between them, and not one stretch of text. Reuse would widen that
+builder for a second set of kinds, a second source of pieces and another root, to save code that is
+short. The price of the copy is that the rule that every byte is covered is written twice, so each
+builder has its own test of it.
+
+### Unicode escapes are translated, and positions are as written
+
+Java translates Unicode escapes before anything else reads a file, and a comment is not exempt (Java
+Language Specification, section 3.3). So an escape can open a tag, close one or end a line. JDK 27
+was seen to read a closing brace written as an escape as the end of `{@code}`, and to give the tag a
+range that covers the escape as written.
+
+- **The parsers read the translated characters.** They take them from the lexer's translation of
+  Unicode escapes, so the rules are the lexer's and are written once.
+- **Every range is of the file as written.** A translated character has the range of its escape.
+- **A malformed escape stays as written,** as text. The lexer has already reported it.
+
+### Problems are values, and nothing shows them yet
+
+A `DocComment` carries a list of problems, each a kind and a range: an inline tag that is not
+closed, an `@` with no tag name, a tag with no argument where one is needed, malformed HTML, a
+malformed entity, a malformed reference, and nesting deeper than the limit.
+
+A problem in a comment is not a syntax error of the file, and it does not stop the file from being
+formatted. What a reader does with an `Erroneous` node is that reader's decision. The tree lets it
+leave the node's bytes as they are written. Nothing prints a problem in milestone 2. From milestone
+7 a rule of the linter reports each as a finding, so that it can be turned off, suppressed, shown in
+an editor and counted in the exit code like any other. The formatter never prints one.
+
+**Why:** the product document makes a syntax error a reason to leave a file alone. A comment with a
+stray brace must not stop a file from being formatted.
+
+### Traditional comments
+
+The parser starts from the JDK's Documentation Comment Specification for the Standard Doclet. Where
+that is silent, the answer is found by running the JDK, and the input that shows it is kept as a
+test.
+
+It reads the content once, left to right:
+
+1. **The frame.** `Open`, then for each line its `Margin`, then `Close`. What is left is the
+   content.
+2. **Block tags.** An `@` that is the first character of a line's content starts a block tag and
+   ends what came before, unless it is inside an inline tag.
+3. **Inline content.** Inline tags, HTML start tags, end tags and comments, entities and escapes are
+   read where they are well formed. A `<`, `&` or `{@` that begins nothing well formed is text or an
+   `Erroneous` node, as the JDK has it.
+4. **Inline tags nest.** A tag runs to the `}` that matches its `{@`, counting braces.
+
+These were seen on JDK 27, and each becomes a recorded case:
+
+| Input                                                                                          | What the JDK's tree gives                                                                                                                          |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| More asterisks after `/**`, before `*/` and at the start of a line                             | None of them is content                                                                                                                            |
+| `{@code x` with no `}`                                                                         | One erroneous node from the `{` to the end of the content                                                                                          |
+| `@ notag`, and `@param` with nothing after it                                                  | An erroneous node for each                                                                                                                         |
+| A line inside `<pre>` whose content starts with `@`                                            | A block tag                                                                                                                                        |
+| `<a href="x" class=y disabled>`                                                                | A start element with three attributes: quoted, unquoted and with no value                                                                          |
+| `{@summary sum {@code in}}`                                                                    | An inline tag inside an inline tag                                                                                                                 |
+| `@see "a string"`, `@see <a href="u">label</a>`, `@see String#valueOf(char[], int, int) label` | Text; HTML; a reference to the `)` and then a label                                                                                                |
+| `{@@`, `@*` at the start of a line, `@/` after `*`, and `@@` in the middle of a line           | An escape node for each of the first three, and text for the last                                                                                  |
+| `/** */`                                                                                       | A tree with no start and no end                                                                                                                    |
+| `/**/`                                                                                         | A documentation comment whose content is `/`. Ferrocup reads it as an empty `/* */` comment, so this parser is never given it: a listed difference |
+
+### Markdown comments are read in two layers
+
+The JDK does not hand a whole comment to a Markdown parser. Running it showed two layers, and
+Ferrocup's parser has the same two, so that each can be compared with what the JDK gives for it.
+
+**Layer 1: the JDK's layer.** It takes the frame off each line, and splits the content into Markdown
+text and tags. This is what the JDK's public interface gives for a Markdown comment: a sequence of
+nodes of the kind `MARKDOWN`, each holding raw text, with block tags and inline tags between them.
+Nothing of Markdown's own structure is in that tree: a heading, a list, emphasis, a table, HTML and
+an entity all stay raw text.
+
+**Layer 2: CommonMark.** The description, and the description of each block tag, is read as a
+Markdown document, with each inline tag standing as one inline that Markdown does not look inside.
+It gives the blocks and inlines in the table of nodes above. Pipe tables are read as well: `javadoc`
+27 was seen to render one as a table.
+
+Layer 1 is one scan, left to right, that must know when it is inside a code span or a code block,
+because a tag is not a tag there. Its rules are the JDK's and not CommonMark's, so each is learned
+by running the JDK. These were seen on JDK 27, and each becomes a recorded case:
+
+| Input                                                                | What the JDK's tree gives                                                           |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `{@code x}` in a paragraph                                           | An inline tag                                                                       |
+| `{@code x}` in a code span, also one fenced by two backticks         | Raw text                                                                            |
+| `{@code x}` and a line starting with `@param` in a fenced code block | Raw text                                                                            |
+| `{@code x}` in a code block indented by four spaces                  | Raw text                                                                            |
+| `{@code x}` after a backslash                                        | Raw text                                                                            |
+| A line starting with `@param` inside an HTML block                   | A block tag                                                                         |
+| `- @param` as the content of a list item                             | A block tag                                                                         |
+| `> @param` in a block quote                                          | Raw text                                                                            |
+| `@param` in the middle of a line                                     | Raw text                                                                            |
+| An inline tag that starts on one line and ends on the next           | One inline tag                                                                      |
+| `{@code x` with no `}`, then a blank line and a line with `@param`   | One erroneous node to the end of the content                                        |
+| The label of `{@link String label}`, and the description of `@param` | A `MARKDOWN` node                                                                   |
+| Lines indented by six, two and three spaces after `///`              | Raw text indented by four, none and one: the indentation all lines share is removed |
+| `//// text`                                                          | A comment whose content starts with `/`                                             |
+| `[String]` and `[the length][String#length()]`                       | A link to a program element, with a reference, when the JDK is run as below         |
+| `[text](http://example.com)`                                         | Raw text                                                                            |
+
+The JDK gave the same tree for a Markdown comment at `--release` 8, 21 and 27.
+
+**Why two layers:** the first is where the JDK departs from CommonMark, and it is the part the JDK
+shows exactly. A parser built as one pass over CommonMark, with tags fitted in afterwards, could
+only be compared with the JDK as a whole, and a difference would be hard to place.
+
+**Why a tag is opaque to layer 2:** the JDK reads a tag before Markdown and a tag's own content by
+the tag's rules. Emphasis must not pair across a tag's braces.
+
+### Nothing recurses without a bound, and work is linear
+
+Inline tags, type arguments in a reference, and Markdown's blocks and inlines nest at most a fixed
+number of levels in one comment. Content nested deeper is kept as text inside an `Erroneous` node,
+with a problem. The limit is 32, as the maintainer decided, unless the measurement says it must
+change.
+
+A parser's work grows linearly with the length of the comment. The places where a careless parser
+does more are known: a run of unclosed tags, a search for a closing quote or backtick string that is
+repeated from each opener, a long run of emphasis marks, and brackets nested in brackets. Each has a
+test that doubles the input and counts the parser's steps.
+
+**Why a limit of its own:** a reader calls these parsers from wherever it is, not from the thread
+with a large stack that the Java parser runs on. Bounded nesting is what keeps any recursion in the
+crate safe there. So the test of nesting at the limit runs on a thread started with a small stack.
+Its size is a constant of the test, with a first value of 256 KiB that is not final.
+
+### How the parsers are compared with the JDK
+
+A small Java program in `tools/`, one source file with no dependency and no build tool, reads Java
+files on a pinned JDK and prints the tree of each documentation comment that the JDK gives one for.
+It is written in the Java of version 8, so that each JDK compiles the one source. A trial for this
+document compiled and ran such a program on JDK 1.8.0_502, 11.0.32, 17.0.17, 21.0.11, 23.0.2, 25.0.1
+and 27.0.1.1. JDK 27 warned that the form of the position call that all seven have is to be removed,
+so a later JDK may need a second small file for it. For this it uses the JDK's public interface
+alone: it parses each file, and for each declaration asks for the tree of its documentation comment
+and for the position of each node in it. Running the JDK showed that this needs the parse and no
+later step.
+
+As in the comparison with javac, the program reads and decodes each file itself, turns every
+position into a byte offset, and prints plain text with one record on a line. A record is a node of
+the JDK's tree: its depth, its range and the name of its kind.
+
+**The comparison runs at the six versions of the comparison with javac, each on its own JDK,** as
+the maintainer decided. No JDK is told to act as an older version. Before Java 23 a run of `///`
+lines is no documentation comment on either side, so the Markdown parser is compared at 25 and 27
+alone, but for the hand-written comments of a reading that changes between two JDKs, which are
+compared at the version on each side. A file that javac's parser rejects at a version is left out
+there and counted, and so is one that Ferrocup refuses before it is lexed.
+
+**The JDK's reading of a comment changes with the JDK.** One file of comments written for this
+document gave these trees on the seven JDKs of the trial. The last row is about a Markdown comment,
+and was seen on JDK 23, 24, 25 and 27:
+
+| In the comment                                                       | What the JDK's tree gives                                                            |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `{@index}`, `{@summary}` and `@hidden`                               | An unknown tag on JDK 8. A tag of its own kind from JDK 11                           |
+| `{@systemProperty}`                                                  | An unknown inline tag on JDK 8 and 11. A tag of its own kind from JDK 17             |
+| `{@return}` as an inline tag                                         | An erroneous node on JDK 8 and 11. A tag from JDK 17                                 |
+| A `>` that closes nothing                                            | An erroneous node on JDK 8 and 11. Text from JDK 17                                  |
+| `{@snippet}` and `@spec`                                             | An unknown tag on JDK 8, 11 and 17. A tag of its own kind from JDK 21                |
+| `{@@`, and `@*` at the start of a line                               | Erroneous nodes on JDK 8, 11 and 17. Escapes from JDK 21                             |
+| Where the body of a `{@snippet}` starts                              | One character later on JDK 25 and 27 than on JDK 21 and 23                           |
+| An inline tag in an indented code block that ends a Markdown comment | Not raw text on JDK 23: the description ended before the block. Raw text from JDK 24 |
+
+No JDK between two of the seven was run, so the version at which each reading changes is known only
+to lie between two of them. The check of the identifier tables already needs a JDK of every version,
+and the same JDKs say where each change falls. The maintainer decided that Ferrocup's parser follows
+the JDK of the file's version in each of these. So each row becomes a table in the parser, of the
+reading and the version it starts at, and a hand-written comment for the row is compared at the
+version before the change and at its own.
+
+One consequence reaches the formatter. In a file read as Java 17, `{@snippet}` is an unknown inline
+tag, and its body is that tag's text. The maintainer decided that the formatter copies the text of
+an unknown inline tag as written, which the design document for the formatter's style records.
+
+**An older JDK gives fewer positions.** JDK 8 and 11 gave no range for an end element, an entity, an
+HTML comment or an attribute. JDK 17 gave an attribute with a quoted value a range one character
+short, and one with no value none. JDK 11 and 17 gave `@hidden` no range. A node that the JDK gives
+no range is compared by its kind and its depth, and a range that the JDK gives wrongly is a listed
+difference.
+
+**Which comments are compared.** The JDK gives a tree only for a comment it has attached to a
+declaration. It was seen to give one for a package, a class, a local class, a method, a field and an
+enum constant, and none for a local variable or for a comment that no declaration follows. A comment
+of Ferrocup's is paired with the JDK's tree whose content starts inside it. A comment with no pair
+is not compared with the JDK: its round trip is still checked, and it is counted.
+
+**What of a comment is compared.**
+
+- **Traditional comments: every node of the JDK's tree,** by kind, range and depth: block tags and
+  inline tags of each kind, references, identifiers, HTML start and end elements, attributes, HTML
+  comments, entities, escapes, erroneous nodes, and text.
+- **Markdown comments, layer 1: every node of the JDK's tree,** by kind, range and depth: the runs
+  of Markdown text, and the tags with their parts.
+- **Markdown comments, links to program elements:** the range of each reference that the JDK makes
+  from a Markdown link, and whether the link is plain.
+- **Markdown comments, layer 2** is not in the JDK's public tree. The next section says how it is
+  compared.
+
+**How the two are put in the same terms.** Ferrocup's tree is turned into the JDK's records, in the
+JDK's order, by code on Ferrocup's side, in the tests of `ferrocup_java_doc`. Nothing is changed on
+the JDK's side but this:
+
+- **Text that the JDK cuts is joined.** The JDK splits the description at the end of its first
+  sentence: `First. Second` gave two text nodes with the space between them in neither. Where one
+  sentence ends follows rules that a caller of the JDK can change, and no reader of Ferrocup's tree
+  needs it. So text nodes that follow one another with only white space and margins between them are
+  one record, from the start of the first to the end of the last.
+- **A comment with nothing in it is left out.** The JDK gives it a tree with no positions.
+
+**On a JDK from 23, the program is run twice on each file.** Run with the JDK's usual modules, the
+JDK was seen to turn a Markdown link to a program element into a link node that has no start, and to
+end the comment one character early when such a link is last. Run with
+`--limit-modules jdk.compiler`, it gave a tree in which every node has a start and an end, and the
+link stays raw text. So the second way gives the records that are compared node for node, and the
+first way gives only the references made from Markdown links.
+
+**The same three settings as the comparison with javac.** Hand-written comments have the JDK's
+answers recorded beside them, and the default tests compare Ferrocup with the recorded answers
+without a JVM. The check that is asked for runs the program on the pinned JDK of each version, fails
+when a recorded answer is no longer what that JDK gives, and then compares every documentation
+comment of the corpus. It prints how many comments matched, how many had no pair, how many left a
+problem, how often each known difference applied, and how deep the deepest comment nests, which the
+limit on nesting is set from.
+
+**The check has a recipe and a CI job of its own.** The recipe, `just doc-comments`, compiles the
+program, runs it on the hand-written comments and compares with the recorded answers, and then runs
+the comparison on the corpus. It needs the pinned JDK of each compared version and the fetched
+corpus. The CI job runs on Linux alone. It runs on a pull request that changes `ferrocup_java_doc`,
+the lexer, the code that says which comments are documentation, the comparing code, the program, the
+list of known differences or a pinned JDK, and when it is started by hand.
+
+**Known differences** are listed as they are for javac, and a change to the comparing code, to its
+program or to this list is a high-risk change in the same way, as the maintainer decided: each with
+an identifier, a hand-written comment that shows it, the reason, and a rule that recognizes it from
+what the two sides say. A new entry needs the maintainer's yes.
+
+**Why the public tree and not `javadoc`'s HTML:** the tree has a position for every node, so a
+difference names the bytes it is about. HTML has none, and comparing it would need a renderer on
+Ferrocup's side that nothing else uses.
+
+### Layer 2 is compared with the JDK's own Markdown parser
+
+This comparison uses a part of the JDK that is not public, and the maintainer approved that. The
+provenance rules allow that: a check may call classes that a JDK does not export, and learn their
+names and signatures from `javap`.
+
+From JDK 23, which is where Markdown comments start, the JDK holds a CommonMark parser in the module
+`jdk.internal.md`, which exports its packages to the JDK's own tools alone. Run through
+`--add-exports` on text written for this document, it gave a tree of blocks and inlines, pipe tables
+included, each with the line, column and length of its source.
+
+The program builds each description's Markdown text from the JDK's own `MARKDOWN` nodes, with one
+placeholder character where each inline tag stands. The nodes are those of the run with
+`--limit-modules jdk.compiler`, where a link stays raw text. That run must not load
+`jdk.internal.md`: with the module added to it, the JDK gave the same tree as with its usual
+modules. So the text is parsed in a third run, with the JDK's usual modules. The split was tried on
+JDK 23.0.2, 25.0.1 and 27.0.1.1, and it holds. The content of a `MARKDOWN` node was the file's text
+from the node's start to its end with the margin of each later line taken off, so each line of the
+content was found at the end of its line of the file, and each character of a description's text has
+a place in the file. The third run parsed the texts, and every source span the parser gave, put back
+through those places, was the file's own text. The third run hands the text to that parser, and
+prints each node with its kind and its lines, columns and lengths. Ferrocup's side turns its layer 2
+into the same records. What Ferrocup knows of that parser comes from the names and signatures
+`javap` prints and from running it, never from its source. `javap` is never run with `-c`, or with
+any other option that shows the code of a method.
+
+What this compares is CommonMark as the JDK's parser reads it, set up by the program. It is not
+`javadoc` from end to end: how `javadoc` sets that parser up, and what it puts where a tag stands,
+is not visible from outside. A hand-written comment for each kind of block and inline is also run
+through `javadoc` itself when the comparison is built, to confirm that the two agree on it.
+
+| Alternative                                 | What it costs                                                                                                                                         |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compare with the HTML that `javadoc` writes | Public, and the whole of `javadoc`. Needs a renderer to HTML in Ferrocup's tests, rules for what `javadoc` changes on the way, and gives no positions |
+| Do not compare layer 2 with the JDK         | Nothing to build. Layer 2 then rests on tests written from the CommonMark specification alone, and the roadmap's comparison covers layer 1 only       |
+
+### Fuzzing and property tests
+
+Each parser has a fuzz target. A target reads its input as text, frames it as a comment of its form,
+parses it and checks what the crate promises:
+
+- the pieces, in order, are the comment, byte for byte;
+- no piece is empty, splits a character or splits a Unicode escape;
+- a node's children are inside it, in order, and do not overlap;
+- each problem's range is inside the comment;
+- parsing the same text again gives the same tree.
+
+A time limit on one input makes work that is not linear a finding. An input that finds a bug is
+reduced and kept as a default test.
+
+The property tests build comments from parts that matter, such as tag openers, braces, backticks,
+angle brackets, line terminators of each kind and Unicode escapes, and check the same promises.
+
+### What it needs from other crates
+
+- **`ferrocup_text`:** offsets and ranges.
+- **`ferrocup_java_version`:** the Java version, which each parser takes.
+- **`ferrocup_java_lexer`:** the translation of Unicode escapes over a range of text, with the range
+  of each translated character, and its notion of a line terminator. The design document for the
+  lexer offers the translation as one public function, for this crate.
+- **`ferrocup_java_syntax`:** nothing to parse a comment. A reader asks it which tokens are a
+  declaration's documentation comment and which `///` lines make one run, and hands their ranges
+  here.
+
+## How it is checked
+
+The crate carries properties 1 and 2 of the architecture document for documentation comments, and
+the part of property 3 that compares its parsers with the JDK.
+
+| Check                                                                                     | Against                                    | Kind                                  |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- |
+| Every byte of a comment is in exactly one piece of its tree, for each parser              | Generated comments                         | Default property test                 |
+| The builder refuses a tree that does not cover every byte                                 | Trees built wrongly on purpose             | Default test                          |
+| Each rule above, on a hand-written comment                                                | The JDK's recorded answers                 | Default test                          |
+| Work is linear: the parser's steps on an input and on the input doubled                   | A count kept by the parser in tests        | Default test                          |
+| Nesting at the limit, and one level deeper, on a thread started with a small stack        | Generated comments                         | Default test                          |
+| The promises above on any input, for each parser                                          | The fuzz target                            | 30 seconds, and 3 minutes before done |
+| The recorded answers are what the JDK gives                                               | The pinned JDK of each version             | Check that is asked for               |
+| Every documentation comment of the corpus: its round trip, and its tree against the JDK's | The pinned JDK of each version, the corpus | Check that is asked for               |
+| The benchmark of both parsers, as the design document for the benchmarks describes it     | Earlier numbers, read by a person          | Check that is asked for               |
+
+The first corpus may hold no Markdown comment, since the form is newer than most Java code. Until
+the corpus has one, the Markdown parser is checked against the JDK on hand-written comments only.
+The check prints the number of Markdown comments it compared, so that this is seen. Which project
+gives the corpus Markdown comments is part of an open question of the design document for the
+comparison with javac, which owns the corpus.
+
+## What was consulted
+
+- Ferrocup's product document, architecture document, roadmap and provenance rules.
+- The Java Language Specification, section 3.3, for Unicode escapes in a comment.
+- The behavior of Eclipse Temurin 27.0.1.1+4, which was run for this document. Its source was not
+  read.
+  - `java --describe-module` on `jdk.compiler`, `jdk.javadoc` and `jdk.internal.md` gave what each
+    exports.
+  - `javap` gave the signatures of the public types for documentation comment trees and their
+    positions in `com.sun.source.doctree` and `com.sun.source.util`, and of the parser, node and
+    source span types in `jdk.internal.md`.
+  - A probe written for this document, on the public interface alone, parsed small Java files
+    written for this document and printed, for each declaration, the tree of its documentation
+    comment with the kind and position of each node. It was run with the usual modules, with
+    `--limit-modules jdk.compiler`, and at `--release` 8, 21 and 27. Every observation in the tables
+    above comes from those runs.
+  - A second probe ran the Markdown parser of `jdk.internal.md`, through `--add-exports`, on a
+    Markdown text written for this document and printed each node with its source spans.
+  - `javadoc` was run on one file written for this document, and the HTML it wrote for a block
+    quote, a numbered list, a pipe table, a heading and an HTML block was read.
+
+- The behavior of seven JDKs, each run as itself for this document: Corretto 1.8.0_502, 17.0.17,
+  21.0.11 and 25.0.1, and Temurin 11.0.32, 23.0.2 and 27.0.1.1. Their source was not read. One
+  probe, written in the Java of version 8 on the public interface alone, was compiled by each JDK's
+  own `javac`. It printed the tree of each documentation comment of one file written for this
+  document, and the seven outputs were compared.
+- The behavior of Temurin 23.0.2, Corretto 25.0.1 and Temurin 27.0.1.1, each run for this document
+  by two more probes on three files written for it. The first, on the public interface alone and
+  with `--limit-modules jdk.compiler`, wrote the Markdown text of each description with the place of
+  each character. The second, with the usual modules and `--add-exports`, parsed those texts with
+  the parser of `jdk.internal.md`. It gave 96 source spans on each JDK, and each was the file's own
+  text. JDK 23.0.2 read an inline tag inside an indented code block as a tag, where the other two
+  left it as Markdown text. On JDK 25.0.1 and 27.0.1.1 the first probe was also run with
+  `--add-modules jdk.internal.md` beside the limit, and gave what it gives with the usual modules.
+
+Three texts were not read in full for this document: the JDK's Documentation Comment Specification,
+JEP 467 and the CommonMark specification. The JDK 25 pages of the first, and of the guide to
+Markdown documentation comments, both link to version 0.31.2 of the CommonMark specification, and
+neither names a version in its own words. The parsers are written from those three texts, and each
+rule cites its section.
+
+## Open questions
+
+None.
