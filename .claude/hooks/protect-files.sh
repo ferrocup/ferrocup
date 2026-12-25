@@ -25,6 +25,13 @@ file="${file//\\//}"   # normalize Windows separators
 root="${root//\\//}"
 rel="${file#"$root"/}"
 
+# A file in a worktree is judged by its path inside that worktree.
+case "$rel" in
+  .claude/worktrees/*/*)
+    rel="${rel#.claude/worktrees/}"
+    rel="${rel#*/}" ;;
+esac
+
 decide() { # $1 = deny|ask, $2 = reason (no double quotes)
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"%s","permissionDecisionReason":"%s"}}\n' "$1" "$2"
   exit 0
