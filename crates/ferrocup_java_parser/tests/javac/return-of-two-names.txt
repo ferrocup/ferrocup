@@ -1,0 +1,90 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error return-of-two-names.java
+E 20 20 20 compiler.err.expected
+E 21 22 21 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 RETURN
+T 19 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 22 23 SEMI
+T 24 25 RBRACE
+T 26 27 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error return-of-two-names.java
+E 20 20 20 compiler.err.expected
+E 21 22 21 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 RETURN
+T 19 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 22 23 SEMI
+T 24 25 RBRACE
+T 26 27 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error return-of-two-names.java
+E 20 20 20 compiler.err.expected
+E 21 22 21 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 RETURN
+T 19 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 22 23 SEMI
+T 24 25 RBRACE
+T 26 27 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error return-of-two-names.java
+E 20 20 20 compiler.err.expected
+E 21 22 21 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 RETURN
+T 19 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 22 23 SEMI
+T 24 25 RBRACE
+T 26 27 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error return-of-two-names.java
+E 20 20 20 compiler.err.expected
+E 21 22 21 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 RETURN
+T 19 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 22 23 SEMI
+T 24 25 RBRACE
+T 26 27 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error return-of-two-names.java
+E 20 20 20 compiler.err.expected
+E 21 22 21 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 RETURN
+T 19 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 22 23 SEMI
+T 24 25 RBRACE
+T 26 27 RBRACE

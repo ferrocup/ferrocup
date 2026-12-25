@@ -70,6 +70,68 @@ fn class_type(parser: &mut Parser) -> Option<Finished> {
     node.finish(parser, SyntaxKind::ClassType)
 }
 
+/// A type that is one word, with no check of the word.
+pub(crate) fn named_type(parser: &mut Parser) {
+    let node = parser.start();
+    let part = parser.start();
+    name_part(parser);
+    part.finish(parser, SyntaxKind::ClassTypePart);
+    node.finish(parser, SyntaxKind::ClassType);
+}
+
+/// Which token comes after a type that starts at a token, if one could. It reads nothing, and looks
+/// only at the shape. What is in type arguments and in annotations is jumped over.
+pub(crate) fn scan_type(parser: &Parser, first: usize) -> Option<usize> {
+    let word = annotations_end(parser, first);
+    let end = if parser.nth_at(word, SyntaxKind::Identifier) {
+        scan_class(parser, word)?
+    } else if parser.nth_at_set(word, TYPE_START) {
+        word + 1
+    } else {
+        return None;
+    };
+    let after_brackets = scan_dimensions(parser, end);
+    if after_brackets == end || !parser.nth_at(after_brackets, SyntaxKind::Lt) {
+        return Some(after_brackets);
+    }
+    // No type has these arguments, nor a name after them, and an error says so.
+    let mut end = scan_dimensions(parser, parser.closer(after_brackets)? + 1);
+    if parser.nth_at(end, SyntaxKind::Dot) {
+        end = scan_class(parser, annotations_end(parser, end + 1))?;
+    }
+    Some(scan_dimensions(parser, end))
+}
+
+/// Which token comes after the name of a class that starts at a token, with its type arguments.
+fn scan_class(parser: &Parser, mut end: usize) -> Option<usize> {
+    loop {
+        if !parser.nth_at(end, SyntaxKind::Identifier) {
+            return None;
+        }
+        end += 1;
+        if parser.nth_at(end, SyntaxKind::Lt) {
+            end = parser.closer(end)? + 1;
+        }
+        if !parser.nth_at(end, SyntaxKind::Dot) {
+            return Some(end);
+        }
+        end = annotations_end(parser, end + 1);
+    }
+}
+
+/// Which token comes after pairs of brackets that start at a token. There may be none.
+fn scan_dimensions(parser: &Parser, mut end: usize) -> usize {
+    loop {
+        let bracket = annotations_end(parser, end);
+        let is_pair = parser.nth_at(bracket, SyntaxKind::LBracket)
+            && parser.nth_at(bracket + 1, SyntaxKind::RBracket);
+        if !is_pair {
+            return end;
+        }
+        end = bracket + 2;
+    }
+}
+
 /// A class in a `throws` clause (JLS 8.4.6), which has no type arguments. As in javac's parser, any
 /// word that is a name may stand here.
 pub(crate) fn thrown_type(parser: &mut Parser) {
@@ -189,7 +251,7 @@ fn type_parameter(parser: &mut Parser) {
 
 /// The word that the next token spells, when the file's version does not have it as the name of a
 /// type.
-fn restricted_type_name(parser: &Parser) -> Option<SyntaxKind> {
+pub(crate) fn restricted_type_name(parser: &Parser) -> Option<SyntaxKind> {
     let word = parser.keyword()?;
     let first = match word {
         SyntaxKind::VarKw => JavaVersion::JAVA_10,

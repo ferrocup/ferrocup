@@ -11,7 +11,7 @@ use super::types::{at_type, dimensions, type_, type_name, type_parameters};
 use super::{Items, bracketed, list, lone_comma, name, name_part};
 use crate::Construct;
 use crate::errors::{Expected, Rule};
-use crate::parser::{Marker, Parser};
+use crate::parser::{Finished, Marker, Parser};
 
 /// The words that are modifiers wherever they stand.
 pub(crate) const MODIFIERS: TokenSet = TokenSet::new(&[
@@ -55,7 +55,28 @@ pub(crate) struct Modifiers {
 
 /// Whether a declaration of a type starts at the next token, or a modifier.
 pub(crate) fn at_declaration(parser: &Parser) -> bool {
-    parser.at_set(DECLARATION_START) || at_sealed(parser) || at_record(parser, false)
+    parser.at_set(DECLARATION_START) || at_sealed(parser) || at_record(parser, Place::File)
+}
+
+/// Where a declaration of a type is.
+#[derive(Clone, Copy)]
+pub(crate) enum Place<'a> {
+    File,
+    /// In the body of a class or of an interface.
+    Member(&'a Body),
+    /// In a block (JLS 14.3).
+    Local,
+}
+
+/// Whether a declaration of a type starts at the next token in a block, with `record`, `sealed` or
+/// `non-sealed`.
+pub(crate) fn at_local_declaration(parser: &Parser) -> bool {
+    // In a block javac's parser takes `sealed sealed;` for a variable up to Java 16.
+    let is_variable = parser.version() < JavaVersion::JAVA_17
+        && parser.at(SyntaxKind::SealedKw)
+        && parser.nth_at(1, SyntaxKind::SealedKw)
+        && is_sealed_a_type(parser);
+    at_record(parser, Place::Local) || (at_sealed(parser) && !is_variable)
 }
 
 /// Whether `record` starts a declaration here. It is a name unless a name and then a `(` or a `<` come
@@ -64,18 +85,19 @@ pub(crate) fn at_declaration(parser: &Parser) -> bool {
 /// Before Java 16 a member such as `record a() {}` is a method whose type is a class `record`, as the
 /// javac of each version but 14 reads it. That of 14 takes it for a record, which was a preview
 /// feature then.
-fn at_record(parser: &Parser, is_member: bool) -> bool {
+fn at_record(parser: &Parser, place: Place<'_>) -> bool {
     if !parser.at(SyntaxKind::RecordKw) || !parser.nth_at(1, SyntaxKind::Identifier) {
         return false;
     }
-    if !is_member {
+    if matches!(place, Place::File) {
         return true;
     }
     if !parser.nth_at(2, SyntaxKind::LParen) {
         return parser.nth_at(2, SyntaxKind::Lt);
     }
-    let is_read_as_method =
-        parser.version() < JavaVersion::JAVA_16 && parser.version() != JavaVersion::JAVA_14;
+    let is_read_as_method = matches!(place, Place::Member(_))
+        && parser.version() < JavaVersion::JAVA_16
+        && parser.version() != JavaVersion::JAVA_14;
     // No method has `implements`.
     !is_read_as_method
         || parser
@@ -129,6 +151,11 @@ fn is_sealed_a_type(parser: &Parser) -> bool {
 
 /// The modifiers of a declaration, in any order (JLS 8.1.1, 8.3.1 and 8.4.3). There may be none.
 pub(crate) fn modifiers(parser: &mut Parser) -> Modifiers {
+    modifiers_node(parser).0
+}
+
+/// Like [`modifiers`], and gives the node, if there is one.
+pub(crate) fn modifiers_node(parser: &mut Parser) -> (Modifiers, Option<Finished>) {
     let mut found = Modifiers {
         starts_with_annotation: at_annotation(parser, 0),
         ..Modifiers::default()
@@ -173,8 +200,7 @@ pub(crate) fn modifiers(parser: &mut Parser) -> Modifiers {
             parser.bump(kind);
         }
     }
-    node.finish(parser, SyntaxKind::Modifiers);
-    found
+    (found, node.finish(parser, SyntaxKind::Modifiers))
 }
 
 /// A declaration of a type with its modifiers (JLS 7.6). [`at_declaration`] says yes.
@@ -183,8 +209,8 @@ pub(crate) fn declaration(parser: &mut Parser) {
     let start = parser.range();
     let node = parser.start();
     let modifiers = modifiers(parser);
-    if at_type_declaration(parser, false) {
-        type_declaration(parser, node, modifiers, None);
+    if at_type_declaration(parser, Place::File) {
+        type_declaration(parser, node, modifiers, Place::File);
         return;
     }
     if is_first && modifiers.starts_with_annotation && parser.at(SyntaxKind::Eof) {
@@ -194,25 +220,24 @@ pub(crate) fn declaration(parser: &mut Parser) {
     node.finish(parser, SyntaxKind::Error);
 }
 
-/// Whether the keyword of a declaration of a type is next, in a file or as a member.
-pub(crate) fn at_type_declaration(parser: &Parser, is_member: bool) -> bool {
+/// Whether the keyword of a declaration of a type is next.
+pub(crate) fn at_type_declaration(parser: &Parser, place: Place<'_>) -> bool {
     const KEYWORDS: TokenSet = TokenSet::new(&[
         SyntaxKind::ClassKw,
         SyntaxKind::InterfaceKw,
         SyntaxKind::EnumKw,
     ]);
     parser.at_set(KEYWORDS)
-        || at_record(parser, is_member)
+        || at_record(parser, place)
         || (parser.at(SyntaxKind::At) && parser.nth_at(1, SyntaxKind::InterfaceKw))
 }
 
-/// A declaration of a type after its modifiers, with the body that it is a member of, if it is one.
-/// [`at_type_declaration`] says yes.
+/// A declaration of a type after its modifiers. [`at_type_declaration`] says yes.
 pub(crate) fn type_declaration(
     parser: &mut Parser,
     node: Marker,
     modifiers: Modifiers,
-    around: Option<&Body>,
+    place: Place<'_>,
 ) {
     let keyword = parser.range();
     let kind = if parser.eat(SyntaxKind::ClassKw) {
@@ -240,9 +265,22 @@ pub(crate) fn type_declaration(
         // Every other kind is static, and so is every member of an interface (JLS 8.5.1 and 9.5).
         is_inner: kind == SyntaxKind::ClassDecl
             && modifiers.is_static.is_none()
-            && around.is_some_and(|around| !around.kind.is_of_interface()),
+            && match place {
+                Place::File => false,
+                Place::Member(around) => !around.kind.is_of_interface(),
+                Place::Local => true,
+            },
     };
-    if let Some(around) = around {
+    match (place, kind) {
+        (Place::Local, SyntaxKind::EnumDecl) => {
+            parser.needs_version_at(keyword, Construct::LocalEnum);
+        }
+        (Place::Local, SyntaxKind::InterfaceDecl) => {
+            parser.needs_version_at(keyword, Construct::LocalInterface);
+        }
+        _ => {}
+    }
+    if let Place::Member(around) = place {
         let is_static = match kind {
             SyntaxKind::ClassDecl => modifiers.is_static,
             // A record is newer than the rule.

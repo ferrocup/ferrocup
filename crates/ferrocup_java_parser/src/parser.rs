@@ -453,6 +453,11 @@ pub(crate) struct Marker {
 }
 
 impl Marker {
+    /// Whether the node was refused, because it would be nested too deeply.
+    pub(crate) fn is_refused(&self) -> bool {
+        self.event.is_none()
+    }
+
     /// Finishes the node as a kind. A node with no token is given up, and gives `None`.
     pub(crate) fn finish(mut self, parser: &mut Parser, kind: SyntaxKind) -> Option<Finished> {
         self.is_done = true;

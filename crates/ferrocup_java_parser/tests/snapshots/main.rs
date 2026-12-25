@@ -10,6 +10,7 @@
 )]
 
 mod members;
+mod statements;
 mod type_declarations;
 
 use std::fmt::Write as _;
@@ -449,8 +450,15 @@ fn uses(construct: Construct) -> &'static str {
         Construct::SpaceEscape => "\"\\s\"",
         Construct::PrivateInterfaceMethod => "interface A { private void b() {} }",
         Construct::StaticMemberOfInnerClass => "class A { class B { static void c() {} } }",
+        Construct::ResourceThatIsAVariable => "class A { { try (a) {} } }",
+        Construct::SwitchRule => "class A { { switch (a) { case 1 -> {} } } }",
+        Construct::SeveralConstants => "class A { { switch (a) { case 1, 2: } } }",
         Construct::Record => "record A() {}",
+        Construct::LocalEnum => "class A { { enum B {} } }",
+        Construct::LocalInterface => "class A { { interface B {} } }",
         Construct::SealedClass => "sealed class A permits B {}",
+        // At Java 8 it is a name.
+        Construct::UnnamedVariable => "class A { { int _ = 1; } }",
         Construct::ModuleImport => "import module a;",
     }
 }
@@ -464,7 +472,8 @@ fn a_construct_needs_the_first_version_that_has_it() {
                 .into_iter()
                 .filter(|error| matches!(error.kind, SyntaxErrorKind::NeedsVersion { .. }))
                 .collect();
-            if version >= construct.first_version() {
+            let is_name = construct == Construct::UnnamedVariable && version == JavaVersion::JAVA_8;
+            if is_name || version >= construct.first_version() {
                 assert_eq!(needed, [], "{construct:?} at {version}");
                 continue;
             }

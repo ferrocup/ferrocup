@@ -30,27 +30,32 @@ pub(crate) fn in_javac_terms(tree: &SyntaxTree) -> Vec<Tree<'static>> {
     writer.records
 }
 
-struct Writer<'t> {
+pub(crate) struct Writer<'t> {
     text: &'t SourceText,
-    version: JavaVersion,
+    pub(crate) version: JavaVersion,
     /// How many trees are around the next one.
-    depth: u32,
-    records: Vec<Tree<'static>>,
+    pub(crate) depth: u32,
+    pub(crate) records: Vec<Tree<'static>>,
 }
 
 impl Writer<'_> {
-    fn range(&self, range: TextRange) -> Range {
+    pub(crate) fn range(&self, range: TextRange) -> Range {
         javac_range(self.text, range, self.version)
     }
 
     /// Writes a tree, and the trees that a function writes inside it.
-    fn tree(&mut self, kind: &'static str, range: TextRange, inside: impl FnOnce(&mut Self)) {
+    pub(crate) fn tree(
+        &mut self,
+        kind: &'static str,
+        range: TextRange,
+        inside: impl FnOnce(&mut Self),
+    ) {
         let (start, end) = self.range(range);
         self.tree_at(kind, Some(start), Some(end), inside);
     }
 
     /// Writes a tree that javac gives a place of its own to, or none.
-    fn tree_at(
+    pub(crate) fn tree_at(
         &mut self,
         kind: &'static str,
         start: Option<u32>,
@@ -148,7 +153,7 @@ impl Writer<'_> {
         }
     }
 
-    fn declaration(&mut self, declaration: TypeDecl<'_>) {
+    pub(crate) fn declaration(&mut self, declaration: TypeDecl<'_>) {
         let (kind, parts) = match declaration {
             TypeDecl::ClassDecl(class) => (
                 "CLASS",
@@ -284,7 +289,8 @@ impl Writer<'_> {
             }
             // The `static` before the block has no tree of its own.
             Member::Initializer(initializer) => {
-                self.tree("BLOCK", initializer.syntax().range(), |_| {});
+                let block = initializer.block().expect("an initializer has a block");
+                self.block_at(initializer.syntax().range(), block);
             }
         }
     }
@@ -330,17 +336,22 @@ impl Writer<'_> {
         }
     }
 
-    /// The type of a field. javac takes a word such as `var` before brackets with an annotation for
+    /// The type of a field or of a local variable. javac takes a word such as `var` before brackets with an annotation for
     /// a type that is inferred, where it does not refuse it.
-    fn type_of_variable(&mut self, type_: Type<'_>, dimensions: Vec<Dimension<'_>>) {
+    pub(crate) fn type_of_variable(&mut self, type_: Type<'_>, dimensions: Vec<Dimension<'_>>) {
         let word = type_.syntax().first_token();
         let first = match (word.kind(), word.text()) {
-            (SyntaxKind::Identifier, "var") => JavaVersion::JAVA_10,
+            (SyntaxKind::VarKw, _) | (SyntaxKind::Identifier, "var") => JavaVersion::JAVA_10,
             (SyntaxKind::Identifier, "yield") => JavaVersion::JAVA_14,
             (SyntaxKind::Identifier, "record") => JavaVersion::JAVA_16,
             _ => return self.type_with(type_, None, dimensions),
         };
         let is_alone = match type_ {
+            Type::VarType(_) => true,
+            // The words that need no brackets are only taken so in a block.
+            Type::ClassType(class) => {
+                self.version < JavaVersion::JAVA_17 && class.syntax().last_token() == word
+            }
             Type::ArrayType(array) => matches!(array.element(), Some(Type::ClassType(class))
                 if class.syntax().last_token() == word),
             _ => false,
@@ -357,7 +368,7 @@ impl Writer<'_> {
         }
     }
 
-    fn initializer(&mut self, initializer: VariableInitializer<'_>) {
+    pub(crate) fn initializer(&mut self, initializer: VariableInitializer<'_>) {
         match initializer {
             VariableInitializer::Expr(expression) => self.expression(expression),
             VariableInitializer::ArrayInitializer(array) => {
@@ -462,15 +473,23 @@ impl Writer<'_> {
         }
     }
 
-    fn block(&mut self, block: Option<Block<'_>>) {
+    pub(crate) fn block(&mut self, block: Option<Block<'_>>) {
         if let Some(block) = block {
-            self.tree("BLOCK", block.syntax().range(), |_| {});
+            self.block_at(block.syntax().range(), block);
         }
+    }
+
+    fn block_at(&mut self, range: TextRange, block: Block<'_>) {
+        self.tree("BLOCK", range, |writer| {
+            for statement in block.stmts() {
+                writer.statement(statement);
+            }
+        });
     }
 
     /// The modifiers of a declaration, which have a tree even where there are none. The `@` of an
     /// `@interface` is one.
-    fn modifiers(&mut self, modifiers: Option<Modifiers<'_>>, at: Option<TextRange>) {
+    pub(crate) fn modifiers(&mut self, modifiers: Option<Modifiers<'_>>, at: Option<TextRange>) {
         let written = modifiers.map(|modifiers| modifiers.syntax().range());
         let first = written.or(at).map(|range| self.range(range).0);
         let last = at.or(written).map(|range| self.range(range).1);
@@ -548,29 +567,41 @@ impl Writer<'_> {
         });
     }
 
-    fn type_(&mut self, type_: Type<'_>) {
+    pub(crate) fn type_(&mut self, type_: Type<'_>) {
         self.variable_type(type_, None);
     }
 
     /// The type of a variable or of a method that has more brackets after its name. Those are outside
     /// the ones of the type.
-    fn type_with(
+    pub(crate) fn type_with(
         &mut self,
         type_: Type<'_>,
         arity: Option<VariableArity<'_>>,
         dimensions: Vec<Dimension<'_>>,
     ) {
+        self.brackets(type_.syntax().range(), dimensions, |writer| {
+            writer.variable_type(type_, arity);
+        });
+    }
+
+    /// The brackets after a name, around the type before it.
+    pub(crate) fn brackets(
+        &mut self,
+        type_: TextRange,
+        dimensions: Vec<Dimension<'_>>,
+        inside: impl FnOnce(&mut Self),
+    ) {
         let Some(last) = dimensions.last() else {
-            self.variable_type(type_, arity);
+            inside(self);
             return;
         };
-        let range = TextRange::new(type_.syntax().range().start(), last.syntax().range().end())
+        let range = TextRange::new(type_.start(), last.syntax().range().end())
             .expect("the brackets are after the type");
         let layers: Vec<Vec<_>> = dimensions
             .into_iter()
             .map(|dimension| dimension.annotations().collect())
             .collect();
-        self.array(range, &layers, |writer| writer.variable_type(type_, arity));
+        self.array(range, &layers, inside);
     }
 
     /// The type of a variable, for which a `...` is one more pair of brackets inside all others.
@@ -668,6 +699,7 @@ impl Writer<'_> {
                     writer.tree("PRIMITIVE_TYPE", word, |_| {});
                 });
             }
+            Type::VarType(_) => panic!("it is the type of a local variable"),
             Type::ClassType(class) => self.class_type(&class.parts().collect::<Vec<_>>()),
             Type::ArrayType(_) => panic!("the elements of an array are no array"),
         }
@@ -821,7 +853,7 @@ impl Writer<'_> {
         }
     }
 
-    fn expression(&mut self, expression: Expr<'_>) {
+    pub(crate) fn expression(&mut self, expression: Expr<'_>) {
         match expression {
             Expr::NameExpr(name) => self.identifier(name.name().expect("it has a name")),
             Expr::LiteralExpr(literal) => self.literal(literal),

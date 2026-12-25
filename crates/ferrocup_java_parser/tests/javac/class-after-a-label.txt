@@ -1,0 +1,98 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error class-after-a-label.java
+E 15 15 15 compiler.err.illegal.start.of.expr
+E 21 22 21 compiler.err.not.stmt
+E 22 22 22 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 20 CLASS
+T 21 22 IDENTIFIER
+T 23 24 LBRACE
+T 24 25 RBRACE
+T 26 27 RBRACE
+T 28 29 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error class-after-a-label.java
+E 15 25 15 compiler.err.class.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 20 CLASS
+T 21 22 IDENTIFIER
+T 23 24 LBRACE
+T 24 25 RBRACE
+T 26 27 RBRACE
+T 28 29 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error class-after-a-label.java
+E 15 25 15 compiler.err.class.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 20 CLASS
+T 21 22 IDENTIFIER
+T 23 24 LBRACE
+T 24 25 RBRACE
+T 26 27 RBRACE
+T 28 29 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error class-after-a-label.java
+E 15 25 15 compiler.err.class.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 20 CLASS
+T 21 22 IDENTIFIER
+T 23 24 LBRACE
+T 24 25 RBRACE
+T 26 27 RBRACE
+T 28 29 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error class-after-a-label.java
+E 15 25 15 compiler.err.class.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 20 CLASS
+T 21 22 IDENTIFIER
+T 23 24 LBRACE
+T 24 25 RBRACE
+T 26 27 RBRACE
+T 28 29 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error class-after-a-label.java
+E 15 25 15 compiler.err.class.not.allowed
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 13 IDENTIFIER
+T 13 14 COLON
+T 15 20 CLASS
+T 21 22 IDENTIFIER
+T 23 24 LBRACE
+T 24 25 RBRACE
+T 26 27 RBRACE
+T 28 29 RBRACE

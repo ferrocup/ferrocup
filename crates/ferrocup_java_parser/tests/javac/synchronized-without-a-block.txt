@@ -1,0 +1,96 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error synchronized-without-a-block.java
+E 28 28 28 compiler.err.expected
+E 34 34 34 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 24 SYNCHRONIZED
+T 25 26 LPAREN
+T 26 27 IDENTIFIER
+T 27 28 RPAREN
+T 29 30 SEMI
+T 31 32 RBRACE
+T 33 34 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error synchronized-without-a-block.java
+E 28 28 28 compiler.err.expected
+E 34 34 34 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 24 SYNCHRONIZED
+T 25 26 LPAREN
+T 26 27 IDENTIFIER
+T 27 28 RPAREN
+T 29 30 SEMI
+T 31 32 RBRACE
+T 33 34 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error synchronized-without-a-block.java
+E 28 28 28 compiler.err.expected
+E 34 34 34 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 24 SYNCHRONIZED
+T 25 26 LPAREN
+T 26 27 IDENTIFIER
+T 27 28 RPAREN
+T 29 30 SEMI
+T 31 32 RBRACE
+T 33 34 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error synchronized-without-a-block.java
+E 28 28 28 compiler.err.expected
+E 34 34 34 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 24 SYNCHRONIZED
+T 25 26 LPAREN
+T 26 27 IDENTIFIER
+T 27 28 RPAREN
+T 29 30 SEMI
+T 31 32 RBRACE
+T 33 34 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error synchronized-without-a-block.java
+E 28 28 28 compiler.err.expected
+E 34 34 34 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 24 SYNCHRONIZED
+T 25 26 LPAREN
+T 26 27 IDENTIFIER
+T 27 28 RPAREN
+T 29 30 SEMI
+T 31 32 RBRACE
+T 33 34 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error synchronized-without-a-block.java
+E 28 28 28 compiler.err.expected
+E 34 34 34 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 24 SYNCHRONIZED
+T 25 26 LPAREN
+T 26 27 IDENTIFIER
+T 27 28 RPAREN
+T 29 30 SEMI
+T 31 32 RBRACE
+T 33 34 RBRACE

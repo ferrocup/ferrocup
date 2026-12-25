@@ -1,0 +1,78 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error try-alone.java
+E 12 12 12 compiler.err.try.without.catch.finally.or.resource.decls
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LBRACE
+T 17 18 RBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error try-alone.java
+E 12 12 12 compiler.err.try.without.catch.finally.or.resource.decls
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LBRACE
+T 17 18 RBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error try-alone.java
+E 12 12 12 compiler.err.try.without.catch.finally.or.resource.decls
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LBRACE
+T 17 18 RBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error try-alone.java
+E 12 12 12 compiler.err.try.without.catch.finally.or.resource.decls
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LBRACE
+T 17 18 RBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error try-alone.java
+E 12 12 12 compiler.err.try.without.catch.finally.or.resource.decls
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LBRACE
+T 17 18 RBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error try-alone.java
+E 12 12 12 compiler.err.try.without.catch.finally.or.resource.decls
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LBRACE
+T 17 18 RBRACE
+T 19 20 RBRACE
+T 21 22 RBRACE

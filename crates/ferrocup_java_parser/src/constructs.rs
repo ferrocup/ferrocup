@@ -15,13 +15,25 @@ pub enum Construct {
     SpaceEscape,
     /// A `private` method in an interface (JLS 9.4, JEP 213).
     PrivateInterfaceMethod,
+    /// A resource of `try` that names a variable (JLS 14.20.3, JEP 213).
+    ResourceThatIsAVariable,
+    /// `case a -> b;` in a `switch` (JLS 14.11.1, JEP 361).
+    SwitchRule,
+    /// `case a, b` in a `switch` (JLS 14.11.1, JEP 361).
+    SeveralConstants,
     /// `record A(int b) {}` (JLS 8.10, JEP 395).
     Record,
     /// A `static` member of an inner class (JLS 8.1.3, JEP 395). A `static final` field with an
     /// initializer is none, because an older version may allow it.
     StaticMemberOfInnerClass,
+    /// An enum in a block (JLS 14.3, JEP 395).
+    LocalEnum,
+    /// An interface in a block (JLS 14.3, JEP 395).
+    LocalInterface,
     /// `sealed`, `non-sealed` and `permits` (JLS 8.1.1.2 and 8.1.6, JEP 409).
     SealedClass,
+    /// `_` in place of the name of a variable (JLS 14.4, JEP 456).
+    UnnamedVariable,
     /// `import module a;` (JLS 7.5.5, JEP 511).
     ModuleImport,
 }
@@ -32,9 +44,15 @@ impl Construct {
         Self::TextBlock,
         Self::SpaceEscape,
         Self::PrivateInterfaceMethod,
+        Self::ResourceThatIsAVariable,
+        Self::SwitchRule,
+        Self::SeveralConstants,
         Self::Record,
         Self::StaticMemberOfInnerClass,
+        Self::LocalEnum,
+        Self::LocalInterface,
         Self::SealedClass,
+        Self::UnnamedVariable,
         Self::ModuleImport,
     ];
 
@@ -42,9 +60,14 @@ impl Construct {
     pub const fn first_version(self) -> JavaVersion {
         match self {
             Self::TextBlock | Self::SpaceEscape => JavaVersion::JAVA_15,
-            Self::PrivateInterfaceMethod => JavaVersion::JAVA_9,
-            Self::Record | Self::StaticMemberOfInnerClass => JavaVersion::JAVA_16,
+            Self::PrivateInterfaceMethod | Self::ResourceThatIsAVariable => JavaVersion::JAVA_9,
+            Self::SwitchRule | Self::SeveralConstants => JavaVersion::JAVA_14,
+            Self::Record
+            | Self::StaticMemberOfInnerClass
+            | Self::LocalEnum
+            | Self::LocalInterface => JavaVersion::JAVA_16,
             Self::SealedClass => JavaVersion::JAVA_17,
+            Self::UnnamedVariable => JavaVersion::JAVA_22,
             Self::ModuleImport => JavaVersion::JAVA_25,
         }
     }
@@ -67,6 +90,12 @@ impl fmt::Display for Construct {
             Self::PrivateInterfaceMethod => f.write_str("a private method of an interface"),
             Self::StaticMemberOfInnerClass => f.write_str("a static member of an inner class"),
             Self::Record => f.write_str("a record"),
+            Self::ResourceThatIsAVariable => f.write_str("a resource that names a variable"),
+            Self::SwitchRule => f.write_str("`->` in a `switch`"),
+            Self::SeveralConstants => f.write_str("a `case` with several constants"),
+            Self::LocalEnum => f.write_str("an enum in a block"),
+            Self::LocalInterface => f.write_str("an interface in a block"),
+            Self::UnnamedVariable => f.write_str("a variable without a name"),
             Self::SealedClass => f.write_str("a sealed class or interface"),
             Self::ModuleImport => f.write_str("a module import"),
         }

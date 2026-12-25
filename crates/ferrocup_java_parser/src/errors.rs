@@ -67,6 +67,14 @@ pub enum Expected {
     Initializer,
     /// The body of a method, or the `;` in its place.
     MethodBody,
+    /// A statement.
+    Statement,
+    /// A label of a `switch`.
+    SwitchLabel,
+    /// What comes after the `->` of a `switch`.
+    RuleBody,
+    /// A resource of a `try`.
+    Resource,
     /// A constant of an enum.
     EnumConstant,
     /// A declaration.
@@ -127,6 +135,25 @@ pub enum Rule {
     ModifierOfComponent,
     /// Only the last parameter, or the last component of a record, has a `...` (JLS 8.4.1 and 8.10.1).
     VariableArityNotLast,
+    /// Only some expressions are a statement (JLS 14.8).
+    NotAStatement,
+    /// A declaration stands in a block, and not where a statement holds another (JLS 14.5).
+    DeclarationAsBody,
+    /// A `try` has a `catch`, a `finally` or a resource (JLS 14.20).
+    TryAlone,
+    /// A resource is declared, or is a variable or a field (JLS 14.20.3).
+    NotAResource,
+    /// A variable in the parentheses of a `for` or a `try` has no modifier but `final` and annotations
+    /// (JLS 14.4 and 14.20.3).
+    ModifierOfVariable,
+    /// A class or an interface in a block is not sealed, and not `non-sealed` (JLS 14.3).
+    SealedLocalClass,
+    /// A variable that is declared with `var` has no brackets (JLS 14.4).
+    InferredWithBrackets,
+    /// `var` declares one variable (JLS 14.4).
+    InferredWithOthers,
+    /// A variable without a name has no brackets (JLS 14.4).
+    UnnamedWithBrackets,
     /// Modifiers are a part of a declaration (JLS 7.6). javac accepts a file that holds nothing but
     /// modifiers and starts with an annotation.
     ModifiersAlone,
@@ -173,6 +200,10 @@ impl fmt::Display for Expected {
             Self::Expression => f.write_str("an expression"),
             Self::Initializer => f.write_str("a value for the variable"),
             Self::MethodBody => f.write_str("a body or `;`"),
+            Self::Statement => f.write_str("a statement"),
+            Self::SwitchLabel => f.write_str("`case` or `default`"),
+            Self::RuleBody => f.write_str("an expression, a block or a `throw`"),
+            Self::Resource => f.write_str("a resource"),
             Self::EnumConstant => f.write_str("a constant of the enum"),
             Self::Declaration => f.write_str("a declaration"),
             Self::Other => f.write_str("something else"),
@@ -232,6 +263,17 @@ impl fmt::Display for Rule {
             Self::ReceiverNotFirst => "`this` can only be the first parameter of a method",
             Self::ModifierOfComponent => "a component of a record has no modifiers",
             Self::VariableArityNotLast => "only the last one can have a `...`",
+            Self::NotAStatement => "this expression cannot be a statement",
+            Self::DeclarationAsBody => "a declaration can only stand in a block",
+            Self::TryAlone => "a `try` needs a `catch`, a `finally` or a resource",
+            Self::NotAResource => "only a variable can be a resource",
+            Self::ModifierOfVariable => "this variable can have no modifier but `final`",
+            Self::SealedLocalClass => "a class in a block cannot be sealed",
+            Self::InferredWithBrackets => {
+                "a variable that is declared with `var` cannot have brackets"
+            }
+            Self::InferredWithOthers => "`var` can only declare one variable",
+            Self::UnnamedWithBrackets => "a variable without a name cannot have brackets",
             Self::ModifiersAlone => "a file cannot hold modifiers and nothing that they belong to",
             Self::ImportAfterDeclaration => "an import cannot come after a declaration",
             Self::EscapedCtrlZ => "a Ctrl-Z written as a Unicode escape cannot end a file",
@@ -293,6 +335,16 @@ mod tests {
                 expected(Expected::MethodBody, None),
                 "expected a body or `;`",
             ),
+            (expected(Expected::Statement, None), "expected a statement"),
+            (
+                expected(Expected::SwitchLabel, None),
+                "expected `case` or `default`",
+            ),
+            (
+                expected(Expected::RuleBody, None),
+                "expected an expression, a block or a `throw`",
+            ),
+            (expected(Expected::Resource, None), "expected a resource"),
             (
                 expected(Expected::EnumConstant, None),
                 "expected a constant of the enum",
@@ -389,6 +441,44 @@ mod tests {
             (
                 Rule::SemicolonBeforeImport,
                 "a `;` on its own cannot stand before an import",
+            ),
+        ] {
+            assert_eq!(SyntaxErrorKind::Invalid(rule).to_string(), words);
+        }
+    }
+
+    #[test]
+    fn each_rule_of_statements_has_words_of_its_own() {
+        for (rule, words) in [
+            (Rule::NotAStatement, "this expression cannot be a statement"),
+            (
+                Rule::DeclarationAsBody,
+                "a declaration can only stand in a block",
+            ),
+            (
+                Rule::TryAlone,
+                "a `try` needs a `catch`, a `finally` or a resource",
+            ),
+            (Rule::NotAResource, "only a variable can be a resource"),
+            (
+                Rule::ModifierOfVariable,
+                "this variable can have no modifier but `final`",
+            ),
+            (
+                Rule::SealedLocalClass,
+                "a class in a block cannot be sealed",
+            ),
+            (
+                Rule::InferredWithBrackets,
+                "a variable that is declared with `var` cannot have brackets",
+            ),
+            (
+                Rule::InferredWithOthers,
+                "`var` can only declare one variable",
+            ),
+            (
+                Rule::UnnamedWithBrackets,
+                "a variable without a name cannot have brackets",
             ),
         ] {
             assert_eq!(SyntaxErrorKind::Invalid(rule).to_string(), words);

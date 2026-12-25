@@ -38,6 +38,12 @@ pub(crate) enum Difference {
     /// The javac of Java 8 to 15 finds a `static` member of an inner class only after parsing (JLS
     /// 8.1.3, JEP 395). The maintainer decided the same.
     StaticMemberOfInnerClass,
+    /// The javac of Java 8 to 15 refuses an enum in a block while parsing, but one with a modifier only
+    /// later (JLS 14.3, JEP 395). The maintainer decided the same.
+    LocalEnum,
+    /// The javac of Java 8 to 15 finds an interface in a block only after parsing (JLS 14.3, JEP 395).
+    /// The maintainer decided the same.
+    LocalInterface,
 }
 
 /// An input that shows a difference, the versions whose answers show it, and how often each does.
@@ -54,6 +60,8 @@ impl Difference {
         Self::ReceiverWithoutThis,
         Self::PrivateInterfaceMethod,
         Self::StaticMemberOfInnerClass,
+        Self::LocalEnum,
+        Self::LocalInterface,
     ];
 
     /// What a report calls it.
@@ -68,6 +76,8 @@ impl Difference {
             Self::ReceiverWithoutThis => "receiver-without-this",
             Self::PrivateInterfaceMethod => "private-method-of-an-interface",
             Self::StaticMemberOfInnerClass => "static-member-of-an-inner-class",
+            Self::LocalEnum => "local-enum",
+            Self::LocalInterface => "local-interface",
         }
     }
 
@@ -101,9 +111,12 @@ impl Difference {
                 ("later-parameter-with-a-dot", 11..=27, 1),
                 ("receiver-with-this-twice", 8..=27, 1),
                 ("component-with-a-dot", 16..=27, 1),
+                ("catch-parameter-with-a-dot", 11..=27, 1),
             ],
             Self::PrivateInterfaceMethod => &[("private-method-of-an-interface", 8..=8, 1)],
             Self::StaticMemberOfInnerClass => &[("static-member-of-an-inner-class", 8..=15, 1)],
+            Self::LocalEnum => &[("local-enum-with-a-modifier", 8..=15, 1)],
+            Self::LocalInterface => &[("local-interface", 8..=15, 1)],
         }
     }
 }

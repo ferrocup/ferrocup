@@ -6,10 +6,11 @@ use ferrocup_text::TextRange;
 
 use super::annotations::{annotations, at_element_value, element_value};
 use super::declarations::{
-    DECLARATION_START, MODIFIERS, Modifiers, at_declaration, at_type_declaration, modifiers,
+    DECLARATION_START, MODIFIERS, Modifiers, Place, at_declaration, at_type_declaration, modifiers,
     type_declaration, variable_arity,
 };
 use super::expressions::{at_expression, expression};
+use super::statements::block;
 use super::types::{
     at_dimension, at_type, dimensions, restricted_before_annotated_bracket, thrown_type, type_,
     type_parameters,
@@ -75,8 +76,8 @@ fn at_member(parser: &Parser) -> bool {
 fn member(parser: &mut Parser, body: &Body) {
     let node = parser.start();
     let modifiers = modifiers(parser);
-    if at_type_declaration(parser, true) {
-        type_declaration(parser, node, modifiers, Some(body));
+    if at_type_declaration(parser, Place::Member(body)) {
+        type_declaration(parser, node, modifiers, Place::Member(body));
         return;
     }
     if parser.at(SyntaxKind::LBrace) {
@@ -127,9 +128,14 @@ fn member(parser: &mut Parser, body: &Body) {
     if body.kind == BodyKind::Record && modifiers.is_static.is_none() {
         parser.invalid(parser.range(), Rule::InstanceFieldInRecord);
     }
-    let found = declarators(parser, body.kind.is_of_interface());
+    let names = if body.kind.is_of_interface() {
+        Names::Constant
+    } else {
+        Names::Field
+    };
+    let found = declarators(parser, names);
     if let Some((range, rule, false)) = restricted
-        && !found.is_one_name
+        && (found.brackets.is_some() || found.others.is_some())
     {
         parser.invalid(range, rule);
     }
@@ -276,45 +282,54 @@ fn throws_clause(parser: &mut Parser) {
     node.finish(parser, SyntaxKind::ThrowsClause);
 }
 
-/// `{}` (JLS 14.2). A `{` is next.
-fn block(parser: &mut Parser) {
-    let node = parser.start();
-    let end = parser.closer(0).map(|tokens| parser.position() + tokens);
-    parser.bump_any();
-    if let Some(end) = end {
-        parser.skip_to(end, Expected::Token(SyntaxKind::RBrace));
-    } else {
-        parser.skip_until(MEMBER_END, Expected::Token(SyntaxKind::RBrace));
-    }
-    parser.expect(SyntaxKind::RBrace);
-    node.finish(parser, SyntaxKind::Block);
+/// Which declaration the names of variables are in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Names {
+    Field,
+    /// A field of an interface, which is a constant (JLS 9.3).
+    Constant,
+    Local,
+    /// A resource of a `try` (JLS 14.20.3).
+    Resource,
 }
 
 /// What the names in a declaration of variables are like.
-struct Declarators {
+pub(crate) struct Declarators {
+    pub(crate) has_value: bool,
     all_have_values: bool,
-    /// Whether there is one name, without brackets right after it.
-    is_one_name: bool,
+    /// Where the first brackets right after a name are.
+    pub(crate) brackets: Option<TextRange>,
+    /// Where the first `,` is.
+    pub(crate) others: Option<TextRange>,
 }
 
-/// `a, b[] = c` in a declaration of variables (JLS 8.3), as children of the node that is open.
-fn declarators(parser: &mut Parser, need_values: bool) -> Declarators {
+/// `a, b[] = c` in a declaration of variables (JLS 8.3 and 14.4), as children of the node that is
+/// open.
+pub(crate) fn declarators(parser: &mut Parser, names: Names) -> Declarators {
     let mut found = Declarators {
+        has_value: false,
         all_have_values: true,
-        is_one_name: true,
+        brackets: None,
+        others: None,
     };
     loop {
         let node = parser.start();
-        if parser.at(SyntaxKind::Identifier) {
+        let mut needs_value = matches!(names, Names::Constant | Names::Resource);
+        if parser.at(SyntaxKind::Underscore) && matches!(names, Names::Local | Names::Resource) {
+            unnamed_variable(parser);
+            unnamed_brackets(parser);
+            needs_value |= parser.version() >= Construct::UnnamedVariable.first_version();
+        } else if parser.at(SyntaxKind::Identifier) {
             name_part(parser);
         } else {
             parser.missing(Expected::Name);
         }
         if parser.at(SyntaxKind::LBracket) {
-            found.is_one_name = false;
+            found.brackets.get_or_insert(parser.range());
         }
         dimensions(parser);
         if parser.eat(SyntaxKind::Eq) {
+            found.has_value = true;
             if at_initializer(parser) {
                 variable_initializer(parser);
             } else {
@@ -322,16 +337,32 @@ fn declarators(parser: &mut Parser, need_values: bool) -> Declarators {
             }
         } else {
             found.all_have_values = false;
-            if need_values {
-                // A field of an interface is a constant (JLS 9.3).
+            // One in the header of a `for` over a collection gets its values there (JLS 14.4).
+            if needs_value && (names != Names::Local || !parser.at(SyntaxKind::Colon)) {
                 parser.missing(Expected::Token(SyntaxKind::Eq));
             }
         }
         node.finish(parser, SyntaxKind::VariableDeclarator);
-        if !parser.eat(SyntaxKind::Comma) {
+        if names == Names::Resource || !parser.at(SyntaxKind::Comma) {
             return found;
         }
-        found.is_one_name = false;
+        found.others.get_or_insert(parser.range());
+        parser.bump(SyntaxKind::Comma);
+    }
+}
+
+/// `_` where a variable has a name (JLS 14.4, JEP 456). At Java 8 it is a name, and no such token.
+pub(crate) fn unnamed_variable(parser: &mut Parser) {
+    parser.needs_version(Construct::UnnamedVariable);
+    parser.bump(SyntaxKind::Underscore);
+}
+
+/// Reports brackets right after a variable that has no name (JLS 14.4). As in javac's parser, brackets
+/// with an annotation may stand there.
+pub(crate) fn unnamed_brackets(parser: &mut Parser) {
+    let has_it = parser.version() >= Construct::UnnamedVariable.first_version();
+    if has_it && parser.at(SyntaxKind::LBracket) {
+        parser.invalid(parser.range(), Rule::UnnamedWithBrackets);
     }
 }
 

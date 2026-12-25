@@ -13,10 +13,15 @@ use ferrocup_java_syntax::{WalkEvent, check};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
 
-/// Runs a test on a thread with the stack that the crate asks for.
-fn on_a_large_stack(test: impl FnOnce() + Send + 'static) {
-    let thread = thread::Builder::new().stack_size(STACK_SIZE);
-    thread.spawn(test).unwrap().join().unwrap();
+/// Runs a test of each case on a thread of its own, with the stack that the crate asks for.
+fn on_large_stacks<T: Sync>(cases: &'static [T], test: fn(&T)) {
+    let started = cases.iter().map(|case| {
+        let thread = thread::Builder::new().stack_size(STACK_SIZE);
+        thread.spawn(move || test(case)).unwrap()
+    });
+    for thread in started.collect::<Vec<_>>() {
+        thread.join().unwrap();
+    }
 }
 
 fn parsed(text: &str) -> Parsed {
@@ -49,64 +54,88 @@ const NESTED: &[[&str; 5]] = &[
     ["", "enum A { B { ", "", "} }", ""],
     ["class A extends B", "<C", "", ">", " {}"],
     ["class A { int[] a = ", "{", "", "}", "; }"],
+    ["class A { ", "{", "", "}", " }"],
+    ["class A { { ", "if (a) ", ";", "", " } }"],
+    ["class A { { ", "if (a) ; else { ", ";", "}", " } }"],
+    ["class A { { ", "a: ", ";", "", " } }"],
+    ["class A { { ", "for (;;) ", ";", "", " } }"],
+    ["class A { { ", "do ", ";", " while (a);", " } }"],
+    ["class A { { ", "try { ", "", "} catch (A a) {}", " } }"],
+    ["class A { { ", "switch (a) { case b: ", "", "}", " } }"],
+    [
+        "class A { { ",
+        "switch (a) { case b -> { ",
+        "",
+        "} }",
+        " } }",
+    ],
+    ["class A { { ", "class B { { ", "", "} }", " } }"],
+    ["class A { { ", "@B class B { { ", "", "} }", " } }"],
+];
+
+/// Code that is long and not nested: what is before it, what is repeated, and what is after it.
+const LONG: &[[&str; 3]] = &[
+    ["package a", ".a", ";"],
+    ["", "import a.b;", ""],
+    ["", "@A ", "package a;"],
+    ["@A(b", ", b", ") package a;"],
+    ["@A({b", ", b", "}) package a;"],
+    ["", "class A {} ", ""],
+    ["class A { ", "class B {} ;", "}"],
+    ["public ", "@A ", "class A {}"],
+    ["class A<T", ", T", "> {}"],
+    ["class A<T extends B", " & B", "> {}"],
+    ["class A implements B", ", B", " {}"],
+    ["class A extends B", ".B<C>", " {}"],
+    ["class A extends B", " @C []", " {}"],
+    ["sealed class A permits B", ", B", " {}"],
+    ["enum A { B", ", B(1)", "}"],
+    ["enum A { B(1", ", 1", ") }"],
+    ["record A(int b", ", int b", ") {}"],
+    ["class A { ", "int a; {} void b() {} ", "}"],
+    ["class A { int a", ", b = 1", "; }"],
+    ["class A { int a", " @B []", "; }"],
+    ["class A { int[] a = {1", ", 1", "}; }"],
+    ["class A { void a(int b", ", int b", ") {} }"],
+    ["class A { void a(A b", ".b", ".this) {} }"],
+    ["class A { void a() throws B", ", B", " {} }"],
+    ["class A { { ", "a b; ; {} class C {}", " } }"],
+    ["class A { { if (a) ;", " else if (a) ;", " } }"],
+    ["class A { { switch (a) { ", "case a: b c; ", " } } }"],
+    ["class A { { switch (a) { case a", ", a", " -> {} } } }"],
+    ["class A { { try {} ", "catch (A | B c) {} ", " } }"],
+    ["class A { { try (a", "; A b = c", ") {} } }"],
+    ["class A { { int a", ", b = 1", "; } }"],
+    ["class A { { a", ".b", " c; } }"],
 ];
 
 #[test]
 fn code_is_read_to_the_limit_and_no_deeper() {
-    on_a_large_stack(|| {
-        for [before, open, inside, close, after] in NESTED {
-            let nested = |levels: usize| {
-                let (open, close) = (open.repeat(levels), close.repeat(levels));
-                parsed(&format!("{before}{open}{inside}{close}{after}"))
-            };
-            // The last level of a tree is for an error node.
-            let [once, again] = [5, 6].map(|levels| depth(&nested(levels)));
-            let deepest = 5 + (NESTING_LIMIT - 1 - once) / (again - once);
-            let right = nested(deepest);
-            assert_eq!(right.errors, [], "{open} {deepest} times");
-            assert!(depth(&right) < NESTING_LIMIT);
+    on_large_stacks(NESTED, |[before, open, inside, close, after]| {
+        let nested = |levels: usize| {
+            let (open, close) = (open.repeat(levels), close.repeat(levels));
+            parsed(&format!("{before}{open}{inside}{close}{after}"))
+        };
+        // The last level of a tree is for an error node.
+        let [once, again] = [5, 6].map(|levels| depth(&nested(levels)));
+        let deepest = 5 + (NESTING_LIMIT - 1 - once) / (again - once);
+        let right = nested(deepest);
+        assert_eq!(right.errors, [], "{open} {deepest} times");
+        assert!(depth(&right) < NESTING_LIMIT);
 
-            let wrong = nested(deepest + 1);
-            let kinds: Vec<_> = wrong.errors.iter().map(|error| error.kind).collect();
-            assert_eq!(kinds, [SyntaxErrorKind::TooDeep], "{open} one more time");
-            assert!(depth(&wrong) <= NESTING_LIMIT);
-        }
+        let wrong = nested(deepest + 1);
+        let kinds: Vec<_> = wrong.errors.iter().map(|error| error.kind).collect();
+        assert_eq!(kinds, [SyntaxErrorKind::TooDeep], "{open} one more time");
+        assert!(depth(&wrong) <= NESTING_LIMIT);
     });
 }
 
 #[test]
 fn long_code_is_not_deep() {
-    on_a_large_stack(|| {
-        for [before, repeated, after] in [
-            ["package a", ".a", ";"],
-            ["", "import a.b;", ""],
-            ["", "@A ", "package a;"],
-            ["@A(b", ", b", ") package a;"],
-            ["@A({b", ", b", "}) package a;"],
-            ["", "class A {} ", ""],
-            ["class A { ", "class B {} ;", "}"],
-            ["public ", "@A ", "class A {}"],
-            ["class A<T", ", T", "> {}"],
-            ["class A<T extends B", " & B", "> {}"],
-            ["class A implements B", ", B", " {}"],
-            ["class A extends B", ".B<C>", " {}"],
-            ["class A extends B", " @C []", " {}"],
-            ["sealed class A permits B", ", B", " {}"],
-            ["enum A { B", ", B(1)", "}"],
-            ["enum A { B(1", ", 1", ") }"],
-            ["record A(int b", ", int b", ") {}"],
-            ["class A { ", "int a; {} void b() {} ", "}"],
-            ["class A { int a", ", b = 1", "; }"],
-            ["class A { int a", " @B []", "; }"],
-            ["class A { int[] a = {1", ", 1", "}; }"],
-            ["class A { void a(int b", ", int b", ") {} }"],
-            ["class A { void a(A b", ".b", ".this) {} }"],
-            ["class A { void a() throws B", ", B", " {} }"],
-        ] {
-            let of = |count: usize| parsed(&format!("{before}{}{after}", repeated.repeat(count)));
-            let long = of(100_000);
-            assert_eq!(long.errors, [], "{repeated}");
-            assert_eq!(depth(&long), depth(&of(2)), "{repeated}");
-        }
+    on_large_stacks(LONG, |[before, repeated, after]| {
+        let of = |count: usize| parsed(&format!("{before}{}{after}", repeated.repeat(count)));
+        let long = of(100_000);
+        assert_eq!(long.errors, [], "{repeated}");
+        assert_eq!(depth(&long), depth(&of(2)), "{repeated}");
     });
 }

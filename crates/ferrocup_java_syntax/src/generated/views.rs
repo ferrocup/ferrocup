@@ -3,7 +3,7 @@
 
 use crate::SyntaxToken;
 use crate::TokenSet;
-use crate::ast::{self, TypedNode, TypedNodes, TypedTokens};
+use crate::ast::{self, Anchor, TypedNode, TypedNodes, TypedTokens};
 use crate::generated::kinds::token_sets;
 use crate::{SyntaxKind, SyntaxNode};
 
@@ -1188,28 +1188,6 @@ impl<'t> ThrowsClause<'t> {
     }
 }
 
-/// `{}` as the body of a method, a constructor or an initializer (JLS 14.2).
-///
-/// ```text
-/// Block = '{' '}'
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Block<'t>(SyntaxNode<'t>);
-
-impl<'t> TypedNode<'t> for Block<'t> {
-    fn can_cast(kind: SyntaxKind) -> bool {
-        kind == SyntaxKind::Block
-    }
-
-    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
-        Self::can_cast(node.kind()).then_some(Self(node))
-    }
-
-    fn syntax(self) -> SyntaxNode<'t> {
-        self.0
-    }
-}
-
 /// `{ A, B; class C {} }` (JLS 8.9.1).
 ///
 /// ```text
@@ -1396,6 +1374,1027 @@ impl<'t> VariableArity<'t> {
     }
 }
 
+/// `{ a; }` (JLS 14.2).
+///
+/// ```text
+/// Block = '{' Stmt* '}'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Block<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Block<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Block
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Block<'t> {
+    /// Each [`Stmt`] of the role `stmts`.
+    pub fn stmts(self) -> TypedNodes<'t, Stmt<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `final int a, b = 1` in a block, a `for` or a `try` (JLS 14.4).
+///
+/// ```text
+/// LocalVariableDecl = Modifiers? declared_type:Type VariableDeclarator (',' VariableDeclarator)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LocalVariableDecl<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for LocalVariableDecl<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::LocalVariableDecl
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> LocalVariableDecl<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Type`] of the role `declared_type`.
+    pub fn declared_type(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`VariableDeclarator`] of the role `variable_declarators`.
+    pub fn variable_declarators(self) -> TypedNodes<'t, VariableDeclarator<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `int a;` (JLS 14.4.2).
+///
+/// ```text
+/// LocalVariableStmt = LocalVariableDecl ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LocalVariableStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for LocalVariableStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::LocalVariableStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> LocalVariableStmt<'t> {
+    /// The [`LocalVariableDecl`] of the role `local_variable_decl`.
+    pub fn local_variable_decl(self) -> Option<LocalVariableDecl<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `;` (JLS 14.6).
+///
+/// ```text
+/// EmptyStmt = ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EmptyStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for EmptyStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::EmptyStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+/// `a: b();` (JLS 14.7).
+///
+/// ```text
+/// LabeledStmt = label:NamePart ':' body:Stmt
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LabeledStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for LabeledStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::LabeledStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> LabeledStmt<'t> {
+    /// The token of the role `label`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn label(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`Stmt`] of the role `body`.
+    pub fn body(self) -> Option<Stmt<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `a();` (JLS 14.8).
+///
+/// ```text
+/// ExprStmt = Expr ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ExprStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ExprStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ExprStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ExprStmt<'t> {
+    /// The [`Expr`] of the role `expr`.
+    pub fn expr(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `if (a) b(); else if (c) d(); else e();` (JLS 14.9), however long the chain is.
+///
+/// ```text
+/// IfStmt = IfClause ('else' IfClause)* ('else' else_branch:Stmt)?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct IfStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for IfStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::IfStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> IfStmt<'t> {
+    /// Each [`IfClause`] of the role `if_clauses`.
+    pub fn if_clauses(self) -> TypedNodes<'t, IfClause<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The [`Stmt`] of the role `else_branch`.
+    pub fn else_branch(self) -> Option<Stmt<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `if (a) b();`, without what comes after an `else` (JLS 14.9).
+///
+/// ```text
+/// IfClause = 'if' '(' condition:Expr ')' body:Stmt
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct IfClause<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for IfClause<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::IfClause
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> IfClause<'t> {
+    /// The [`Expr`] of the role `condition`.
+    pub fn condition(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Stmt`] of the role `body`.
+    pub fn body(self) -> Option<Stmt<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `assert a : b;` (JLS 14.10).
+///
+/// ```text
+/// AssertStmt = 'assert' condition:Expr (':' detail:Expr)? ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct AssertStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for AssertStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::AssertStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> AssertStmt<'t> {
+    /// The [`Expr`] of the role `condition`.
+    pub fn condition(self) -> Option<Expr<'t>> {
+        ast::nodes(
+            self.0,
+            None,
+            &[Anchor {
+                kinds: const { TokenSet::new(&[SyntaxKind::Colon]) },
+                nth: 0,
+            }],
+        )
+        .next()
+    }
+
+    /// The [`Expr`] of the role `detail`.
+    pub fn detail(self) -> Option<Expr<'t>> {
+        ast::nodes(
+            self.0,
+            Some(Anchor {
+                kinds: const { TokenSet::new(&[SyntaxKind::Colon]) },
+                nth: 0,
+            }),
+            &[],
+        )
+        .next()
+    }
+}
+
+/// `switch (a) { case b: c(); }` (JLS 14.11).
+///
+/// ```text
+/// SwitchStmt = 'switch' '(' selector:Expr ')' SwitchBlock
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SwitchStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for SwitchStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::SwitchStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> SwitchStmt<'t> {
+    /// The [`Expr`] of the role `selector`.
+    pub fn selector(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`SwitchBlock`] of the role `switch_block`.
+    pub fn switch_block(self) -> Option<SwitchBlock<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// The labels of a `switch` and what each leads to (JLS 14.11.1).
+///
+/// ```text
+/// SwitchBlock = '{' cases:SwitchCase* '}'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SwitchBlock<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for SwitchBlock<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::SwitchBlock
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> SwitchBlock<'t> {
+    /// Each [`SwitchCase`] of the role `cases`.
+    pub fn cases(self) -> TypedNodes<'t, SwitchCase<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `case a: b();` (JLS 14.11.1).
+///
+/// ```text
+/// SwitchGroup = SwitchLabel ':' Stmt*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SwitchGroup<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for SwitchGroup<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::SwitchGroup
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> SwitchGroup<'t> {
+    /// The [`SwitchLabel`] of the role `switch_label`.
+    pub fn switch_label(self) -> Option<SwitchLabel<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`Stmt`] of the role `stmts`.
+    pub fn stmts(self) -> TypedNodes<'t, Stmt<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `case a -> b();` (JLS 14.11.1).
+///
+/// ```text
+/// SwitchRule = SwitchLabel '->' body:SwitchRuleBody
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SwitchRule<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for SwitchRule<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::SwitchRule
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> SwitchRule<'t> {
+    /// The [`SwitchLabel`] of the role `switch_label`.
+    pub fn switch_label(self) -> Option<SwitchLabel<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`SwitchRuleBody`] of the role `body`.
+    pub fn body(self) -> Option<SwitchRuleBody<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `case a, b` or `default` (JLS 14.11.1).
+///
+/// ```text
+/// SwitchLabel = 'case' Expr (',' Expr)* | 'default'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SwitchLabel<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for SwitchLabel<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::SwitchLabel
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> SwitchLabel<'t> {
+    /// Each [`Expr`] of the role `exprs`.
+    pub fn exprs(self) -> TypedNodes<'t, Expr<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `while (a) b();` (JLS 14.12).
+///
+/// ```text
+/// WhileStmt = 'while' '(' condition:Expr ')' body:Stmt
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WhileStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for WhileStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::WhileStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> WhileStmt<'t> {
+    /// The [`Expr`] of the role `condition`.
+    pub fn condition(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Stmt`] of the role `body`.
+    pub fn body(self) -> Option<Stmt<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `do a(); while (b);` (JLS 14.13).
+///
+/// ```text
+/// DoStmt = 'do' body:Stmt 'while' '(' condition:Expr ')' ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DoStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for DoStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::DoStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> DoStmt<'t> {
+    /// The [`Stmt`] of the role `body`.
+    pub fn body(self) -> Option<Stmt<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Expr`] of the role `condition`.
+    pub fn condition(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `for (int a = 0; b; c()) d();` (JLS 14.14.1).
+///
+/// ```text
+/// ForStmt = 'for' '(' (LocalVariableDecl | initializers:ExprList)? ';' condition:Expr? ';' updates:ExprList? ')' body:Stmt
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ForStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ForStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ForStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ForStmt<'t> {
+    /// The [`LocalVariableDecl`] of the role `local_variable_decl`.
+    pub fn local_variable_decl(self) -> Option<LocalVariableDecl<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ExprList`] of the role `initializers`.
+    pub fn initializers(self) -> Option<ExprList<'t>> {
+        ast::nodes(
+            self.0,
+            None,
+            &[Anchor {
+                kinds: const { TokenSet::new(&[SyntaxKind::Semi]) },
+                nth: 0,
+            }],
+        )
+        .next()
+    }
+
+    /// The [`Expr`] of the role `condition`.
+    pub fn condition(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`ExprList`] of the role `updates`.
+    pub fn updates(self) -> Option<ExprList<'t>> {
+        ast::nodes(
+            self.0,
+            Some(Anchor {
+                kinds: const { TokenSet::new(&[SyntaxKind::Semi]) },
+                nth: 0,
+            }),
+            &[],
+        )
+        .next()
+    }
+
+    /// The [`Stmt`] of the role `body`.
+    pub fn body(self) -> Option<Stmt<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `a(), b()` in the parentheses of a `for` (JLS 14.14.1).
+///
+/// ```text
+/// ExprList = Expr (',' Expr)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ExprList<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ExprList<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ExprList
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ExprList<'t> {
+    /// Each [`Expr`] of the role `exprs`.
+    pub fn exprs(self) -> TypedNodes<'t, Expr<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `for (A b : c) d();` (JLS 14.14.2).
+///
+/// ```text
+/// ForEachStmt = 'for' '(' variable:LocalVariableDecl ':' iterated:Expr ')' body:Stmt
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ForEachStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ForEachStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ForEachStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ForEachStmt<'t> {
+    /// The [`LocalVariableDecl`] of the role `variable`.
+    pub fn variable(self) -> Option<LocalVariableDecl<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Expr`] of the role `iterated`.
+    pub fn iterated(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Stmt`] of the role `body`.
+    pub fn body(self) -> Option<Stmt<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `break a;` (JLS 14.15).
+///
+/// ```text
+/// BreakStmt = 'break' label:NamePart? ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BreakStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for BreakStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::BreakStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> BreakStmt<'t> {
+    /// The token of the role `label`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn label(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+}
+
+/// `continue a;` (JLS 14.16).
+///
+/// ```text
+/// ContinueStmt = 'continue' label:NamePart? ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ContinueStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ContinueStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ContinueStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ContinueStmt<'t> {
+    /// The token of the role `label`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn label(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+}
+
+/// `yield a;` (JLS 14.21).
+///
+/// ```text
+/// YieldStmt = 'yield' Expr ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct YieldStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for YieldStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::YieldStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> YieldStmt<'t> {
+    /// The [`Expr`] of the role `expr`.
+    pub fn expr(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `return a;` (JLS 14.17).
+///
+/// ```text
+/// ReturnStmt = 'return' Expr? ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ReturnStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ReturnStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ReturnStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ReturnStmt<'t> {
+    /// The [`Expr`] of the role `expr`.
+    pub fn expr(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `throw a;` (JLS 14.18).
+///
+/// ```text
+/// ThrowStmt = 'throw' Expr ';'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ThrowStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ThrowStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ThrowStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ThrowStmt<'t> {
+    /// The [`Expr`] of the role `expr`.
+    pub fn expr(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `synchronized (a) {}` (JLS 14.19).
+///
+/// ```text
+/// SynchronizedStmt = 'synchronized' '(' lock:Expr ')' Block
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SynchronizedStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for SynchronizedStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::SynchronizedStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> SynchronizedStmt<'t> {
+    /// The [`Expr`] of the role `lock`.
+    pub fn lock(self) -> Option<Expr<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Block`] of the role `block`.
+    pub fn block(self) -> Option<Block<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `try (a) {} catch (B c) {} finally {}` (JLS 14.20).
+///
+/// ```text
+/// TryStmt = 'try' Resources? Block CatchClause* FinallyClause?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TryStmt<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for TryStmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::TryStmt
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> TryStmt<'t> {
+    /// The [`Resources`] of the role `resources`.
+    pub fn resources(self) -> Option<Resources<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Block`] of the role `block`.
+    pub fn block(self) -> Option<Block<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`CatchClause`] of the role `catch_clauses`.
+    pub fn catch_clauses(self) -> TypedNodes<'t, CatchClause<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The [`FinallyClause`] of the role `finally_clause`.
+    pub fn finally_clause(self) -> Option<FinallyClause<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `(A b = c; d)` after a `try` (JLS 14.20.3).
+///
+/// ```text
+/// Resources = '(' Resource (';' Resource)* ';'? ')'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Resources<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Resources<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Resources
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Resources<'t> {
+    /// Each [`Resource`] of the role `resources`.
+    pub fn resources(self) -> TypedNodes<'t, Resource<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `catch (A b) {}` (JLS 14.20).
+///
+/// ```text
+/// CatchClause = 'catch' '(' CatchParameter ')' Block
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CatchClause<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for CatchClause<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::CatchClause
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> CatchClause<'t> {
+    /// The [`CatchParameter`] of the role `catch_parameter`.
+    pub fn catch_parameter(self) -> Option<CatchParameter<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`Block`] of the role `block`.
+    pub fn block(self) -> Option<Block<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `final A | B c` in a `catch` (JLS 14.20). javac's parser takes any type, and brackets after the
+/// name.
+///
+/// ```text
+/// CatchParameter = Modifiers? types:Type ('|' types:Type)* name:NamePart Dimension*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CatchParameter<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for CatchParameter<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::CatchParameter
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> CatchParameter<'t> {
+    /// The [`Modifiers`] of the role `modifiers`.
+    pub fn modifiers(self) -> Option<Modifiers<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`Type`] of the role `types`.
+    pub fn types(self) -> TypedNodes<'t, Type<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// Each [`Dimension`] of the role `dimensions`.
+    pub fn dimensions(self) -> TypedNodes<'t, Dimension<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `finally {}` (JLS 14.20).
+///
+/// ```text
+/// FinallyClause = 'finally' Block
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FinallyClause<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for FinallyClause<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::FinallyClause
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> FinallyClause<'t> {
+    /// The [`Block`] of the role `block`.
+    pub fn block(self) -> Option<Block<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
 /// `int` (JLS 4.2).
 ///
 /// ```text
@@ -1456,6 +2455,28 @@ impl<'t> VoidType<'t> {
     /// Each [`Annotation`] of the role `annotations`.
     pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
         ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `var` as the type of a variable, which is then inferred (JLS 14.4). Before Java 10 it is a class.
+///
+/// ```text
+/// VarType = 'var'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VarType<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for VarType<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::VarType
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
     }
 }
 
@@ -2024,13 +3045,235 @@ impl<'t> TypedNode<'t> for VariableInitializer<'t> {
     }
 }
 
-/// A type (JLS 4.1), or `void` where one stands.
+/// A statement, or a declaration in a block (JLS 14.2 and 14.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Stmt<'t> {
+    /// [`Block`]
+    Block(Block<'t>),
+    /// [`LocalVariableStmt`]
+    LocalVariableStmt(LocalVariableStmt<'t>),
+    /// [`TypeDecl`]
+    TypeDecl(TypeDecl<'t>),
+    /// [`EmptyStmt`]
+    EmptyStmt(EmptyStmt<'t>),
+    /// [`LabeledStmt`]
+    LabeledStmt(LabeledStmt<'t>),
+    /// [`ExprStmt`]
+    ExprStmt(ExprStmt<'t>),
+    /// [`IfStmt`]
+    IfStmt(IfStmt<'t>),
+    /// [`AssertStmt`]
+    AssertStmt(AssertStmt<'t>),
+    /// [`SwitchStmt`]
+    SwitchStmt(SwitchStmt<'t>),
+    /// [`WhileStmt`]
+    WhileStmt(WhileStmt<'t>),
+    /// [`DoStmt`]
+    DoStmt(DoStmt<'t>),
+    /// [`ForStmt`]
+    ForStmt(ForStmt<'t>),
+    /// [`ForEachStmt`]
+    ForEachStmt(ForEachStmt<'t>),
+    /// [`BreakStmt`]
+    BreakStmt(BreakStmt<'t>),
+    /// [`ContinueStmt`]
+    ContinueStmt(ContinueStmt<'t>),
+    /// [`YieldStmt`]
+    YieldStmt(YieldStmt<'t>),
+    /// [`ReturnStmt`]
+    ReturnStmt(ReturnStmt<'t>),
+    /// [`ThrowStmt`]
+    ThrowStmt(ThrowStmt<'t>),
+    /// [`SynchronizedStmt`]
+    SynchronizedStmt(SynchronizedStmt<'t>),
+    /// [`TryStmt`]
+    TryStmt(TryStmt<'t>),
+}
+
+impl<'t> TypedNode<'t> for Stmt<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::Block
+                | SyntaxKind::LocalVariableStmt
+                | SyntaxKind::ClassDecl
+                | SyntaxKind::InterfaceDecl
+                | SyntaxKind::EnumDecl
+                | SyntaxKind::RecordDecl
+                | SyntaxKind::AnnotationInterfaceDecl
+                | SyntaxKind::EmptyStmt
+                | SyntaxKind::LabeledStmt
+                | SyntaxKind::ExprStmt
+                | SyntaxKind::IfStmt
+                | SyntaxKind::AssertStmt
+                | SyntaxKind::SwitchStmt
+                | SyntaxKind::WhileStmt
+                | SyntaxKind::DoStmt
+                | SyntaxKind::ForStmt
+                | SyntaxKind::ForEachStmt
+                | SyntaxKind::BreakStmt
+                | SyntaxKind::ContinueStmt
+                | SyntaxKind::YieldStmt
+                | SyntaxKind::ReturnStmt
+                | SyntaxKind::ThrowStmt
+                | SyntaxKind::SynchronizedStmt
+                | SyntaxKind::TryStmt
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Block::cast(node)
+            .map(Self::Block)
+            .or_else(|| LocalVariableStmt::cast(node).map(Self::LocalVariableStmt))
+            .or_else(|| TypeDecl::cast(node).map(Self::TypeDecl))
+            .or_else(|| EmptyStmt::cast(node).map(Self::EmptyStmt))
+            .or_else(|| LabeledStmt::cast(node).map(Self::LabeledStmt))
+            .or_else(|| ExprStmt::cast(node).map(Self::ExprStmt))
+            .or_else(|| IfStmt::cast(node).map(Self::IfStmt))
+            .or_else(|| AssertStmt::cast(node).map(Self::AssertStmt))
+            .or_else(|| SwitchStmt::cast(node).map(Self::SwitchStmt))
+            .or_else(|| WhileStmt::cast(node).map(Self::WhileStmt))
+            .or_else(|| DoStmt::cast(node).map(Self::DoStmt))
+            .or_else(|| ForStmt::cast(node).map(Self::ForStmt))
+            .or_else(|| ForEachStmt::cast(node).map(Self::ForEachStmt))
+            .or_else(|| BreakStmt::cast(node).map(Self::BreakStmt))
+            .or_else(|| ContinueStmt::cast(node).map(Self::ContinueStmt))
+            .or_else(|| YieldStmt::cast(node).map(Self::YieldStmt))
+            .or_else(|| ReturnStmt::cast(node).map(Self::ReturnStmt))
+            .or_else(|| ThrowStmt::cast(node).map(Self::ThrowStmt))
+            .or_else(|| SynchronizedStmt::cast(node).map(Self::SynchronizedStmt))
+            .or_else(|| TryStmt::cast(node).map(Self::TryStmt))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Block(view) => view.syntax(),
+            Self::LocalVariableStmt(view) => view.syntax(),
+            Self::TypeDecl(view) => view.syntax(),
+            Self::EmptyStmt(view) => view.syntax(),
+            Self::LabeledStmt(view) => view.syntax(),
+            Self::ExprStmt(view) => view.syntax(),
+            Self::IfStmt(view) => view.syntax(),
+            Self::AssertStmt(view) => view.syntax(),
+            Self::SwitchStmt(view) => view.syntax(),
+            Self::WhileStmt(view) => view.syntax(),
+            Self::DoStmt(view) => view.syntax(),
+            Self::ForStmt(view) => view.syntax(),
+            Self::ForEachStmt(view) => view.syntax(),
+            Self::BreakStmt(view) => view.syntax(),
+            Self::ContinueStmt(view) => view.syntax(),
+            Self::YieldStmt(view) => view.syntax(),
+            Self::ReturnStmt(view) => view.syntax(),
+            Self::ThrowStmt(view) => view.syntax(),
+            Self::SynchronizedStmt(view) => view.syntax(),
+            Self::TryStmt(view) => view.syntax(),
+        }
+    }
+}
+
+/// A label of a `switch` and what it leads to (JLS 14.11.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SwitchCase<'t> {
+    /// [`SwitchGroup`]
+    SwitchGroup(SwitchGroup<'t>),
+    /// [`SwitchRule`]
+    SwitchRule(SwitchRule<'t>),
+}
+
+impl<'t> TypedNode<'t> for SwitchCase<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(kind, SyntaxKind::SwitchGroup | SyntaxKind::SwitchRule)
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        SwitchGroup::cast(node)
+            .map(Self::SwitchGroup)
+            .or_else(|| SwitchRule::cast(node).map(Self::SwitchRule))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::SwitchGroup(view) => view.syntax(),
+            Self::SwitchRule(view) => view.syntax(),
+        }
+    }
+}
+
+/// What comes after the `->` of a `switch` (JLS 14.11.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SwitchRuleBody<'t> {
+    /// [`ExprStmt`]
+    ExprStmt(ExprStmt<'t>),
+    /// [`Block`]
+    Block(Block<'t>),
+    /// [`ThrowStmt`]
+    ThrowStmt(ThrowStmt<'t>),
+}
+
+impl<'t> TypedNode<'t> for SwitchRuleBody<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::ExprStmt | SyntaxKind::Block | SyntaxKind::ThrowStmt
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        ExprStmt::cast(node)
+            .map(Self::ExprStmt)
+            .or_else(|| Block::cast(node).map(Self::Block))
+            .or_else(|| ThrowStmt::cast(node).map(Self::ThrowStmt))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::ExprStmt(view) => view.syntax(),
+            Self::Block(view) => view.syntax(),
+            Self::ThrowStmt(view) => view.syntax(),
+        }
+    }
+}
+
+/// What is between the `;` of the resources of a `try` (JLS 14.20.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Resource<'t> {
+    /// [`LocalVariableDecl`]
+    LocalVariableDecl(LocalVariableDecl<'t>),
+    /// [`Expr`]
+    Expr(Expr<'t>),
+}
+
+impl<'t> TypedNode<'t> for Resource<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::LocalVariableDecl | SyntaxKind::NameExpr | SyntaxKind::LiteralExpr
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        LocalVariableDecl::cast(node)
+            .map(Self::LocalVariableDecl)
+            .or_else(|| Expr::cast(node).map(Self::Expr))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::LocalVariableDecl(view) => view.syntax(),
+            Self::Expr(view) => view.syntax(),
+        }
+    }
+}
+
+/// A type (JLS 4.1), or `void` or `var` where one stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Type<'t> {
     /// [`PrimitiveType`]
     PrimitiveType(PrimitiveType<'t>),
     /// [`VoidType`]
     VoidType(VoidType<'t>),
+    /// [`VarType`]
+    VarType(VarType<'t>),
     /// [`ClassType`]
     ClassType(ClassType<'t>),
     /// [`ArrayType`]
@@ -2043,6 +3286,7 @@ impl<'t> TypedNode<'t> for Type<'t> {
             kind,
             SyntaxKind::PrimitiveType
                 | SyntaxKind::VoidType
+                | SyntaxKind::VarType
                 | SyntaxKind::ClassType
                 | SyntaxKind::ArrayType
         )
@@ -2052,6 +3296,7 @@ impl<'t> TypedNode<'t> for Type<'t> {
         PrimitiveType::cast(node)
             .map(Self::PrimitiveType)
             .or_else(|| VoidType::cast(node).map(Self::VoidType))
+            .or_else(|| VarType::cast(node).map(Self::VarType))
             .or_else(|| ClassType::cast(node).map(Self::ClassType))
             .or_else(|| ArrayType::cast(node).map(Self::ArrayType))
     }
@@ -2060,6 +3305,7 @@ impl<'t> TypedNode<'t> for Type<'t> {
         match self {
             Self::PrimitiveType(view) => view.syntax(),
             Self::VoidType(view) => view.syntax(),
+            Self::VarType(view) => view.syntax(),
             Self::ClassType(view) => view.syntax(),
             Self::ArrayType(view) => view.syntax(),
         }
@@ -2081,6 +3327,7 @@ impl<'t> TypedNode<'t> for TypeArgument<'t> {
             kind,
             SyntaxKind::PrimitiveType
                 | SyntaxKind::VoidType
+                | SyntaxKind::VarType
                 | SyntaxKind::ClassType
                 | SyntaxKind::ArrayType
                 | SyntaxKind::Wildcard

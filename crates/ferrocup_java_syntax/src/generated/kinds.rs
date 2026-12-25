@@ -501,9 +501,6 @@ pub enum SyntaxKind {
     /// `throws A, B` (JLS 8.4.6).
     ThrowsClause,
 
-    /// `{}` as the body of a method, a constructor or an initializer (JLS 14.2).
-    Block,
-
     /// `{ A, B; class C {} }` (JLS 8.9.1).
     EnumBody,
 
@@ -520,11 +517,105 @@ pub enum SyntaxKind {
     /// `...`, with any annotations before it (JLS 8.4.1 and 8.10.1).
     VariableArity,
 
+    /// `{ a; }` (JLS 14.2).
+    Block,
+
+    /// `final int a, b = 1` in a block, a `for` or a `try` (JLS 14.4).
+    LocalVariableDecl,
+
+    /// `int a;` (JLS 14.4.2).
+    LocalVariableStmt,
+
+    /// `;` (JLS 14.6).
+    EmptyStmt,
+
+    /// `a: b();` (JLS 14.7).
+    LabeledStmt,
+
+    /// `a();` (JLS 14.8).
+    ExprStmt,
+
+    /// `if (a) b(); else if (c) d(); else e();` (JLS 14.9), however long the chain is.
+    IfStmt,
+
+    /// `if (a) b();`, without what comes after an `else` (JLS 14.9).
+    IfClause,
+
+    /// `assert a : b;` (JLS 14.10).
+    AssertStmt,
+
+    /// `switch (a) { case b: c(); }` (JLS 14.11).
+    SwitchStmt,
+
+    /// The labels of a `switch` and what each leads to (JLS 14.11.1).
+    SwitchBlock,
+
+    /// `case a: b();` (JLS 14.11.1).
+    SwitchGroup,
+
+    /// `case a -> b();` (JLS 14.11.1).
+    SwitchRule,
+
+    /// `case a, b` or `default` (JLS 14.11.1).
+    SwitchLabel,
+
+    /// `while (a) b();` (JLS 14.12).
+    WhileStmt,
+
+    /// `do a(); while (b);` (JLS 14.13).
+    DoStmt,
+
+    /// `for (int a = 0; b; c()) d();` (JLS 14.14.1).
+    ForStmt,
+
+    /// `a(), b()` in the parentheses of a `for` (JLS 14.14.1).
+    ExprList,
+
+    /// `for (A b : c) d();` (JLS 14.14.2).
+    ForEachStmt,
+
+    /// `break a;` (JLS 14.15).
+    BreakStmt,
+
+    /// `continue a;` (JLS 14.16).
+    ContinueStmt,
+
+    /// `yield a;` (JLS 14.21).
+    YieldStmt,
+
+    /// `return a;` (JLS 14.17).
+    ReturnStmt,
+
+    /// `throw a;` (JLS 14.18).
+    ThrowStmt,
+
+    /// `synchronized (a) {}` (JLS 14.19).
+    SynchronizedStmt,
+
+    /// `try (a) {} catch (B c) {} finally {}` (JLS 14.20).
+    TryStmt,
+
+    /// `(A b = c; d)` after a `try` (JLS 14.20.3).
+    Resources,
+
+    /// `catch (A b) {}` (JLS 14.20).
+    CatchClause,
+
+    /// `final A | B c` in a `catch` (JLS 14.20). javac's parser takes any type, and brackets after the
+    /// name.
+    CatchParameter,
+
+    /// `finally {}` (JLS 14.20).
+    FinallyClause,
+
     /// `int` (JLS 4.2).
     PrimitiveType,
 
     /// `void` (JLS 8.4.5).
     VoidType,
+
+    /// `var` as the type of a variable, which is then inferred (JLS 14.4). Before Java 10 it is a class.
+    VarType,
 
     /// `a.b.C<D>.E`, which names a class, an interface or a type variable (JLS 4.3).
     ClassType,
@@ -735,14 +826,44 @@ impl SyntaxKind {
         Self::Parameter,
         Self::ReceiverParameter,
         Self::ThrowsClause,
-        Self::Block,
         Self::EnumBody,
         Self::EnumConstant,
         Self::RecordHeader,
         Self::RecordComponent,
         Self::VariableArity,
+        Self::Block,
+        Self::LocalVariableDecl,
+        Self::LocalVariableStmt,
+        Self::EmptyStmt,
+        Self::LabeledStmt,
+        Self::ExprStmt,
+        Self::IfStmt,
+        Self::IfClause,
+        Self::AssertStmt,
+        Self::SwitchStmt,
+        Self::SwitchBlock,
+        Self::SwitchGroup,
+        Self::SwitchRule,
+        Self::SwitchLabel,
+        Self::WhileStmt,
+        Self::DoStmt,
+        Self::ForStmt,
+        Self::ExprList,
+        Self::ForEachStmt,
+        Self::BreakStmt,
+        Self::ContinueStmt,
+        Self::YieldStmt,
+        Self::ReturnStmt,
+        Self::ThrowStmt,
+        Self::SynchronizedStmt,
+        Self::TryStmt,
+        Self::Resources,
+        Self::CatchClause,
+        Self::CatchParameter,
+        Self::FinallyClause,
         Self::PrimitiveType,
         Self::VoidType,
+        Self::VarType,
         Self::ClassType,
         Self::ClassTypePart,
         Self::ArrayType,
@@ -1167,6 +1288,7 @@ impl SyntaxKind {
                 Self::ExtendsKw
                     | Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
                     | Self::Amp
@@ -1176,6 +1298,7 @@ impl SyntaxKind {
                 Self::ExtendsKw
                     | Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
                     | Self::Comma
@@ -1185,6 +1308,7 @@ impl SyntaxKind {
                 Self::ImplementsKw
                     | Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
                     | Self::Comma
@@ -1211,6 +1335,7 @@ impl SyntaxKind {
                 Self::Modifiers
                     | Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
                     | Self::VariableDeclarator
@@ -1243,6 +1368,7 @@ impl SyntaxKind {
                     | Self::Annotation
                     | Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
                     | Self::Identifier
@@ -1296,6 +1422,7 @@ impl SyntaxKind {
                 Self::Modifiers
                     | Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
                     | Self::VariableArity
@@ -1308,6 +1435,7 @@ impl SyntaxKind {
                 Self::Modifiers
                     | Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
                     | Self::Name
@@ -1315,7 +1443,6 @@ impl SyntaxKind {
                     | Self::ThisKw
             ),
             Self::ThrowsClause => matches!(child, Self::ThrowsKw | Self::ClassType | Self::Comma),
-            Self::Block => matches!(child, Self::LBrace | Self::RBrace),
             Self::EnumBody => matches!(
                 child,
                 Self::LBrace
@@ -1347,6 +1474,394 @@ impl SyntaxKind {
                 Self::LParen | Self::RecordComponent | Self::Comma | Self::RParen
             ),
             Self::VariableArity => matches!(child, Self::Annotation | Self::Ellipsis),
+            Self::Block => matches!(
+                child,
+                Self::LBrace
+                    | Self::Block
+                    | Self::LocalVariableStmt
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::EmptyStmt
+                    | Self::LabeledStmt
+                    | Self::ExprStmt
+                    | Self::IfStmt
+                    | Self::AssertStmt
+                    | Self::SwitchStmt
+                    | Self::WhileStmt
+                    | Self::DoStmt
+                    | Self::ForStmt
+                    | Self::ForEachStmt
+                    | Self::BreakStmt
+                    | Self::ContinueStmt
+                    | Self::YieldStmt
+                    | Self::ReturnStmt
+                    | Self::ThrowStmt
+                    | Self::SynchronizedStmt
+                    | Self::TryStmt
+                    | Self::RBrace
+            ),
+            Self::LocalVariableDecl => matches!(
+                child,
+                Self::Modifiers
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::VariableDeclarator
+                    | Self::Comma
+            ),
+            Self::LocalVariableStmt => matches!(child, Self::LocalVariableDecl | Self::Semi),
+            Self::EmptyStmt => matches!(child, Self::Semi),
+            Self::LabeledStmt => matches!(
+                child,
+                Self::Identifier
+                    | Self::Underscore
+                    | Self::Colon
+                    | Self::Block
+                    | Self::LocalVariableStmt
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::EmptyStmt
+                    | Self::LabeledStmt
+                    | Self::ExprStmt
+                    | Self::IfStmt
+                    | Self::AssertStmt
+                    | Self::SwitchStmt
+                    | Self::WhileStmt
+                    | Self::DoStmt
+                    | Self::ForStmt
+                    | Self::ForEachStmt
+                    | Self::BreakStmt
+                    | Self::ContinueStmt
+                    | Self::YieldStmt
+                    | Self::ReturnStmt
+                    | Self::ThrowStmt
+                    | Self::SynchronizedStmt
+                    | Self::TryStmt
+            ),
+            Self::ExprStmt => matches!(child, Self::NameExpr | Self::LiteralExpr | Self::Semi),
+            Self::IfStmt => matches!(
+                child,
+                Self::IfClause
+                    | Self::ElseKw
+                    | Self::Block
+                    | Self::LocalVariableStmt
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::EmptyStmt
+                    | Self::LabeledStmt
+                    | Self::ExprStmt
+                    | Self::IfStmt
+                    | Self::AssertStmt
+                    | Self::SwitchStmt
+                    | Self::WhileStmt
+                    | Self::DoStmt
+                    | Self::ForStmt
+                    | Self::ForEachStmt
+                    | Self::BreakStmt
+                    | Self::ContinueStmt
+                    | Self::YieldStmt
+                    | Self::ReturnStmt
+                    | Self::ThrowStmt
+                    | Self::SynchronizedStmt
+                    | Self::TryStmt
+            ),
+            Self::IfClause => matches!(
+                child,
+                Self::IfKw
+                    | Self::LParen
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::RParen
+                    | Self::Block
+                    | Self::LocalVariableStmt
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::EmptyStmt
+                    | Self::LabeledStmt
+                    | Self::ExprStmt
+                    | Self::IfStmt
+                    | Self::AssertStmt
+                    | Self::SwitchStmt
+                    | Self::WhileStmt
+                    | Self::DoStmt
+                    | Self::ForStmt
+                    | Self::ForEachStmt
+                    | Self::BreakStmt
+                    | Self::ContinueStmt
+                    | Self::YieldStmt
+                    | Self::ReturnStmt
+                    | Self::ThrowStmt
+                    | Self::SynchronizedStmt
+                    | Self::TryStmt
+            ),
+            Self::AssertStmt => matches!(
+                child,
+                Self::AssertKw | Self::NameExpr | Self::LiteralExpr | Self::Colon | Self::Semi
+            ),
+            Self::SwitchStmt => matches!(
+                child,
+                Self::SwitchKw
+                    | Self::LParen
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::RParen
+                    | Self::SwitchBlock
+            ),
+            Self::SwitchBlock => matches!(
+                child,
+                Self::LBrace | Self::SwitchGroup | Self::SwitchRule | Self::RBrace
+            ),
+            Self::SwitchGroup => matches!(
+                child,
+                Self::SwitchLabel
+                    | Self::Colon
+                    | Self::Block
+                    | Self::LocalVariableStmt
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::EmptyStmt
+                    | Self::LabeledStmt
+                    | Self::ExprStmt
+                    | Self::IfStmt
+                    | Self::AssertStmt
+                    | Self::SwitchStmt
+                    | Self::WhileStmt
+                    | Self::DoStmt
+                    | Self::ForStmt
+                    | Self::ForEachStmt
+                    | Self::BreakStmt
+                    | Self::ContinueStmt
+                    | Self::YieldStmt
+                    | Self::ReturnStmt
+                    | Self::ThrowStmt
+                    | Self::SynchronizedStmt
+                    | Self::TryStmt
+            ),
+            Self::SwitchRule => matches!(
+                child,
+                Self::SwitchLabel | Self::Arrow | Self::ExprStmt | Self::Block | Self::ThrowStmt
+            ),
+            Self::SwitchLabel => matches!(
+                child,
+                Self::CaseKw | Self::NameExpr | Self::LiteralExpr | Self::Comma | Self::DefaultKw
+            ),
+            Self::WhileStmt => matches!(
+                child,
+                Self::WhileKw
+                    | Self::LParen
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::RParen
+                    | Self::Block
+                    | Self::LocalVariableStmt
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::EmptyStmt
+                    | Self::LabeledStmt
+                    | Self::ExprStmt
+                    | Self::IfStmt
+                    | Self::AssertStmt
+                    | Self::SwitchStmt
+                    | Self::WhileStmt
+                    | Self::DoStmt
+                    | Self::ForStmt
+                    | Self::ForEachStmt
+                    | Self::BreakStmt
+                    | Self::ContinueStmt
+                    | Self::YieldStmt
+                    | Self::ReturnStmt
+                    | Self::ThrowStmt
+                    | Self::SynchronizedStmt
+                    | Self::TryStmt
+            ),
+            Self::DoStmt => matches!(
+                child,
+                Self::DoKw
+                    | Self::Block
+                    | Self::LocalVariableStmt
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::EmptyStmt
+                    | Self::LabeledStmt
+                    | Self::ExprStmt
+                    | Self::IfStmt
+                    | Self::AssertStmt
+                    | Self::SwitchStmt
+                    | Self::WhileStmt
+                    | Self::DoStmt
+                    | Self::ForStmt
+                    | Self::ForEachStmt
+                    | Self::BreakStmt
+                    | Self::ContinueStmt
+                    | Self::YieldStmt
+                    | Self::ReturnStmt
+                    | Self::ThrowStmt
+                    | Self::SynchronizedStmt
+                    | Self::TryStmt
+                    | Self::WhileKw
+                    | Self::LParen
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::RParen
+                    | Self::Semi
+            ),
+            Self::ForStmt => matches!(
+                child,
+                Self::ForKw
+                    | Self::LParen
+                    | Self::LocalVariableDecl
+                    | Self::ExprList
+                    | Self::Semi
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::RParen
+                    | Self::Block
+                    | Self::LocalVariableStmt
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::EmptyStmt
+                    | Self::LabeledStmt
+                    | Self::ExprStmt
+                    | Self::IfStmt
+                    | Self::AssertStmt
+                    | Self::SwitchStmt
+                    | Self::WhileStmt
+                    | Self::DoStmt
+                    | Self::ForStmt
+                    | Self::ForEachStmt
+                    | Self::BreakStmt
+                    | Self::ContinueStmt
+                    | Self::YieldStmt
+                    | Self::ReturnStmt
+                    | Self::ThrowStmt
+                    | Self::SynchronizedStmt
+                    | Self::TryStmt
+            ),
+            Self::ExprList => matches!(child, Self::NameExpr | Self::LiteralExpr | Self::Comma),
+            Self::ForEachStmt => matches!(
+                child,
+                Self::ForKw
+                    | Self::LParen
+                    | Self::LocalVariableDecl
+                    | Self::Colon
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::RParen
+                    | Self::Block
+                    | Self::LocalVariableStmt
+                    | Self::ClassDecl
+                    | Self::InterfaceDecl
+                    | Self::EnumDecl
+                    | Self::RecordDecl
+                    | Self::AnnotationInterfaceDecl
+                    | Self::EmptyStmt
+                    | Self::LabeledStmt
+                    | Self::ExprStmt
+                    | Self::IfStmt
+                    | Self::AssertStmt
+                    | Self::SwitchStmt
+                    | Self::WhileStmt
+                    | Self::DoStmt
+                    | Self::ForStmt
+                    | Self::ForEachStmt
+                    | Self::BreakStmt
+                    | Self::ContinueStmt
+                    | Self::YieldStmt
+                    | Self::ReturnStmt
+                    | Self::ThrowStmt
+                    | Self::SynchronizedStmt
+                    | Self::TryStmt
+            ),
+            Self::BreakStmt => matches!(
+                child,
+                Self::BreakKw | Self::Identifier | Self::Underscore | Self::Semi
+            ),
+            Self::ContinueStmt => matches!(
+                child,
+                Self::ContinueKw | Self::Identifier | Self::Underscore | Self::Semi
+            ),
+            Self::YieldStmt => matches!(
+                child,
+                Self::YieldKw | Self::NameExpr | Self::LiteralExpr | Self::Semi
+            ),
+            Self::ReturnStmt => matches!(
+                child,
+                Self::ReturnKw | Self::NameExpr | Self::LiteralExpr | Self::Semi
+            ),
+            Self::ThrowStmt => matches!(
+                child,
+                Self::ThrowKw | Self::NameExpr | Self::LiteralExpr | Self::Semi
+            ),
+            Self::SynchronizedStmt => matches!(
+                child,
+                Self::SynchronizedKw
+                    | Self::LParen
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::RParen
+                    | Self::Block
+            ),
+            Self::TryStmt => matches!(
+                child,
+                Self::TryKw
+                    | Self::Resources
+                    | Self::Block
+                    | Self::CatchClause
+                    | Self::FinallyClause
+            ),
+            Self::Resources => matches!(
+                child,
+                Self::LParen
+                    | Self::LocalVariableDecl
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::Semi
+                    | Self::RParen
+            ),
+            Self::CatchClause => matches!(
+                child,
+                Self::CatchKw | Self::LParen | Self::CatchParameter | Self::RParen | Self::Block
+            ),
+            Self::CatchParameter => matches!(
+                child,
+                Self::Modifiers
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::VarType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Pipe
+                    | Self::Identifier
+                    | Self::Underscore
+                    | Self::Dimension
+            ),
+            Self::FinallyClause => matches!(child, Self::FinallyKw | Self::Block),
             Self::PrimitiveType => matches!(
                 child,
                 Self::Annotation
@@ -1360,6 +1875,7 @@ impl SyntaxKind {
                     | Self::ShortKw
             ),
             Self::VoidType => matches!(child, Self::Annotation | Self::VoidKw),
+            Self::VarType => matches!(child, Self::VarKw),
             Self::ClassType => matches!(child, Self::ClassTypePart | Self::Dot),
             Self::ClassTypePart => matches!(
                 child,
@@ -1369,6 +1885,7 @@ impl SyntaxKind {
                 child,
                 Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
                     | Self::Dimension
@@ -1379,6 +1896,7 @@ impl SyntaxKind {
                 Self::Lt
                     | Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
                     | Self::Wildcard
@@ -1393,6 +1911,7 @@ impl SyntaxKind {
                     | Self::SuperKw
                     | Self::PrimitiveType
                     | Self::VoidType
+                    | Self::VarType
                     | Self::ClassType
                     | Self::ArrayType
             ),

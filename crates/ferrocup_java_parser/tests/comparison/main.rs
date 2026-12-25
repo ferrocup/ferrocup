@@ -17,6 +17,7 @@
 
 mod answers;
 mod differences;
+mod statements;
 mod tokens;
 mod trees;
 
@@ -167,6 +168,8 @@ fn listed(error: &SyntaxError) -> Option<Difference> {
         SyntaxErrorKind::NeedsVersion { construct, .. } => match construct {
             Construct::PrivateInterfaceMethod => Some(Difference::PrivateInterfaceMethod),
             Construct::StaticMemberOfInnerClass => Some(Difference::StaticMemberOfInnerClass),
+            Construct::LocalEnum => Some(Difference::LocalEnum),
+            Construct::LocalInterface => Some(Difference::LocalInterface),
             _ => None,
         },
         _ => None,

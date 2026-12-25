@@ -1,0 +1,150 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error several-variables-in-a-resource.java
+E 24 24 24 compiler.err.expected
+E 31 31 31 compiler.err.expected
+E 39 39 39 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 COMMA
+T 26 27 IDENTIFIER
+T 28 29 EQ
+T 30 31 IDENTIFIER
+T 31 32 RPAREN
+T 33 34 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error several-variables-in-a-resource.java
+E 24 24 24 compiler.err.expected
+E 31 31 31 compiler.err.expected
+E 39 39 39 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 COMMA
+T 26 27 IDENTIFIER
+T 28 29 EQ
+T 30 31 IDENTIFIER
+T 31 32 RPAREN
+T 33 34 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error several-variables-in-a-resource.java
+E 24 24 24 compiler.err.expected
+E 31 31 31 compiler.err.expected
+E 39 39 39 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 COMMA
+T 26 27 IDENTIFIER
+T 28 29 EQ
+T 30 31 IDENTIFIER
+T 31 32 RPAREN
+T 33 34 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error several-variables-in-a-resource.java
+E 24 24 24 compiler.err.expected
+E 31 31 31 compiler.err.expected
+E 39 39 39 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 COMMA
+T 26 27 IDENTIFIER
+T 28 29 EQ
+T 30 31 IDENTIFIER
+T 31 32 RPAREN
+T 33 34 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error several-variables-in-a-resource.java
+E 24 24 24 compiler.err.expected
+E 31 31 31 compiler.err.expected
+E 39 39 39 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 COMMA
+T 26 27 IDENTIFIER
+T 28 29 EQ
+T 30 31 IDENTIFIER
+T 31 32 RPAREN
+T 33 34 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error several-variables-in-a-resource.java
+E 24 24 24 compiler.err.expected
+E 31 31 31 compiler.err.expected
+E 39 39 39 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 IDENTIFIER
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 24 IDENTIFIER
+T 24 25 COMMA
+T 26 27 IDENTIFIER
+T 28 29 EQ
+T 30 31 IDENTIFIER
+T 31 32 RPAREN
+T 33 34 LBRACE
+T 34 35 RBRACE
+T 36 37 RBRACE
+T 38 39 RBRACE

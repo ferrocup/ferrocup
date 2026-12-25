@@ -1,0 +1,137 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error several-loop-variables.java
+E 25 25 25 compiler.err.expected
+E 26 27 26 compiler.err.illegal.start.of.expr
+E 27 27 27 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 20 INT
+T 21 22 IDENTIFIER
+T 22 23 COMMA
+T 24 25 IDENTIFIER
+T 26 27 COLON
+T 28 29 IDENTIFIER
+T 29 30 RPAREN
+T 31 32 SEMI
+T 33 34 RBRACE
+T 35 36 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error several-loop-variables.java
+E 25 25 25 compiler.err.expected
+E 26 26 26 compiler.err.illegal.start.of.expr
+E 28 29 28 compiler.err.not.stmt
+E 29 29 29 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 20 INT
+T 21 22 IDENTIFIER
+T 22 23 COMMA
+T 24 25 IDENTIFIER
+T 26 27 COLON
+T 28 29 IDENTIFIER
+T 29 30 RPAREN
+T 31 32 SEMI
+T 33 34 RBRACE
+T 35 36 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error several-loop-variables.java
+E 25 25 25 compiler.err.expected
+E 26 26 26 compiler.err.illegal.start.of.expr
+E 28 29 28 compiler.err.not.stmt
+E 29 29 29 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 20 INT
+T 21 22 IDENTIFIER
+T 22 23 COMMA
+T 24 25 IDENTIFIER
+T 26 27 COLON
+T 28 29 IDENTIFIER
+T 29 30 RPAREN
+T 31 32 SEMI
+T 33 34 RBRACE
+T 35 36 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error several-loop-variables.java
+E 25 25 25 compiler.err.expected
+E 26 26 26 compiler.err.illegal.start.of.expr
+E 28 29 28 compiler.err.not.stmt
+E 29 29 29 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 20 INT
+T 21 22 IDENTIFIER
+T 22 23 COMMA
+T 24 25 IDENTIFIER
+T 26 27 COLON
+T 28 29 IDENTIFIER
+T 29 30 RPAREN
+T 31 32 SEMI
+T 33 34 RBRACE
+T 35 36 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error several-loop-variables.java
+E 25 25 25 compiler.err.expected
+E 26 26 26 compiler.err.illegal.start.of.expr
+E 28 29 28 compiler.err.not.stmt
+E 29 29 29 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 20 INT
+T 21 22 IDENTIFIER
+T 22 23 COMMA
+T 24 25 IDENTIFIER
+T 26 27 COLON
+T 28 29 IDENTIFIER
+T 29 30 RPAREN
+T 31 32 SEMI
+T 33 34 RBRACE
+T 35 36 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error several-loop-variables.java
+E 25 25 25 compiler.err.expected
+E 26 26 26 compiler.err.illegal.start.of.expr
+E 28 29 28 compiler.err.not.stmt
+E 29 29 29 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 FOR
+T 16 17 LPAREN
+T 17 20 INT
+T 21 22 IDENTIFIER
+T 22 23 COMMA
+T 24 25 IDENTIFIER
+T 26 27 COLON
+T 28 29 IDENTIFIER
+T 29 30 RPAREN
+T 31 32 SEMI
+T 33 34 RBRACE
+T 35 36 RBRACE

@@ -5,6 +5,7 @@ mod annotations;
 mod declarations;
 mod expressions;
 mod members;
+mod statements;
 mod types;
 
 use ferrocup_java_syntax::{SyntaxKind, TokenSet};

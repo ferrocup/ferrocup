@@ -1,0 +1,100 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error try-with-a-literal.java
+E 17 17 17 compiler.err.illegal.start.of.type
+E 18 19 18 compiler.err.expected
+E 19 19 19 compiler.err.expected
+E 21 21 21 compiler.err.expected
+E 26 26 26 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 INTLITERAL
+T 18 19 RPAREN
+T 20 21 LBRACE
+T 21 22 RBRACE
+T 23 24 RBRACE
+T 25 26 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error try-with-a-literal.java
+E 17 18 17 compiler.err.try.with.resources.expr.needs.var
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 INTLITERAL
+T 18 19 RPAREN
+T 20 21 LBRACE
+T 21 22 RBRACE
+T 23 24 RBRACE
+T 25 26 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error try-with-a-literal.java
+E 17 18 17 compiler.err.try.with.resources.expr.needs.var
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 INTLITERAL
+T 18 19 RPAREN
+T 20 21 LBRACE
+T 21 22 RBRACE
+T 23 24 RBRACE
+T 25 26 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error try-with-a-literal.java
+E 17 18 17 compiler.err.try.with.resources.expr.needs.var
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 INTLITERAL
+T 18 19 RPAREN
+T 20 21 LBRACE
+T 21 22 RBRACE
+T 23 24 RBRACE
+T 25 26 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error try-with-a-literal.java
+E 17 18 17 compiler.err.try.with.resources.expr.needs.var
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 INTLITERAL
+T 18 19 RPAREN
+T 20 21 LBRACE
+T 21 22 RBRACE
+T 23 24 RBRACE
+T 25 26 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error try-with-a-literal.java
+E 17 18 17 compiler.err.try.with.resources.expr.needs.var
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 15 TRY
+T 16 17 LPAREN
+T 17 18 INTLITERAL
+T 18 19 RPAREN
+T 20 21 LBRACE
+T 21 22 RBRACE
+T 23 24 RBRACE
+T 25 26 RBRACE

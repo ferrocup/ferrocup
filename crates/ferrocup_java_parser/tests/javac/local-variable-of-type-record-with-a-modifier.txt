@@ -1,0 +1,130 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok local-variable-of-type-record-with-a-modifier.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 FINAL
+T 18 24 IDENTIFIER
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 RBRACE
+T 30 31 RBRACE
+N 0 0 31 COMPILATION_UNIT
+N 1 0 31 CLASS
+N 2 - - MODIFIERS
+N 2 10 29 BLOCK
+N 3 12 27 VARIABLE
+N 4 12 17 MODIFIERS
+N 4 18 24 IDENTIFIER
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok local-variable-of-type-record-with-a-modifier.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 FINAL
+T 18 24 IDENTIFIER
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 RBRACE
+T 30 31 RBRACE
+N 0 0 31 COMPILATION_UNIT
+N 1 0 31 CLASS
+N 2 - - MODIFIERS
+N 2 10 29 BLOCK
+N 3 12 27 VARIABLE
+N 4 12 17 MODIFIERS
+N 4 18 24 IDENTIFIER
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F ok local-variable-of-type-record-with-a-modifier.java
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 FINAL
+T 18 24 IDENTIFIER
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 RBRACE
+T 30 31 RBRACE
+N 0 0 31 COMPILATION_UNIT
+N 1 0 31 CLASS
+N 2 - - MODIFIERS
+N 2 10 29 BLOCK
+N 3 12 27 VARIABLE
+N 4 12 17 MODIFIERS
+N 4 18 24 IDENTIFIER
+J 16.0.2+7 Eclipse Foundation
+V 16
+F error local-variable-of-type-record-with-a-modifier.java
+E 18 24 18 compiler.err.restricted.type.not.allowed.here
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 FINAL
+T 18 24 IDENTIFIER
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 RBRACE
+T 30 31 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error local-variable-of-type-record-with-a-modifier.java
+E 18 24 18 compiler.err.restricted.type.not.allowed.here
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 FINAL
+T 18 24 IDENTIFIER
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 RBRACE
+T 30 31 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error local-variable-of-type-record-with-a-modifier.java
+E 26 26 26 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 FINAL
+T 18 24 IDENTIFIER
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 RBRACE
+T 30 31 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error local-variable-of-type-record-with-a-modifier.java
+E 26 26 26 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 FINAL
+T 18 24 IDENTIFIER
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 RBRACE
+T 30 31 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error local-variable-of-type-record-with-a-modifier.java
+E 26 26 26 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 FINAL
+T 18 24 IDENTIFIER
+T 25 26 IDENTIFIER
+T 26 27 SEMI
+T 28 29 RBRACE
+T 30 31 RBRACE

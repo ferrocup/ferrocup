@@ -364,6 +364,14 @@ contextual Underscore '_'
 // 11. The components of a record and the constants of an enum are nodes of their own, and no fields.
 //    javac's tree has a `VARIABLE` for each: that of a component comes after the types that the record
 //    implements, and that of a constant holds a `NEW_CLASS` which javac makes up.
+// 12. The receiver of a method is no parameter, and a node of its own. javac's tree gives it as a
+//    `VARIABLE` after the others.
+// 13. A variable that is declared in a block, a `for` or a `try` is a `LocalVariableDecl`, whose `;`
+//    belongs to the statement or the list around it. javac's tree has a `VARIABLE` for each name.
+// 14. `var` is a kind of type for the reason that `void` is. javac's tree has no tree for it up to JDK
+//    26, and a `VAR_TYPE` from JDK 27.
+// 15. Each label of a `switch` starts a node of its own, as in javac's tree. In `case a: case b: c();`
+//    the first of them holds no statement.
 
 /// The whole file (JLS 7.3). It is the root of every tree and of nothing else, and the one node that
 /// holds the end of the file.
@@ -488,9 +496,6 @@ node ReceiverParameter = Modifiers? declared_type:Type (Name '.')? 'this'
 /// `throws A, B` (JLS 8.4.6).
 node ThrowsClause = 'throws' types:ClassType (',' types:ClassType)*
 
-/// `{}` as the body of a method, a constructor or an initializer (JLS 14.2).
-node Block = '{' '}'
-
 /// `{ A, B; class C {} }` (JLS 8.9.1).
 node EnumBody = '{' (EnumConstant (',' EnumConstant)*)? ','? (';' (Member | ';')*)? '}'
 
@@ -507,20 +512,135 @@ node RecordComponent = Modifiers? declared_type:Type VariableArity? name:NamePar
 /// `...`, with any annotations before it (JLS 8.4.1 and 8.10.1).
 node VariableArity = Annotation* '...'
 
+// Statements.
+
+/// `{ a; }` (JLS 14.2).
+node Block = '{' Stmt* '}'
+
+/// A statement, or a declaration in a block (JLS 14.2 and 14.5).
+enum Stmt =
+    Block | LocalVariableStmt | TypeDecl | EmptyStmt | LabeledStmt | ExprStmt | IfStmt | AssertStmt
+    | SwitchStmt | WhileStmt | DoStmt | ForStmt | ForEachStmt | BreakStmt | ContinueStmt | YieldStmt
+    | ReturnStmt | ThrowStmt | SynchronizedStmt | TryStmt
+
+/// `final int a, b = 1` in a block, a `for` or a `try` (JLS 14.4).
+node LocalVariableDecl =
+    Modifiers? declared_type:Type VariableDeclarator (',' VariableDeclarator)*
+
+/// `int a;` (JLS 14.4.2).
+node LocalVariableStmt = LocalVariableDecl ';'
+
+/// `;` (JLS 14.6).
+node EmptyStmt = ';'
+
+/// `a: b();` (JLS 14.7).
+node LabeledStmt = label:NamePart ':' body:Stmt
+
+/// `a();` (JLS 14.8).
+node ExprStmt = Expr ';'
+
+/// `if (a) b(); else if (c) d(); else e();` (JLS 14.9), however long the chain is.
+node IfStmt = IfClause ('else' IfClause)* ('else' else_branch:Stmt)?
+
+/// `if (a) b();`, without what comes after an `else` (JLS 14.9).
+node IfClause = 'if' '(' condition:Expr ')' body:Stmt
+
+/// `assert a : b;` (JLS 14.10).
+node AssertStmt = 'assert' condition:Expr (':' detail:Expr)? ';'
+
+/// `switch (a) { case b: c(); }` (JLS 14.11).
+node SwitchStmt = 'switch' '(' selector:Expr ')' SwitchBlock
+
+/// The labels of a `switch` and what each leads to (JLS 14.11.1).
+node SwitchBlock = '{' cases:SwitchCase* '}'
+
+/// A label of a `switch` and what it leads to (JLS 14.11.1).
+enum SwitchCase = SwitchGroup | SwitchRule
+
+/// `case a: b();` (JLS 14.11.1).
+node SwitchGroup = SwitchLabel ':' Stmt*
+
+/// `case a -> b();` (JLS 14.11.1).
+node SwitchRule = SwitchLabel '->' body:SwitchRuleBody
+
+/// What comes after the `->` of a `switch` (JLS 14.11.1).
+enum SwitchRuleBody = ExprStmt | Block | ThrowStmt
+
+/// `case a, b` or `default` (JLS 14.11.1).
+node SwitchLabel = 'case' Expr (',' Expr)* | 'default'
+
+/// `while (a) b();` (JLS 14.12).
+node WhileStmt = 'while' '(' condition:Expr ')' body:Stmt
+
+/// `do a(); while (b);` (JLS 14.13).
+node DoStmt = 'do' body:Stmt 'while' '(' condition:Expr ')' ';'
+
+/// `for (int a = 0; b; c()) d();` (JLS 14.14.1).
+node ForStmt =
+    'for' '(' (LocalVariableDecl | initializers:ExprList)? ';' condition:Expr? ';' updates:ExprList?
+    ')' body:Stmt
+
+/// `a(), b()` in the parentheses of a `for` (JLS 14.14.1).
+node ExprList = Expr (',' Expr)*
+
+/// `for (A b : c) d();` (JLS 14.14.2).
+node ForEachStmt = 'for' '(' variable:LocalVariableDecl ':' iterated:Expr ')' body:Stmt
+
+/// `break a;` (JLS 14.15).
+node BreakStmt = 'break' label:NamePart? ';'
+
+/// `continue a;` (JLS 14.16).
+node ContinueStmt = 'continue' label:NamePart? ';'
+
+/// `yield a;` (JLS 14.21).
+node YieldStmt = 'yield' Expr ';'
+
+/// `return a;` (JLS 14.17).
+node ReturnStmt = 'return' Expr? ';'
+
+/// `throw a;` (JLS 14.18).
+node ThrowStmt = 'throw' Expr ';'
+
+/// `synchronized (a) {}` (JLS 14.19).
+node SynchronizedStmt = 'synchronized' '(' lock:Expr ')' Block
+
+/// `try (a) {} catch (B c) {} finally {}` (JLS 14.20).
+node TryStmt = 'try' Resources? Block CatchClause* FinallyClause?
+
+/// `(A b = c; d)` after a `try` (JLS 14.20.3).
+node Resources = '(' Resource (';' Resource)* ';'? ')'
+
+/// What is between the `;` of the resources of a `try` (JLS 14.20.3).
+enum Resource = LocalVariableDecl | Expr
+
+/// `catch (A b) {}` (JLS 14.20).
+node CatchClause = 'catch' '(' CatchParameter ')' Block
+
+/// `final A | B c` in a `catch` (JLS 14.20). javac's parser takes any type, and brackets after the
+/// name.
+node CatchParameter =
+    Modifiers? types:Type ('|' types:Type)* name:NamePart Dimension*
+
+/// `finally {}` (JLS 14.20).
+node FinallyClause = 'finally' Block
+
 // Types.
 
 /// The words that are primitive types (JLS 4.2).
 tokens PrimitiveTypeKeyword =
     'boolean' | 'byte' | 'char' | 'double' | 'float' | 'int' | 'long' | 'short'
 
-/// A type (JLS 4.1), or `void` where one stands.
-enum Type = PrimitiveType | VoidType | ClassType | ArrayType
+/// A type (JLS 4.1), or `void` or `var` where one stands.
+enum Type = PrimitiveType | VoidType | VarType | ClassType | ArrayType
 
 /// `int` (JLS 4.2).
 node PrimitiveType = Annotation* keyword:PrimitiveTypeKeyword
 
 /// `void` (JLS 8.4.5).
 node VoidType = Annotation* 'void'
+
+/// `var` as the type of a variable, which is then inferred (JLS 14.4). Before Java 10 it is a class.
+node VarType = 'var'
 
 /// `a.b.C<D>.E`, which names a class, an interface or a type variable (JLS 4.3).
 node ClassType = parts:ClassTypePart ('.' parts:ClassTypePart)*

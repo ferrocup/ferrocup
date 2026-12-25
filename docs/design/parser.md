@@ -215,10 +215,17 @@ test.
 | `(` in an expression                               | A lambda (section 15.27), a cast (15.16), or a parenthesized expression | Jump to the `)`. If `->` follows it, a lambda, but for the `case` row below. Otherwise scan the inside as a type. A primitive type, or a type that no expression could be, is a cast. A type that could also be an expression, such as `(a)` or `(a & b)`, is a cast only if the token after the `)` can start the operand section 15.16 allows there, so `(a) - b` is a subtraction |
 | A name followed by `<` in an expression            | Type arguments or a less-than                                           | Ask the table where the type arguments end. They are type arguments if `::`, `.` or `[` `]` follows, as before a method reference (15.13). Otherwise it is a less-than. After `.`, `::` or `new`, a `<` always starts type arguments (15.12, 15.9)                                                                                                                                   |
 | The start of a statement in a block                | A local variable declaration (14.4) or an expression statement (14.8)   | A modifier or an annotation means a declaration. Otherwise scan the shape of a type. If a name or `_` follows it, a declaration                                                                                                                                                                                                                                                      |
-| `yield` at the start of a statement, from Java 14  | A `yield` statement (14.21) or a name                                   | By the token after it. The list of tokens that keep `yield` a name is found by running javac                                                                                                                                                                                                                                                                                         |
+| `yield` at the start of a statement, from Java 14  | A `yield` statement (14.21) or a name                                   | By the token after it, as the paragraphs below the table say                                                                                                                                                                                                                                                                                                                         |
 | After `case` (14.11.1)                             | A constant, which is an expression, or a pattern (14.30)                | Scan the shape of a type. A name or `_` after it means a type pattern. A `(` after it means a record pattern or a call, told apart by whether the first thing inside is itself a pattern. What the grammar leaves open, such as empty parentheses, is settled by running javac                                                                                                       |
 | `->` in a `case` label or its guard                | The end of the label, or the start of a lambda                          | At the top level of the label or guard, the end. Inside brackets that open within it, a lambda may start                                                                                                                                                                                                                                                                             |
 | A word that is a keyword only in some places (3.9) | The keyword or a name                                                   | A keyword only where the grammar has that keyword and the next tokens confirm it. `non-sealed` is `non`, `-` and `sealed` with nothing between them                                                                                                                                                                                                                                  |
+
+The javac of each version from 14 to 27 was run on `yield` with each token after it. It starts a
+statement before a literal, a name, `+`, `-`, `new`, `switch`, `this` and `super`, and before `++`
+and `--` unless a `;` comes after them, as `yield++;` counts up a variable. It does so before `!`
+and `~` only from Java 17, before a primitive type and `void` from Java 21, and before `_` from
+Java 24. Whether it is one before a `(` is decided by what the parentheses hold. Before every other
+token it is a name. Ferrocup does what the javac of the file's version does.
 
 Run on javac 27.0.1.1, the readings in the first two rows are javac's: `(a) - b` and `(a) + b` are
 arithmetic, `(a) (b)` and `(Runnable) () -> {}` are casts, `a < b > c` is two comparisons, and
@@ -271,9 +278,10 @@ means two things. The list of such places is closed, and today it has four entri
     names no version, because no version allows it there.
   - From Java 22, a local variable, a resource of `try`, a `catch` parameter, a lambda's parameter
     and a pattern may be `_`, and then have no name. A local variable that is `_` must have an
-    initializer, unless it is the variable of an enhanced `for`, and has no array brackets after it:
-    `int _;` and `int _[] = null;` are errors. The javac of JDK 23, 24, 25 and 27 each did this. JDK
-    22 was not run, and a hand-written input there confirms it.
+    initializer, unless it is the variable of an enhanced `for`, and has no array brackets right
+    after it. javac's parser accepts brackets that have an annotation there, and Ferrocup's does
+    too. `int _;` and `int _[] = null;` are errors. The javac of each version from 22 to 27 does
+    this, and hand-written inputs hold it at 22 as well.
 
 - **`record` in the body of a class or an interface.** Before Java 16, `record a() {}` is a method
   whose type is a class named `record`. From Java 16 it is a record. The javac of each version from
@@ -318,9 +326,22 @@ approved by the maintainer.)_
 
 A parameter with a `.` in its name is a receiver, and ends in its only `this`. Section 8.4 has one
 name before the `.`, and javac's parser takes several, so Ferrocup does. That parser also accepts
-three others: `A b.c` as the first parameter up to Java 10, `A b.c` as a later one from Java 11 and
-as a component of a record, and `A b.this.c.this` as the first one at every version. Ferrocup
-reports each as `ReceiverWithoutThis`. _(Proposed; not yet approved by the maintainer.)_
+three others: `A b.c` as the first parameter up to Java 10, `A b.c` as a later one or as the
+parameter of a `catch` from Java 11 and as a component of a record, and `A b.this.c.this` as the
+first one at every version. Ferrocup reports each as `ReceiverWithoutThis`. _(Proposed; not yet
+approved by the maintainer.)_
+
+In a block the same words are refused a little differently, and Ferrocup follows the javac of each
+version from 8 to 27 there too. `record` alone is still a type at Java 16, and `yield` in the
+parentheses of a `for` or a `try` at Java 14 to 16, but not after a modifier, with brackets or with
+several names. From Java 10, `var` alone is the type that is inferred, which has a node of its own,
+`VarType`. `var a, b;`, `var a[];` and `var[] a;` are errors.
+
+A class in a block that starts with `sealed` or `non-sealed` is an error at every version, as
+section 14.3 has it. After another modifier, as in `final sealed class A {}`, javac's parser accepts
+it from Java 17, and so does Ferrocup's. A declaration in a block may not start with a modifier of a
+member, such as `static`. javac's parser accepts one after `final` or an annotation, and so does
+Ferrocup's.
 
 `sealed` and `non-sealed` are modifiers only before what javac's parser takes after them: another
 modifier that a class may have, an annotation, `class`, `interface` or `enum`, and after
@@ -347,29 +368,29 @@ the one construct that has no row.
 
 **It is reported once for each construct in a file,** at its first use.
 
-| Construct                                                                               | From | Comes from  | javac 27's parser, one version earlier                                       |
-| --------------------------------------------------------------------------------------- | ---- | ----------- | ---------------------------------------------------------------------------- |
-| Module declarations                                                                     | 9    | Section 7.7 | Rejects                                                                      |
-| Private methods of interfaces                                                           | 9    | JEP 213     | Rejects. javac 8's own parser accepts it                                     |
-| A resource of `try` that names a variable                                               | 9    | JEP 213     | Rejects                                                                      |
-| `<>` with an anonymous class                                                            | 9    | JEP 213     | Accepts                                                                      |
-| `var` for a lambda's parameters                                                         | 11   | JEP 323     | Rejects at 10. At 8 and at 9, `var` there is a type name                     |
-| `switch` expressions, `case ... ->`, several constants in one `case`                    | 14   | JEP 361     | Rejects each                                                                 |
-| Text blocks, which the lexer finds                                                      | 15   | JEP 378     | Rejects                                                                      |
-| The escape sequence `\s`, which the lexer finds                                         | 15   | JEP 378     | Rejects                                                                      |
-| Records                                                                                 | 16   | JEP 395     | Rejects                                                                      |
-| A pattern after `instanceof`                                                            | 16   | JEP 394     | Rejects                                                                      |
-| Local enums                                                                             | 16   | JEP 395     | Rejects, with an error that names no version                                 |
-| Local interfaces                                                                        | 16   | JEP 395     | Accepts                                                                      |
-| Static members of inner classes, but for a `static final` field that has an initializer | 16   | JEP 395     | Accepts                                                                      |
-| Sealed classes: `sealed`, `non-sealed` and `permits`                                    | 17   | JEP 409     | Rejects                                                                      |
-| Patterns in `switch`, guards, and `case null, default`                                  | 21   | JEP 441     | Rejects                                                                      |
-| `case null` alone                                                                       | 21   | JEP 441     | Accepts                                                                      |
-| Record patterns                                                                         | 21   | JEP 440     | Rejects                                                                      |
-| Unnamed variables and patterns                                                          | 22   | JEP 456     | Rejects at 9 and at 21. At 8, `_` is a name, but not of a lambda's parameter |
-| Module imports                                                                          | 25   | JEP 511     | Rejects                                                                      |
-| Compact source files                                                                    | 25   | JEP 512     | Rejects                                                                      |
-| Statements before `this(...)` or `super(...)` in a constructor                          | 25   | JEP 513     | Accepts                                                                      |
+| Construct                                                                               | From | Comes from  | javac 27's parser, one version earlier                                                         |
+| --------------------------------------------------------------------------------------- | ---- | ----------- | ---------------------------------------------------------------------------------------------- |
+| Module declarations                                                                     | 9    | Section 7.7 | Rejects                                                                                        |
+| Private methods of interfaces                                                           | 9    | JEP 213     | Rejects. javac 8's own parser accepts it                                                       |
+| A resource of `try` that names a variable                                               | 9    | JEP 213     | Rejects                                                                                        |
+| `<>` with an anonymous class                                                            | 9    | JEP 213     | Accepts                                                                                        |
+| `var` for a lambda's parameters                                                         | 11   | JEP 323     | Rejects at 10. At 8 and at 9, `var` there is a type name                                       |
+| `switch` expressions, `case ... ->`, several constants in one `case`                    | 14   | JEP 361     | Rejects each                                                                                   |
+| Text blocks, which the lexer finds                                                      | 15   | JEP 378     | Rejects                                                                                        |
+| The escape sequence `\s`, which the lexer finds                                         | 15   | JEP 378     | Rejects                                                                                        |
+| Records                                                                                 | 16   | JEP 395     | Rejects                                                                                        |
+| A pattern after `instanceof`                                                            | 16   | JEP 394     | Rejects                                                                                        |
+| Local enums                                                                             | 16   | JEP 395     | Rejects, with an error that names no version. The javac of 8 to 15 accepts one with a modifier |
+| Local interfaces                                                                        | 16   | JEP 395     | Accepts                                                                                        |
+| Static members of inner classes, but for a `static final` field that has an initializer | 16   | JEP 395     | Accepts                                                                                        |
+| Sealed classes: `sealed`, `non-sealed` and `permits`                                    | 17   | JEP 409     | Rejects                                                                                        |
+| Patterns in `switch`, guards, and `case null, default`                                  | 21   | JEP 441     | Rejects                                                                                        |
+| `case null` alone                                                                       | 21   | JEP 441     | Accepts                                                                                        |
+| Record patterns                                                                         | 21   | JEP 440     | Rejects                                                                                        |
+| Unnamed variables and patterns                                                          | 22   | JEP 456     | Rejects at 9 and at 21. At 8, `_` is a name, but not of a lambda's parameter                   |
+| Module imports                                                                          | 25   | JEP 511     | Rejects                                                                                        |
+| Compact source files                                                                    | 25   | JEP 512     | Rejects                                                                                        |
+| Statements before `this(...)` or `super(...)` in a constructor                          | 25   | JEP 513     | Accepts                                                                                        |
 
 The last column was found by running javac 27.0.1.1 with its option to act as an older version, on
 inputs written for this document. The version's own javac is the measure, and it can differ, as the

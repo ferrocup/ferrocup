@@ -3,7 +3,7 @@
 use std::cell::Cell;
 
 use ferrocup_java_lexer::{ContextualKeyword, Lexed, TokenKind, name_text};
-use ferrocup_java_syntax::SyntaxKind;
+use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextRange};
 
@@ -14,7 +14,8 @@ struct Significant {
     /// For an identifier that spells a contextual keyword, the kind of that keyword.
     keyword: Option<SyntaxKind>,
     range: TextRange,
-    /// For an opening bracket that something closes, how many tokens after it the closing one is.
+    /// For an opening bracket that something closes, and for a `<` that could start type arguments, how
+    /// many tokens after it the closing one is.
     to_closer: Option<u32>,
 }
 
@@ -52,6 +53,7 @@ impl Tokens {
             });
         }
         find_closers(&mut tokens);
+        find_type_arguments(&mut tokens);
         find_non_sealed(&mut tokens, text, version);
         Self {
             all: tokens,
@@ -94,7 +96,8 @@ impl Tokens {
         self.look(ahead).keyword
     }
 
-    /// Which token closes the bracket that a token is, if one does.
+    /// Which token closes the bracket that a token is, if one does. For a `<`, it is where the type
+    /// arguments end that would start there.
     pub(crate) fn closer(&self, ahead: usize) -> Option<usize> {
         let tokens = self.look(ahead).to_closer?;
         Some(ahead + usize::try_from(tokens).ok()?)
@@ -114,7 +117,10 @@ impl Tokens {
     /// How many tokens the next one is, with all that it opens: 1, or a bracket's whole group when
     /// something closes it.
     pub(crate) fn group(&self) -> usize {
-        self.closer(0).map_or(1, |closer| closer + 1)
+        let token = self.look(0);
+        let closer = token.to_closer.filter(|_| token.kind != SyntaxKind::Lt);
+        let closer = closer.and_then(|tokens| usize::try_from(tokens).ok());
+        closer.map_or(1, |closer| closer + 1)
     }
 
     /// Goes past the next token.
@@ -153,6 +159,79 @@ fn find_closers(tokens: &mut [Significant]) {
                 found.push((opener, index));
                 break;
             }
+        }
+    }
+    for (opener, closer) in found {
+        if let Some(token) = tokens.get_mut(opener) {
+            token.to_closer = u32::try_from(closer - opener).ok();
+        }
+    }
+}
+
+/// Finds where the type arguments end that would start at each `<` (JLS 4.5.1). Any token that they
+/// cannot hold ends the attempt. What is in the parentheses of an annotation among them is jumped over,
+/// and has attempts of its own.
+fn find_type_arguments(tokens: &mut [Significant]) {
+    /// What can be in type arguments, but for `<`, `>`, brackets and annotations.
+    const INSIDE: TokenSet = token_sets::PRIMITIVE_TYPE_KEYWORD
+        .with(SyntaxKind::VoidKw)
+        .with(SyntaxKind::Identifier)
+        .with(SyntaxKind::Dot)
+        .with(SyntaxKind::Comma)
+        .with(SyntaxKind::Question)
+        .with(SyntaxKind::ExtendsKw)
+        .with(SyntaxKind::SuperKw)
+        .with(SyntaxKind::Amp)
+        .with(SyntaxKind::At);
+    let mut open: Vec<usize> = Vec::new();
+    // For each annotation's parentheses around this place, where they end, and how many attempts were
+    // open before them.
+    let mut around: Vec<(usize, usize)> = Vec::new();
+    let mut found = Vec::new();
+    // Whether the tokens before this one are an `@` and a name.
+    let mut is_in_annotation = false;
+    for (index, token) in tokens.iter().enumerate() {
+        let next = tokens.get(index + 1).map(|token| token.kind);
+        let floor = match around.last() {
+            Some(&(end, before)) if end == index => {
+                around.pop();
+                open.truncate(before);
+                continue;
+            }
+            Some(&(_, before)) => before,
+            None => 0,
+        };
+        let was_in_annotation = is_in_annotation;
+        is_in_annotation = match token.kind {
+            SyntaxKind::At => true,
+            SyntaxKind::Dot => was_in_annotation,
+            // A word after another starts a type.
+            SyntaxKind::Identifier => was_in_annotation && next != Some(SyntaxKind::Identifier),
+            _ => false,
+        };
+        match token.kind {
+            SyntaxKind::Lt => open.push(index),
+            SyntaxKind::Gt => {
+                if open.len() > floor
+                    && let Some(opener) = open.pop()
+                {
+                    found.push((opener, index));
+                }
+            }
+            SyntaxKind::LParen if was_in_annotation && token.to_closer.is_some() => {
+                let end = token
+                    .to_closer
+                    .and_then(|tokens| usize::try_from(tokens).ok());
+                around.push((index + end.unwrap_or(0), open.len()));
+            }
+            SyntaxKind::LBracket if next == Some(SyntaxKind::RBracket) => {}
+            SyntaxKind::RBracket
+                if index
+                    .checked_sub(1)
+                    .and_then(|before| tokens.get(before))
+                    .is_some_and(|before| before.kind == SyntaxKind::LBracket) => {}
+            kind if INSIDE.contains(kind) => {}
+            _ => open.truncate(floor),
         }
     }
     for (opener, closer) in found {
@@ -233,6 +312,43 @@ mod tests {
         assert_eq!(groups("(])"), [3, 1, 1]);
         assert_eq!(groups(")("), [1, 1]);
         assert_eq!(groups("({)}"), [3, 1, 1, 1]);
+    }
+
+    #[test]
+    fn type_arguments_end_where_nothing_else_can_be_in_them() {
+        // Which `>` each `<` has, as its number among the tokens.
+        let ends = |text: &str| {
+            let mut tokens = tokens(text, JavaVersion::NEWEST);
+            let mut ends = Vec::new();
+            while tokens.kind(0) != SyntaxKind::Eof {
+                if tokens.kind(0) == SyntaxKind::Lt {
+                    ends.push(tokens.closer(0).map(|closer| tokens.position() + closer));
+                    assert_eq!(tokens.group(), 1);
+                }
+                tokens.advance();
+            }
+            ends
+        };
+        assert_eq!(ends("a<b>"), [Some(3)]);
+        assert_eq!(ends("a<b<c>>"), [Some(6), Some(5)]);
+        assert_eq!(ends("a<b.c, ? extends d[], int>"), [Some(13)]);
+        assert_eq!(ends("a<@b(c < d) e>"), [Some(10), None]);
+        assert_eq!(ends("a<@b(c<d>e) f>"), [Some(12), Some(8)]);
+        assert_eq!(ends("a<@b.c(1) d>"), [Some(10)]);
+        assert_eq!(ends("a<@b c<d>>"), [Some(8), Some(7)]);
+        for text in [
+            "a<b",
+            "a<1>",
+            "a<b[1]>",
+            "a<b(c)>",
+            "a<@b c(d)>",
+            "a<b;>",
+            "a<b>=c",
+        ] {
+            assert_eq!(ends(text), [None], "{text}");
+        }
+        assert_eq!(ends("a<b+c<d>"), [None, Some(7)]);
+        assert_eq!(ends("a<@b(c>d) e"), [None]);
     }
 
     #[test]
