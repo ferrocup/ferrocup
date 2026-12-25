@@ -18,6 +18,8 @@ fn a_reader_that_has_already_gone_is_reported() {
     drop(reader);
     let output = Command::new(env!("CARGO_BIN_EXE_ferr"))
         .arg("--help")
+        // So that a color that should not be there is seen on every machine.
+        .env_remove("NO_COLOR")
         .stdin(Stdio::null())
         .stdout(writer)
         .stderr(Stdio::piped())

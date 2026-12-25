@@ -1,8 +1,9 @@
 //! The one layer that all output goes through.
 
+use std::ffi::OsStr;
 use std::io::{self, ErrorKind, Write};
 
-use ferrocup_diagnostics::{Diagnostic, Shown};
+use ferrocup_diagnostics::{Diagnostic, Part, Severity, Shown};
 
 /// The most bytes of standard output that are held back.
 const HELD_BACK: usize = 8 * 1024;
@@ -18,6 +19,8 @@ pub struct Output<'a> {
     /// was reported.
     held_back: Vec<u8>,
     stderr: &'a mut dyn Write,
+    /// Whether the colored parts of a diagnostic are colored.
+    color: bool,
 }
 
 impl<'a> Output<'a> {
@@ -28,7 +31,18 @@ impl<'a> Output<'a> {
             stdout,
             held_back: Vec::new(),
             stderr,
+            color: false,
         }
+    }
+
+    /// The same output, with color in what goes to standard error if that is a terminal that shows
+    /// color, unless `no_color` turns it off. That is the environment variable `NO_COLOR`, or
+    /// `None` when it is not set. Any value turns color off, `0` and `false` too, but an empty one
+    /// is ignored.
+    #[must_use]
+    pub fn with_color(mut self, on_a_terminal: bool, no_color: Option<&OsStr>) -> Self {
+        self.color = on_a_terminal && no_color.is_none_or(OsStr::is_empty);
+        self
     }
 
     /// Writes a result, or a part of one, to standard output.
@@ -57,10 +71,41 @@ impl<'a> Output<'a> {
     /// Writes the diagnostics of one subject to standard error, in one piece. A failure is ignored,
     /// because there is nowhere left to report it.
     pub(crate) fn diagnostics(&mut self, shown: &Shown) {
-        if self.stderr.write_all(shown.text.as_bytes()).is_ok() {
+        let colored;
+        let text = if self.color {
+            colored = add_color(shown);
+            &colored
+        } else {
+            &shown.text
+        };
+        if self.stderr.write_all(text.as_bytes()).is_ok() {
             let _ = self.stderr.flush();
         }
     }
+}
+
+/// The text, with the escape sequences for color around each colored part.
+fn add_color(shown: &Shown) -> String {
+    let mut colored = String::new();
+    let mut written = 0;
+    for (range, part) in &shown.parts {
+        let (Part::Severity(severity) | Part::Marks(severity)) = part;
+        let start = match severity {
+            // Bold red.
+            Severity::Error => "\x1B[1;31m",
+            // Bold yellow.
+            Severity::Warning => "\x1B[1;33m",
+        };
+        // The parts are in order and inside the text, so each piece is there.
+        let piece = |range| shown.text.get(range).unwrap_or_default();
+        colored += piece(written..range.start);
+        colored += start;
+        colored += piece(range.clone());
+        colored += "\x1B[0m";
+        written = range.end;
+    }
+    colored += shown.text.get(written..).unwrap_or_default();
+    colored
 }
 
 /// The diagnostic for standard output that could not be written.
@@ -78,6 +123,10 @@ pub(crate) fn not_written(error: &io::Error) -> Diagnostic {
 
 #[cfg(test)]
 mod tests {
+    use expect_test::expect;
+    use ferrocup_diagnostics::{Subject, to_text};
+    use ferrocup_text::{Offset, SourceText, TextRange};
+
     use super::*;
 
     #[test]
@@ -103,5 +152,47 @@ mod tests {
         output.result(b"z").unwrap();
         output.flush().unwrap();
         assert_eq!(stdout.0, [[&full[..], b"y"].concat(), b"z".to_vec()]);
+    }
+
+    #[test]
+    #[expect(
+        clippy::needless_raw_string_hashes,
+        reason = "expect-test writes every snapshot with hashes"
+    )]
+    fn color_goes_around_the_severity_and_the_marks_and_nowhere_else() {
+        let text = SourceText::from_string("int x = 1".to_owned()).unwrap();
+        let at = |start, end| TextRange::new(Offset::new(start), Offset::new(end)).unwrap();
+        let shown = to_text(
+            Subject::Text {
+                path: "A.java",
+                text: &text,
+            },
+            &[
+                Diagnostic::error("expected `;`")
+                    .at(at(9, 9))
+                    .with_help("add it"),
+                Diagnostic::warning("an error").at(at(4, 5)),
+            ],
+        )
+        .unwrap();
+        expect![[r#"
+            A.java:1:5: ESC[1;33mwarningESC[0m: an error
+              |
+            1 | int x = 1
+              |     ESC[1;33m^ESC[0m
+
+            A.java:1:10: ESC[1;31merrorESC[0m: expected `;`
+              |
+            1 | int x = 1
+              |          ESC[1;31m^ESC[0m
+              = help: add it
+        "#]]
+        .assert_eq(&add_color(&shown).replace('\x1B', "ESC"));
+        let plain = ["\x1B[1;31m", "\x1B[1;33m", "\x1B[0m"]
+            .iter()
+            .fold(add_color(&shown), |text, sequence| {
+                text.replace(sequence, "")
+            });
+        assert_eq!(plain, shown.text);
     }
 }

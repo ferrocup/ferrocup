@@ -18,6 +18,7 @@ lexopt.workspace = true
 
 [dev-dependencies]
 expect-test.workspace = true
+ferrocup_text.workspace = true
 proptest.workspace = true
 
 [lints]

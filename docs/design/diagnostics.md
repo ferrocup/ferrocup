@@ -387,8 +387,7 @@ The maintainer decided that text written to a terminal is colored where that hel
 an error. The layer that writes to the terminal adds the color. So that it can, `to_text` gives a
 `Shown`: the plain text, and the places in it of the two kinds of part that are colored, the word
 for the severity and the marks under an excerpt. With color off, what is written is the plain text
-above, byte for byte. Color is on when the text goes to a terminal, unless the environment variable
-`NO_COLOR` is set, as the design document for the command line records.
+above, byte for byte. The design document for the command line says when color is on.
 
 ### What cannot be shown is a typed error
 

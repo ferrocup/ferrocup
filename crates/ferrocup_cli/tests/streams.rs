@@ -5,7 +5,7 @@
     reason = "output that is not UTF-8 fails the test, and expect-test writes every snapshot with hashes"
 )]
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind, Write};
 
 use expect_test::{Expect, expect};
@@ -127,4 +127,38 @@ fn a_standard_output_that_keeps_nothing_is_success() {
     let mut stderr = Vec::new();
     assert_eq!(ferr("--help", &mut io::sink(), &mut stderr), 0);
     assert_eq!(stderr, b"");
+}
+
+#[test]
+fn only_a_terminal_gets_color_and_only_when_no_color_does_not_turn_it_off() {
+    let error = |on_a_terminal, no_color: Option<&str>| {
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let mut output = Output::new(&mut stdout, &mut stderr)
+            .with_color(on_a_terminal, no_color.map(OsStr::new));
+        assert_eq!(run(["--fast".into()], &mut output).number(), 1);
+        assert_eq!(stdout, b"");
+        String::from_utf8(stderr).unwrap()
+    };
+    let plain = "error: unknown option `--fast`\n  = help: run `ferr --help` to see the options\n";
+    let colored = format!(
+        "\x1B[1;31merror\x1B[0m{}",
+        plain.strip_prefix("error").unwrap()
+    );
+    for no_color in [None, Some("")] {
+        assert_eq!(error(true, no_color), colored);
+    }
+    for no_color in ["1", "0", "false", " "] {
+        assert_eq!(error(true, Some(no_color)), plain);
+    }
+    for no_color in [None, Some(""), Some("1")] {
+        assert_eq!(error(false, no_color), plain);
+    }
+}
+
+#[test]
+fn a_result_has_no_color_on_a_terminal_either() {
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let mut output = Output::new(&mut stdout, &mut stderr).with_color(true, None);
+    assert_eq!(run(["--help".into()], &mut output).number(), 0);
+    assert!(!stdout.contains(&0x1B));
 }

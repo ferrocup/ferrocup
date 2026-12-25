@@ -14,6 +14,8 @@ use expect_test::{Expect, expect};
 fn ferr(arguments: &[&str]) -> String {
     let output = Command::new(env!("CARGO_BIN_EXE_ferr"))
         .args(arguments)
+        // So that a color that should not be there is seen on every machine.
+        .env_remove("NO_COLOR")
         .stdin(Stdio::null())
         .output()
         .unwrap();

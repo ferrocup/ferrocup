@@ -1,6 +1,7 @@
 //! The `ferr` binary. It opens the streams, takes the arguments, and hands them to the library,
-//! where everything else is.
+//! where everything else is. It also finds out what decides whether there is color.
 
+use std::io::IsTerminal;
 use std::process::ExitCode;
 use std::{env, io};
 
@@ -13,7 +14,12 @@ use ferrocup_cli::Output;
 fn main() -> ExitCode {
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr();
-    let mut output = Output::new(&mut stdout, &mut stderr);
+    // An older Windows console may print the escape sequences for color in place of obeying them.
+    // The standard library can't tell which console it is, so there is no color on Windows.
+    let on_a_terminal = !cfg!(windows) && stderr.is_terminal();
+    let no_color = env::var_os("NO_COLOR");
+    let mut output =
+        Output::new(&mut stdout, &mut stderr).with_color(on_a_terminal, no_color.as_deref());
     // The first argument is the name `ferr` was started by, which no message shows.
     ferrocup_cli::run(env::args_os().skip(1), &mut output).into()
 }
