@@ -217,6 +217,10 @@ Asking for a line and column, or for an offset, gives a typed error when:
 The error for a column past the end of its line carries the offset of the end of that line, so a
 caller whose protocol says such a column means the end of the line can use it without asking again.
 
+A column in bytes that is inside a character is refused too, as one between two halves of a
+surrogate pair is, and both errors carry the offset where that character starts. Proposed; not yet
+approved by the maintainer.
+
 **Why:** an offset that is not a place is a bug in whoever made it, and an answer that is only
 nearly right would hide the bug in a wrong line number. The one case where an outside party may send
 such a value is an editor, and the choice of what to do then belongs to the design document for the

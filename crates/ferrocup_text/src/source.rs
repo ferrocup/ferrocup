@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::{LineColumn, LineIndex, Offset};
+use crate::{ColumnUnit, LineColumn, LineIndex, Offset, PositionError, TextRange};
 
 /// The character that a byte-order mark is once its bytes are decoded.
 const BYTE_ORDER_MARK: char = '\u{FEFF}';
@@ -99,6 +99,33 @@ impl SourceText {
     /// The index of the text's lines.
     pub fn lines(&self) -> &LineIndex {
         &self.lines
+    }
+
+    /// The range of `line`, counted from 0, without its line ending.
+    ///
+    /// # Errors
+    ///
+    /// Refuses what [`LineIndex::line_range`] refuses.
+    pub fn line_range(&self, line: u32) -> Result<TextRange, PositionError> {
+        self.lines.line_range(&self.text, line)
+    }
+
+    /// The line and column of an offset, with the column counted in `unit`.
+    ///
+    /// # Errors
+    ///
+    /// Refuses what [`LineIndex::line_column`] refuses.
+    pub fn line_column(&self, at: Offset, unit: ColumnUnit) -> Result<LineColumn, PositionError> {
+        self.lines.line_column(&self.text, at, unit)
+    }
+
+    /// The offset of a line and column, with the column counted in `unit`.
+    ///
+    /// # Errors
+    ///
+    /// Refuses what [`LineIndex::offset`] refuses.
+    pub fn offset(&self, at: LineColumn, unit: ColumnUnit) -> Result<Offset, PositionError> {
+        self.lines.offset(&self.text, at, unit)
     }
 }
 

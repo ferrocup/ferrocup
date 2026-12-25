@@ -3,8 +3,11 @@
 //! A failing case is not saved to a file. One that finds a bug is written again by hand, as a unit
 //! test beside the code.
 
-use ferrocup_text::{LineColumn, LineIndex, Offset, SourceText, TextError, TextRange};
+use ferrocup_text::{
+    ColumnUnit, LineColumn, LineIndex, Offset, PositionError, SourceText, TextError, TextRange,
+};
 use proptest::prelude::*;
+use std::collections::BTreeMap;
 
 /// The settings of every property here: `proptest`'s own, without the file of failing cases.
 fn config() -> ProptestConfig {
@@ -38,6 +41,44 @@ fn split_lines(text: &str) -> Vec<&str> {
     text.split("\r\n")
         .flat_map(|part| part.split(['\r', '\n']))
         .collect()
+}
+
+/// The units a column is counted in.
+const UNITS: [ColumnUnit; 2] = [ColumnUnit::Utf8, ColumnUnit::Utf16];
+
+/// The line and the column in each of `UNITS` of every place in `text`, by its offset. They are
+/// counted by walking the text from its start, and not by an index. An offset that is not a place
+/// is not in the map.
+fn walk(text: &str) -> BTreeMap<usize, (u32, [u32; 2])> {
+    let mut places = BTreeMap::new();
+    let (mut line, mut columns) = (0, [0, 0]);
+    let mut previous = None;
+    for (index, character) in text.char_indices() {
+        // Between the two characters of a pair is no place.
+        if (previous, character) != (Some('\r'), '\n') {
+            places.insert(index, (line, columns));
+        }
+        match character {
+            // The carriage return has started the new line already.
+            '\n' if previous == Some('\r') => {}
+            '\r' | '\n' => (line, columns) = (line + 1, [0, 0]),
+            _ => {
+                let [bytes, code_units] = columns;
+                let code_point = u32::from(character);
+                let more_bytes = [0x80, 0x800, 0x1_0000]
+                    .iter()
+                    .filter(|&&from| code_point >= from);
+                let size = u32::try_from(1 + more_bytes.count()).unwrap_or(4);
+                columns = [
+                    bytes + size,
+                    code_units + 1 + u32::from(code_point >= 0x1_0000),
+                ];
+            }
+        }
+        previous = Some(character);
+    }
+    places.insert(text.len(), (line, columns));
+    places
 }
 
 /// Bytes that are not valid UTF-8 from the first one on, whatever comes after them.
@@ -114,5 +155,70 @@ proptest! {
         };
         let bytes = [before.as_bytes(), invalid, after.as_bytes()].concat();
         prop_assert_eq!(SourceText::from_bytes(bytes), Err(expected));
+    }
+
+    #[test]
+    fn every_place_has_a_line_and_column_that_gives_it_back(text in text()) {
+        let index = LineIndex::new(&text).unwrap();
+        let places = walk(&text);
+        for at in 0..=text.len() + 2 {
+            let offset = Offset::from_usize(at).unwrap();
+            for (number, unit) in UNITS.into_iter().enumerate() {
+                let found = index.line_column(&text, offset, unit);
+                let expected = places.get(&at).map(|&(line, columns)| LineColumn {
+                    line,
+                    column: columns[number],
+                });
+                prop_assert_eq!(found.ok(), expected, "offset {} in {:?}", at, unit);
+                if let Ok(found) = found {
+                    prop_assert_eq!(index.offset(&text, found, unit), Ok(offset));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_and_column_that_is_not_a_place_is_refused(text in text()) {
+        let index = LineIndex::new(&text).unwrap();
+        let places = walk(&text);
+        for (number, unit) in UNITS.into_iter().enumerate() {
+            let offsets: BTreeMap<_, _> =
+                places.iter().map(|(&at, &(line, columns))| ((line, columns[number]), at)).collect();
+            for line in 0..=index.last_line() + 1 {
+                let end = index.line_range(&text, line).map(TextRange::end);
+                for column in 0..12 {
+                    let at = LineColumn { line, column };
+                    let found = index.offset(&text, at, unit);
+                    let expected = offsets.get(&(line, column)).copied();
+                    prop_assert_eq!(found.ok().map(Offset::to_usize), expected);
+                    if let Err(PositionError::PastTheEndOfTheLine { end: given, .. }) = found {
+                        prop_assert_eq!(Ok(given), end);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_range_is_the_line_without_its_ending(text in text()) {
+        let index = LineIndex::new(&text).unwrap();
+        let lines: Vec<&str> = (0..=index.last_line())
+            .map(|line| text.get(index.line_range(&text, line).unwrap().to_usize()).unwrap())
+            .collect();
+        prop_assert_eq!(lines, split_lines(&text));
+    }
+
+    #[test]
+    fn source_text_answers_as_its_index_does(text in text(), at in 0_u32..80, column in 0_u32..8) {
+        prop_assume!(!text.starts_with('\u{FEFF}'));
+        let source = SourceText::from_string(text.clone()).unwrap();
+        let index = LineIndex::new(&text).unwrap();
+        let place = LineColumn { line: at / 4, column };
+        prop_assert_eq!(source.line_range(at / 4), index.line_range(&text, at / 4));
+        for unit in UNITS {
+            let offset = Offset::new(at);
+            prop_assert_eq!(source.line_column(offset, unit), index.line_column(&text, offset, unit));
+            prop_assert_eq!(source.offset(place, unit), index.offset(&text, place, unit));
+        }
     }
 }
