@@ -57,6 +57,10 @@ pub enum Expected {
     Token(SyntaxKind),
     /// A name.
     Name,
+    /// A type.
+    Type,
+    /// The value of an element of an annotation.
+    ElementValue,
     /// An import, or the end of the file.
     Import,
     /// Whatever the grammar has here. Only a mistake in the parser gives it.
@@ -75,6 +79,15 @@ pub enum Rule {
     EscapedCtrlZ,
     /// `_` is a keyword from Java 9, and so names nothing (JLS 3.9).
     UnderscoreAsName,
+    /// This word, which has a meaning in some places, cannot name a type from the version on that gave
+    /// it one (JLS 3.9). It is `var`, `yield`, `record`, `sealed` or `permits`.
+    RestrictedTypeName(SyntaxKind),
+    /// A primitive type and an array type have no member types (JLS 4.3). javac's parser accepts the
+    /// text, and javac refuses it later.
+    MemberOfNoClass,
+    /// An array type takes no type arguments (JLS 10.1). javac's parser accepts the text, and javac
+    /// refuses it later.
+    ArgumentsOfAnArray,
     /// A `;` alone is a declaration that declares nothing, and those come after the imports (JLS 7.3).
     /// javac refuses it from Java 21.
     SemicolonBeforeImport,
@@ -111,6 +124,8 @@ impl fmt::Display for Expected {
         match self {
             Self::Token(kind) => token(*kind, f),
             Self::Name => f.write_str("a name"),
+            Self::Type => f.write_str("a type"),
+            Self::ElementValue => f.write_str("a value"),
             Self::Import => f.write_str("an import or the end of the file"),
             Self::Other => f.write_str("something else"),
         }
@@ -146,6 +161,11 @@ fn token(kind: SyntaxKind, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 impl fmt::Display for Rule {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::RestrictedTypeName(word) => {
+                return write!(f, "{} cannot be the name of a type", Found(*word));
+            }
+            Self::MemberOfNoClass => "only a class or an interface has member types",
+            Self::ArgumentsOfAnArray => "an array type has no type arguments",
             Self::EscapedCtrlZ => "a Ctrl-Z written as a Unicode escape cannot end a file",
             Self::UnderscoreAsName => "`_` is a keyword, and cannot be a name",
             Self::SemicolonBeforeImport => "a `;` on its own cannot stand before an import",
@@ -191,20 +211,42 @@ mod tests {
                 SyntaxErrorKind::TooDeep,
                 "this code is nested too deeply for Ferrocup to read",
             ),
+            (expected(Expected::Type, None), "expected a type"),
+            (expected(Expected::ElementValue, None), "expected a value"),
+        ] {
+            assert_eq!(kind.to_string(), words);
+        }
+    }
+
+    #[test]
+    fn each_rule_has_words_of_its_own() {
+        for (rule, words) in [
             (
-                SyntaxErrorKind::Invalid(Rule::EscapedCtrlZ),
+                Rule::EscapedCtrlZ,
                 "a Ctrl-Z written as a Unicode escape cannot end a file",
             ),
             (
-                SyntaxErrorKind::Invalid(Rule::UnderscoreAsName),
+                Rule::UnderscoreAsName,
                 "`_` is a keyword, and cannot be a name",
             ),
             (
-                SyntaxErrorKind::Invalid(Rule::SemicolonBeforeImport),
+                Rule::RestrictedTypeName(SyntaxKind::VarKw),
+                "`var` cannot be the name of a type",
+            ),
+            (
+                Rule::MemberOfNoClass,
+                "only a class or an interface has member types",
+            ),
+            (
+                Rule::ArgumentsOfAnArray,
+                "an array type has no type arguments",
+            ),
+            (
+                Rule::SemicolonBeforeImport,
                 "a `;` on its own cannot stand before an import",
             ),
         ] {
-            assert_eq!(kind.to_string(), words);
+            assert_eq!(SyntaxErrorKind::Invalid(rule).to_string(), words);
         }
     }
 

@@ -344,13 +344,25 @@ contextual Underscore '_'
 // 2. The `.` and the `*` at the end of `import a.b.*;` are tokens of the import, and not of the name,
 //    because `*` names nothing. javac's tree has one more `MEMBER_SELECT` there, around both.
 // 3. A `;` that stands alone between declarations is a token of the node around it.
+// 4. A type that names a class is one node with a child for each part between dots, because each part
+//    may have annotations and type arguments of its own. javac's tree nests the parts as it nests a
+//    name, with an `ANNOTATED_TYPE` and a `PARAMETERIZED_TYPE` around what they apply to.
+// 5. An array type holds what it is an array of and a child for each pair of brackets. javac's tree
+//    has an `ARRAY_TYPE` for each pair, the first of them outermost.
+// 6. `void` is a kind of type, though it is none (JLS 14.8): it stands where a type stands, and
+//    javac's parser takes it as a type argument and as a bound. javac's tree has it as a
+//    `PRIMITIVE_TYPE`.
+// 7. The annotations before a type belong to its first part, or to the primitive type itself. javac's
+//    tree has them in an `ANNOTATED_TYPE` around it.
+// 8. `name = value` in an annotation is an `ElementPair`, and no assignment. javac's tree has an
+//    `ASSIGNMENT` whose variable is an `IDENTIFIER`.
 
 /// The whole file (JLS 7.3). It is the root of every tree and of nothing else, and the one node that
 /// holds the end of the file.
 node CompilationUnit = PackageDecl? (ImportDecl | ';')* Eof
 
-/// `package a.b;` (JLS 7.4).
-node PackageDecl = 'package' Name ';'
+/// `package a.b;`, with any annotations before it (JLS 7.4).
+node PackageDecl = Annotation* 'package' Name ';'
 
 /// `import a.b.C;`, `import a.b.*;`, `import static a.b.C.d;`, `import static a.b.C.*;` and
 /// `import module a.b;` (JLS 7.5).
@@ -361,6 +373,82 @@ tokens NamePart = Identifier | '_'
 
 /// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
 node Name = parts:NamePart ('.' parts:NamePart)*
+
+// Types.
+
+/// The words that are primitive types (JLS 4.2).
+tokens PrimitiveTypeKeyword =
+    'boolean' | 'byte' | 'char' | 'double' | 'float' | 'int' | 'long' | 'short'
+
+/// A type (JLS 4.1), or `void` where one stands.
+enum Type = PrimitiveType | VoidType | ClassType | ArrayType
+
+/// `int` (JLS 4.2).
+node PrimitiveType = Annotation* keyword:PrimitiveTypeKeyword
+
+/// `void` (JLS 8.4.5).
+node VoidType = Annotation* 'void'
+
+/// `a.b.C<D>.E`, which names a class, an interface or a type variable (JLS 4.3).
+node ClassType = parts:ClassTypePart ('.' parts:ClassTypePart)*
+
+/// `@A B<C>`, which is all of a type that names a class, or what is between two of its dots.
+node ClassTypePart = Annotation* name:NamePart TypeArguments?
+
+/// `A[][]` (JLS 10.1).
+node ArrayType = element:Type Dimension+
+
+/// `[]`, with any annotations before it (JLS 4.3).
+node Dimension = Annotation* '[' ']'
+
+/// `<A, ? extends B>` (JLS 4.5.1).
+node TypeArguments = '<' (arguments:TypeArgument (',' arguments:TypeArgument)*)? '>'
+
+/// What is between the commas of type arguments (JLS 4.5.1).
+enum TypeArgument = Type | Wildcard
+
+/// `?`, `? extends A` and `? super A` (JLS 4.5.1).
+node Wildcard = Annotation* '?' (bound_kw:BoundKeyword bound:Type)?
+
+/// The words that a bound of a wildcard starts with (JLS 4.5.1).
+tokens BoundKeyword = 'extends' | 'super'
+
+// Annotations.
+
+/// `@A`, `@A(b)` and `@A(b = c)` (JLS 9.7).
+node Annotation = '@' Name AnnotationArguments?
+
+/// `(b)` and `(b = c, d = e)` (JLS 9.7.1). A correct file has either one value or pairs alone, and
+/// neither javac's parser nor Ferrocup's checks it.
+node AnnotationArguments = '(' (arguments:AnnotationArgument (',' arguments:AnnotationArgument)*)? ')'
+
+/// What is between the commas of an annotation's arguments (JLS 9.7.1).
+enum AnnotationArgument = ElementPair | ElementValue
+
+/// `b = c` (JLS 9.7.1).
+node ElementPair = name:NamePart '=' value:ElementValue
+
+/// The value of an element of an annotation (JLS 9.7.1).
+enum ElementValue = Expr | Annotation | ElementArray
+
+/// `{b, c}` as the value of an element of an annotation (JLS 9.7.1).
+node ElementArray = '{' (values:ElementValue (',' values:ElementValue)*)? ','? '}'
+
+// Expressions.
+
+/// An expression (JLS 15.2).
+enum Expr = NameExpr | LiteralExpr
+
+/// `a`, as an expression (JLS 6.5).
+node NameExpr = name:NamePart
+
+/// The tokens that are literals (JLS 3.10).
+tokens Literal =
+    IntLiteral | LongLiteral | FloatLiteral | DoubleLiteral | CharLiteral | StringLiteral
+    | TextBlock | 'true' | 'false' | 'null'
+
+/// `1`, `"a"` and every other literal (JLS 15.8.1).
+node LiteralExpr = literal:Literal
 
 /// Tokens that the parser could not place, and nodes that were finished before the mistake.
 node Error

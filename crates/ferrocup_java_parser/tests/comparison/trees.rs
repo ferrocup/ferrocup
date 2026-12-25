@@ -3,8 +3,11 @@
 //! Each rule is what the javac of the version gave for the hand-written inputs.
 
 use ferrocup_java_lexer::units;
-use ferrocup_java_syntax::ast::{CompilationUnit, ImportDecl, Name, PackageDecl, TypedNode as _};
-use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxTree};
+use ferrocup_java_syntax::ast::{
+    Annotation, AnnotationArgument, AnnotationArguments, CompilationUnit, ElementValue, Expr,
+    ImportDecl, LiteralExpr, Name, PackageDecl, TypedNode as _,
+};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
@@ -102,13 +105,17 @@ impl Writer<'_> {
 
     fn package(&mut self, package: PackageDecl<'_>) {
         let name = package.name().expect("a package without errors has a name");
+        let inside = |writer: &mut Self| {
+            for annotation in package.annotations() {
+                writer.annotation(annotation);
+            }
+            writer.name(name);
+        };
         // JDK 8 has no tree for a package.
         if self.version == JavaVersion::JAVA_8 {
-            self.name(name);
+            inside(self);
         } else {
-            self.tree("PACKAGE", package.syntax().range(), |writer| {
-                writer.name(name);
-            });
+            self.tree("PACKAGE", package.syntax().range(), inside);
         }
     }
 
@@ -124,6 +131,68 @@ impl Writer<'_> {
                 writer.name(name);
             }
         });
+    }
+
+    fn annotation(&mut self, annotation: Annotation<'_>) {
+        let name = annotation
+            .name()
+            .expect("an annotation without errors has a name");
+        self.tree("ANNOTATION", annotation.syntax().range(), |writer| {
+            writer.name(name);
+            let arguments = annotation.annotation_arguments().into_iter();
+            for argument in arguments.flat_map(AnnotationArguments::arguments) {
+                match argument {
+                    AnnotationArgument::ElementValue(value) => writer.element_value(value),
+                    AnnotationArgument::ElementPair(pair) => {
+                        writer.tree("ASSIGNMENT", pair.syntax().range(), |writer| {
+                            writer.identifier(pair.name().expect("a pair has a name"));
+                            writer.element_value(pair.value().expect("a pair has a value"));
+                        });
+                    }
+                }
+            }
+        });
+    }
+
+    fn element_value(&mut self, value: ElementValue<'_>) {
+        match value {
+            ElementValue::Expr(expression) => self.expression(expression),
+            ElementValue::Annotation(annotation) => self.annotation(annotation),
+            ElementValue::ElementArray(array) => {
+                self.tree("NEW_ARRAY", array.syntax().range(), |writer| {
+                    for value in array.values() {
+                        writer.element_value(value);
+                    }
+                });
+            }
+        }
+    }
+
+    fn expression(&mut self, expression: Expr<'_>) {
+        match expression {
+            Expr::NameExpr(name) => self.identifier(name.name().expect("it has a name")),
+            Expr::LiteralExpr(literal) => self.literal(literal),
+        }
+    }
+
+    fn literal(&mut self, literal: LiteralExpr<'_>) {
+        let token = literal.literal().expect("it has a literal");
+        let kind = match token.kind() {
+            SyntaxKind::IntLiteral => "INT_LITERAL",
+            SyntaxKind::LongLiteral => "LONG_LITERAL",
+            SyntaxKind::FloatLiteral => "FLOAT_LITERAL",
+            SyntaxKind::DoubleLiteral => "DOUBLE_LITERAL",
+            SyntaxKind::CharLiteral => "CHAR_LITERAL",
+            SyntaxKind::StringLiteral | SyntaxKind::TextBlock => "STRING_LITERAL",
+            SyntaxKind::True | SyntaxKind::False => "BOOLEAN_LITERAL",
+            SyntaxKind::Null => "NULL_LITERAL",
+            kind => panic!("{kind:?} is no literal"),
+        };
+        self.tree(kind, token.range(), |_| {});
+    }
+
+    fn identifier(&mut self, name: SyntaxToken<'_>) {
+        self.tree("IDENTIFIER", name.range(), |_| {});
     }
 
     /// Writes `a.b.c` as `a.b` inside it and `a` inside that.

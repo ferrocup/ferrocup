@@ -42,10 +42,10 @@ impl<'t> CompilationUnit<'t> {
     }
 }
 
-/// `package a.b;` (JLS 7.4).
+/// `package a.b;`, with any annotations before it (JLS 7.4).
 ///
 /// ```text
-/// PackageDecl = 'package' Name ';'
+/// PackageDecl = Annotation* 'package' Name ';'
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PackageDecl<'t>(SyntaxNode<'t>);
@@ -65,6 +65,11 @@ impl<'t> TypedNode<'t> for PackageDecl<'t> {
 }
 
 impl<'t> PackageDecl<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
     /// The [`Name`] of the role `name`.
     pub fn name(self) -> Option<Name<'t>> {
         ast::nodes(self.0, None, &[]).next()
@@ -163,6 +168,453 @@ impl<'t> Name<'t> {
     }
 }
 
+/// `int` (JLS 4.2).
+///
+/// ```text
+/// PrimitiveType = Annotation* keyword:PrimitiveTypeKeyword
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PrimitiveType<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for PrimitiveType<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::PrimitiveType
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> PrimitiveType<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The token of the role `keyword`: `boolean`, `byte`, `char`, `double`, `float`, `int`, `long`, `short`.
+    pub fn keyword(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::PRIMITIVE_TYPE_KEYWORD, None, &[]).next()
+    }
+}
+
+/// `void` (JLS 8.4.5).
+///
+/// ```text
+/// VoidType = Annotation* 'void'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VoidType<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for VoidType<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::VoidType
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> VoidType<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `a.b.C<D>.E`, which names a class, an interface or a type variable (JLS 4.3).
+///
+/// ```text
+/// ClassType = parts:ClassTypePart ('.' parts:ClassTypePart)*
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ClassType<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ClassType<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ClassType
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ClassType<'t> {
+    /// Each [`ClassTypePart`] of the role `parts`.
+    pub fn parts(self) -> TypedNodes<'t, ClassTypePart<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `@A B<C>`, which is all of a type that names a class, or what is between two of its dots.
+///
+/// ```text
+/// ClassTypePart = Annotation* name:NamePart TypeArguments?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ClassTypePart<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ClassTypePart<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ClassTypePart
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ClassTypePart<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`TypeArguments`] of the role `type_arguments`.
+    pub fn type_arguments(self) -> Option<TypeArguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `A[][]` (JLS 10.1).
+///
+/// ```text
+/// ArrayType = element:Type Dimension+
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ArrayType<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ArrayType<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ArrayType
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ArrayType<'t> {
+    /// The [`Type`] of the role `element`.
+    pub fn element(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// Each [`Dimension`] of the role `dimensions`.
+    pub fn dimensions(self) -> TypedNodes<'t, Dimension<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `[]`, with any annotations before it (JLS 4.3).
+///
+/// ```text
+/// Dimension = Annotation* '[' ']'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Dimension<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Dimension<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Dimension
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Dimension<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `<A, ? extends B>` (JLS 4.5.1).
+///
+/// ```text
+/// TypeArguments = '<' (arguments:TypeArgument (',' arguments:TypeArgument)*)? '>'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TypeArguments<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for TypeArguments<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::TypeArguments
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> TypeArguments<'t> {
+    /// Each [`TypeArgument`] of the role `arguments`.
+    pub fn arguments(self) -> TypedNodes<'t, TypeArgument<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `?`, `? extends A` and `? super A` (JLS 4.5.1).
+///
+/// ```text
+/// Wildcard = Annotation* '?' (bound_kw:BoundKeyword bound:Type)?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Wildcard<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Wildcard<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Wildcard
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Wildcard<'t> {
+    /// Each [`Annotation`] of the role `annotations`.
+    pub fn annotations(self) -> TypedNodes<'t, Annotation<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+
+    /// The token of the role `bound_kw`: `extends`, `super`.
+    pub fn bound_kw(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::BOUND_KEYWORD, None, &[]).next()
+    }
+
+    /// The [`Type`] of the role `bound`.
+    pub fn bound(self) -> Option<Type<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `@A`, `@A(b)` and `@A(b = c)` (JLS 9.7).
+///
+/// ```text
+/// Annotation = '@' Name AnnotationArguments?
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Annotation<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for Annotation<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Annotation
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> Annotation<'t> {
+    /// The [`Name`] of the role `name`.
+    pub fn name(self) -> Option<Name<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+
+    /// The [`AnnotationArguments`] of the role `annotation_arguments`.
+    pub fn annotation_arguments(self) -> Option<AnnotationArguments<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `(b)` and `(b = c, d = e)` (JLS 9.7.1). A correct file has either one value or pairs alone, and
+/// neither javac's parser nor Ferrocup's checks it.
+///
+/// ```text
+/// AnnotationArguments = '(' (arguments:AnnotationArgument (',' arguments:AnnotationArgument)*)? ')'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct AnnotationArguments<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for AnnotationArguments<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::AnnotationArguments
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> AnnotationArguments<'t> {
+    /// Each [`AnnotationArgument`] of the role `arguments`.
+    pub fn arguments(self) -> TypedNodes<'t, AnnotationArgument<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `b = c` (JLS 9.7.1).
+///
+/// ```text
+/// ElementPair = name:NamePart '=' value:ElementValue
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ElementPair<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ElementPair<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ElementPair
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ElementPair<'t> {
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+
+    /// The [`ElementValue`] of the role `value`.
+    pub fn value(self) -> Option<ElementValue<'t>> {
+        ast::nodes(self.0, None, &[]).next()
+    }
+}
+
+/// `{b, c}` as the value of an element of an annotation (JLS 9.7.1).
+///
+/// ```text
+/// ElementArray = '{' (values:ElementValue (',' values:ElementValue)*)? ','? '}'
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ElementArray<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for ElementArray<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ElementArray
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> ElementArray<'t> {
+    /// Each [`ElementValue`] of the role `values`.
+    pub fn values(self) -> TypedNodes<'t, ElementValue<'t>> {
+        ast::nodes(self.0, None, &[])
+    }
+}
+
+/// `a`, as an expression (JLS 6.5).
+///
+/// ```text
+/// NameExpr = name:NamePart
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NameExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for NameExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::NameExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> NameExpr<'t> {
+    /// The token of the role `name`: [`Identifier`](SyntaxKind::Identifier), `_`.
+    pub fn name(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::NAME_PART, None, &[]).next()
+    }
+}
+
+/// `1`, `"a"` and every other literal (JLS 15.8.1).
+///
+/// ```text
+/// LiteralExpr = literal:Literal
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LiteralExpr<'t>(SyntaxNode<'t>);
+
+impl<'t> TypedNode<'t> for LiteralExpr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::LiteralExpr
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Self::can_cast(node.kind()).then_some(Self(node))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        self.0
+    }
+}
+
+impl<'t> LiteralExpr<'t> {
+    /// The token of the role `literal`: [`IntLiteral`](SyntaxKind::IntLiteral), [`LongLiteral`](SyntaxKind::LongLiteral), [`FloatLiteral`](SyntaxKind::FloatLiteral), [`DoubleLiteral`](SyntaxKind::DoubleLiteral), [`CharLiteral`](SyntaxKind::CharLiteral), [`StringLiteral`](SyntaxKind::StringLiteral), [`TextBlock`](SyntaxKind::TextBlock), `true`, `false`, `null`.
+    pub fn literal(self) -> Option<SyntaxToken<'t>> {
+        ast::tokens(self.0, token_sets::LITERAL, None, &[]).next()
+    }
+}
+
 /// Tokens that the parser could not place, and nodes that were finished before the mistake.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Error<'t>(SyntaxNode<'t>);
@@ -178,5 +630,183 @@ impl<'t> TypedNode<'t> for Error<'t> {
 
     fn syntax(self) -> SyntaxNode<'t> {
         self.0
+    }
+}
+
+/// A type (JLS 4.1), or `void` where one stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Type<'t> {
+    /// [`PrimitiveType`]
+    PrimitiveType(PrimitiveType<'t>),
+    /// [`VoidType`]
+    VoidType(VoidType<'t>),
+    /// [`ClassType`]
+    ClassType(ClassType<'t>),
+    /// [`ArrayType`]
+    ArrayType(ArrayType<'t>),
+}
+
+impl<'t> TypedNode<'t> for Type<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::PrimitiveType
+                | SyntaxKind::VoidType
+                | SyntaxKind::ClassType
+                | SyntaxKind::ArrayType
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        PrimitiveType::cast(node)
+            .map(Self::PrimitiveType)
+            .or_else(|| VoidType::cast(node).map(Self::VoidType))
+            .or_else(|| ClassType::cast(node).map(Self::ClassType))
+            .or_else(|| ArrayType::cast(node).map(Self::ArrayType))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::PrimitiveType(view) => view.syntax(),
+            Self::VoidType(view) => view.syntax(),
+            Self::ClassType(view) => view.syntax(),
+            Self::ArrayType(view) => view.syntax(),
+        }
+    }
+}
+
+/// What is between the commas of type arguments (JLS 4.5.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TypeArgument<'t> {
+    /// [`Type`]
+    Type(Type<'t>),
+    /// [`Wildcard`]
+    Wildcard(Wildcard<'t>),
+}
+
+impl<'t> TypedNode<'t> for TypeArgument<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::PrimitiveType
+                | SyntaxKind::VoidType
+                | SyntaxKind::ClassType
+                | SyntaxKind::ArrayType
+                | SyntaxKind::Wildcard
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Type::cast(node)
+            .map(Self::Type)
+            .or_else(|| Wildcard::cast(node).map(Self::Wildcard))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Type(view) => view.syntax(),
+            Self::Wildcard(view) => view.syntax(),
+        }
+    }
+}
+
+/// What is between the commas of an annotation's arguments (JLS 9.7.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AnnotationArgument<'t> {
+    /// [`ElementPair`]
+    ElementPair(ElementPair<'t>),
+    /// [`ElementValue`]
+    ElementValue(ElementValue<'t>),
+}
+
+impl<'t> TypedNode<'t> for AnnotationArgument<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::ElementPair
+                | SyntaxKind::NameExpr
+                | SyntaxKind::LiteralExpr
+                | SyntaxKind::Annotation
+                | SyntaxKind::ElementArray
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        ElementPair::cast(node)
+            .map(Self::ElementPair)
+            .or_else(|| ElementValue::cast(node).map(Self::ElementValue))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::ElementPair(view) => view.syntax(),
+            Self::ElementValue(view) => view.syntax(),
+        }
+    }
+}
+
+/// The value of an element of an annotation (JLS 9.7.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ElementValue<'t> {
+    /// [`Expr`]
+    Expr(Expr<'t>),
+    /// [`Annotation`]
+    Annotation(Annotation<'t>),
+    /// [`ElementArray`]
+    ElementArray(ElementArray<'t>),
+}
+
+impl<'t> TypedNode<'t> for ElementValue<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::NameExpr
+                | SyntaxKind::LiteralExpr
+                | SyntaxKind::Annotation
+                | SyntaxKind::ElementArray
+        )
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        Expr::cast(node)
+            .map(Self::Expr)
+            .or_else(|| Annotation::cast(node).map(Self::Annotation))
+            .or_else(|| ElementArray::cast(node).map(Self::ElementArray))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::Expr(view) => view.syntax(),
+            Self::Annotation(view) => view.syntax(),
+            Self::ElementArray(view) => view.syntax(),
+        }
+    }
+}
+
+/// An expression (JLS 15.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Expr<'t> {
+    /// [`NameExpr`]
+    NameExpr(NameExpr<'t>),
+    /// [`LiteralExpr`]
+    LiteralExpr(LiteralExpr<'t>),
+}
+
+impl<'t> TypedNode<'t> for Expr<'t> {
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(kind, SyntaxKind::NameExpr | SyntaxKind::LiteralExpr)
+    }
+
+    fn cast(node: SyntaxNode<'t>) -> Option<Self> {
+        NameExpr::cast(node)
+            .map(Self::NameExpr)
+            .or_else(|| LiteralExpr::cast(node).map(Self::LiteralExpr))
+    }
+
+    fn syntax(self) -> SyntaxNode<'t> {
+        match self {
+            Self::NameExpr(view) => view.syntax(),
+            Self::LiteralExpr(view) => view.syntax(),
+        }
     }
 }

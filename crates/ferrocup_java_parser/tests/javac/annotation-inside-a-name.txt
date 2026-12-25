@@ -1,0 +1,84 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error annotation-inside-a-name.java
+E 3 3 3 compiler.err.expected
+E 0 8 6 compiler.err.expected3
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 DOT
+T 3 4 MONKEYS_AT
+T 4 5 IDENTIFIER
+T 6 7 IDENTIFIER
+T 8 15 PACKAGE
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error annotation-inside-a-name.java
+E 3 3 3 compiler.err.expected
+E 0 8 6 compiler.err.expected3
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 DOT
+T 3 4 MONKEYS_AT
+T 4 5 IDENTIFIER
+T 6 7 IDENTIFIER
+T 8 15 PACKAGE
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error annotation-inside-a-name.java
+E 3 3 3 compiler.err.expected
+E 0 8 6 compiler.err.expected4
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 DOT
+T 3 4 MONKEYS_AT
+T 4 5 IDENTIFIER
+T 6 7 IDENTIFIER
+T 8 15 PACKAGE
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error annotation-inside-a-name.java
+E 3 3 3 compiler.err.expected
+E 0 8 6 compiler.err.expected4
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 DOT
+T 3 4 MONKEYS_AT
+T 4 5 IDENTIFIER
+T 6 7 IDENTIFIER
+T 8 15 PACKAGE
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error annotation-inside-a-name.java
+E 3 3 3 compiler.err.expected
+E 0 8 6 compiler.err.class.method.or.field.expected
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 DOT
+T 3 4 MONKEYS_AT
+T 4 5 IDENTIFIER
+T 6 7 IDENTIFIER
+T 8 15 PACKAGE
+T 16 17 IDENTIFIER
+T 17 18 SEMI
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error annotation-inside-a-name.java
+E 3 3 3 compiler.err.expected
+E 0 8 6 compiler.err.class.method.or.field.expected
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 DOT
+T 3 4 MONKEYS_AT
+T 4 5 IDENTIFIER
+T 6 7 IDENTIFIER
+T 8 15 PACKAGE
+T 16 17 IDENTIFIER
+T 17 18 SEMI

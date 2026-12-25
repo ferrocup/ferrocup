@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use expect_test::{Expect, expect};
 use ferrocup_java_parser::{Construct, Parsed, SyntaxErrorKind, parse};
-use ferrocup_java_syntax::check;
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, check};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
 
@@ -45,6 +45,40 @@ fn reports(texts: &[&str], expected: &Expect) {
     let mut all = String::new();
     for text in texts {
         writeln!(all, "{text}\n{}", errors(text, JavaVersion::NEWEST)).unwrap();
+    }
+    expected.assert_eq(&all);
+}
+
+/// The shape of what is in a tree: each node as its kind and what it holds, and each token as its
+/// text, after its kind when that is of a word that is a keyword only in some places.
+fn shape(element: SyntaxElement<'_>) -> String {
+    match element {
+        SyntaxElement::Token(token) if token.kind().is_contextual_keyword() => {
+            format!("{:?}:{}", token.kind(), token.text())
+        }
+        SyntaxElement::Token(token) => token.text().to_owned(),
+        SyntaxElement::Node(node) => {
+            let inside: Vec<_> = node
+                .children_with_tokens()
+                .filter(|child| !child.kind().is_skipped() && child.kind() != SyntaxKind::Eof)
+                .map(shape)
+                .collect();
+            format!("{:?}({})", node.kind(), inside.join(" "))
+        }
+    }
+}
+
+/// Compares the shapes of what some texts hold and their errors, at the newest version.
+fn has_shapes(texts: &[&str], expected: &Expect) {
+    let mut all = String::new();
+    for text in texts {
+        writeln!(all, "{text}").unwrap();
+        for node in parsed(text, JavaVersion::NEWEST).tree.root().children() {
+            writeln!(all, "  {}", shape(SyntaxElement::Node(node))).unwrap();
+        }
+        for error in errors(text, JavaVersion::NEWEST).lines() {
+            writeln!(all, "  {error}").unwrap();
+        }
     }
     expected.assert_eq(&all);
 }
@@ -516,7 +550,14 @@ fn a_semicolon_before_an_import() {
 
 #[test]
 fn an_underscore_is_a_name_at_java_8_alone() {
-    for text in ["import _.a;", "import a._;", "package _;"] {
+    for text in [
+        "import _.a;",
+        "import a._;",
+        "package _;",
+        "@_ package a;",
+        "@A(_) package a;",
+        "@A(_ = 1) package a;",
+    ] {
         is_refused_from(text, JavaVersion::JAVA_9);
     }
     reads(
@@ -563,4 +604,170 @@ fn a_ctrl_z_at_the_end_of_a_file() {
         12..18: a Ctrl-Z written as a Unicode escape cannot end a file
     "#]]
     .assert_eq(&errors(&text, JavaVersion::NEWEST));
+}
+
+#[test]
+fn annotations_before_a_package() {
+    has_shapes(
+        &[
+            "@A package a;",
+            "@A @b . C() @D package a; import b.C;",
+            "@A(b) package a;",
+            "@A(b = \"c\", d = 'e', f = @G) package a;",
+            "@A({1, 2L, true,}) @A({}) @A({,}) package a;",
+            "@A({@B, {null, 1.0f}}) package a;",
+            // javac's parser takes any mix, and refuses this later.
+            "@A(b, c = 1.0, d) package a;",
+            "@var @record package a;",
+        ],
+        &expect![[r#"
+            @A package a;
+              PackageDecl(Annotation(@ Name(A)) package Name(a) ;)
+            @A @b . C() @D package a; import b.C;
+              PackageDecl(Annotation(@ Name(A)) Annotation(@ Name(b . C) AnnotationArguments(( ))) Annotation(@ Name(D)) package Name(a) ;)
+              ImportDecl(import Name(b . C) ;)
+            @A(b) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( NameExpr(b) ))) package Name(a) ;)
+            @A(b = "c", d = 'e', f = @G) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( ElementPair(b = LiteralExpr("c")) , ElementPair(d = LiteralExpr('e')) , ElementPair(f = Annotation(@ Name(G))) ))) package Name(a) ;)
+            @A({1, 2L, true,}) @A({}) @A({,}) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( ElementArray({ LiteralExpr(1) , LiteralExpr(2L) , LiteralExpr(true) , }) ))) Annotation(@ Name(A) AnnotationArguments(( ElementArray({ }) ))) Annotation(@ Name(A) AnnotationArguments(( ElementArray({ , }) ))) package Name(a) ;)
+            @A({@B, {null, 1.0f}}) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( ElementArray({ Annotation(@ Name(B)) , ElementArray({ LiteralExpr(null) , LiteralExpr(1.0f) }) }) ))) package Name(a) ;)
+            @A(b, c = 1.0, d) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( NameExpr(b) , ElementPair(c = LiteralExpr(1.0)) , NameExpr(d) ))) package Name(a) ;)
+            @var @record package a;
+              PackageDecl(Annotation(@ Name(var)) Annotation(@ Name(record)) package Name(a) ;)
+        "#]],
+    );
+}
+
+#[test]
+fn an_annotation_that_lacks_something() {
+    has_shapes(
+        &[
+            "@ package a;",
+            "@1 package a;",
+            "@A. package a;",
+            "@A( package a;",
+            "@A(b package a;",
+            "@A(,) package a;",
+            "@A(b,) package a;",
+            "@A({b,,}) package a;",
+            "@A({b c}) package a;",
+            "@A({b) package a;",
+            "@A(b = ) package a;",
+            "@A(= b) package a;",
+            "@A(b = c = d) package a;",
+            "@A(@B = c) package a;",
+            "@A(b;",
+            "@A(;) package a;",
+            "@A(b ;) package a;",
+            "@A({b ;}) package a;",
+            "@A(]) package a;",
+            "@A(b }) package a;",
+            "@A(@B(};]) @C) package a;",
+        ],
+        &expect![[r#"
+            @ package a;
+              Error(@ package a)
+              0..1: expected an import or the end of the file, found `@`
+            @1 package a;
+              Error(@ 1 package a)
+              0..1: expected an import or the end of the file, found `@`
+            @A. package a;
+              Error(@ A . package a)
+              0..1: expected an import or the end of the file, found `@`
+            @A( package a;
+              Error(@ A ( package a)
+              0..1: expected an import or the end of the file, found `@`
+            @A(b package a;
+              Error(@ A ( b package a)
+              0..1: expected an import or the end of the file, found `@`
+            @A(,) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( , ))) package Name(a) ;)
+              3..3: expected a value
+              4..4: expected a value
+            @A(b,) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( NameExpr(b) , ))) package Name(a) ;)
+              5..5: expected a value
+            @A({b,,}) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( ElementArray({ NameExpr(b) , , }) ))) package Name(a) ;)
+              6..6: expected a value
+            @A({b c}) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( ElementArray({ NameExpr(b) NameExpr(c) }) ))) package Name(a) ;)
+              5..5: expected `,`
+            @A({b) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( ElementArray({ NameExpr(b)) ))) package Name(a) ;)
+              5..5: expected `}`
+            @A(b = ) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( ElementPair(b =) ))) package Name(a) ;)
+              6..6: expected a value
+            @A(= b) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( Error(= b) ))) package Name(a) ;)
+              3..4: expected a value, found `=`
+            @A(b = c = d) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( ElementPair(b = NameExpr(c)) Error(= d) ))) package Name(a) ;)
+              9..10: expected `)`, found `=`
+            @A(@B = c) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( Annotation(@ Name(B)) Error(= c) ))) package Name(a) ;)
+              6..7: expected `)`, found `=`
+            @A(b;
+              Error(@ A ( b)
+              0..1: expected an import or the end of the file, found `@`
+            @A(;) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( Error(;) ))) package Name(a) ;)
+              3..4: expected `)`, found `;`
+            @A(b ;) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( NameExpr(b) Error(;) ))) package Name(a) ;)
+              5..6: expected `)`, found `;`
+            @A({b ;}) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( ElementArray({ NameExpr(b) Error(;) }) ))) package Name(a) ;)
+              6..7: expected `}`, found `;`
+            @A(]) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( Error(]) ))) package Name(a) ;)
+              3..4: expected `)`, found `]`
+            @A(b }) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( NameExpr(b) Error(}) ))) package Name(a) ;)
+              5..6: expected `)`, found `}`
+            @A(@B(};]) @C) package a;
+              PackageDecl(Annotation(@ Name(A) AnnotationArguments(( Annotation(@ Name(B) AnnotationArguments(( Error(} ; ]) ))) Annotation(@ Name(C)) ))) package Name(a) ;)
+              6..7: expected `)`, found `}`
+              10..10: expected `,`
+        "#]],
+    );
+}
+
+#[test]
+fn an_annotation_that_is_not_before_a_package() {
+    has_shapes(
+        &[
+            "@A import b.C;",
+            "@A; package a;",
+            "import a.B; @A package a;",
+            "@A public package a;",
+            "@A<B> package a;",
+        ],
+        &expect![[r#"
+            @A import b.C;
+              Error(@ A)
+              ImportDecl(import Name(b . C) ;)
+              0..1: expected an import or the end of the file, found `@`
+            @A; package a;
+              Error(@ A)
+              Error(package a)
+              0..1: expected an import or the end of the file, found `@`
+              4..11: expected an import or the end of the file, found `package`
+            import a.B; @A package a;
+              ImportDecl(import Name(a . B) ;)
+              Error(@ A package a)
+              12..13: expected an import or the end of the file, found `@`
+            @A public package a;
+              Error(@ A public package a)
+              0..1: expected an import or the end of the file, found `@`
+            @A<B> package a;
+              Error(@ A < B > package a)
+              0..1: expected an import or the end of the file, found `@`
+        "#]],
+    );
 }

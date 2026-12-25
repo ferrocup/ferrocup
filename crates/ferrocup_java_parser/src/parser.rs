@@ -113,6 +113,26 @@ impl Parser {
         self.tokens.is(ahead, kind)
     }
 
+    /// Whether the next token has one of some kinds. A contextual keyword is an `Identifier` here.
+    pub(crate) fn at_set(&self, set: TokenSet) -> bool {
+        set.contains(self.tokens.kind(0))
+    }
+
+    /// How many tokens were read.
+    pub(crate) fn position(&self) -> usize {
+        self.tokens.position()
+    }
+
+    /// The contextual keyword that the next token spells, if it spells one.
+    pub(crate) fn keyword(&self) -> Option<SyntaxKind> {
+        self.tokens.keyword(0)
+    }
+
+    /// Which token closes the bracket that a token is, if one does. 0 is the next one.
+    pub(crate) fn closer(&self, ahead: usize) -> Option<usize> {
+        self.tokens.closer(ahead)
+    }
+
     /// Where the next token is.
     pub(crate) fn range(&self) -> TextRange {
         self.tokens.range()
@@ -127,6 +147,15 @@ impl Parser {
         }
         self.read(kind);
         self.recovering = false;
+    }
+
+    /// Reads the next token as the kind that the lexer gave it, in the ordinary way. The end of the file
+    /// is not read.
+    pub(crate) fn bump_any(&mut self) {
+        let kind = self.tokens.kind(0);
+        if kind != SyntaxKind::Eof {
+            self.bump(kind);
+        }
     }
 
     /// Reads the next token if it has a kind.
@@ -167,10 +196,6 @@ impl Parser {
     }
 
     /// Opens a node around one that was just finished. It starts where that one starts.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no construct that is read is put around another")
-    )]
     pub(crate) fn wrap(&mut self, inner: Finished) -> Marker {
         let (first, position) = (inner.first, inner.position);
         self.start_with(Some(inner), first, position)
@@ -228,7 +253,7 @@ impl Parser {
     }
 
     /// Opens an error node around what a function reads, which is at least one token.
-    fn error_node(&mut self, contents: impl FnOnce(&mut Self)) {
+    pub(crate) fn error_node(&mut self, contents: impl FnOnce(&mut Self)) {
         let event = self.open_node(0);
         contents(self);
         self.close(Some(event), SyntaxKind::Error);
@@ -332,6 +357,20 @@ impl Parser {
                 for _ in 0..parser.tokens.group() {
                     parser.read(parser.tokens.kind(0));
                 }
+            }
+        });
+    }
+
+    /// Puts the tokens before a place into an error node, and reports the first. Does nothing when the
+    /// parser is there, or past it.
+    pub(crate) fn skip_to(&mut self, position: usize, expected: Expected) {
+        if self.position() >= position || self.at(SyntaxKind::Eof) {
+            return;
+        }
+        self.unexpected(expected);
+        self.error_node(|parser| {
+            while parser.position() < position {
+                parser.read(parser.tokens.kind(0));
             }
         });
     }
@@ -442,4 +481,4 @@ impl Progress {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

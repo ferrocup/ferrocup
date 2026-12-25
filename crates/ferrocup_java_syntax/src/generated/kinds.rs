@@ -411,7 +411,7 @@ pub enum SyntaxKind {
     /// holds the end of the file.
     CompilationUnit,
 
-    /// `package a.b;` (JLS 7.4).
+    /// `package a.b;`, with any annotations before it (JLS 7.4).
     PackageDecl,
 
     /// `import a.b.C;`, `import a.b.*;`, `import static a.b.C.d;`, `import static a.b.C.*;` and
@@ -420,6 +420,49 @@ pub enum SyntaxKind {
 
     /// `a.b.c`, where syntax allows nothing but a name (JLS 6.5).
     Name,
+
+    /// `int` (JLS 4.2).
+    PrimitiveType,
+
+    /// `void` (JLS 8.4.5).
+    VoidType,
+
+    /// `a.b.C<D>.E`, which names a class, an interface or a type variable (JLS 4.3).
+    ClassType,
+
+    /// `@A B<C>`, which is all of a type that names a class, or what is between two of its dots.
+    ClassTypePart,
+
+    /// `A[][]` (JLS 10.1).
+    ArrayType,
+
+    /// `[]`, with any annotations before it (JLS 4.3).
+    Dimension,
+
+    /// `<A, ? extends B>` (JLS 4.5.1).
+    TypeArguments,
+
+    /// `?`, `? extends A` and `? super A` (JLS 4.5.1).
+    Wildcard,
+
+    /// `@A`, `@A(b)` and `@A(b = c)` (JLS 9.7).
+    Annotation,
+
+    /// `(b)` and `(b = c, d = e)` (JLS 9.7.1). A correct file has either one value or pairs alone, and
+    /// neither javac's parser nor Ferrocup's checks it.
+    AnnotationArguments,
+
+    /// `b = c` (JLS 9.7.1).
+    ElementPair,
+
+    /// `{b, c}` as the value of an element of an annotation (JLS 9.7.1).
+    ElementArray,
+
+    /// `a`, as an expression (JLS 6.5).
+    NameExpr,
+
+    /// `1`, `"a"` and every other literal (JLS 15.8.1).
+    LiteralExpr,
 
     /// Tokens that the parser could not place, and nodes that were finished before the mistake.
     Error,
@@ -565,6 +608,20 @@ impl SyntaxKind {
         Self::PackageDecl,
         Self::ImportDecl,
         Self::Name,
+        Self::PrimitiveType,
+        Self::VoidType,
+        Self::ClassType,
+        Self::ClassTypePart,
+        Self::ArrayType,
+        Self::Dimension,
+        Self::TypeArguments,
+        Self::Wildcard,
+        Self::Annotation,
+        Self::AnnotationArguments,
+        Self::ElementPair,
+        Self::ElementArray,
+        Self::NameExpr,
+        Self::LiteralExpr,
         Self::Error,
     ];
 
@@ -867,7 +924,10 @@ impl SyntaxKind {
                 child,
                 Self::PackageDecl | Self::ImportDecl | Self::Semi | Self::Eof
             ),
-            Self::PackageDecl => matches!(child, Self::PackageKw | Self::Name | Self::Semi),
+            Self::PackageDecl => matches!(
+                child,
+                Self::Annotation | Self::PackageKw | Self::Name | Self::Semi
+            ),
             Self::ImportDecl => matches!(
                 child,
                 Self::ImportKw
@@ -879,6 +939,101 @@ impl SyntaxKind {
                     | Self::Semi
             ),
             Self::Name => matches!(child, Self::Identifier | Self::Underscore | Self::Dot),
+            Self::PrimitiveType => matches!(
+                child,
+                Self::Annotation
+                    | Self::BooleanKw
+                    | Self::ByteKw
+                    | Self::CharKw
+                    | Self::DoubleKw
+                    | Self::FloatKw
+                    | Self::IntKw
+                    | Self::LongKw
+                    | Self::ShortKw
+            ),
+            Self::VoidType => matches!(child, Self::Annotation | Self::VoidKw),
+            Self::ClassType => matches!(child, Self::ClassTypePart | Self::Dot),
+            Self::ClassTypePart => matches!(
+                child,
+                Self::Annotation | Self::Identifier | Self::Underscore | Self::TypeArguments
+            ),
+            Self::ArrayType => matches!(
+                child,
+                Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Dimension
+            ),
+            Self::Dimension => matches!(child, Self::Annotation | Self::LBracket | Self::RBracket),
+            Self::TypeArguments => matches!(
+                child,
+                Self::Lt
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+                    | Self::Wildcard
+                    | Self::Comma
+                    | Self::Gt
+            ),
+            Self::Wildcard => matches!(
+                child,
+                Self::Annotation
+                    | Self::Question
+                    | Self::ExtendsKw
+                    | Self::SuperKw
+                    | Self::PrimitiveType
+                    | Self::VoidType
+                    | Self::ClassType
+                    | Self::ArrayType
+            ),
+            Self::Annotation => matches!(child, Self::At | Self::Name | Self::AnnotationArguments),
+            Self::AnnotationArguments => matches!(
+                child,
+                Self::LParen
+                    | Self::ElementPair
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::Annotation
+                    | Self::ElementArray
+                    | Self::Comma
+                    | Self::RParen
+            ),
+            Self::ElementPair => matches!(
+                child,
+                Self::Identifier
+                    | Self::Underscore
+                    | Self::Eq
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::Annotation
+                    | Self::ElementArray
+            ),
+            Self::ElementArray => matches!(
+                child,
+                Self::LBrace
+                    | Self::NameExpr
+                    | Self::LiteralExpr
+                    | Self::Annotation
+                    | Self::ElementArray
+                    | Self::Comma
+                    | Self::RBrace
+            ),
+            Self::NameExpr => matches!(child, Self::Identifier | Self::Underscore),
+            Self::LiteralExpr => matches!(
+                child,
+                Self::IntLiteral
+                    | Self::LongLiteral
+                    | Self::FloatLiteral
+                    | Self::DoubleLiteral
+                    | Self::CharLiteral
+                    | Self::StringLiteral
+                    | Self::TextBlock
+                    | Self::True
+                    | Self::False
+                    | Self::Null
+            ),
             Self::Error => true,
             _ => false,
         }
@@ -893,4 +1048,34 @@ pub mod token_sets {
     /// A word of a name. A `_` that is no name (JLS 3.9) stands here where a file is wrong.
     pub const NAME_PART: TokenSet =
         TokenSet::new(&[SyntaxKind::Identifier, SyntaxKind::Underscore]);
+
+    /// The words that are primitive types (JLS 4.2).
+    pub const PRIMITIVE_TYPE_KEYWORD: TokenSet = TokenSet::new(&[
+        SyntaxKind::BooleanKw,
+        SyntaxKind::ByteKw,
+        SyntaxKind::CharKw,
+        SyntaxKind::DoubleKw,
+        SyntaxKind::FloatKw,
+        SyntaxKind::IntKw,
+        SyntaxKind::LongKw,
+        SyntaxKind::ShortKw,
+    ]);
+
+    /// The words that a bound of a wildcard starts with (JLS 4.5.1).
+    pub const BOUND_KEYWORD: TokenSet =
+        TokenSet::new(&[SyntaxKind::ExtendsKw, SyntaxKind::SuperKw]);
+
+    /// The tokens that are literals (JLS 3.10).
+    pub const LITERAL: TokenSet = TokenSet::new(&[
+        SyntaxKind::IntLiteral,
+        SyntaxKind::LongLiteral,
+        SyntaxKind::FloatLiteral,
+        SyntaxKind::DoubleLiteral,
+        SyntaxKind::CharLiteral,
+        SyntaxKind::StringLiteral,
+        SyntaxKind::TextBlock,
+        SyntaxKind::True,
+        SyntaxKind::False,
+        SyntaxKind::Null,
+    ]);
 }

@@ -1,0 +1,95 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok underscore-in-an-annotation.java
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 UNDERSCORE
+T 5 6 EQ
+T 7 8 UNDERSCORE
+T 8 9 RPAREN
+T 10 17 PACKAGE
+T 18 19 IDENTIFIER
+T 19 20 SEMI
+N 0 0 20 COMPILATION_UNIT
+N 1 0 9 ANNOTATION
+N 2 1 2 IDENTIFIER
+N 2 3 8 ASSIGNMENT
+N 3 3 4 IDENTIFIER
+N 3 7 8 IDENTIFIER
+N 1 18 19 IDENTIFIER
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error underscore-in-an-annotation.java
+E 3 3 3 compiler.err.underscore.as.identifier
+E 7 7 7 compiler.err.underscore.as.identifier
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 UNDERSCORE
+T 5 6 EQ
+T 7 8 UNDERSCORE
+T 8 9 RPAREN
+T 10 17 PACKAGE
+T 18 19 IDENTIFIER
+T 19 20 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error underscore-in-an-annotation.java
+E 3 3 3 compiler.err.underscore.as.identifier
+E 7 7 7 compiler.err.underscore.as.identifier
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 UNDERSCORE
+T 5 6 EQ
+T 7 8 UNDERSCORE
+T 8 9 RPAREN
+T 10 17 PACKAGE
+T 18 19 IDENTIFIER
+T 19 20 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error underscore-in-an-annotation.java
+E 3 3 3 compiler.err.underscore.as.identifier
+E 7 7 7 compiler.err.underscore.as.identifier
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 UNDERSCORE
+T 5 6 EQ
+T 7 8 UNDERSCORE
+T 8 9 RPAREN
+T 10 17 PACKAGE
+T 18 19 IDENTIFIER
+T 19 20 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error underscore-in-an-annotation.java
+E 3 3 3 compiler.err.use.of.underscore.not.allowed.non.variable
+E 7 7 7 compiler.err.use.of.underscore.not.allowed.non.variable
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 UNDERSCORE
+T 5 6 EQ
+T 7 8 UNDERSCORE
+T 8 9 RPAREN
+T 10 17 PACKAGE
+T 18 19 IDENTIFIER
+T 19 20 SEMI
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error underscore-in-an-annotation.java
+E 3 3 3 compiler.err.use.of.underscore.not.allowed.non.variable
+E 7 7 7 compiler.err.use.of.underscore.not.allowed.non.variable
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 UNDERSCORE
+T 5 6 EQ
+T 7 8 UNDERSCORE
+T 8 9 RPAREN
+T 10 17 PACKAGE
+T 18 19 IDENTIFIER
+T 19 20 SEMI

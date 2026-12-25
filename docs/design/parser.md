@@ -286,6 +286,17 @@ an import is another: the javac of each version from 8 to 20 accepts `import a.B
 that of each version from 21 to 27 refuses it, as section 7.3 does. One after the last import is
 accepted at every version. A run of them gets one error, at the first.
 
+The same words cannot stand as a type, from the same versions, as sections 3.8 and 3.9 have it. The
+javac of each version from 8 to 27 refuses `var` as the type of a field from Java 10, `yield` from
+14, `record` from 16, and `sealed` and `permits` from 17, alone or with brackets, and as a type
+argument or a bound. It accepts one with type arguments of its own, as in `yield<A>`, one in a
+longer name, as in `yield.A` and `a.yield`, and one before brackets that have an annotation.
+
+Two texts that no production of the specification has are read by javac's parser and refused by
+javac later: type arguments after an array type, as in `A[]<B>`, and a name after a primitive type
+or an array type, as in `int.A`. Ferrocup reports each as an error of its own, `ArgumentsOfAnArray`
+and `MemberOfNoClass`. _(Proposed; not yet approved by the maintainer.)_
+
 The parser does not look at the file's name. A module declaration (section 7.7) is read in any file,
 as javac's parser reads it. An ordinary compilation unit, a modular one and a compact source file
 (section 7.3) are told apart by what the file holds.

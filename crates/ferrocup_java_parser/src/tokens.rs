@@ -88,6 +88,17 @@ impl Tokens {
         self.look(ahead).kind
     }
 
+    /// The contextual keyword that a token spells, if it spells one.
+    pub(crate) fn keyword(&self, ahead: usize) -> Option<SyntaxKind> {
+        self.look(ahead).keyword
+    }
+
+    /// Which token closes the bracket that a token is, if one does.
+    pub(crate) fn closer(&self, ahead: usize) -> Option<usize> {
+        let tokens = self.look(ahead).to_closer?;
+        Some(ahead + usize::try_from(tokens).ok()?)
+    }
+
     /// Whether a token has a kind, or spells the contextual keyword of that kind.
     pub(crate) fn is(&self, ahead: usize, kind: SyntaxKind) -> bool {
         let token = self.look(ahead);
@@ -102,10 +113,7 @@ impl Tokens {
     /// How many tokens the next one is, with all that it opens: 1, or a bracket's whole group when
     /// something closes it.
     pub(crate) fn group(&self) -> usize {
-        self.look(0)
-            .to_closer
-            .and_then(|tokens| usize::try_from(tokens).ok())
-            .map_or(1, |tokens| tokens + 1)
+        self.closer(0).map_or(1, |closer| closer + 1)
     }
 
     /// Goes past the next token.

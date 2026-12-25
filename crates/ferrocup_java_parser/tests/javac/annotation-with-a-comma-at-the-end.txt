@@ -1,0 +1,78 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error annotation-with-a-comma-at-the-end.java
+E 5 5 5 compiler.err.illegal.start.of.expr
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 IDENTIFIER
+T 4 5 COMMA
+T 5 6 RPAREN
+T 7 14 PACKAGE
+T 15 16 IDENTIFIER
+T 16 17 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error annotation-with-a-comma-at-the-end.java
+E 5 5 5 compiler.err.illegal.start.of.expr
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 IDENTIFIER
+T 4 5 COMMA
+T 5 6 RPAREN
+T 7 14 PACKAGE
+T 15 16 IDENTIFIER
+T 16 17 SEMI
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error annotation-with-a-comma-at-the-end.java
+E 5 5 5 compiler.err.illegal.start.of.expr
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 IDENTIFIER
+T 4 5 COMMA
+T 5 6 RPAREN
+T 7 14 PACKAGE
+T 15 16 IDENTIFIER
+T 16 17 SEMI
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error annotation-with-a-comma-at-the-end.java
+E 5 5 5 compiler.err.illegal.start.of.expr
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 IDENTIFIER
+T 4 5 COMMA
+T 5 6 RPAREN
+T 7 14 PACKAGE
+T 15 16 IDENTIFIER
+T 16 17 SEMI
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error annotation-with-a-comma-at-the-end.java
+E 5 5 5 compiler.err.illegal.start.of.expr
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 IDENTIFIER
+T 4 5 COMMA
+T 5 6 RPAREN
+T 7 14 PACKAGE
+T 15 16 IDENTIFIER
+T 16 17 SEMI
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error annotation-with-a-comma-at-the-end.java
+E 5 5 5 compiler.err.illegal.start.of.expr
+T 0 1 MONKEYS_AT
+T 1 2 IDENTIFIER
+T 2 3 LPAREN
+T 3 4 IDENTIFIER
+T 4 5 COMMA
+T 5 6 RPAREN
+T 7 14 PACKAGE
+T 15 16 IDENTIFIER
+T 16 17 SEMI

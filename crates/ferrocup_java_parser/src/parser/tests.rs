@@ -15,8 +15,16 @@ use super::*;
 
 /// Runs a grammar on a text, inside a compilation unit, and gives the tree and the errors.
 fn run(text: &str, grammar: impl FnOnce(&mut Parser)) -> (SyntaxTree, Vec<SyntaxError>) {
+    run_at(JavaVersion::NEWEST, text, grammar)
+}
+
+/// The same, at a version.
+pub(crate) fn run_at(
+    version: JavaVersion,
+    text: &str,
+    grammar: impl FnOnce(&mut Parser),
+) -> (SyntaxTree, Vec<SyntaxError>) {
     let text = Arc::new(SourceText::from_string(text.to_owned()).unwrap());
-    let version = JavaVersion::NEWEST;
     let lexed = lex(&text, version);
     let mut parser = Parser::new(&text, &lexed, version);
     let root = parser.start();

@@ -1,0 +1,201 @@
+//! Types, their arguments and their dimensions (JLS 4 and 10.1).
+
+use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
+use ferrocup_java_version::JavaVersion;
+
+use super::annotations::{annotations, annotations_end, at_annotation};
+use super::{Items, list, name_part};
+use crate::errors::{Expected, Rule};
+use crate::parser::{Finished, Parser};
+
+/// What a type starts with, but for its annotations.
+const TYPE_START: TokenSet = token_sets::PRIMITIVE_TYPE_KEYWORD
+    .with(SyntaxKind::VoidKw)
+    .with(SyntaxKind::Identifier);
+
+/// Whether a type may start at the next token. An annotation may be one of a type.
+pub(crate) fn at_type(parser: &Parser) -> bool {
+    parser.at_set(TYPE_START) || at_annotation(parser, 0)
+}
+
+/// A type (JLS 4.1) with its annotations and dimensions, or `void`. Reads nothing when none starts
+/// here.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no construct that is read holds a type")
+)]
+pub(crate) fn type_(parser: &mut Parser) -> Option<Finished> {
+    if !at_type(parser) {
+        return None;
+    }
+    let node = parser.start();
+    annotations(parser);
+    let element = if parser.at_set(token_sets::PRIMITIVE_TYPE_KEYWORD) {
+        parser.bump_any();
+        node.finish(parser, SyntaxKind::PrimitiveType)?
+    } else if parser.eat(SyntaxKind::VoidKw) {
+        // An array of `void` is no type, and javac's parser has none either.
+        return node.finish(parser, SyntaxKind::VoidType);
+    } else {
+        no_restricted_name(parser);
+        class_type_part(parser);
+        let first = node.finish(parser, SyntaxKind::ClassTypePart)?;
+        class_type(parser, first)?
+    };
+    let whole = if at_dimension(parser) {
+        let node = parser.wrap(element);
+        dimensions(parser);
+        let array = node.finish(parser, SyntaxKind::ArrayType)?;
+        arguments_of_an_array(parser);
+        array
+    } else {
+        element
+    };
+    member_of_no_class(parser);
+    Some(whole)
+}
+
+/// The rest of a type that names a class (JLS 4.3), after its first part.
+fn class_type(parser: &mut Parser, first: Finished) -> Option<Finished> {
+    let node = parser.wrap(first);
+    while parser.eat(SyntaxKind::Dot) {
+        let part = parser.start();
+        annotations(parser);
+        class_type_part(parser);
+        part.finish(parser, SyntaxKind::ClassTypePart);
+    }
+    node.finish(parser, SyntaxKind::ClassType)
+}
+
+/// The name and the arguments of a part of a type, after its annotations.
+fn class_type_part(parser: &mut Parser) {
+    if !parser.at(SyntaxKind::Identifier) {
+        parser.missing(Expected::Type);
+        return;
+    }
+    name_part(parser);
+    if parser.at(SyntaxKind::Lt) {
+        type_arguments(parser);
+    }
+}
+
+/// Some words cannot name a type from the version on that gave each a meaning (JLS 3.9). javac's
+/// parser refuses one that stands alone as a type, or with brackets. It accepts one with type
+/// arguments, one that is a part of a longer name, and one before brackets with an annotation.
+fn no_restricted_name(parser: &mut Parser) {
+    let is_accepted = parser.nth_at(1, SyntaxKind::Lt)
+        || parser.nth_at(1, SyntaxKind::Dot)
+        || (at_annotation(parser, 1)
+            && parser.nth_at(annotations_end(parser, 1), SyntaxKind::LBracket));
+    if is_accepted {
+        return;
+    }
+    if let Some(word) = restricted_type_name(parser) {
+        parser.invalid(parser.range(), Rule::RestrictedTypeName(word));
+    }
+}
+
+/// The word that the next token spells, when the file's version does not have it as the name of a
+/// type.
+fn restricted_type_name(parser: &Parser) -> Option<SyntaxKind> {
+    let word = parser.keyword()?;
+    let first = match word {
+        SyntaxKind::VarKw => JavaVersion::JAVA_10,
+        SyntaxKind::YieldKw => JavaVersion::JAVA_14,
+        SyntaxKind::RecordKw => JavaVersion::JAVA_16,
+        SyntaxKind::SealedKw | SyntaxKind::PermitsKw => JavaVersion::JAVA_17,
+        _ => return None,
+    };
+    (parser.version() >= first).then_some(word)
+}
+
+/// `.B` after a primitive type or an array type, which have no member types. No production has it
+/// (JLS 4.3), and javac's parser accepts it.
+fn member_of_no_class(parser: &mut Parser) {
+    let is_part = parser.at(SyntaxKind::Dot)
+        && (parser.nth_at(1, SyntaxKind::Identifier) || at_annotation(parser, 1));
+    if !is_part {
+        return;
+    }
+    parser.invalid(parser.range(), Rule::MemberOfNoClass);
+    parser.error_node(|parser| {
+        while parser.eat(SyntaxKind::Dot) {
+            annotations(parser);
+            class_type_part(parser);
+        }
+        dimensions(parser);
+    });
+}
+
+/// `<B>` after an array type, as in `A[]<B>`. No production has it (JLS 10.1), and javac's parser
+/// accepts it after an array of a class without arguments.
+fn arguments_of_an_array(parser: &mut Parser) {
+    if !parser.at(SyntaxKind::Lt) {
+        return;
+    }
+    parser.invalid(parser.range(), Rule::ArgumentsOfAnArray);
+    parser.error_node(|parser| {
+        type_arguments(parser);
+        dimensions(parser);
+    });
+}
+
+/// Whether a pair of brackets is next, with any annotations before it.
+fn at_dimension(parser: &Parser) -> bool {
+    parser.nth_at(annotations_end(parser, 0), SyntaxKind::LBracket)
+}
+
+/// Pairs of brackets (JLS 4.3), as children of the node that is open.
+fn dimensions(parser: &mut Parser) {
+    let mut progress = Parser::progress();
+    while at_dimension(parser) && progress.goes_on(parser) {
+        let node = parser.start();
+        annotations(parser);
+        parser.bump(SyntaxKind::LBracket);
+        parser.expect(SyntaxKind::RBracket);
+        node.finish(parser, SyntaxKind::Dimension);
+    }
+}
+
+/// `<A, B>` (JLS 4.5.1). A `<` is next.
+fn type_arguments(parser: &mut Parser) {
+    let node = parser.start();
+    parser.bump(SyntaxKind::Lt);
+    if parser.at(SyntaxKind::Gt) {
+        parser.missing(Expected::Type);
+    }
+    list(
+        parser,
+        SyntaxKind::Gt,
+        &Items {
+            starts: |parser| at_type(parser) || parser.at(SyntaxKind::Question),
+            item: type_argument,
+            expected: Expected::Type,
+            may_end_in_comma: false,
+        },
+    );
+    parser.expect(SyntaxKind::Gt);
+    node.finish(parser, SyntaxKind::TypeArguments);
+}
+
+/// A type or a wildcard (JLS 4.5.1). javac's parser takes any type here, a primitive one and `void`
+/// included.
+fn type_argument(parser: &mut Parser) {
+    if !parser.nth_at(annotations_end(parser, 0), SyntaxKind::Question) {
+        type_(parser);
+        return;
+    }
+    let node = parser.start();
+    annotations(parser);
+    parser.bump(SyntaxKind::Question);
+    if parser.at_set(token_sets::BOUND_KEYWORD) {
+        parser.bump_any();
+        if type_(parser).is_none() {
+            parser.missing(Expected::Type);
+        }
+    }
+    node.finish(parser, SyntaxKind::Wildcard);
+}
+
+#[cfg(test)]
+mod tests;

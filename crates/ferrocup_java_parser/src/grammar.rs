@@ -1,12 +1,17 @@
 //! The grammar: a function for each construct, which reads it and says what node it is.
 //! `java.grammar` in `ferrocup_java_syntax` says what each node holds.
 
+mod annotations;
+mod expressions;
+mod types;
+
 use ferrocup_java_syntax::{SyntaxKind, TokenSet};
 use ferrocup_java_version::JavaVersion;
 
 use crate::Construct;
 use crate::errors::{Expected, Rule};
 use crate::parser::Parser;
+use annotations::{annotations, annotations_end};
 
 /// What can start an item of a file.
 const ITEM_START: TokenSet = TokenSet::new(&[SyntaxKind::ImportKw, SyntaxKind::Semi]);
@@ -14,7 +19,7 @@ const ITEM_START: TokenSet = TokenSet::new(&[SyntaxKind::ImportKw, SyntaxKind::S
 /// A whole file (JLS 7.3).
 pub(crate) fn compilation_unit(parser: &mut Parser) {
     let node = parser.start();
-    if parser.at(SyntaxKind::PackageKw) {
+    if parser.nth_at(annotations_end(parser, 0), SyntaxKind::PackageKw) {
         package_declaration(parser);
     }
     let mut progress = Parser::progress();
@@ -44,9 +49,10 @@ fn semicolons(parser: &mut Parser) {
     }
 }
 
-/// `package a.b;` (JLS 7.4).
+/// `package a.b;`, with any annotations before it (JLS 7.4).
 fn package_declaration(parser: &mut Parser) {
     let node = parser.start();
+    annotations(parser);
     parser.bump(SyntaxKind::PackageKw);
     if !name(parser) {
         parser.missing(Expected::Name);
@@ -119,5 +125,72 @@ fn name_part(parser: &mut Parser) {
         parser.bump(SyntaxKind::Underscore);
     } else {
         parser.bump(SyntaxKind::Identifier);
+    }
+}
+
+/// The items of a list with commas between them.
+struct Items {
+    /// Whether one starts at the next token.
+    starts: fn(&Parser) -> bool,
+    /// Reads one, which is at least one token.
+    item: fn(&mut Parser),
+    /// What an error calls one.
+    expected: Expected,
+    /// Whether a comma may come after the last one.
+    may_end_in_comma: bool,
+}
+
+/// What a list never passes over: what comes after it is waiting for it.
+const LIST_END: TokenSet = TokenSet::new(&[
+    SyntaxKind::Semi,
+    SyntaxKind::RParen,
+    SyntaxKind::RBracket,
+    SyntaxKind::RBrace,
+]);
+
+/// Items with commas between them in brackets, the first of which is next. There may be no item.
+///
+/// It ends at the bracket that the table of closers has, whatever is before that, because the grammar
+/// looks past brackets through that table.
+fn bracketed(parser: &mut Parser, closer: SyntaxKind, items: &Items) {
+    let end = parser.closer(0).map(|tokens| parser.position() + tokens);
+    parser.bump_any();
+    if items.may_end_in_comma && parser.at(SyntaxKind::Comma) && parser.nth_at(1, closer) {
+        parser.bump(SyntaxKind::Comma);
+    }
+    list(parser, closer, items);
+    if let Some(end) = end {
+        parser.skip_to(end, Expected::Token(closer));
+    }
+    parser.expect(closer);
+}
+
+/// Items with commas between them, up to a closing token, which is left to be read. There may be
+/// none.
+fn list(parser: &mut Parser, closer: SyntaxKind, items: &Items) {
+    let end = LIST_END.with(closer);
+    let mut progress = Parser::progress();
+    while !parser.at(closer) && progress.goes_on(parser) {
+        if (items.starts)(parser) {
+            (items.item)(parser);
+        } else if parser.at(SyntaxKind::Comma) {
+            parser.missing(items.expected);
+        } else {
+            parser.skip_until(end.with(SyntaxKind::Comma), items.expected);
+        }
+        if parser.at(closer) {
+            break;
+        }
+        if !parser.at(SyntaxKind::Comma) && (items.starts)(parser) {
+            parser.missing(Expected::Token(SyntaxKind::Comma));
+            continue;
+        }
+        parser.skip_until(end.with(SyntaxKind::Comma), Expected::Token(closer));
+        if !parser.eat(SyntaxKind::Comma) {
+            break;
+        }
+        if parser.at(closer) && !items.may_end_in_comma {
+            parser.missing(items.expected);
+        }
     }
 }
