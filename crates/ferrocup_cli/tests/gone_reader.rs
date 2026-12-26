@@ -3,21 +3,35 @@
 //! It is the only test in this file, so that no other test starts a program while the pipe is open.
 //! On some systems that program could be given the reading end, and the reader would not be gone.
 #![expect(
+    clippy::unwrap_used,
+    clippy::disallowed_methods,
     clippy::needless_raw_string_hashes,
-    reason = "expect-test writes every snapshot with hashes"
+    reason = "a test makes the file that `ferr` reads, and expect-test writes every snapshot with hashes"
 )]
 
-use std::io;
+use std::path::Path;
 use std::process::{Command, Stdio};
+use std::{fs, io};
 
 use expect_test::expect;
+use ferrocup_config::FERROCUP_VERSION;
 
 #[test]
 fn a_reader_that_has_already_gone_is_reported() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gone-reader");
+    fs::create_dir_all(folder.join(".git")).unwrap();
+    let settings = format!("ferrocup-version = \"{FERROCUP_VERSION}\"\njava-version = 21\n");
+    fs::write(folder.join("ferrocup.toml"), settings).unwrap();
+    check(&folder, &["--help"], 2);
+    check(&folder, &["config", "A.java"], 3);
+}
+
+fn check(folder: &Path, arguments: &[&str], exit: i32) {
     let (reader, writer) = io::pipe().unwrap();
     drop(reader);
     let output = Command::new(env!("CARGO_BIN_EXE_ferr"))
-        .arg("--help")
+        .args(arguments)
+        .current_dir(folder)
         // So that a color that should not be there is seen on every machine.
         .env_remove("NO_COLOR")
         .stdin(Stdio::null())
@@ -25,7 +39,7 @@ fn a_reader_that_has_already_gone_is_reported() {
         .stderr(Stdio::piped())
         .output()
         .unwrap();
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(exit), "{arguments:?}");
     expect![[r#"
         error: Ferrocup could not write its output to standard output
           = note: the program reading it stopped before the end

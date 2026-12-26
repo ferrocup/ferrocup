@@ -812,25 +812,6 @@ fn mistakes_in_the_arguments() {
 }
 
 #[test]
-fn an_answer_that_cannot_be_written() {
-    let project = Project::new("");
-    let (reader, writer) = std::io::pipe().unwrap();
-    drop(reader);
-    let output = Command::new(env!("CARGO_BIN_EXE_ferr"))
-        .args(["config", "A.java"])
-        .current_dir(&project.folder)
-        .stdout(writer)
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(3));
-    expect![[r#"
-        error: Ferrocup could not write its output to standard output
-          = note: the program reading it stopped before the end
-    "#]]
-    .assert_eq(&String::from_utf8(output.stderr).unwrap());
-}
-
-#[test]
 fn nothing_is_changed() {
     let project = Project::new("");
     project.file("A.java", "class A{}");
