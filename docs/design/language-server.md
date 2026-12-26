@@ -425,11 +425,11 @@ file, the line and column, the message and its help. A file that is left out get
 names what leaves it out: the line of a `.gitignore` file, the entry of `exclude`, or `include`.
 Nothing is marked on the file's text, and no notice pops up.
 
-Proposed; not yet approved by the maintainer: a file that is left as it is is logged as an error, a
-`.gitignore` file that is a link and so is not read as a warning, and a file that is left out as
-information. An editor's log can then be filtered by them. `ferr fmt` says nothing of a file on
-standard input that is left out, because an editor may show what it says. The log is only read by a
-person who looks for the reason, so the server says it there.
+A file that is left as it is is logged as an error, a `.gitignore` file that is a link and so is not
+read as a warning, and a file that is left out as information. An editor's log can then be filtered
+by them. `ferr fmt` says nothing of a file on standard input that is left out, because an editor may
+show what it says. The log is only read by a person who looks for the reason, so the server says it
+there.
 
 **Why not a notice that pops up:** the request does not say whether a person asked for it or a save
 did. With format on save, a file that is half typed would raise a notice at every save.
@@ -464,8 +464,7 @@ not exist before milestone 7.
 - **By whom.** A worker looks for the problems, as "Staying responsive" says of everything that
   parses. When the text changes before it is done, its result is dropped, so a person who types
   quickly sees the problems of the text they stop at. When Ferrocup itself fails on the text, an
-  empty list is sent, because what is shown is for a text that is gone. Proposed; not yet approved
-  by the maintainer.
+  empty list is sent, because what is shown is for a text that is gone.
 - **Clearing.** When the file closes, an empty list is sent.
 - **After `shutdown`** none is sent.
 
@@ -497,17 +496,16 @@ Three kinds of thread, and no async runtime:
   `0`, or no option, gives the number the system says it can run at once. A value that is not a
   whole number is a mistake, as it is on the command line: the server answers `initialize` with
   `InvalidParams` and a message that names the option, and waits for another `initialize`. That
-  holds for null too, so an extension leaves the option out when it has no number. _(What the server
-  does after the mistake, and with null, is proposed; not yet approved by the maintainer.)_ The
-  server starts them itself, with `std::thread`. They are not the threads that `ferrocup_workspace`
-  uses to walk many files: a server's work arrives one request at a time, and is answered in
-  whatever order it finishes.
+  holds for null too, so an extension leaves the option out when it has no number. The server starts
+  them itself, with `std::thread`. They are not the threads that `ferrocup_workspace` uses to walk
+  many files: a server's work arrives one request at a time, and is answered in whatever order it
+  finishes.
 
-**When a worker is started.** Proposed; not yet approved by the maintainer. A worker is started when
-a piece of work comes in and every worker there is has one already, until there are as many as the
-number says. So a session that formats nothing starts none, and a large number costs nothing until
-that much work comes in at once. When the system starts no more threads, the workers there are do
-all the work. When it starts not even the first, the request is answered with `RequestFailed`.
+**When a worker is started.** A worker is started when a piece of work comes in and every worker
+there is has one already, until there are as many as the number says. So a session that formats
+nothing starts none, and a large number costs nothing until that much work comes in at once. When
+the system starts no more threads, the workers there are do all the work. When it starts not even
+the first, the request is answered with `RequestFailed`.
 
 Applying a change to a document is done on the loop, in order, because every later message depends
 on it. Everything that parses, formats or reads the disk is done by a worker.
@@ -549,8 +547,7 @@ reading thread does end the server with 101.
 The log has each failure in the words that `ferr` itself uses for one, with the document it was
 about. Only the last line differs: it asks for a report "with this message", because a person typed
 no command. A backtrace, which `ferr` adds when `RUST_BACKTRACE` asks for one, is not in it. It is
-reported even when nobody waits for the result any more, because it is a bug all the same. Proposed;
-not yet approved by the maintainer.
+reported even when nobody waits for the result any more, because it is a bug all the same.
 
 **How the server gets the report of a worker's panic.** The design document for the command-line
 frame has the frame's own panic hook put the place and the message of each panic into a list that
@@ -576,7 +573,7 @@ protocol when it happened.
 - **Standard error** carries what cannot go through the protocol: anything before `initialize` is
   answered, the reason a stream broke, and a crash of the server itself. A failure of a worker that
   the editor can no longer be told of, because it came after `exit` or because the editor is gone,
-  goes there too. Proposed; not yet approved by the maintainer.
+  goes there too.
 
 `ferrocup_lsp` writes none of this to the process's streams itself. Its one entry point takes the
 streams, a place to send diagnostics and a way to take the report of a panic, which "Staying
@@ -609,10 +606,10 @@ interrupted. It ends with the process.
 
 - **`shutdown`** is answered with null, and after it only `exit` is acted on. A request that came
   before it is still answered.
-- **A message about a document after `shutdown`.** Proposed; not yet approved by the maintainer. No
-  editor should send one, and it is dropped. But the text of a document may be another one by then,
-  so from there on every request to format that is still in progress is answered with
-  `ContentModified`, and never with edits. The same holds after a message that cannot be read.
+- **A message about a document after `shutdown`.** No editor should send one, and it is dropped. But
+  the text of a document may be another one by then, so from there on every request to format that
+  is still in progress is answered with `ContentModified`, and never with edits. The same holds
+  after a message that cannot be read.
 - **`exit`** sets the flag of all work in progress, waits for the work that has started, writes
   nothing more, and returns.
 - **The input ends without `exit`.** No new message can come, so the work already asked for is
@@ -637,7 +634,7 @@ commonly pass it. The VS Code extension does not. `ferr lsp --help` prints help,
 3 when the help could not be written. Any other argument is a mistake, with code 2, and so is a
 second `--stdio`, as an option given twice is for every command.
 
-What the help says is proposed; not yet approved by the maintainer:
+The help says:
 
 ```text
 Runs the language server on standard input and standard output. An editor starts it.

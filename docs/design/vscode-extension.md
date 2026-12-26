@@ -335,8 +335,6 @@ the version is read again when a document opens.
   for a range change only the line endings inside it, as `ferr fmt` does for a range, and VS Code
   has no document with two line endings. So the extension does step 2 for a range and not step 3:
   the selection is formatted, and the file keeps the line ending it had.
-- _(When the server starts, and how long it has to end, is proposed; not yet approved by the
-  maintainer.)_
 - **The edits are changed in the client library's hook** on the answer to a formatting request. VS
   Code applies an edit unchanged when its new text already has the document's line ending: the test
   in a real VS Code saves the bytes of `ferr fmt` for every pair of line endings.
@@ -369,8 +367,7 @@ the version is read again when a document opens.
   for each Restart Server. The client library has a rule with the same numbers, which is not used:
   it starts the new server on the same client, and a late failure of the old connection is then
   taken for a failure of the new one. In a test, a server that ended right after its answer was now
-  and then left stopped for that reason. _(That the extension counts is proposed; not yet approved
-  by the maintainer.)_
+  and then left stopped for that reason.
 - **Every start goes through the extension's own start path,** a start after a stop included, with a
   client of its own. The library never starts the program by itself. So whatever the extension does
   before a start is done before every start. The design document for the check of a download needs
@@ -380,8 +377,7 @@ the version is read again when a document opens.
   server that ends before it has answered counts as the second, also when it stopped before and was
   started again. In rare cases that is said of a server that ended right after its answer: the
   client library hands on the end first and drops the answer. The notice has the button Restart
-  Server for that. _(What counts as the second, and the button, are proposed; not yet approved by
-  the maintainer.)_
+  Server for that.
 - **The exit code is written to the log,** with what the product document says it means.
 - **When the window closes or the extension is turned off,** the client is stopped, which is to send
   the shutdown and the exit, so the server ends with code 0. The test in a real VS Code confirms the
@@ -395,7 +391,6 @@ the version is read again when a document opens.
 | Ferrocup: Show Log       | `ferrocup.showLog`       | Opens the output channel                                                                               |
 
 A person who restarts the server is told again of what is still wrong, though it was shown before.
-_(Proposed; not yet approved by the maintainer.)_
 
 Restart Server is the way back after the extension stopped trying, and after a developer builds a
 new `ferr` at the same path. An identifier is permanent once a person binds a key to it. Until the
