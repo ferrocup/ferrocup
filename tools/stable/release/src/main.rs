@@ -7,8 +7,12 @@
 //!   release gives it, with what it prints for `ferr licenses`, and prints the hash of each file as an
 //!   output of a job.
 //! - `pack <version> <seconds> <builds> <folder>` makes the archives from the folder of the builds, each
-//!   file with the time given, and prints their hashes as `sha256sum` does. The variable `HASHES` holds
+//!   file with the time given, and prints their hashes as `sha256sum` does. The variable `BUILDS` holds
 //!   the outputs of the jobs that built, as JSON.
+//! - `release <version> <made> <folder>` copies the files of a release from the folder with everything
+//!   that the jobs made, writes `SHA256SUMS` beside them, and prints its hash as an output of a job. The
+//!   variable `SUMS` holds what `sha256sum` printed for the archives and the signatures, and `BUILDS` is
+//!   as above.
 //!
 //! The tool signs nothing, holds no secret, uses no network and publishes nothing. Its design document is
 //! `docs/design/release.md`.
@@ -25,6 +29,7 @@ mod changelog;
 mod files;
 mod pack;
 mod ready;
+mod release;
 #[cfg(test)]
 mod testing;
 mod version;
@@ -38,7 +43,8 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <version> <answers>
        ferrocup_tool_release build <target> <folder>
-       ferrocup_tool_release pack <version> <seconds> <builds> <folder>";
+       ferrocup_tool_release pack <version> <seconds> <builds> <folder>
+       ferrocup_tool_release release <version> <made> <folder>";
 
 /// Whether a run may publish what it makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,10 +112,14 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
             let seconds = seconds
                 .parse()
                 .map_err(|_| "the time is not a number of seconds".to_owned())?;
-            let hashes = env::var("HASHES").map_err(|_| "HASHES is not set".to_owned())?;
-            files::check_builds(Path::new(builds), &hashes)?;
+            files::check_builds(Path::new(builds), &variable("BUILDS")?)?;
             let (builds, folder) = (Path::new(builds), Path::new(folder));
             Ok(pack::pack(version, seconds, &root()?, builds, folder)?)
+        }
+        ["release", version, made, folder] => {
+            let (builds, sums) = (variable("BUILDS")?, variable("SUMS")?);
+            let (made, folder) = (Path::new(made), Path::new(folder));
+            Ok(release::release(version, &builds, &sums, made, folder)?)
         }
         _ => Err(Failure::Usage),
     }
@@ -135,9 +145,12 @@ fn root() -> Result<PathBuf, String> {
         })
 }
 
+fn variable(name: &str) -> Result<String, String> {
+    env::var(name).map_err(|_| format!("{name} is not set"))
+}
+
 /// The run that the tool is part of, from the variables that GitHub sets.
 fn this_run() -> Result<ready::Run, String> {
-    let variable = |name: &str| env::var(name).map_err(|_| format!("{name} is not set"));
     let number = |name: &str| {
         variable(name)?
             .parse()

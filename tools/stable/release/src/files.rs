@@ -1,6 +1,6 @@
 //! The files of a release: their names and their hashes.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -34,7 +34,6 @@ pub(crate) fn binary(target: &str) -> String {
 }
 
 /// The name of the signature of the binary for `target`.
-#[cfg(test)]
 pub(crate) fn signature(target: &str) -> String {
     format!("ferr-{target}.sig")
 }
@@ -65,19 +64,28 @@ pub(crate) fn of_builds() -> impl Iterator<Item = (String, String)> {
     })
 }
 
-/// Asks that `folder` holds exactly the files that the jobs of the Build stage handed on, each with the
-/// hash that its own job gave. `hashes` is the outputs of those jobs, as a JSON object.
-pub(crate) fn check_builds(folder: &Path, hashes: &str) -> Result<(), String> {
-    let hashes: serde_json::Value = serde_json::from_str(hashes)
+/// The hash of each file that the jobs of the Build stage handed on, by the name of the file. `outputs`
+/// is the outputs of those jobs, as a JSON object.
+pub(crate) fn hashes_of_builds(outputs: &str) -> Result<BTreeMap<String, String>, String> {
+    let outputs: serde_json::Value = serde_json::from_str(outputs)
         .map_err(|error| format!("the hashes of the builds: {error}"))?;
-    let mut expected = BTreeSet::new();
-    for (output, name) in of_builds() {
-        let hash = hashes.get(&output).and_then(serde_json::Value::as_str);
-        let hash = hash.ok_or_else(|| format!("no job gave the hash {output}"))?;
-        if sha256(&read(&folder.join(&name))?) != hash {
+    of_builds()
+        .map(|(output, name)| {
+            let hash = outputs.get(&output).and_then(serde_json::Value::as_str);
+            let hash = hash.ok_or_else(|| format!("no job gave the hash {output}"))?;
+            Ok((name, hash.to_owned()))
+        })
+        .collect()
+}
+
+/// Asks that `folder` holds exactly the files that the jobs of the Build stage handed on, each with the
+/// hash that its own job gave.
+pub(crate) fn check_builds(folder: &Path, outputs: &str) -> Result<(), String> {
+    let hashes = hashes_of_builds(outputs)?;
+    for (name, hash) in &hashes {
+        if sha256(&read(&folder.join(name))?) != *hash {
             return Err(format!("{name} is not the file that its job made"));
         }
-        expected.insert(name);
     }
     let failed = |error| format!("cannot read {}: {error}", folder.display());
     for entry in fs::read_dir(folder).map_err(failed)? {
@@ -86,7 +94,7 @@ pub(crate) fn check_builds(folder: &Path, hashes: &str) -> Result<(), String> {
             .file_name()
             .to_string_lossy()
             .into_owned();
-        if !expected.contains(&name) {
+        if !hashes.contains_key(&name) {
             return Err(format!("{name} is not a file that a build hands on"));
         }
     }

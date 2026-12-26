@@ -213,6 +213,9 @@ Proposed; not yet approved by the maintainer, on how Ready checks these:
   checks again.
 - **A real run needs a job for every stage in the table above.** A workflow that lacks one can be
   tried in a dry run, and can't make a release.
+- **Until the extension's package is made, Verify reads the two keys from the extension's source**
+  at the same commit, and the list of files that a release must have is without the package. Each
+  runner checks all eight signatures.
 - **An answer of GitHub's that is missing, not whole or of another form is a problem,** and never
   read as a yes.
 

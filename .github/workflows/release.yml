@@ -232,7 +232,7 @@ jobs:
       - name: Pack
         id: pack
         env:
-          HASHES: ${{ toJSON(needs.build.outputs) }}
+          BUILDS: ${{ toJSON(needs.build.outputs) }}
         run: |
           # Every file in an archive gets the time of the commit.
           seconds="$(git show --no-patch --format=%ct HEAD)"
@@ -398,5 +398,94 @@ jobs:
         with:
           name: signatures
           path: signatures/
+          if-no-files-found: error
+          retention-days: 7
+
+  # A person on any platform gets a build that the extension would take.
+  verify:
+    name: Verify (${{ matrix.runner }})
+    needs: [build, sign, sign-dry-run]
+    # One of the two is always skipped, and a job that needs a skipped one is skipped too unless it says
+    # when it runs.
+    if: >-
+      ${{ !cancelled() && (needs.sign.result == 'success' || needs.sign-dry-run.result == 'success')
+      }}
+    strategy:
+      matrix:
+        runner:
+          - macos-26
+          - macos-26-intel
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+          - windows-2025
+          - windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.12.1
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{build-*,signatures}"
+          path: made/
+          merge-multiple: true
+      - name: Verify
+        env:
+          BUILDS: ${{ toJSON(needs.build.outputs) }}
+          SIGNATURES: ${{ needs.sign.outputs.sums || needs.sign-dry-run.outputs.sums }}
+        run: |
+          # A release is checked with the keys of the extension, and a dry run with its own.
+          key=()
+          if [ "$KIND" = dry-run ]; then key=(made/dry-run-key.pem); fi
+          node editors/vscode/scripts/verify.ts "$VERSION" made "${key[@]}"
+
+  release-files:
+    name: Verify (checksums)
+    needs: [build, pack, sign, sign-dry-run, verify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      # The hash of SHA256SUMS, which has the hash of every other file.
+      sha256: ${{ steps.release.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain is the one rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{build-*,archives,signatures}"
+          path: made/
+          merge-multiple: true
+      - name: List the checksums
+        id: release
+        shell: bash
+        env:
+          BUILDS: ${{ toJSON(needs.build.outputs) }}
+          SUMS: |
+            ${{ needs.pack.outputs.sums }}
+            ${{ needs.sign.outputs.sums || needs.sign-dry-run.outputs.sums }}
+        run: |
+          cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
+            --package ferrocup_tool_release -- release "$VERSION" made release |
+            tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
           if-no-files-found: error
           retention-days: 7
