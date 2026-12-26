@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::sync::Barrier;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::SystemTime;
 
@@ -268,4 +269,34 @@ fn two_paths_to_one_file_are_not_written_at_once() {
         };
         check_holds(&path, first);
     }
+}
+
+/// The two texts differ in length, because a write takes two steps then: the bytes, and the length.
+#[test]
+fn a_read_through_another_path_never_gives_a_part_of_a_write() {
+    let temp = Temp::new();
+    temp.link("B.java", "A.java");
+    let (one, two) = ("one\n".repeat(4_000), "two\n".repeat(8_000));
+    let path = temp.file("A.java", &one);
+    let link = temp.path("B.java");
+    let workspace = temp.workspace();
+    let is_done = AtomicBool::new(false);
+    thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while !is_done.load(Ordering::Relaxed) {
+                    let read = workspace.read(&link).unwrap();
+                    assert!(read.as_str() == one || read.as_str() == two);
+                }
+            });
+        }
+        let (read_one, read_two) = (source(&one), source(&two));
+        let all_written = (0..1_000).all(|_| {
+            workspace.write(&path, &read_one, &two) == Ok(Written::Changed)
+                && workspace.write(&path, &read_two, &one) == Ok(Written::Changed)
+        });
+        // The threads end even when a write failed.
+        is_done.store(true, Ordering::Relaxed);
+        assert!(all_written);
+    });
 }

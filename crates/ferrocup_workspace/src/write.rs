@@ -80,8 +80,8 @@ impl Workspace {
     /// the text that [`read`](Self::read) gave for it.
     ///
     /// The file stays the same file: a link to it stays a link, and its owner and permissions are kept.
-    /// It is not synced to the disk. Writes of one workspace happen one at a time, on any number of
-    /// threads, because two paths can lead to one file.
+    /// It is not synced to the disk. Writes of one workspace happen one at a time and never during a
+    /// [`read`](Self::read), on any number of threads, because two paths can lead to one file.
     ///
     /// # Errors
     ///
@@ -109,7 +109,7 @@ impl Workspace {
             return Ok(Written::Unchanged);
         }
         // It guards the files, and nothing in memory that a panic could leave half changed.
-        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        let _writing = self.files.write().unwrap_or_else(PoisonError::into_inner);
         // Asked only now, because another write may have been going on until now.
         if self.stop.is_set() {
             return Err(WriteError::Stopped);
@@ -233,6 +233,7 @@ mod tests {
 
     use super::*;
     use crate::stop::StopFlag;
+    use crate::workspace::ReadError;
 
     /// A file in memory. Each byte that is written, each read, each change of the place in the file and
     /// each change of its length is one step, and the steps in `fail_at` fail.
@@ -579,5 +580,41 @@ mod tests {
         });
         assert_eq!(first, b"uvwxyz");
         assert_eq!(second, b"abc");
+    }
+
+    #[test]
+    fn a_read_waits_for_the_write_that_is_going_on() {
+        let workspace = Workspace::new(None);
+        let before = SourceText::from_string("abc".to_owned()).unwrap();
+        let (mut held, mut failed) = (b"abc".to_vec(), 0);
+        let file = Fails {
+            file: Cursor::new(&mut held),
+            fail_at: Vec::new(),
+            step: 0,
+            failed: &mut failed,
+            says_len: SaysLen::Truth,
+            full_once_changed: None,
+        };
+        // Any path will do, because the read waits before it looks at one.
+        let path = FilePath::new(&std::env::temp_dir().join("ferrocup-no-file"), None).unwrap();
+        thread::scope(|scope| {
+            let (started, wait) = mpsc::channel();
+            let (workspace, path) = (&workspace, &path);
+            let mut waiting = None;
+            let result = workspace.write_opened(&before, "uvwxyz", || {
+                let reading = scope.spawn(move || {
+                    started.send(()).unwrap();
+                    workspace.read(path)
+                });
+                wait.recv().unwrap();
+                thread::sleep(Duration::from_millis(50));
+                assert!(!reading.is_finished());
+                waiting = Some(reading);
+                Ok(file)
+            });
+            assert_eq!(result, Ok(Written::Changed));
+            let read = waiting.unwrap().join().unwrap();
+            assert_eq!(read, Err(ReadError::Failed(ReadFailure::NotFound)));
+        });
     }
 }

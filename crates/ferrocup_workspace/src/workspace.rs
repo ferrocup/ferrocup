@@ -1,7 +1,7 @@
 //! What a run works with, and the reading of a Java file.
 
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError, RwLock};
 
 use ferrocup_config::{FactsWarning, Kind, ReadFailure};
 use ferrocup_text::{SourceText, TextError};
@@ -25,8 +25,8 @@ pub struct Workspace {
     pub(crate) reads_gitignore: bool,
     pub(crate) folders: Folders,
     pub(crate) warnings: Mutex<Vec<FactsWarning>>,
-    /// Held by the one write that is going on.
-    pub(crate) writing: Mutex<()>,
+    /// Held by the one write that is going on, or by the reads that are.
+    pub(crate) files: RwLock<()>,
     /// It is never set when nobody gave one.
     pub(crate) stop: StopFlag,
 }
@@ -50,7 +50,7 @@ impl Workspace {
             reads_gitignore: true,
             folders: Folders::default(),
             warnings: Mutex::default(),
-            writing: Mutex::default(),
+            files: RwLock::default(),
             stop: StopFlag::default(),
         }
     }
@@ -126,14 +126,20 @@ impl Workspace {
     }
 
     /// The text of the file at `path`, or of the file that a link there leads to. The file is read
-    /// again each time.
+    /// again each time. It waits for a [write](Self::write) of this workspace that is going on, so it
+    /// never gives a part of a new text: another path may lead to the file that is written.
     ///
     /// # Errors
     ///
     /// Refuses a file that `ferrocup_text` refuses as text, and one that can't be read. What is no
     /// file, such as a pipe, is told apart before it is opened.
     pub fn read(&self, path: &FilePath) -> Result<SourceText, ReadError> {
-        match disk::read(path.as_path()) {
+        let read = {
+            // It guards the files, and nothing in memory that a panic could leave half changed.
+            let _reading = self.files.read().unwrap_or_else(PoisonError::into_inner);
+            disk::read(path.as_path())
+        };
+        match read {
             Ok(bytes) => SourceText::from_bytes(bytes).map_err(ReadError::Refused),
             Err(disk::NotRead::TooLarge { len }) => {
                 Err(ReadError::Refused(TextError::TooLarge { len }))

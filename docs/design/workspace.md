@@ -427,6 +427,12 @@ a file that already holds its new text, and leaves it alone. When the two texts 
 file that holds neither its old text nor its new one, and reports it. A write is short next to
 parsing and formatting, so the lock costs little.
 
+**A read waits for a write that is going on,** and a write for the reads that are. Otherwise a read
+through a second path to the file could give a part of the new text and a part of the old one, and
+the file would be reported for a mistake that it does not have. Reads do not wait for each other.
+The cost is that one slow read, such as of a file on a network disk that has stalled, holds up the
+writes of all other files until it ends.
+
 ### Running work in parallel
 
 ```rust
