@@ -35,7 +35,12 @@ pub(crate) enum Incoming {
         params: Params,
     },
     /// The answer to a request of the server's own.
-    Answer,
+    Answer {
+        /// The id of the request, or null when the editor could not read it.
+        id: Value,
+        /// The error, when it is one.
+        error: Option<Params>,
+    },
 }
 
 /// Why the body of a message was not understood.
@@ -143,8 +148,15 @@ pub(crate) fn read(body: &[u8]) -> Result<Incoming, MessageError> {
             params: params(&mut fields),
         }),
         // An answer to a message whose id could not be read has the id null.
-        (None, Some(_)) if fields.contains_key("result") || fields.contains_key("error") => {
-            Ok(Incoming::Answer)
+        (None, Some(id)) if fields.contains_key("result") || fields.contains_key("error") => {
+            Ok(Incoming::Answer {
+                id,
+                // Some editors write a null error beside a result.
+                error: fields
+                    .remove("error")
+                    .filter(|error| !error.is_null())
+                    .map(Params),
+            })
         }
         _ => Err(MessageError::NotAMessage),
     }
@@ -169,10 +181,15 @@ pub(crate) fn answer(id: &RequestId, result: &impl Serialize) -> Vec<u8> {
 
 /// The body of the message that answers the request `id` with an error. Without an id, it is about
 /// a message whose id could not be read.
-pub(crate) fn error(id: Option<&RequestId>, code: ErrorCodes, message: &str) -> Vec<u8> {
+pub(crate) fn error(id: Option<&RequestId>, code: impl Into<i32>, message: &str) -> Vec<u8> {
     let id = id.map_or(&Value::Null, |id| &id.0);
-    let code = i32::from(code);
+    let code: i32 = code.into();
     body(&json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }))
+}
+
+/// The body of a request of the server's own. The editor's answer has the same `id`.
+pub(crate) fn request(id: &str, method: &str, params: &Value) -> Vec<u8> {
+    body(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
 }
 
 /// The body of a notice that carries `text`, which a person should be able to read or must see:
@@ -234,12 +251,26 @@ mod tests {
 
     #[test]
     fn an_answer_has_a_result_or_an_error() {
-        for message in [
-            json!({ "id": 1, "result": null }),
-            json!({ "id": 1, "error": { "code": 1, "message": "no" } }),
-            json!({ "id": null, "error": { "code": 1, "message": "no" } }),
+        let error = || json!({ "code": 1, "message": "no" });
+        for (message, id, error) in [
+            (json!({ "id": 1, "result": null }), json!(1), None),
+            (
+                json!({ "id": 1, "result": null, "error": null }),
+                json!(1),
+                None,
+            ),
+            (
+                json!({ "id": "a", "error": error() }),
+                json!("a"),
+                Some(Params(error())),
+            ),
+            (
+                json!({ "id": null, "error": error() }),
+                Value::Null,
+                Some(Params(error())),
+            ),
         ] {
-            assert_eq!(read_json(&message), Ok(Incoming::Answer), "{message}");
+            assert_eq!(read_json(&message), Ok(Incoming::Answer { id, error }));
         }
     }
 

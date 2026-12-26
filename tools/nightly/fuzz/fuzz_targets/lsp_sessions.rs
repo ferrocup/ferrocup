@@ -6,6 +6,8 @@
 //!   but a message that is not understood;
 //! - it lets a document go when a model of the editor says that its text can no longer be known, and
 //!   at no other time;
+//! - the edits that format a document, made in the text of that model, give what the engine makes of
+//!   that text, so the text that the server holds is the editor's;
 //! - it stops as the messages say it must.
 //!
 //! The first byte of an input says how the rest is read. An odd one makes it the stream itself. An
@@ -16,18 +18,24 @@
     clippy::disallowed_types,
     reason = "`fuzz_target!` expands to code that opens a file"
 )]
-
-#[expect(
-    dead_code,
-    reason = "a session shows when a document is let go, and not its text"
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a target stops at what is wrong"
 )]
+
 #[path = "../../../../crates/ferrocup_lsp/src/editor_model.rs"]
 mod editor_model;
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::io::Cursor;
+use std::sync::{Arc, LazyLock};
 
+use ferrocup_config::{FERROCUP_VERSION, Settings};
+use ferrocup_engine::{FileResult, Part, format};
 use ferrocup_lsp::{Stopped, read_message, serve, write_message};
+use ferrocup_text::{SourceText, apply_edits};
 use libfuzzer_sys::fuzz_target;
 use serde_json::{Value, json};
 
@@ -38,6 +46,7 @@ use editor_model::{EditorModel, Position, Unit};
 const MESSAGES: &[&str] = &[
     r#"{"id":ID,"method":"initialize"}"#,
     r#"{"id":ID,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-8"]}}}}"#,
+    r#"{"id":ID,"method":"initialize","params":{"capabilities":{"textDocument":{"formatting":{"dynamicRegistration":true}}}}}"#,
     r#"{"method":"initialized","params":{}}"#,
     r#"{"id":ID,"method":"shutdown"}"#,
     r#"{"method":"exit"}"#,
@@ -53,7 +62,41 @@ const MESSAGES: &[&str] = &[
 const NOT_UNDERSTOOD: usize = 3;
 
 /// The documents that a message can be about.
-const DOCUMENTS: [&str; 2] = ["file:///A.java", "file:///b/ferrocup.toml"];
+static DOCUMENTS: LazyLock<[String; 2]> = LazyLock::new(|| {
+    let folder = PROJECT.0.as_str();
+    [
+        format!("file://{folder}/A.java"),
+        format!("file://{folder}/b/ferrocup.toml"),
+    ]
+});
+
+/// A folder with a `ferrocup.toml`, and the settings in that file. Every line ending in a text is
+/// changed by them unless it is the one they name.
+static PROJECT: LazyLock<(String, Settings)> = LazyLock::new(project);
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the server reads the settings of a document from the disk"
+)]
+fn project() -> (String, Settings) {
+    // The path has nothing to escape, so it is its own address.
+    let folder = std::env::temp_dir().join("ferrocup-fuzz-lsp-sessions");
+    let folder = folder.to_str().expect("the folder has a plain name");
+    let toml = format!(
+        "java-version = 17\nferrocup-version = \"{FERROCUP_VERSION}\"\n\
+         [formatter]\nline-ending = \"crlf\"\n"
+    );
+    // No `.gitignore` file above it is read.
+    fs::create_dir_all(format!("{folder}/.git")).expect("the folder can be made");
+    // Another run may read the file now, so it is put in place whole.
+    let new = format!("{folder}/{}", std::process::id());
+    fs::write(&new, &toml).expect("the file can be written");
+    fs::rename(new, format!("{folder}/ferrocup.toml")).expect("the file can be put in place");
+    let text = SourceText::from_string(toml).expect("the settings are a text");
+    let file = ferrocup_config::read(&text);
+    let settings = file.settings().expect("the settings are right").clone();
+    (folder.to_owned(), settings)
+}
 
 /// The texts that a document is opened with, or that a change puts in.
 const TEXTS: &[&str] = &[
@@ -67,6 +110,9 @@ const TEXTS: &[&str] = &[
     "😀",
     "\u{FEFF}",
     "ab\r\ncd\ref\ngh",
+    "\n// é😀\r",
+    "/* 中 */ \r\n",
+    ";\r//\n",
 ];
 
 /// What the server must write, in order.
@@ -78,6 +124,18 @@ enum Written {
     OpenedAgain,
     /// The line in the log and the warning that one document was let go, or all of them.
     LetGo(Option<&'static str>),
+    /// The request that registers what the server formats.
+    Registration,
+}
+
+/// A request to format that a worker has, whose answer comes when it is done.
+struct Asked {
+    uri: &'static str,
+    /// The text of the document when it was asked for.
+    model: EditorModel,
+    /// How many things the server had to write before the document changed, if it did since. An error
+    /// may then be the answer, and must be once the server has written more than that.
+    changed_after: Option<usize>,
 }
 
 /// A document as the editor has it.
@@ -87,11 +145,18 @@ enum Held {
 }
 
 /// A session, and what it must bring about.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a thing that happened, whatever else did"
+)]
 struct Session {
     stream: Vec<u8>,
     written: Vec<Written>,
     unit: Unit,
     documents: BTreeMap<&'static str, Held>,
+    /// The requests that a worker gets, by their ids.
+    asked: BTreeMap<u64, Asked>,
+    registers: bool,
     is_open: bool,
     is_shut_down: bool,
     has_ended: bool,
@@ -105,6 +170,8 @@ impl Session {
             written: Vec::new(),
             unit: Unit::Utf16,
             documents: BTreeMap::new(),
+            asked: BTreeMap::new(),
+            registers: false,
             is_open: false,
             is_shut_down: false,
             has_ended: false,
@@ -117,7 +184,8 @@ impl Session {
                 session.simple(pick % MESSAGES.len(), id)?;
                 id += 1;
             } else {
-                session.document(pick, &mut data)?;
+                session.document(pick, id, &mut data)?;
+                id += 1;
             }
         }
         Some(session)
@@ -133,6 +201,7 @@ impl Session {
         self.has_ended |= message.contains("exit");
         if self.has_ended {
         } else if pick >= MESSAGES.len() - NOT_UNDERSTOOD {
+            self.changed(None);
             let mut let_go = false;
             for held in self.documents.values_mut() {
                 let_go |= matches!(held, Held::Open { .. });
@@ -149,20 +218,72 @@ impl Session {
                 if message.contains("utf-8") {
                     self.unit = Unit::Bytes;
                 }
+                self.registers = message.contains("dynamicRegistration");
             } else if message.contains("shutdown") && self.is_open {
                 self.is_shut_down = true;
                 self.documents.clear();
             }
+        } else if message.contains("initialized") && self.is_heard() && self.registers {
+            self.registers = false;
+            self.written.push(Written::Registration);
+        }
+        Some(())
+    }
+
+    /// Whether the server acts on a message about a document.
+    fn is_heard(&self) -> bool {
+        self.is_open && !self.is_shut_down && !self.has_ended
+    }
+
+    /// Says that a document changed, or that all may have. An answer for its text may be refused.
+    fn changed(&mut self, uri: Option<&str>) {
+        for asked in self.asked.values_mut() {
+            if uri.is_none_or(|uri| uri == asked.uri) {
+                asked.changed_after.get_or_insert(self.written.len());
+            }
+        }
+    }
+
+    /// Asks for the format of a document.
+    fn format(&mut self, uri: &'static str, id: u64) -> Option<()> {
+        let params = json!({ "textDocument": { "uri": uri } });
+        self.send(
+            &json!({ "id": id, "method": "textDocument/formatting", "params": params }).to_string(),
+        )?;
+        let java = DOCUMENTS.first().map(String::as_str);
+        match self.documents.get(uri) {
+            Some(Held::Open { model, .. }) if self.is_heard() && Some(uri) == java => {
+                let asked = Asked {
+                    uri,
+                    model: model.clone(),
+                    changed_after: None,
+                };
+                self.asked.insert(id, asked);
+            }
+            _ if self.has_ended => {}
+            // The server answers it at once: with no edits, or with an error.
+            _ => self.written.push(Written::Answer(Some(id))),
         }
         Some(())
     }
 
     /// Sends a message about a document, which `data` says more about.
-    fn document(&mut self, pick: usize, data: &mut impl Iterator<Item = usize>) -> Option<()> {
-        let uri = *DOCUMENTS.get(pick % DOCUMENTS.len())?;
-        let is_heard = self.is_open && !self.is_shut_down && !self.has_ended;
+    fn document(
+        &mut self,
+        pick: usize,
+        id: u64,
+        data: &mut impl Iterator<Item = usize>,
+    ) -> Option<()> {
+        let uri = DOCUMENTS.get(pick % DOCUMENTS.len())?.as_str();
+        let is_heard = self.is_heard();
+        let what = pick / DOCUMENTS.len() % 8;
+        if what == 2 {
+            return self.format(uri, id);
+        }
+        // After `shutdown` the server forgets every document at once.
+        self.changed((!self.is_shut_down).then_some(uri));
         let mut next = || data.next().unwrap_or(0);
-        match pick / DOCUMENTS.len() % 8 {
+        match what {
             0 => {
                 let text = *TEXTS.get(next() % TEXTS.len())?;
                 let document = json!({ "uri": uri, "version": 1, "text": text });
@@ -253,9 +374,19 @@ fn written(messages: &[Value]) -> Vec<Written> {
     let mut messages = messages.iter();
     while let Some(message) = messages.next() {
         let Some(method) = message.get("method") else {
+            if let Some(edits) = message.get("result").and_then(Value::as_array) {
+                assert!(
+                    edits.is_empty(),
+                    "a text that the server lacks has no edits"
+                );
+            }
             written.push(Written::Answer(message.get("id").and_then(Value::as_u64)));
             continue;
         };
+        if method == "client/registerCapability" {
+            written.push(Written::Registration);
+            continue;
+        }
         assert_eq!(
             method, "window/logMessage",
             "a warning follows its line in the log"
@@ -270,10 +401,59 @@ fn written(messages: &[Value]) -> Vec<Written> {
             Some(&json!("window/showMessage"))
         );
         let warning = warning.map_or_default(Value::to_string);
-        let uri = DOCUMENTS.into_iter().find(|uri| warning.contains(uri));
+        let uri = DOCUMENTS.iter().find(|uri| warning.contains(uri.as_str()));
+        let uri = uri.map(String::as_str);
         written.push(Written::LetGo(uri));
     }
     written
+}
+
+/// The text that the engine makes of a text. It is the same one when the engine leaves it as it is.
+fn formatted(text: String) -> String {
+    let source = SourceText::from_string(text.clone()).map(Arc::new);
+    match format(source.as_ref(), &PROJECT.1, Part::WholeFile) {
+        FileResult::Formatted { edits } => {
+            apply_edits(&text, &edits).expect("the edits are in order")
+        }
+        FileResult::Reported(_) => text,
+        result => panic!("a text is formatted or reported, and not {result:?}"),
+    }
+}
+
+/// Checks the answer to a request that a worker had, which came after `before` other things.
+fn check_answer(answer: &Value, mut asked: Asked, before: usize) {
+    const CONTENT_MODIFIED: i64 = -32801;
+    if let Some(error) = answer.get("error") {
+        assert_eq!(error.get("code"), Some(&json!(CONTENT_MODIFIED)));
+        assert!(asked.changed_after.is_some(), "the text did not change");
+        return;
+    }
+    assert!(
+        asked.changed_after.is_none_or(|after| before <= after),
+        "the server knew that the text had changed"
+    );
+    let edits = answer.get("result").and_then(Value::as_array);
+    let edits: Vec<_> = edits
+        .expect("an answer has edits")
+        .iter()
+        .map(|edit| {
+            let position = |end: &str| {
+                let number = |name: &str| {
+                    let number = edit.pointer(&format!("/range/{end}/{name}"));
+                    let number = number.and_then(Value::as_u64);
+                    let number = number.and_then(|number| u32::try_from(number).ok());
+                    number.expect("a position is two numbers")
+                };
+                (number("line"), number("character"))
+            };
+            let text = edit.get("newText").and_then(Value::as_str);
+            let text = text.expect("an edit has a new text").to_owned();
+            (position("start"), position("end"), text)
+        })
+        .collect();
+    let expected = formatted(asked.model.text());
+    assert!(asked.model.apply(&edits), "the edits fit the text");
+    assert_eq!(asked.model.text(), expected);
 }
 
 /// Runs the server, and gives the messages it wrote and how it stopped.
@@ -305,10 +485,23 @@ fuzz_target!(|data: &[u8]| {
         run(rest.to_vec());
         return;
     }
-    let Some(session) = Session::new(rest) else {
+    let Some(mut session) = Session::new(rest) else {
         return;
     };
     let (messages, stopped) = run(session.stream.clone());
+    // They come in any order, between the others.
+    let mut others = Vec::new();
+    for message in messages {
+        let id = message.get("id").and_then(Value::as_u64);
+        match id.and_then(|id| session.asked.remove(&id)) {
+            Some(asked) => check_answer(&message, asked, written(&others).len()),
+            None => others.push(message),
+        }
+    }
+    assert!(
+        session.asked.is_empty() || session.has_ended,
+        "every request is answered, unless `exit` came first"
+    );
     assert_eq!(stopped, session.stopped());
-    assert_eq!(written(&messages), session.written);
+    assert_eq!(written(&others), session.written);
 });

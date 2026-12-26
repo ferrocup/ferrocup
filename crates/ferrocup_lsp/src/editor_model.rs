@@ -122,4 +122,29 @@ impl EditorModel {
         self.characters.splice(start..end, text.chars());
         true
     }
+
+    /// Makes `edits`, each with a start and an end that are positions in the text as it is now. Gives
+    /// back whether it could: they must be in order without an overlap, and each end must be a place
+    /// that the text has. A column past the end of its line is none, and nor is one inside a
+    /// character.
+    pub(crate) fn apply(&mut self, edits: &[(Position, Position, String)]) -> bool {
+        let mut ranges = Vec::new();
+        let mut last = 0;
+        for (start, end, text) in edits {
+            let place = |at| self.find(at).filter(|&index| self.position(index) == at);
+            let (Some(start), Some(end)) = (place(*start), place(*end)) else {
+                return false;
+            };
+            if start < last || end < start {
+                return false;
+            }
+            last = end;
+            ranges.push((start..end, text));
+        }
+        // From the last one back, so that no edit moves what is before it.
+        for (range, text) in ranges.into_iter().rev() {
+            self.characters.splice(range, text.chars());
+        }
+        true
+    }
 }

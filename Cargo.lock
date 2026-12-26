@@ -222,8 +222,12 @@ name = "ferrocup_lsp"
 version = "0.0.1"
 dependencies = [
  "expect-test",
+ "ferrocup_config",
  "ferrocup_diagnostics",
+ "ferrocup_engine",
+ "ferrocup_java_syntax",
  "ferrocup_text",
+ "ferrocup_workspace",
  "gen-lsp-types",
  "proptest",
  "serde",

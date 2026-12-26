@@ -3,8 +3,16 @@
 
 #![expect(
     clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
     reason = "a helper of these tests stops at the first thing that is wrong"
 )]
+
+#[expect(dead_code, reason = "no test here changes a document in a random way")]
+#[path = "../../src/editor_model.rs"]
+mod editor_model;
+mod formatting;
+mod project;
 
 use std::fmt::Write as _;
 use std::io::{self, Cursor, Read};
@@ -78,7 +86,7 @@ fn a_session_opens_and_ends() {
             EXIT,
         ],
         &expect![[r#"
-            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
+            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"documentFormattingProvider":true,"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
             <- {"id":2,"jsonrpc":"2.0","result":null}
             AfterShutdown
         "#]],
@@ -198,7 +206,7 @@ fn a_message_that_cannot_be_understood_is_answered_with_a_null_id() {
             <- {"error":{"code":-32600,"message":"the message is not a request, a notification or a response"},"id":null,"jsonrpc":"2.0"}
             <- {"error":{"code":-32600,"message":"the message is not a request, a notification or a response"},"id":null,"jsonrpc":"2.0"}
             <- {"error":{"code":-32600,"message":"the message is not a request, a notification or a response"},"id":null,"jsonrpc":"2.0"}
-            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
+            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"documentFormattingProvider":true,"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
             <- {"error":{"code":-32700,"message":"the message is not JSON"},"id":null,"jsonrpc":"2.0"}
             <- {"id":2,"jsonrpc":"2.0","result":null}
             <- {"error":{"code":-32700,"message":"the message is not JSON"},"id":null,"jsonrpc":"2.0"}
@@ -240,7 +248,7 @@ fn a_second_initialize_and_an_unknown_request_are_refused() {
             EXIT,
         ],
         &expect![[r#"
-            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
+            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"documentFormattingProvider":true,"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
             <- {"error":{"code":-32600,"message":"the server is initialized already"},"id":1,"jsonrpc":"2.0"}
             <- {"error":{"code":-32601,"message":"the server does not answer `textDocument/hover`"},"id":3,"jsonrpc":"2.0"}
             <- {"error":{"code":-32601,"message":"the server does not answer `$/unknown`"},"id":4,"jsonrpc":"2.0"}
@@ -262,7 +270,7 @@ fn after_shutdown_only_exit_is_acted_on() {
             EXIT,
         ],
         &expect![[r#"
-            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
+            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"documentFormattingProvider":true,"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
             <- {"id":2,"jsonrpc":"2.0","result":null}
             <- {"error":{"code":-32600,"message":"the server is shutting down"},"id":3,"jsonrpc":"2.0"}
             <- {"error":{"code":-32600,"message":"the server is shutting down"},"id":4,"jsonrpc":"2.0"}
@@ -347,7 +355,7 @@ fn a_change_of_a_document_that_is_not_open_lets_it_go() {
             EXIT,
         ],
         &expect![[r#"
-            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
+            <- {"id":1,"jsonrpc":"2.0","result":{"capabilities":{"documentFormattingProvider":true,"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
             <- {"jsonrpc":"2.0","method":"window/logMessage","params":{"message":"the text of `file:///A.java` is no longer known: it was changed and was not open","type":2}}
             <- {"jsonrpc":"2.0","method":"window/showMessage","params":{"message":"Ferrocup can no longer follow the changes to `file:///A.java`. Close it and open it again.","type":2}}
             WithoutShutdown

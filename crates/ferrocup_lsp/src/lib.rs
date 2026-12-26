@@ -15,9 +15,12 @@ mod address;
 mod documents;
 #[cfg(test)]
 mod editor_model;
+mod edits;
 mod framing;
 mod message;
 mod server;
+mod work;
+mod workers;
 
 pub use address::file_path;
 pub use framing::{FrameError, MAX_BODY, MAX_HEADER_LINE, read_message, write_message};

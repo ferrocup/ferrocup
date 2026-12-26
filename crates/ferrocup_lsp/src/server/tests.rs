@@ -1,0 +1,466 @@
+//! Sessions in which the test says when a worker is done, and what it gives. Nothing here waits for a
+//! time: each step waits for the one before it.
+
+use std::io::{self, Read, Write};
+use std::num::NonZeroUsize;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+
+use gen_lsp_types::{Position, Range, TextEdit};
+use serde_json::{Value, json};
+
+use super::{Event, Server, Stopped, serve_with};
+use crate::framing::{read_message, write_message};
+use crate::work::{Outcome, Task};
+use crate::workers::{Ended, Finished, Workers};
+
+const URI: &str = "file:///C:/A.java";
+
+/// The bytes that the test sends, as they come. They end when the test drops the other end.
+struct Input {
+    bytes: Receiver<Vec<u8>>,
+    rest: Vec<u8>,
+}
+
+impl Read for Input {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        while self.rest.is_empty() {
+            match self.bytes.recv() {
+                Ok(bytes) => self.rest = bytes,
+                Err(_) => return Ok(0),
+            }
+        }
+        let count = self.rest.as_slice().read(buffer)?;
+        self.rest.drain(..count);
+        Ok(count)
+    }
+}
+
+/// Hands each message to the test when it is flushed.
+struct Output {
+    messages: Sender<Value>,
+    written: Vec<u8>,
+}
+
+impl Write for Output {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.written.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let body = read_message(&mut &self.written[..]).unwrap().unwrap();
+        self.written.clear();
+        // An editor that is gone reads nothing.
+        self.messages
+            .send(serde_json::from_slice(&body).unwrap())
+            .map_err(|_| io::ErrorKind::BrokenPipe.into())
+    }
+}
+
+/// An editor with a server of its own, whose workers do what the test says.
+struct Editor {
+    input: Sender<Vec<u8>>,
+    messages: Receiver<Value>,
+    /// The text of each piece of work, when a worker begins it.
+    begun: Receiver<String>,
+    /// What the workers give, one for each piece of work, in the order that they ask.
+    results: Sender<Outcome>,
+    server: JoinHandle<(Stopped, Vec<String>)>,
+}
+
+impl Editor {
+    /// Starts a server with this many workers, and opens a document with the text `1`.
+    fn new(workers: usize) -> Self {
+        let (input, bytes) = mpsc::channel();
+        let (to_test, messages) = mpsc::channel();
+        let (to_begun, begun) = mpsc::channel();
+        let (results, wanted) = mpsc::channel();
+        let wanted = Arc::new(Mutex::new(wanted));
+        let work = move |task: Task| {
+            let Task::Format { text, .. } = task;
+            to_begun.send(text.as_str().to_owned()).unwrap();
+            wanted.lock().unwrap().recv().unwrap()
+        };
+        let server = thread::spawn(move || {
+            let mut said = Vec::new();
+            let input = Input {
+                bytes,
+                rest: Vec::new(),
+            };
+            let output = Output {
+                messages: to_test,
+                written: Vec::new(),
+            };
+            let log = |diagnostic: ferrocup_diagnostics::Diagnostic| {
+                said.push(diagnostic.message().to_owned());
+            };
+            let workers = NonZeroUsize::new(workers).unwrap();
+            let stopped = serve_with(input, output, log, workers, work);
+            (stopped, said)
+        });
+        let editor = Self {
+            input,
+            messages,
+            begun,
+            results,
+            server,
+        };
+        editor.send(&json!({ "id": 0, "method": "initialize" }));
+        assert_eq!(editor.receive()["id"], 0);
+        editor.open(1, "1");
+        editor
+    }
+
+    fn send(&self, message: &Value) {
+        let mut frame = Vec::new();
+        write_message(&mut frame, message.to_string().as_bytes()).unwrap();
+        self.input.send(frame).unwrap();
+    }
+
+    fn receive(&self) -> Value {
+        self.messages.recv().unwrap()
+    }
+
+    fn open(&self, version: i32, text: &str) {
+        let document = json!({ "uri": URI, "version": version, "text": text });
+        self.send(
+            &json!({ "method": "textDocument/didOpen", "params": { "textDocument": document } }),
+        );
+    }
+
+    fn change(&self, version: i32, text: &str) {
+        self.send(&json!({
+            "method": "textDocument/didChange",
+            "params": {
+                "textDocument": { "uri": URI, "version": version },
+                "contentChanges": [{ "text": text }],
+            },
+        }));
+    }
+
+    fn close(&self) {
+        let document = json!({ "uri": URI });
+        self.send(
+            &json!({ "method": "textDocument/didClose", "params": { "textDocument": document } }),
+        );
+    }
+
+    fn format(&self, id: i32) {
+        self.send(&json!({
+            "id": id,
+            "method": "textDocument/formatting",
+            "params": { "textDocument": { "uri": URI } },
+        }));
+    }
+
+    /// Waits until the server has handled every message sent so far, and gives what it sent for them.
+    fn catch_up(&self) -> Vec<Value> {
+        self.send(&json!({ "id": "caught up", "method": "unknown" }));
+        let messages = self.messages.iter();
+        messages
+            .take_while(|message| message["id"] != "caught up")
+            .collect()
+    }
+
+    /// Ends the input, and gives how the server stopped, what it sent until then, and what it said
+    /// outside the protocol.
+    fn end(self) -> (Stopped, Vec<Value>, Vec<String>) {
+        drop(self.input);
+        let (stopped, said) = self.server.join().unwrap();
+        (stopped, self.messages.iter().collect(), said)
+    }
+}
+
+/// A result that is told from others by its new text.
+fn edits(new: &str) -> Outcome {
+    let start = Range::new(Position::new(0, 0), Position::new(0, 0));
+    Outcome::Edits(vec![TextEdit::new(start, new.to_owned())])
+}
+
+#[track_caller]
+fn assert_edits(answer: &Value, id: i32, new: &str) {
+    assert_eq!(answer["id"], id, "{answer}");
+    assert_eq!(answer["result"][0]["newText"], new, "{answer}");
+}
+
+#[track_caller]
+fn assert_error(answer: &Value, id: i32, code: i32) {
+    assert_eq!(answer["id"], id, "{answer}");
+    assert_eq!(answer["error"]["code"], code, "{answer}");
+}
+
+const CONTENT_MODIFIED: i32 = -32801;
+const INVALID_REQUEST: i32 = -32600;
+const INTERNAL_ERROR: i32 = -32603;
+
+#[test]
+fn the_server_answers_other_messages_while_a_worker_is_busy() {
+    let editor = Editor::new(1);
+    editor.format(1);
+    assert_eq!(editor.begun.recv().unwrap(), "1");
+    assert_eq!(editor.catch_up(), Vec::<Value>::new());
+    // Its id is taken until it is answered.
+    editor.format(1);
+    assert_error(&editor.receive(), 1, INVALID_REQUEST);
+    editor.results.send(edits("a")).unwrap();
+    assert_edits(&editor.receive(), 1, "a");
+    editor.format(1);
+    editor.results.send(edits("b")).unwrap();
+    assert_edits(&editor.receive(), 1, "b");
+    assert_eq!(editor.end(), (Stopped::WithoutShutdown, vec![], vec![]));
+}
+
+#[test]
+fn as_many_requests_are_worked_on_at_once_as_there_are_workers() {
+    let editor = Editor::new(2);
+    for id in 1..=3 {
+        editor.format(id);
+    }
+    // Both workers are at work before either is done.
+    editor.begun.recv().unwrap();
+    editor.begun.recv().unwrap();
+    for _ in 1..=3 {
+        editor.results.send(edits("a")).unwrap();
+    }
+    let mut ids = [(); 3].map(|()| editor.receive()["id"].as_i64().unwrap());
+    ids.sort_unstable();
+    assert_eq!(ids, [1, 2, 3]);
+}
+
+#[test]
+fn edits_for_a_text_that_the_editor_no_longer_has_are_never_sent() {
+    let overtake: [fn(&Editor); 4] = [
+        |editor| editor.change(2, "2"),
+        Editor::close,
+        // The version is the same, and the text is not.
+        |editor| {
+            editor.close();
+            editor.open(1, "2");
+        },
+        // Nobody can say what this changed, so the document is let go.
+        |editor| editor.send(&json!([])),
+    ];
+    for overtake in overtake {
+        let editor = Editor::new(1);
+        editor.format(1);
+        assert_eq!(editor.begun.recv().unwrap(), "1");
+        overtake(&editor);
+        let mut messages = editor.catch_up();
+        editor.results.send(edits("a")).unwrap();
+        let (stopped, rest, _) = editor.end();
+        messages.extend(rest);
+        assert_eq!(stopped, Stopped::WithoutShutdown);
+        let answers: Vec<_> = messages.iter().filter(|it| it["id"] == 1).collect();
+        assert_eq!(answers.len(), 1, "{messages:?}");
+        assert_error(answers[0], 1, CONTENT_MODIFIED);
+    }
+}
+
+#[test]
+fn work_that_panics_or_fails_is_an_error_and_the_server_stays_up() {
+    let mut editor = Editor::new(1);
+    editor.format(1);
+    editor.results.send(Outcome::Failed).unwrap();
+    assert_error(&editor.receive(), 1, INTERNAL_ERROR);
+    // Without a result to give, the work of the test panics.
+    editor.results = mpsc::channel().0;
+    editor.format(2);
+    assert_error(&editor.receive(), 2, INTERNAL_ERROR);
+    editor.catch_up();
+    assert_eq!(editor.end().0, Stopped::WithoutShutdown);
+}
+
+#[test]
+fn what_was_asked_for_is_answered_when_the_input_ends() {
+    for shuts_down in [false, true] {
+        let editor = Editor::new(1);
+        editor.format(1);
+        editor.format(2);
+        editor.begun.recv().unwrap();
+        if shuts_down {
+            editor.send(&json!({ "id": 3, "method": "shutdown" }));
+            assert_eq!(editor.receive()["id"], 3);
+        }
+        editor.results.send(edits("a")).unwrap();
+        editor.results.send(edits("b")).unwrap();
+        let (stopped, answers, _) = editor.end();
+        assert_eq!(stopped == Stopped::AfterShutdown, shuts_down);
+        assert_eq!(answers.len(), 2);
+        assert_edits(&answers[0], 1, "a");
+        assert_edits(&answers[1], 2, "b");
+    }
+}
+
+#[test]
+fn an_answer_that_is_ready_after_the_end_of_the_input_is_sent() {
+    let (sender, events) = mpsc::channel();
+    // What the workers give is not used: the test sends the results itself.
+    let workers = Workers::new(NonZeroUsize::MIN, |_| edits("b"), drop);
+    let mut output = Vec::new();
+    let mut server = Server::new(&mut output, workers);
+    for event in two_requests() {
+        sender.send(event).unwrap();
+    }
+    sender.send(Event::Ended).unwrap();
+    sender.send(Event::ReaderGone).unwrap();
+    for number in [2, 1] {
+        let ended = Ended::Done(edits("a"));
+        sender
+            .send(Event::Finished(Finished { number, ended }))
+            .unwrap();
+    }
+    let stopped = server.run(&events, &mut |diagnostic| panic!("{diagnostic:?}"));
+    server.end();
+    assert_eq!(stopped, Stopped::WithoutShutdown);
+    let mut output = &output[..];
+    let mut answers = Vec::new();
+    while let Some(body) = read_message(&mut output).unwrap() {
+        answers.push(serde_json::from_slice::<Value>(&body).unwrap());
+    }
+    assert_eq!(answers.len(), 3);
+    assert_edits(&answers[1], 2, "a");
+    assert_edits(&answers[2], 1, "a");
+}
+
+#[test]
+fn a_document_that_changes_after_a_shutdown_gets_no_edits() {
+    let editor = Editor::new(1);
+    editor.format(1);
+    editor.begun.recv().unwrap();
+    editor.send(&json!({ "id": 2, "method": "shutdown" }));
+    assert_eq!(editor.receive()["id"], 2);
+    // No editor should send this now, and nothing is said about it.
+    editor.change(2, "2");
+    assert_eq!(editor.catch_up(), Vec::<Value>::new());
+    editor.results.send(edits("a")).unwrap();
+    let (stopped, answers, _) = editor.end();
+    assert_eq!((stopped, answers.len()), (Stopped::AfterShutdown, 1));
+    assert_error(&answers[0], 1, CONTENT_MODIFIED);
+}
+
+/// The bodies of a session that opens a document and asks for its format twice.
+fn two_requests() -> Vec<Event> {
+    let document = json!({ "uri": URI, "version": 1, "text": "1" });
+    let format = |id| {
+        json!({
+            "id": id,
+            "method": "textDocument/formatting",
+            "params": { "textDocument": { "uri": URI } },
+        })
+    };
+    [
+        json!({ "id": 0, "method": "initialize" }),
+        json!({ "method": "textDocument/didOpen", "params": { "textDocument": document } }),
+        format(1),
+        format(2),
+    ]
+    .map(|body| Event::Message(body.to_string().into_bytes()))
+    .into()
+}
+
+#[test]
+fn exit_waits_for_the_work_that_has_started_and_begins_and_writes_nothing_more() {
+    let (to_begun, begun) = mpsc::channel();
+    let (release, wait) = mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let work = move |_| {
+        to_begun.send(()).unwrap();
+        wait.lock().unwrap().recv().unwrap();
+        edits("a")
+    };
+    let (finish, finished) = mpsc::channel();
+    let workers = Workers::new(NonZeroUsize::MIN, work, move |it| finish.send(it).unwrap());
+    let (sender, events) = mpsc::channel();
+    let mut output = Vec::new();
+    let mut server = Server::new(&mut output, workers);
+    for event in two_requests() {
+        sender.send(event).unwrap();
+    }
+    let exit = json!({ "method": "exit" }).to_string().into_bytes();
+    sender.send(Event::Message(exit)).unwrap();
+    let stopped = server.run(&events, &mut |diagnostic| panic!("{diagnostic:?}"));
+    assert_eq!(stopped, Stopped::WithoutShutdown);
+    begun.recv().unwrap();
+    // The first goes on only now, and there is nothing that would let the second go on.
+    server.drop_work();
+    release.send(()).unwrap();
+    server.end();
+    assert!(begun.recv().is_err());
+    let ended: Vec<_> = finished.iter().map(|it| it.ended).collect();
+    assert!(matches!(ended[..], [Ended::Done(_), Ended::NotStarted]));
+    let mut output = &output[..];
+    assert!(read_message(&mut output).unwrap().is_some());
+    assert_eq!(read_message(&mut output), Ok(None));
+}
+
+#[test]
+fn an_editor_that_is_gone_at_the_end_does_not_change_how_the_server_stopped() {
+    /// Takes the answer to `initialize`, and nothing after it.
+    struct Leaves(usize);
+
+    impl Write for Leaves {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if self.0 == 0 {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.0 = 0;
+            Ok(())
+        }
+    }
+
+    for input_ends_first in [true, false] {
+        let (sender, events) = mpsc::channel();
+        // What the workers give is not used: the test sends the result itself.
+        let workers = Workers::new(NonZeroUsize::MIN, |_| edits("a"), drop);
+        let mut server = Server::new(Leaves(1), workers);
+        for event in two_requests() {
+            sender.send(event).unwrap();
+        }
+        let finished = Event::Finished(Finished {
+            number: 1,
+            ended: Ended::Done(edits("a")),
+        });
+        let mut last = vec![finished, Event::Ended];
+        if input_ends_first {
+            last.reverse();
+        }
+        for event in last {
+            sender.send(event).unwrap();
+        }
+        let mut said = 0;
+        let stopped = server.run(&events, &mut |_| said += 1);
+        server.end();
+        let expected = if input_ends_first {
+            (Stopped::WithoutShutdown, 0)
+        } else {
+            (Stopped::StreamBroken, 1)
+        };
+        assert_eq!((stopped, said), expected);
+    }
+}
+
+#[test]
+fn a_reader_that_panics_ends_the_server() {
+    struct Panics;
+
+    impl Read for Panics {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            panic!("the test asked for it")
+        }
+    }
+
+    let stopped = serve_with(
+        Panics,
+        io::sink(),
+        |diagnostic| panic!("{diagnostic:?}"),
+        NonZeroUsize::MIN,
+        |_| edits("a"),
+    );
+    assert_eq!(stopped, Stopped::StreamBroken);
+}

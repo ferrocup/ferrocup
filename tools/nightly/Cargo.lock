@@ -145,8 +145,12 @@ version = "0.0.1"
 name = "ferrocup_lsp"
 version = "0.0.1"
 dependencies = [
+ "ferrocup_config",
  "ferrocup_diagnostics",
+ "ferrocup_engine",
+ "ferrocup_java_syntax",
  "ferrocup_text",
+ "ferrocup_workspace",
  "gen-lsp-types",
  "serde",
  "serde_json",
@@ -178,6 +182,14 @@ dependencies = [
  "libfuzzer-sys",
  "regex",
  "serde_json",
+]
+
+[[package]]
+name = "ferrocup_workspace"
+version = "0.0.1"
+dependencies = [
+ "ferrocup_config",
+ "ferrocup_text",
 ]
 
 [[package]]

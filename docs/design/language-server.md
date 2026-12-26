@@ -411,8 +411,8 @@ A request to format is work for one version of one document:
   `ferrocup.toml` alone, so the editor's own settings cannot change the result.
 - **A document with no path, one that is let go, or one that was never opened** is answered with an
   error and a message that says which. The server knows a `ferrocup.toml` by the last name of its
-  path, and takes any other open document for a Java file. The error code is `RequestFailed`, to be
-  confirmed against the specification.
+  path, and takes any other open document for a Java file. The error code is `RequestFailed`, which
+  the specification defines for a request that is well formed and could not be carried out.
 - **A result that says Ferrocup itself failed** is handled as a worker's panic is, as "Staying
   responsive" describes: the request is answered with `InternalError`, the log says that it is a bug
   in Ferrocup and where to report it, and the server stays up.
@@ -486,6 +486,12 @@ Three kinds of thread, and no async runtime:
   error that names the option. The server starts them itself, with `std::thread`. They are not the
   threads that `ferrocup_workspace` uses to walk many files: a server's work arrives one request at
   a time, and is answered in whatever order it finishes.
+
+**When a worker is started.** Proposed; not yet approved by the maintainer. A worker is started when
+a piece of work comes in and every worker there is has one already, until there are as many as the
+number says. So a session that formats nothing starts none, and a large number costs nothing until
+that much work comes in at once. When the system starts no more threads, the workers there are do
+all the work. When it starts not even the first, the request is answered with `RequestFailed`.
 
 Applying a change to a document is done on the loop, in order, because every later message depends
 on it. Everything that parses, formats or reads the disk is done by a worker.
@@ -576,7 +582,12 @@ interrupted. It ends with the process.
 
 ### The end, and the exit codes
 
-- **`shutdown`** is answered with null, and after it only `exit` is acted on.
+- **`shutdown`** is answered with null, and after it only `exit` is acted on. A request that came
+  before it is still answered.
+- **A message about a document after `shutdown`.** Proposed; not yet approved by the maintainer. No
+  editor should send one, and it is dropped. But the text of a document may be another one by then,
+  so from there on every request to format that is still in progress is answered with
+  `ContentModified`, and never with edits. The same holds after a message that cannot be read.
 - **`exit`** sets the flag of all work in progress, waits for the work that has started, writes
   nothing more, and returns.
 - **The input ends without `exit`.** No new message can come, so the work already asked for is
@@ -676,7 +687,9 @@ the server stops by itself when the editor is stopped without a shutdown.
 - The Language Server Protocol specification, version 3.17, and the JSON-RPC 2.0 specification, for
   the messages named above. No copy was open while this document was written: each fact taken from
   them was written without it, and each is still checked against the specification when its code is
-  written. The points marked "to be confirmed" are the ones that are not certain.
+  written. The points marked "to be confirmed" are the ones that are not certain. When formatting
+  was written, the specification was open for the codes of errors, positions and edits,
+  `initialized`, `client/registerCapability`, `shutdown` and `exit`.
 - RFC 3986, section 2.1, for percent escapes. RFC 8089 describes the `file` scheme and its forms for
   Windows paths: the sections are to be cited where the code is written.
 - The crates.io metadata and the documentation of `gen-lsp-types` 0.11.0, and the metadata of what

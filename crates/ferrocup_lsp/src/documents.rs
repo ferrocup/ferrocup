@@ -5,9 +5,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::sync::Arc;
 
 use ferrocup_text::{
-    ColumnUnit, LineColumn, LineIndex, PositionError, TextEdit, TextRange, apply_edits,
+    ColumnUnit, LineColumn, LineIndex, Offset, PositionError, TextEdit, TextRange, apply_edits,
 };
 use gen_lsp_types::{Position, Range};
 
@@ -78,23 +79,55 @@ impl fmt::Display for Doubt {
 
 /// The text of one open document.
 #[derive(Clone, Debug)]
-struct Document {
+pub(crate) struct Document {
     /// The editor's number for the text, which rises with each change.
     version: i32,
-    text: Text,
+    text: Arc<Text>,
 }
 
-/// A text, with the index of its lines.
+impl Document {
+    /// The text. It is shared with the work that reads it, and a change makes another one.
+    pub(crate) fn text(&self) -> &Arc<Text> {
+        &self.text
+    }
+
+    /// Whether `other` is this text at this version, and not one that was opened later with the
+    /// same version.
+    fn is(&self, other: &Self) -> bool {
+        self.version == other.version && Arc::ptr_eq(&self.text, &other.text)
+    }
+}
+
+/// Why the server has no text for a document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NotHeld {
+    /// The editor did not open it, or closed it.
+    NotOpen,
+    /// It was let go.
+    LetGo,
+}
+
+/// A text, with the index of its lines. It may be one that source text refuses.
 #[derive(Clone, Debug)]
-struct Text {
+pub(crate) struct Text {
     text: String,
     lines: LineIndex,
 }
 
 impl Text {
-    fn new(text: String) -> Result<Self, Doubt> {
+    pub(crate) fn new(text: String) -> Result<Self, Doubt> {
         let lines = LineIndex::new(&text).ok_or(Doubt::TooLarge)?;
         Ok(Self { text, lines })
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// The position of an offset, or why it has none.
+    pub(crate) fn position(&self, at: Offset, unit: ColumnUnit) -> Result<Position, PositionError> {
+        let at = self.lines.line_column(&self.text, at, unit)?;
+        Ok(Position::new(at.line, at.column))
     }
 
     /// The text that this one becomes with `change`.
@@ -121,7 +154,7 @@ impl Text {
     /// The offset of a position. The protocol takes a column past the end of its line for that end,
     /// before the line ending. It says nothing of a line past the last one, which is taken for the
     /// end of the text.
-    fn offset(&self, at: Position, unit: ColumnUnit) -> Result<ferrocup_text::Offset, Doubt> {
+    fn offset(&self, at: Position, unit: ColumnUnit) -> Result<Offset, Doubt> {
         let at = LineColumn {
             line: at.line,
             column: at.character,
@@ -130,7 +163,7 @@ impl Text {
             Ok(offset) => Ok(offset),
             Err(PositionError::PastTheEndOfTheLine { end, .. }) => Ok(end),
             Err(PositionError::PastTheLastLine { .. }) => {
-                ferrocup_text::Offset::from_usize(self.text.len()).ok_or(Doubt::TooLarge)
+                Offset::from_usize(self.text.len()).ok_or(Doubt::TooLarge)
             }
             Err(_) => Err(Doubt::InsideACharacter),
         }
@@ -159,7 +192,7 @@ impl Documents {
     /// Holds the text of a document that was opened.
     pub(crate) fn open(&mut self, uri: String, version: i32, text: String) -> Result<(), Doubt> {
         self.close(&uri);
-        let text = Text::new(text)?;
+        let text = Arc::new(Text::new(text)?);
         self.open.insert(uri, Document { version, text });
         Ok(())
     }
@@ -181,11 +214,30 @@ impl Documents {
             });
         }
         for change in changes {
-            document.text = document.text.changed(change, self.unit)?;
+            document.text = Arc::new(document.text.changed(change, self.unit)?);
         }
         document.version = version;
         self.open.insert(uri, document);
         Ok(())
+    }
+
+    /// The document as it is now.
+    pub(crate) fn get(&self, uri: &str) -> Result<&Document, NotHeld> {
+        self.open.get(uri).ok_or(if self.let_go.contains(uri) {
+            NotHeld::LetGo
+        } else {
+            NotHeld::NotOpen
+        })
+    }
+
+    /// Whether the document is open and is still what `snapshot` was made from.
+    pub(crate) fn is_still(&self, uri: &str, snapshot: &Document) -> bool {
+        self.open.get(uri).is_some_and(|held| held.is(snapshot))
+    }
+
+    /// What the `character` of a position counts.
+    pub(crate) fn unit(&self) -> ColumnUnit {
+        self.unit
     }
 
     /// Forgets a document that was closed. Gives back whether its text was held.
@@ -199,6 +251,12 @@ impl Documents {
     pub(crate) fn let_go(&mut self, uri: String) -> bool {
         self.open.remove(&uri);
         self.let_go.insert(uri)
+    }
+
+    /// Forgets every document, open or let go.
+    pub(crate) fn forget_all(&mut self) {
+        self.open.clear();
+        self.let_go.clear();
     }
 
     /// Lets every open document go. Gives back whether there was one.
@@ -215,7 +273,7 @@ mod tests {
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
-    use super::{Change, Documents, Doubt};
+    use super::{Change, Documents, Doubt, NotHeld};
     use crate::editor_model::{EditorModel, Position, Unit};
     use crate::message::Params;
 
@@ -381,6 +439,25 @@ mod tests {
         assert!(documents.let_go(URI.to_owned()));
         assert!(!documents.close(URI));
         assert!(documents.let_go(URI.to_owned()));
+    }
+
+    #[test]
+    fn a_snapshot_is_told_from_every_other_text() {
+        let mut documents = opened("a", ColumnUnit::Utf16);
+        let snapshot = documents.get(URI).unwrap().clone();
+        assert!(documents.is_still(URI, &snapshot));
+        // The same version and the same characters, opened again.
+        documents.open(URI.to_owned(), 1, "a".to_owned()).unwrap();
+        assert!(!documents.is_still(URI, &snapshot));
+        let snapshot = documents.get(URI).unwrap().clone();
+        documents.change(URI, 2, vec![]).unwrap();
+        assert!(!documents.is_still(URI, &snapshot));
+        assert_eq!(snapshot.text().as_str(), "a");
+        documents.let_go(URI.to_owned());
+        assert_eq!(documents.get(URI).unwrap_err(), NotHeld::LetGo);
+        documents.close(URI);
+        assert_eq!(documents.get(URI).unwrap_err(), NotHeld::NotOpen);
+        assert!(!documents.is_still(URI, &snapshot));
     }
 
     #[test]
