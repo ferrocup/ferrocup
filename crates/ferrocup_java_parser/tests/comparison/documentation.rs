@@ -1,7 +1,7 @@
 //! The documentation comment of each declaration, compared with the one that javac gives it.
 
 use ferrocup_java_syntax::{
-    SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree, doc_comment, doc_comments,
+    DocCommentTokens, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree, doc_comment, doc_comments,
 };
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
@@ -21,10 +21,11 @@ pub(crate) fn compare(
     javacs: &[Documented],
     applied: &mut Vec<Difference>,
 ) -> Result<(), String> {
+    let documentation = doc_comments(tree);
     let mut javacs = javacs.iter();
     for &Declared { record, node } in declared {
         let node = tree.node(node).expect("a declaration of this tree");
-        let (comment, differences) = given_by_javac(text, node);
+        let (comment, differences) = given_by_javac(text, &documentation, node);
         applied.extend(differences);
         let Some(comment) = comment else {
             continue;
@@ -61,6 +62,7 @@ fn has_nothing_in_it(text: &SourceText, comment: TextRange) -> bool {
 /// differences, and those that apply.
 fn given_by_javac(
     text: &SourceText,
+    documentation: &[DocCommentTokens],
     declaration: SyntaxNode<'_>,
 ) -> (Option<TextRange>, Vec<Difference>) {
     let tree = declaration.tree();
@@ -68,7 +70,7 @@ fn given_by_javac(
     let is_empty = |comment: TextRange| translated(text, comment) == "/**/";
     let ours = doc_comment(declaration.id(), tree).map(|comment| comment.range(tree));
     // An empty one that is nearer hides it.
-    let empty = last_before(text, first).filter(|&comment| is_empty(comment));
+    let empty = last_before(text, documentation, first).filter(|&comment| is_empty(comment));
     let mut comment = empty.or(ours);
     let mut differences = Vec::new();
 
@@ -80,7 +82,7 @@ fn given_by_javac(
         .children()
         .find(|child| child.kind() == SyntaxKind::Modifiers);
     if let Some(semicolon) = leading_semicolon(first) {
-        let before = last_before(text, semicolon);
+        let before = last_before(text, documentation, semicolon);
         let theirs = if is_member && modifiers.is_none() {
             before.or(comment)
         } else {
@@ -98,7 +100,7 @@ fn given_by_javac(
         let mut after = declaration.tokens().filter(|token| !token.is_skipped());
         comment = modifiers
             .and_then(|modifiers| after.find(|token| token.id() > modifiers.last_token().id()))
-            .and_then(|after| last_before(text, after));
+            .and_then(|after| last_before(text, documentation, after));
         if comment.is_some() {
             differences.push(Difference::DocumentationAfterModifiers);
         }
@@ -123,10 +125,14 @@ fn leading_semicolon(declaration: SyntaxToken<'_>) -> Option<SyntaxToken<'_>> {
     is_it.then_some(first)
 }
 
-/// The last comment right before a token that javac takes for documentation, `/**/` included.
-fn last_before(text: &SourceText, token: SyntaxToken<'_>) -> Option<TextRange> {
+/// The last comment right before a token that javac takes for documentation, `/**/` included. The
+/// others that it takes are `documentation`.
+fn last_before(
+    text: &SourceText,
+    documentation: &[DocCommentTokens],
+    token: SyntaxToken<'_>,
+) -> Option<TextRange> {
     let tree = token.tree();
-    let documentation = doc_comments(tree);
     std::iter::successors(token.previous(), |token| token.previous())
         .take_while(|token| token.is_skipped())
         .find_map(|token| {

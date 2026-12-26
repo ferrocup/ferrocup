@@ -110,6 +110,30 @@ javac: javac-answers
     # The recorded answers are javac's, so the default test compares Ferrocup with javac.
     cargo test --locked --package ferrocup_java_parser --test comparison -- --nocapture
 
+# Compare Ferrocup with the javac of each version on the corpus, which is fetched when it is not there
+javac-corpus:
+    #!/bin/sh
+    set -eu
+    # It fetches nothing that is there, and refuses files that are not what the list of projects names.
+    (cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus)
+    corpus=$PWD/target/corpus
+    answers=$PWD/target/javac/corpus
+    mkdir -p "$answers"
+    # An earlier run's answers would stand in for a JDK that is not run.
+    rm -f "$answers"/answers-* "$answers/result"
+    for version in {{ compared_versions }}; do
+        "{{ just_executable() }}" run-javac "$version" "$corpus" "$corpus/files.txt" \
+            "$answers/answers-$version"
+    done
+    test=corpus::every_file_of_the_corpus_is_read_as_the_javac_of_each_version_reads_it
+    FERROCUP_CORPUS=$corpus FERROCUP_JAVAC_OUTPUT=$answers \
+        cargo test --locked --package ferrocup_java_parser --test comparison \
+        -- --ignored --exact --nocapture "$test" > "$answers/result" ||
+        { cat "$answers/result"; exit 1; }
+    cat "$answers/result"
+    # A test that was renamed would compare nothing, and pass.
+    grep -q "1 passed" "$answers/result"
+
 # Record what javac gives for each input, and at more versions for one, as in `name "15 16"`
 record-javac input="" versions="": (javac-answers input versions)
     #!/bin/sh
@@ -127,7 +151,6 @@ javac-answers input="" versions="":
     set -eu
     inputs=crates/ferrocup_java_parser/tests/javac
     out=target/javac
-    exported=--add-exports=jdk.compiler/com.sun.tools.javac
     mkdir -p "$out/recorded"
     for input in "$inputs"/*.java; do
         : > "$out/recorded/$(basename "$input" .java).txt"
@@ -157,31 +180,7 @@ javac-answers input="" versions="":
             echo "$name.java" >> "$list"
         done
         [ -s "$list" ] || continue
-        eval "jdk=\${JAVA_HOME_${version}_X64:-\${JAVA_HOME_${version}_ARM64:-}}"
-        if [ -z "$jdk" ]; then
-            echo "set JAVA_HOME_${version}_X64 or JAVA_HOME_${version}_ARM64 to a JDK $version" >&2
-            exit 1
-        fi
-        classes=$out/classes-$version
-        mkdir -p "$classes"
-        if [ "$version" -ge 27 ]; then range=range-27
-        elif [ "$version" -ge 23 ]; then range=range-23
-        else range=range-none
-        fi
-        if [ "$version" -eq 8 ]; then
-            set -- -cp "$classes:$jdk/lib/tools.jar"
-        else
-            set -- -cp "$classes" "$exported.api=ALL-UNNAMED" "$exported.parser=ALL-UNNAMED" \
-                "$exported.util=ALL-UNNAMED"
-        fi
-        "$jdk/bin/javac" "$@" -d "$classes" \
-            tools/javac/JavacAnswers.java "tools/javac/$range/CommentRange.java"
-        "$jdk/bin/java" "$@" JavacAnswers "$inputs" "$list" > "$out/answers-$version"
-        if [ "$(head -n 1 "$out/answers-$version")" != "J $build" ]; then
-            head -n 1 "$out/answers-$version" >&2
-            echo "is not the JDK $version of tools/jdks.txt, which is: $build" >&2
-            exit 1
-        fi
+        "{{ just_executable() }}" run-javac "$version" "$inputs" "$list" "$out/answers-$version"
         # The records of the JDK and of the version stand before those of each input.
         awk -v out="$out/recorded/" '
             NR <= 2 { head = head $0 "\n"; next }
@@ -190,6 +189,40 @@ javac-answers input="" versions="":
         ' "$out/answers-$version"
         echo "Java $version: $(wc -l < "$list" | tr -d ' ') inputs"
     done < tools/jdks.txt
+
+# The JDK's own javac reads the files of a list, which are in a folder, and the answers go to a file.
+[private]
+run-javac version folder list answers:
+    #!/bin/sh
+    set -eu
+    version={{ version }}
+    build=$(sed -n "s/^$version //p" tools/jdks.txt)
+    jdk=${JAVA_HOME_{{ version }}_X64:-${JAVA_HOME_{{ version }}_ARM64:-}}
+    if [ -z "$jdk" ]; then
+        echo "set JAVA_HOME_${version}_X64 or JAVA_HOME_${version}_ARM64 to a JDK $version" >&2
+        exit 1
+    fi
+    classes=target/javac/classes-$version
+    exported=--add-exports=jdk.compiler/com.sun.tools.javac
+    mkdir -p "$classes"
+    if [ "$version" -ge 27 ]; then range=range-27
+    elif [ "$version" -ge 23 ]; then range=range-23
+    else range=range-none
+    fi
+    if [ "$version" -eq 8 ]; then
+        set -- -cp "$classes:$jdk/lib/tools.jar"
+    else
+        set -- -cp "$classes" "$exported.api=ALL-UNNAMED" "$exported.parser=ALL-UNNAMED" \
+            "$exported.util=ALL-UNNAMED"
+    fi
+    "$jdk/bin/javac" "$@" -d "$classes" \
+        tools/javac/JavacAnswers.java "tools/javac/$range/CommentRange.java"
+    "$jdk/bin/java" "$@" JavacAnswers "{{ folder }}" "{{ list }}" > "{{ answers }}"
+    if [ "$(head -n 1 "{{ answers }}")" != "J $build" ]; then
+        head -n 1 "{{ answers }}" >&2
+        echo "is not the JDK $version of tools/jdks.txt, which is: $build" >&2
+        exit 1
+    fi
 
 # Check the table of identifier characters against the JDK of every version, which needs JDKs
 identifiers:

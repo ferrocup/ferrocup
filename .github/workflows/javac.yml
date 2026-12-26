@@ -1,6 +1,6 @@
 # Compares Ferrocup with the javac of each compared Java version, when a change touches either side.
-# It is not one of the default checks, because it needs a JDK of each. Those run the same comparison
-# against the answers of javac that are recorded.
+# It is not one of the default checks, because it needs a JDK of each, and the network for the corpus.
+# Those run the comparison on the hand-written inputs alone, against answers of javac that are recorded.
 name: Comparison with javac
 
 on:
@@ -19,6 +19,7 @@ on:
       - rust-toolchain.toml
       - tools/javac/**
       - tools/jdks.txt
+      - tools/stable/corpus/**
   workflow_dispatch:
 
 # Each job asks for what it needs.
@@ -77,3 +78,5 @@ jobs:
           tool: just@1.36.0
           fallback: none
       - run: just javac
+      - run: just corpus
+      - run: just javac-corpus

@@ -16,6 +16,7 @@
 )]
 
 mod answers;
+mod corpus;
 mod differences;
 mod documentation;
 mod expressions;
@@ -45,6 +46,9 @@ use tokens::{javac_range, translated};
 
 /// The versions at which every input is compared.
 const COMPARED_VERSIONS: [u8; 6] = [8, 11, 17, 21, 25, 27];
+
+/// The build of the JDK that answers for each version.
+const PINS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/jdks.txt");
 
 /// The inputs in which only one of the lexers finds an error in a token, which one does, and at
 /// which versions. Both refuse each of these files all the same.
@@ -731,6 +735,31 @@ struct Report {
     applied: BTreeMap<Difference, usize>,
 }
 
+impl Report {
+    /// Counts what one comparison came to.
+    ///
+    /// # Errors
+    ///
+    /// When the two sides part. The message says where.
+    fn add(&mut self, outcome: Outcome) -> Result<(), String> {
+        match outcome {
+            Outcome::Agrees {
+                applied,
+                stopped_by,
+            } => {
+                self.agreed += 1;
+                self.partly += usize::from(stopped_by.is_some());
+                for difference in applied {
+                    *self.applied.entry(difference).or_default() += 1;
+                }
+            }
+            Outcome::LeftOut(reason) => *self.left_out.entry(reason).or_default() += 1,
+            Outcome::Differs(difference) => return Err(difference),
+        }
+        Ok(())
+    }
+}
+
 /// Says how much was compared at each version.
 fn print(reports: &BTreeMap<JavaVersion, Report>) {
     for (version, report) in reports {
@@ -750,7 +779,7 @@ fn print(reports: &BTreeMap<JavaVersion, Report>) {
 #[test]
 fn every_input_is_read_as_the_javac_of_each_version_reads_it() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/javac");
-    let pins = fs::read_to_string(folder.join("../../../../tools/jdks.txt")).expect("the JDKs");
+    let pins = fs::read_to_string(PINS).expect("the JDKs");
     let mut names = BTreeSet::new();
     for file in fs::read_dir(&folder).expect("the folder of the inputs") {
         let path = file.expect("a file").path();
@@ -787,29 +816,27 @@ fn every_input_is_read_as_the_javac_of_each_version_reads_it() {
             let pin = format!("{} {}", version, answer.jdk);
             assert!(pins.lines().any(|line| line == pin), "{name}: {pin}");
             let report = reports.entry(version).or_default();
-            match compare(&bytes, answer) {
+            let outcome = compare(&bytes, answer);
+            match &outcome {
                 Outcome::Agrees {
                     applied,
                     stopped_by,
                 } => {
-                    report.agreed += 1;
-                    report.partly += usize::from(stopped_by.is_some());
                     if let Some(side @ (StoppedBy::Ferrocup | StoppedBy::Javac)) = stopped_by {
-                        one_sided.insert((name.to_owned(), side, version.number()));
+                        one_sided.insert((name.to_owned(), *side, version.number()));
                     }
                     for difference in applied {
-                        *report.applied.entry(difference).or_default() += 1;
-                        let key = (difference, name.to_owned(), version.number());
+                        let key = (*difference, name.to_owned(), version.number());
                         *shown.entry(key).or_default() += 1;
                     }
                 }
-                Outcome::LeftOut(reason) => {
-                    *report.left_out.entry(reason).or_default() += 1;
+                Outcome::LeftOut(_) => {
                     left_out.insert(name.to_owned());
                 }
-                Outcome::Differs(difference) => {
-                    failures.push(format!("{name} at Java {version}: {difference}"));
-                }
+                Outcome::Differs(_) => {}
+            }
+            if let Err(difference) = report.add(outcome) {
+                failures.push(format!("{name} at Java {version}: {difference}"));
             }
         }
     }

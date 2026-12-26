@@ -480,6 +480,28 @@ that became keywords later, such as `record` used as a name, are found only by r
 new versions. What a project written for an old version of Java cannot show is new syntax. The
 hand-written inputs carry that until the corpus grows.
 
+### What the comparison on the corpus gave
+
+The first run was on 638 files of Apache Commons Lang 3.22.0, which have 8.9 MB. The javac of each
+of the six versions accepted every file and threw on none. At each version its scanner gave
+1,042,076 tokens and 12,512 comments, and it gave a documentation comment to 7,019 declarations. JDK
+8 gave 662,390 trees, and JDK 27 gave 663,350.
+
+- **Ferrocup agreed on every file at every version,** and each tree gave back its file's text. The
+  run found no mistake of Ferrocup's.
+- **One listed difference applied, once:** one file has a private method in an interface, which
+  javac 8 accepts. No file was left out, and one that is left out fails the check until it is looked
+  into.
+- **The time:** the whole recipe took 100 seconds in one run and 43 in another, on a Mac on which
+  other builds ran at the same time, so both numbers are rough. Running javac took 28 seconds of the
+  first, of which JDK 8 needed 13 because it ran as an Intel build under emulation. That is short
+  enough for one job.
+- **The syntax that no file has,** which the check prints on each run, is what later projects have
+  to bring: modules, records, compact constructors, sealed types, text blocks, `var`, `yield`,
+  `switch` as an expression, the rules, patterns and guards of a `switch`, type patterns, `_`, `///`
+  comments, receiver parameters and casts to several types. Of older syntax it lacks `native`,
+  `strictfp`, `*=`, `&=`, `<<=`, an empty statement, `a.new B()` and `A.super.b()`.
+
 ### The tool that fetches the corpus
 
 A small Rust tool in the workspace for stable Rust under `tools/`. It reads the list and, for each
@@ -741,6 +763,6 @@ the second review that one gets.
 
 ## Open questions
 
-| Question                                                  | Decided in               | Recommendation                                                                                                                                                                                                                                                                                                             |
-| --------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which projects join the corpus after Apache Commons Lang? | Milestone 2, Java syntax | Projects that use the newer syntax the first project turns out to lack, which is counted when the corpus first runs, and one that has Markdown documentation comments, which the comparison of the documentation comment parsers needs. Each is the maintainer's choice, for its license and for what the project is about |
+| Question                                                  | Decided in               | Recommendation                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which projects join the corpus after Apache Commons Lang? | Milestone 2, Java syntax | Projects that use the newer syntax the first project lacks, which "What the comparison on the corpus gave" lists, and one that has Markdown documentation comments, which the comparison of the documentation comment parsers needs. Each is the maintainer's choice, for its license and for what the project is about |
