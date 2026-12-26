@@ -1,0 +1,4 @@
+class EndsTheFile {}
+
+/* a
+ * b */

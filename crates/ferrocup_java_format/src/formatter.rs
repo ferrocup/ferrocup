@@ -297,7 +297,7 @@ impl<'t> Formatter<'t> {
             matches!(
                 token.kind(),
                 SyntaxKind::Comma | SyntaxKind::Semi | SyntaxKind::LBrace | SyntaxKind::RBrace
-            )
+            ) || ends_line(token)
         });
         let mut start = self.next;
         for comment in self.comments.comments().get(self.next_comment..)? {
@@ -473,6 +473,7 @@ impl<'t> Formatter<'t> {
     fn goes_with_what_follows(&self, comment: SyntaxToken<'t>) -> bool {
         let after = self.text_after(comment).map(SyntaxToken::kind);
         self.breaks_at(comment.id().get().saturating_add(1)) == Breaks::None
+            && after.is_some()
             && !is_line_comment(after)
     }
 
@@ -778,6 +779,21 @@ impl<'t> Formatter<'t> {
 /// Whether a token is the `<` before type parameters or type arguments, and not the operator.
 fn starts_type_list(token: SyntaxToken<'_>) -> bool {
     token.kind() == SyntaxKind::Lt && token.parent().kind() != SyntaxKind::BinaryExpr
+}
+
+/// Whether a token ends a constant of an enum, or an annotation of a package. Each is on a line of its
+/// own, and no sign ends it.
+fn ends_line(token: SyntaxToken<'_>) -> bool {
+    std::iter::successors(Some(token.parent()), |node| node.parent())
+        .take_while(|node| node.last_token() == token)
+        .any(|node| match node.kind() {
+            SyntaxKind::EnumConstant => true,
+            SyntaxKind::Annotation => {
+                let parent = node.parent().map(SyntaxNode::kind);
+                parent == Some(SyntaxKind::PackageDecl)
+            }
+            _ => false,
+        })
 }
 
 /// Whether a comment is `/* name= */`, which names the argument after it.
