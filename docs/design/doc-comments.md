@@ -239,8 +239,9 @@ It reads the content once, left to right:
 Where an `@` is the first of its line is not only a question of white space. The JDK of each version
 was also seen to start a block tag at an `@` after an HTML element, an HTML comment or a doctype
 that a line ends in, whatever else is before it on its own line, and after an inline tag whose `}`
-is the first of its line. The parser follows it: what a tag takes, and what is in the value of an
-attribute, decide it as the hand-written comments show.
+is the first of its line, unless the tag has a label, which a `{@link}` has also when nothing is in
+it. The parser follows it: what a tag takes, and what is in the value of an attribute, decide it as
+the hand-written comments show.
 
 These were seen on JDK 27, and each becomes a recorded case:
 

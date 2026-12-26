@@ -877,8 +877,10 @@ impl<'a> Parser<'a> {
             Ok(None) => {
                 self.take_mark(1);
                 self.finish();
-                self.starts_line(self.at - 1)
-                    || (passes_text && self.has_line_end(self.on_this_line))
+                // A link has a label for the JDK also when nothing is in the tag.
+                tag != InlineTag::Link
+                    && (self.starts_line(self.at - 1)
+                        || (passes_text && self.has_line_end(self.on_this_line)))
             }
             Ok(Some(line_start)) => {
                 // `{@return}` had inline tags in it from its start, a version before the others.
