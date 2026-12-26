@@ -191,6 +191,7 @@ fn answer(workspace: &Workspace, path: &FilePath, given: &OsStr) -> Result<Strin
             reason: reason.clone(),
             ignored: gitignore.map(|(hit, file)| {
                 let GitignoreHit { line, pattern, .. } = hit;
+                let (file, pattern) = (on_one_line(&file), on_one_line(pattern));
                 format!("line {line} of `{file}` ignores this path: `{pattern}`")
             }),
         }),
@@ -204,7 +205,7 @@ fn search_misses(workspace: &Workspace, not_reached: &NotReached<'_>) -> Diagnos
         "Ferrocup does not reach this path when it searches the folder `{}`",
         workspace.shown(start)
     ));
-    let entry = workspace.shown(at);
+    let entry = on_one_line(&workspace.shown(at));
     let facts = match why {
         PassedOver::Link => {
             return warning.with_note(format!(
@@ -227,13 +228,15 @@ fn search_misses(workspace: &Workspace, not_reached: &NotReached<'_>) -> Diagnos
         )
     };
     let by_gitignore = facts.left_out.by_gitignore.as_ref().map(|hit| {
-        let file = shown(Some(&hit.folder), GITIGNORE);
+        let file = on_one_line(&shown(Some(&hit.folder), GITIGNORE));
         let GitignoreHit { line, pattern, .. } = hit;
+        let pattern = on_one_line(pattern);
         format!("line {line} of `{file}` ignores it: `{pattern}`")
     });
     let by_configuration = facts.left_out.by_configuration.as_ref().map(|hit| {
-        let file = shown(facts.settings_from, FERROCUP_TOML);
+        let file = on_one_line(&shown(facts.settings_from, FERROCUP_TOML));
         match hit {
+            // An entry holds no line break: a file with one that does has an error, and no answer.
             ConfigurationHit::Exclude(entry) => {
                 format!("`exclude` in `{file}` matches it: `{}`", entry.text())
             }
@@ -248,6 +251,12 @@ fn search_misses(workspace: &Workspace, not_reached: &NotReached<'_>) -> Diagnos
                 "a search does not enter `{entry}`, because {reason}"
             ))
         })
+}
+
+/// A path or a pattern as a note quotes it. A note starts a new line at each line ending, and a
+/// name can hold one, so each is written as its code point, as a header writes it.
+fn on_one_line(quoted: &str) -> String {
+    quoted.replace('\n', "<U+000A>").replace('\r', "<U+000D>")
 }
 
 /// Whether the path was written as one of a folder: with a separator, a `.` or a `..` at its end.

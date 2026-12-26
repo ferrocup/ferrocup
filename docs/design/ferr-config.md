@@ -227,6 +227,12 @@ output and the exit code stay as they are.
 
   A folder that both leave out gets both of the last two.
 
+- **What a note quotes stays on one line.** A note starts a new line at a line ending, as the design
+  document for diagnostics decides, and a name can hold one. A path or a pattern that a note quotes
+  has each line feed and each carriage return written as its code point, as a header has:
+  `` `a<U+000A>b.java` ``. The note of the error for a path that a `.gitignore` file ignores does
+  the same.
+
 - **It is given only with an answer, and only for a file that is there.** A folder gets none, since
   a search can start in it. A path where nothing is gets none, because there is no file to reach. A
   path that is left out gets none, because the header says why already.

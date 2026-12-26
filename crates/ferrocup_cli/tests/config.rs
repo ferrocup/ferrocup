@@ -351,6 +351,77 @@ fn a_path_in_a_nested_repository() {
     );
 }
 
+/// A name can hold a line feed, and Windows has no such name.
+#[cfg(unix)]
+#[test]
+fn a_name_with_a_line_ending_stays_on_one_line_of_a_note() {
+    // Asked from the folder above, so that the files a note names are shown with the name too.
+    let project = Project::without_settings();
+    project.file("w\nx/ferrocup.toml", &toml("exclude = [\"gen/\"]\n"));
+    project.file("w\nx/.gitignore", "/o\rut/\n");
+    project.file("w\nx/A.java", "");
+    project.link("w\nx/L.java", "A.java");
+    project.folder("w\nx/o\rut/clone/.git");
+    project.file("w\nx/o\rut/clone/A.java", "");
+    project.file("w\nx/gen/sub/ferrocup.toml", &toml(""));
+    project.file("w\nx/gen/sub/A.java", "");
+    project.check(&["w\nx/L.java"], &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "w\u000Ax/L.java"
+        # settings-from = "w\u000Ax/ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = ["gen/"]
+        ferrocup-version = "VERSION"
+        --- standard error
+        w<U+000A>x/L.java: warning: Ferrocup does not reach this path when it searches the folder `.`
+          = note: a search passes over symbolic links, and `w<U+000A>x/L.java` is one
+    "#]]);
+    project.check(&["w\nx/o\rut/clone/A.java"], &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "w\u000Ax/o\u000Dut/clone/A.java"
+        # settings-from = "w\u000Ax/ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = ["gen/"]
+        ferrocup-version = "VERSION"
+        --- standard error
+        w<U+000A>x/o<U+000D>ut/clone/A.java: warning: Ferrocup does not reach this path when it searches the folder `.`
+          = note: a search does not enter `w<U+000A>x/o<U+000D>ut`, because line 1 of `w<U+000A>x/.gitignore` ignores it: `/o<U+000D>ut/`
+    "#]]);
+    project.check(&["w\nx/gen/sub/A.java"], &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "w\u000Ax/gen/sub/A.java"
+        # settings-from = "w\u000Ax/gen/sub/ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = [] # default
+        ferrocup-version = "VERSION"
+        --- standard error
+        w<U+000A>x/gen/sub/A.java: warning: Ferrocup does not reach this path when it searches the folder `.`
+          = note: a search does not enter `w<U+000A>x/gen`, because `exclude` in `w<U+000A>x/ferrocup.toml` matches it: `gen/`
+    "#]]);
+    let ignored = Project::without_settings();
+    ignored.file("w\nx/.gitignore", "a\rb/\n");
+    ignored.check(&["w\nx/a\rb/A.java"], &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        w<U+000A>x/a<U+000D>b/A.java: error: no `ferrocup.toml` is at or above this path
+          = help: create one in the top folder of the project, with the lines `java-version = 17` and `ferrocup-version = "VERSION"`
+          = note: line 1 of `w<U+000A>x/.gitignore` ignores this path: `a<U+000D>b/`
+    "#]]);
+}
+
 #[test]
 fn a_file_that_a_search_does_not_reach() {
     let project = Project::new("exclude = [\"gen/\", \"/both/\"]\n");
