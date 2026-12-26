@@ -75,6 +75,11 @@ impl RequestId {
         let is_id = value.is_string() || value.is_i64() || value.is_u64();
         is_id.then_some(Self(value))
     }
+
+    /// Whether `value`, from another message, is this id.
+    pub(crate) fn is(&self, value: &Value) -> bool {
+        self.0 == *value
+    }
 }
 
 /// The parameters of a message, from which each field the server uses is taken by its name.

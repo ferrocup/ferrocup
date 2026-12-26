@@ -135,9 +135,10 @@ struct Asked {
     uri: &'static str,
     /// The text of the document when it was asked for.
     model: EditorModel,
-    /// How many things the server had to write before the document changed, if it did since. An error
-    /// may then be the answer, and must be once the server has written more than that.
+    /// How many things the server had to write before the document changed, if it did since, and before
+    /// the request was cancelled, if it was. The request must be answered by then.
     changed_after: Option<usize>,
+    cancelled_after: Option<usize>,
 }
 
 /// A document as the editor has it.
@@ -259,12 +260,26 @@ impl Session {
                     uri,
                     model: model.clone(),
                     changed_after: None,
+                    cancelled_after: None,
                 };
                 self.asked.insert(id, asked);
             }
             _ if self.has_ended => {}
             // The server answers it at once: with no edits, or with an error.
             _ => self.written.push(Written::Answer(Some(id))),
+        }
+        Some(())
+    }
+
+    /// Cancels a request, or what is none.
+    fn cancel(&mut self, id: u64) -> Option<()> {
+        self.send(&json!({ "method": "$/cancelRequest", "params": { "id": id } }).to_string())?;
+        if self.is_heard()
+            && let Some(asked) = self.asked.get_mut(&id)
+            // A change came first and had it answered.
+            && asked.changed_after.is_none()
+        {
+            asked.cancelled_after.get_or_insert(self.written.len());
         }
         Some(())
     }
@@ -281,6 +296,10 @@ impl Session {
         let what = pick / DOCUMENTS.len() % 8;
         if what == 2 {
             return self.format(uri, id);
+        }
+        if what == 3 {
+            let earlier = u64::try_from(data.next().unwrap_or(0)).ok()?;
+            return self.cancel(id.saturating_sub(earlier % 8));
         }
         // After `shutdown` the server forgets every document at once.
         self.changed((!self.is_shut_down).then_some(uri));
@@ -456,15 +475,24 @@ fn formatted(text: String) -> String {
 /// Checks the answer to a request that a worker had, which came after `before` other things.
 fn check_answer(answer: &Value, mut asked: Asked, before: usize) {
     const CONTENT_MODIFIED: i64 = -32801;
+    const REQUEST_CANCELLED: i64 = -32800;
+    for after in [asked.changed_after, asked.cancelled_after] {
+        assert!(
+            after.is_none_or(|after| before <= after),
+            "it is answered by the time that nobody wants the edits"
+        );
+    }
     if let Some(error) = answer.get("error") {
-        assert_eq!(error.get("code"), Some(&json!(CONTENT_MODIFIED)));
-        assert!(asked.changed_after.is_some(), "the text did not change");
+        match error.get("code").and_then(Value::as_i64) {
+            // A change has a request answered only when it was not cancelled before.
+            Some(CONTENT_MODIFIED) => {
+                assert!(asked.changed_after.is_some() && asked.cancelled_after.is_none());
+            }
+            Some(REQUEST_CANCELLED) => assert!(asked.cancelled_after.is_some()),
+            _ => panic!("the server failed: {error}"),
+        }
         return;
     }
-    assert!(
-        asked.changed_after.is_none_or(|after| before <= after),
-        "the server knew that the text had changed"
-    );
     let edits = answer.get("result").and_then(Value::as_array);
     let edits: Vec<_> = edits
         .expect("an answer has edits")

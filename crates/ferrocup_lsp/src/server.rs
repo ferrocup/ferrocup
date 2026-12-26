@@ -48,6 +48,7 @@ const DID_OPEN: &str = "textDocument/didOpen";
 const DID_CHANGE: &str = "textDocument/didChange";
 const DID_CLOSE: &str = "textDocument/didClose";
 const FORMATTING: &str = "textDocument/formatting";
+const CANCEL: &str = "$/cancelRequest";
 
 /// The id of the one request that the server makes: to register what it formats.
 const REGISTRATION: &str = "ferrocup-registration";
@@ -282,6 +283,7 @@ impl<W: Write> Server<W> {
                 // No editor should send one after `shutdown`. If one does, a request from before gets
                 // no edits for a text that may be another now.
                 if matches!(method.as_str(), DID_OPEN | DID_CHANGE | DID_CLOSE) {
+                    self.drop_work_on(None)?;
                     self.documents.forget_all();
                 }
             }
@@ -426,16 +428,59 @@ impl<W: Write> Server<W> {
         Ok(())
     }
 
+    /// Drops the work on a document whose text is about to change or go, or on every document. A
+    /// request to format it is answered now, because edits for the old text are of no use.
+    fn drop_work_on(&mut self, uri: Option<&str>) -> io::Result<()> {
+        let is_on_it = |work: &InProgress| uri.is_none_or(|uri| uri == work.uri);
+        self.drop_each(
+            is_on_it,
+            LspErrorCodes::ContentModified,
+            "the document was changed before it was formatted",
+        )
+    }
+
+    /// Drops the work for a request that the editor no longer wants an answer to. A request that is
+    /// answered already, or that never came, has none.
+    fn cancel(&mut self, mut params: Params) -> io::Result<()> {
+        let Ok(id) = params.take::<Value>(&["id"]) else {
+            return Ok(());
+        };
+        self.drop_each(
+            |work| matches!(&work.purpose, Purpose::Answer(request) if request.is(&id)),
+            LspErrorCodes::RequestCancelled,
+            "the request was cancelled",
+        )
+    }
+
+    /// Drops each piece of work that is `unwanted`, and answers the request that it is for with an
+    /// error. Its result, if it still comes, is known by its number and left alone.
+    fn drop_each(
+        &mut self,
+        unwanted: impl Fn(&InProgress) -> bool,
+        code: LspErrorCodes,
+        why: &str,
+    ) -> io::Result<()> {
+        let dropped: Vec<_> = self
+            .in_progress
+            .extract_if(.., |_, work| unwanted(work))
+            .collect();
+        // They are all dropped before the first write, which may fail.
+        for (_, work) in &dropped {
+            work.dropped.set();
+        }
+        for (_, work) in dropped {
+            if let Purpose::Answer(id) = &work.purpose {
+                self.refuse(Some(id), code, why)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Has a worker look for the problems of a document that was opened or changed, when it is a
-    /// `ferrocup.toml`. A look at an earlier text of it is no longer wanted.
+    /// `ferrocup.toml`.
     fn find_problems(&mut self, uri: &str) -> io::Result<()> {
         if !names_configuration(uri) {
             return Ok(());
-        }
-        for work in self.in_progress.values() {
-            if work.uri == uri && matches!(work.purpose, Purpose::Problems) {
-                work.dropped.set();
-            }
         }
         let Ok(document) = self.documents.get(uri) else {
             return Ok(());
@@ -476,7 +521,8 @@ impl<W: Write> Server<W> {
     fn finished(&mut self, Finished { number, ended }: Finished) -> io::Result<Next> {
         self.workers.one_finished();
         if let Some(work) = self.in_progress.remove(&number) {
-            // The places in the result are those of the text that the work read.
+            // The places in the result are those of the text that the work read. Work on a text that
+            // changed was dropped then, so this only guards against a mistake.
             let is_current = self.documents.is_still(&work.uri, &work.snapshot);
             match &work.purpose {
                 Purpose::Answer(id) => self.answer_formatting(id, is_current, ended)?,
@@ -555,6 +601,7 @@ impl<W: Write> Server<W> {
         match method {
             "initialized" => self.initialized(),
             DID_OPEN | DID_CHANGE | DID_CLOSE => self.document_notice(method, params),
+            CANCEL => self.cancel(params),
             // The protocol has a notice that the server does not know dropped.
             _ => Ok(()),
         }
@@ -570,6 +617,7 @@ impl<W: Write> Server<W> {
             }
             return self.log(reason);
         };
+        self.drop_work_on(Some(&uri))?;
         let result = match method {
             DID_OPEN => {
                 let was_open = self.documents.close(&uri);
@@ -636,6 +684,7 @@ impl<W: Write> Server<W> {
     /// Lets every open document go, and says so once for all of them. Gives back whether there was
     /// one: without one, nothing is said.
     fn let_go_of_all(&mut self, reason: &str) -> io::Result<bool> {
+        self.drop_work_on(None)?;
         if self.stage == Stage::ShutDown {
             // No later message is about a document, so there is nothing to say.
             self.documents.forget_all();

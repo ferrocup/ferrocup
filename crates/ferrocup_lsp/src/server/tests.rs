@@ -161,11 +161,19 @@ impl Editor {
     }
 
     fn format(&self, id: i32) {
+        self.format_at(URI, id);
+    }
+
+    fn format_at(&self, uri: &str, id: i32) {
         self.send(&json!({
             "id": id,
             "method": "textDocument/formatting",
-            "params": { "textDocument": { "uri": URI } },
+            "params": { "textDocument": { "uri": uri } },
         }));
+    }
+
+    fn cancel(&self, id: &Value) {
+        self.send(&json!({ "method": "$/cancelRequest", "params": { "id": id } }));
     }
 
     /// Waits until the server has handled every message sent so far, and gives what it sent for them.
@@ -208,6 +216,7 @@ fn assert_error(answer: &Value, id: i32, code: i32) {
 }
 
 const CONTENT_MODIFIED: i32 = -32801;
+const REQUEST_CANCELLED: i32 = -32800;
 const INVALID_REQUEST: i32 = -32600;
 const INTERNAL_ERROR: i32 = -32603;
 
@@ -246,32 +255,75 @@ fn as_many_requests_are_worked_on_at_once_as_there_are_workers() {
 }
 
 #[test]
-fn edits_for_a_text_that_the_editor_no_longer_has_are_never_sent() {
+fn a_request_is_answered_at_once_when_its_text_changes_or_goes() {
     let overtake: [fn(&Editor); 4] = [
         |editor| editor.change(2, "2"),
         Editor::close,
         // The version is the same, and the text is not.
-        |editor| {
-            editor.close();
-            editor.open(1, "2");
-        },
+        |editor| editor.open(1, "2"),
         // Nobody can say what this changed, so the document is let go.
         |editor| editor.send(&json!([])),
     ];
     for overtake in overtake {
         let editor = Editor::new(1);
+        // A worker has the first, and none has begun the second.
         editor.format(1);
+        editor.format(2);
         assert_eq!(editor.begun.recv().unwrap(), "1");
         overtake(&editor);
-        let mut messages = editor.catch_up();
+        let messages = editor.catch_up();
+        assert_error(&messages[0], 1, CONTENT_MODIFIED);
+        assert_error(&messages[1], 2, CONTENT_MODIFIED);
+        // What else it says is about the document.
+        let has_id = |message: &&Value| message.get("id").is_some_and(Value::is_i64);
+        assert_eq!(messages.iter().filter(has_id).count(), 2);
+        // The late result of the first is for nobody, and the second is never begun.
         editor.results.send(edits("a")).unwrap();
-        let (stopped, rest, _) = editor.end();
-        messages.extend(rest);
-        assert_eq!(stopped, Stopped::WithoutShutdown);
-        let answers: Vec<_> = messages.iter().filter(|it| it["id"] == 1).collect();
-        assert_eq!(answers.len(), 1, "{messages:?}");
-        assert_error(answers[0], 1, CONTENT_MODIFIED);
+        editor.open_at("file:///C:/B.java", 1, "b");
+        editor.format_at("file:///C:/B.java", 1);
+        assert_eq!(editor.begun.recv().unwrap(), "b");
+        editor.results.send(edits("b")).unwrap();
+        assert_edits(&editor.receive(), 1, "b");
+        assert_eq!(editor.end(), (Stopped::WithoutShutdown, vec![], vec![]));
     }
+}
+
+#[test]
+fn a_change_to_one_document_leaves_the_work_on_another() {
+    let editor = Editor::new(1);
+    editor.open_at(CONFIGURATION, 1, "c");
+    assert_eq!(editor.begun.recv().unwrap(), "c");
+    editor.format(1);
+    editor.change_at(CONFIGURATION, 2, "d");
+    assert_eq!(editor.catch_up(), Vec::<Value>::new());
+    editor.results.send(problems("of c")).unwrap();
+    editor.results.send(edits("a")).unwrap();
+    assert_edits(&editor.receive(), 1, "a");
+    editor.results.send(problems("of d")).unwrap();
+    assert_problems(&editor.receive(), Some(2), Some("of d"));
+}
+
+#[test]
+fn a_request_that_the_editor_cancels_is_answered_at_once() {
+    let editor = Editor::new(1);
+    editor.format(1);
+    editor.begun.recv().unwrap();
+    editor.format(2);
+    editor.cancel(&json!(1));
+    assert_error(&editor.receive(), 1, REQUEST_CANCELLED);
+    // The id is free again, and the late result of the first request is not taken for this one's.
+    editor.format(1);
+    editor.results.send(edits("late")).unwrap();
+    editor.results.send(edits("a")).unwrap();
+    editor.results.send(edits("b")).unwrap();
+    assert_edits(&editor.receive(), 2, "a");
+    assert_edits(&editor.receive(), 1, "b");
+    // Nothing is in progress now, so none of these names a request.
+    for id in [json!(1), json!(7), json!("1"), json!(null)] {
+        editor.cancel(&id);
+    }
+    editor.send(&json!({ "method": "$/cancelRequest" }));
+    assert_eq!(editor.end(), (Stopped::WithoutShutdown, vec![], vec![]));
 }
 
 #[test]
@@ -349,11 +401,9 @@ fn a_document_that_changes_after_a_shutdown_gets_no_edits() {
     assert_eq!(editor.receive()["id"], 2);
     // No editor should send this now, and nothing is said about it.
     editor.change(2, "2");
-    assert_eq!(editor.catch_up(), Vec::<Value>::new());
+    assert_error(&editor.receive(), 1, CONTENT_MODIFIED);
     editor.results.send(edits("a")).unwrap();
-    let (stopped, answers, _) = editor.end();
-    assert_eq!((stopped, answers.len()), (Stopped::AfterShutdown, 1));
-    assert_error(&answers[0], 1, CONTENT_MODIFIED);
+    assert_eq!(editor.end(), (Stopped::AfterShutdown, vec![], vec![]));
 }
 
 /// A result that is told from others by its message.

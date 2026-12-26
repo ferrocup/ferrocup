@@ -511,10 +511,10 @@ on it. Everything that parses, formats or reads the disk is done by a worker.
 
 Each piece of work has a number of its own and a flag. The rules for its answer:
 
-- **The text changed.** When `didChange` or `didClose` arrives for a document, the loop answers
-  every request still in progress for that document at once, with the error `ContentModified`, sets
-  the flag, and drops the result when it comes. This is the decision recorded above: the edits would
-  be positions in text the editor no longer has.
+- **The text changed.** When `didOpen`, `didChange` or `didClose` arrives for a document, or the
+  document is let go, the loop answers every request still in progress for that document at once,
+  with the error `ContentModified`, sets the flag, and drops the result when it comes. This is the
+  decision recorded above: the edits would be positions in text the editor no longer has.
 - **The editor cancelled.** On `$/cancelRequest` the loop answers the request it names at once, with
   the error `RequestCancelled`, sets the flag and drops the result. A cancel for a request that was
   answered already, or was never seen, is ignored.
@@ -528,10 +528,10 @@ Each piece of work has a number of its own and a flag. The rules for its answer:
   the disk. Its edits still fit the text the editor has.
 
 The specification advises against `ContentModified` when a server only finds a newer change among
-the messages it has not handled yet, because a result for older text may still be of use. For a
-request to format it is not: its edits would be applied to other text. This reading of the
-specification, and what VS Code does with the error, are to be confirmed, the second by the test in
-a real editor.
+the messages it has not handled yet, because a result for older text may still be of use. That is
+not the case here: the server sends the error only once it has handled the change, and edits for the
+older text would be applied to other text. What VS Code does with the error is to be confirmed by
+the test in a real editor.
 
 **A worker that panics does not end the server.** Library crates never panic, so a panic is a bug in
 Ferrocup. The worker catches it at the edge of the piece of work. The request is answered with
