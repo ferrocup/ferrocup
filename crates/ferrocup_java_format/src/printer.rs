@@ -9,7 +9,7 @@ use ferrocup_text::{Offset, TextRange, text_width};
 use crate::document::{CopyKind, Document, Element, IndentKind};
 use crate::edits::{Piece, Printed};
 use crate::lines::{escape_at_end, lines};
-use crate::tokens::{Tokens, is_line_comment, token_text, trim_end, trim_start};
+use crate::tokens::{Role, Tokens, is_line_comment, role, token_text, trim_end, trim_start};
 
 /// The options that the printer reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -395,7 +395,10 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     self.ahead = 0;
                 }
             }
-            CopyKind::Comment => self.comment(first, &lines.collect::<Vec<_>>(), starts_line)?,
+            CopyKind::Comment => {
+                let column = self.column_in_file(start);
+                self.comment(first, &lines.collect::<Vec<_>>(), column, starts_line)?;
+            }
         }
         self.end_piece(Some(range));
         let ends_in_comment = is_line_comment(self.tokens.kind(last));
@@ -408,14 +411,43 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         Ok(())
     }
 
-    /// Writes the lines of a block comment, with the later ones moved to its column.
+    /// The column of a token in the file, or `None` when whitespace that is an escape is before it on
+    /// its line, because that has no width in the columns that are written.
+    fn column_in_file(&self, token: u32) -> Option<u64> {
+        let mut column = 0;
+        for token in (0..token).rev() {
+            let text = token_text(self.tokens, token);
+            if role(self.tokens, token) == Role::Escaped {
+                return None;
+            }
+            let line = text.rsplit(['\n', '\r']).next().unwrap_or_default();
+            column += text_width(line) as u64;
+            if line.len() < text.len() {
+                break;
+            }
+        }
+        Some(column)
+    }
+
+    /// Writes the lines of a block comment that is at `column` in the file, with the later ones moved.
     ///
     /// When each of them starts with `*`, the stars are under the first one. In a documentation
-    /// comment, lines with nothing on them do not count for that. Otherwise the lines move together,
-    /// so that the least indented is at the comment's column. After code on its line, they stay where
-    /// they are instead: that is how the body of a native method is written for some compilers.
-    /// Whitespace that ends a line is left off. The cases `comments/block-*` of the reference formatter show each rule.
-    fn comment(&mut self, first: &str, later: &[&str], starts_line: bool) -> Result<(), TooLarge> {
+    /// comment, lines with nothing on them do not count for that. Otherwise the lines move together:
+    ///
+    /// - After code on its line, not at all: the body of a native method is written there for some
+    ///   compilers.
+    /// - In a documentation comment, by as much as its first line does, but no further left than the
+    ///   least indented can go. When `column` is not known, they stay.
+    /// - Else so far that the least indented is at the comment's column.
+    ///
+    /// Whitespace that ends a line is left off. The cases `comments/block-*` show each rule.
+    fn comment(
+        &mut self,
+        first: &str,
+        later: &[&str],
+        column: Option<u64>,
+        starts_line: bool,
+    ) -> Result<(), TooLarge> {
         let mut start = self.column;
         let first = trim_end(first);
         self.write_piece(first)?;
@@ -428,14 +460,20 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             .iter()
             .map(|line| trim_start(line))
             .all(|line| line.starts_with('*') || (is_documentation && line.is_empty()));
-        let least = later
+        let mut least = later
             .iter()
-            .filter(|line| starts_line && !trim_start(line).is_empty())
+            .filter(|line| !trim_start(line).is_empty())
             .map(|line| leading(line))
             .min()
             .unwrap_or_default();
-        if !starts_line && !has_stars {
-            start = 0;
+        let stays = !starts_line || (is_documentation && column.is_none_or(|from| from == start));
+        if stays && !has_stars {
+            (start, least) = (0, 0);
+        } else if let Some(column) = column
+            && is_documentation
+            && !has_stars
+        {
+            start = (start + least as u64).saturating_sub(column);
         }
         // A space is written between a carriage return and an escaped line feed. All the lines get
         // one, or the others would be the least indented the next time.

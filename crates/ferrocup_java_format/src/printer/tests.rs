@@ -571,6 +571,8 @@ fn a_moved_comment_starts_where_it_is_and_ends_the_line_it_is_on() {
     );
     // Without stars, the later lines stay where they are.
     assert_eq!(after("aa   /* b\n c\nd */ d"), "aa /* b\n c\nd */ d\n");
+    let native = "aa /*-{\n\t\tb\n\t}-*/ d\n";
+    assert_eq!(after(native), native);
 }
 
 #[test]
@@ -615,7 +617,7 @@ fn a_control_character_that_ends_the_file_is_left_off() {
     }
 }
 
-/// Each of these but the last two is a case of the comparison with the reference formatter.
+/// The first ones are cases of the comparison with the reference formatter.
 #[test]
 fn the_later_lines_of_a_block_comment_move_with_it() {
     for (text, expected) in [
@@ -629,6 +631,13 @@ fn the_later_lines_of_a_block_comment_move_with_it() {
         // A blank line has fewer spaces than any other.
         ("/* a\n \n  b\n   c */", "/* a\n\n  b\n   c */"),
         ("/* a\n\tb\n\t\tc */", "/* a\n  b\n  \tc */"),
+        // A documentation comment without all of its stars moves as one block.
+        ("/** a\n * b\n c */", "/** a\n   * b\n   c */"),
+        ("  /** a\n   * b\n c */", "/** a\n   * b\n c */"),
+        ("    /** a\n     * b\n   c */", "/** a\n   * b\n c */"),
+        ("     /** a\n * b\nc */", "/** a\n * b\nc */"),
+        ("  /** a\n\n   * b */", "/** a\n\n   * b */"),
+        ("  /** a\n\t\tb\n   c */", "/** a\n\t\tb\n   c */"),
     ] {
         assert_eq!(moved(text), format!("{{\n  {expected}\n}}\n"));
     }
