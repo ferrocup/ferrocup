@@ -8,7 +8,7 @@ use expect_test::{Expect, expect};
 use crate::project::{CRLF, FORMATTED, NOT_FORMATTED, Project, toml};
 
 /// Runs `ferr fmt` with `input` as its standard input.
-fn run(project: &Project, arguments: &[&str], input: &[u8]) -> Output {
+pub(crate) fn run(project: &Project, arguments: &[&str], input: &[u8]) -> Output {
     let mut command = project.command(arguments);
     command.stdin(Stdio::piped());
     command.stdout(Stdio::piped()).stderr(Stdio::piped());

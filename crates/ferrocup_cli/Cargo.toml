@@ -29,6 +29,8 @@ lexopt.workspace = true
 
 [dev-dependencies]
 expect-test.workspace = true
+ferrocup_java_parser.workspace = true
+ferrocup_java_version.workspace = true
 proptest.workspace = true
 toml.workspace = true
 

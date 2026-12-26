@@ -9,5 +9,6 @@
 mod arguments;
 mod check;
 mod files;
+mod nesting;
 mod project;
 mod stdin;
