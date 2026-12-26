@@ -92,8 +92,8 @@ are answered in [the design document for the benchmarks](design/benchmarks.md).
   diagnostic, since the parser is the first thing that can report thousands of problems for one
   file.
 - Comment classification, and the parsers for the inside of documentation comments. Both parsers are
-  Ferrocup's own, the one for Markdown comments included. The one for traditional comments starts
-  from the JDK's specification of documentation comments. The one for Markdown comments starts from
+  Ferrocup's own, the one for Markdown comments included. The one for traditional comments is
+  written from what the JDK gives when it is run. The one for Markdown comments starts from
   CommonMark and takes on the JDK's adjustments to it, which are learned by running the JDK.
 - The comparison of both documentation comment parsers with the JDK, which is run on the same
   comments.
