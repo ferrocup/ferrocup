@@ -124,6 +124,21 @@ fn the_comments_of_an_import_that_is_removed_are_laid_out_as_if_it_were_not_ther
     }
 }
 
+/// The comment after the last import is after another comment in the file, and not in the result.
+#[test]
+fn a_comment_that_follows_another_only_in_the_file_has_a_space_before_it() {
+    let text = "import b./* x */\n/* y */G;import b.A;/* c *//*** B */";
+    let result = "import b.A; /* c */\nimport b./* x */ /* y */ G; /*** B */\n";
+    let settings = FormatterSettings {
+        remove_unused_imports: false,
+        ..FormatterSettings::default()
+    };
+    for text in [text, result] {
+        let tree = tree(text.to_owned(), JavaVersion::JAVA_26).unwrap();
+        assert_eq!(formatted(&tree, &settings), result, "{text}");
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 4_000, failure_persistence: None, ..ProptestConfig::default() })]
 

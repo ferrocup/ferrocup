@@ -175,6 +175,7 @@ impl<'t> Formatter<'t> {
         self.line = Line::Code;
         self.is_spaced = false;
         self.has_long_comment = false;
+        self.follows_opening = false;
         self.next = index.saturating_add(1);
         self.pass_escapes();
         self.trailing_comments(token.id());
@@ -187,6 +188,7 @@ impl<'t> Formatter<'t> {
         self.line = Line::Code;
         self.is_spaced = false;
         self.has_long_comment = false;
+        self.follows_opening = false;
         self.next = tokens.end;
         while let Some(comment) = self.peek_comment()
             && comment.token.get() < tokens.end
