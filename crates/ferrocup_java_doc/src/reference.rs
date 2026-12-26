@@ -182,10 +182,12 @@ impl Reader<'_> {
         }
         if self.readings.has(Reading::Anchors) && self.is('#') && self.peek(1) == Some('#') {
             self.piece(PieceKind::Mark, 2);
-            let length = self.items.len() - self.at;
+            let start = self.at;
+            let length = self.items.len() - start;
             if length > 0 {
                 self.piece(PieceKind::Text, length);
             }
+            self.anchor_parameters(start)?;
             return Ok(Referent::Anchor);
         }
         if self.mark('#') {
@@ -196,6 +198,27 @@ impl Reader<'_> {
             return Ok(Referent::Member);
         }
         Ok(Referent::Type)
+    }
+
+    /// The JDK reads the types of parameters after a `(` also in the anchor at `start`, though they name
+    /// nothing there.
+    fn anchor_parameters(&self, start: usize) -> Result<()> {
+        let anchor = self.items.get(start..).unwrap_or_default();
+        let Some(open) = anchor.iter().position(|item| item.value == '(') else {
+            return Ok(());
+        };
+        let mut reader = Reader {
+            items: self.items,
+            at: start + open,
+            readings: self.readings,
+            events: &mut Vec::new(),
+        };
+        reader.parameters()?;
+        if reader.at == self.items.len() {
+            Ok(())
+        } else {
+            Err(ReferenceError::Malformed)
+        }
     }
 
     fn parameters(&mut self) -> Result<()> {
