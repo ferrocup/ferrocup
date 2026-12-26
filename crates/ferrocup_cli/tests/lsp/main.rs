@@ -11,6 +11,9 @@ mod client;
 #[expect(dead_code, reason = "no test here changes a document as a person does")]
 #[path = "../../../ferrocup_lsp/src/editor_model.rs"]
 mod editor_model;
+#[path = "../fmt/nested.rs"]
+mod nested;
+mod nesting;
 #[expect(dead_code, reason = "it is written for the tests of `ferr fmt`")]
 #[path = "../fmt/project.rs"]
 mod project;

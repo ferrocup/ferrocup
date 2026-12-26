@@ -10,6 +10,7 @@ mod arguments;
 mod check;
 mod files;
 mod lines;
+mod nested;
 mod nesting;
 mod project;
 mod stdin;

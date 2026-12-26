@@ -3,42 +3,9 @@
 //! The rule of `docs/architecture.md` is that every thread which parses or formats is started with one
 //! stack size. A thread with a smaller stack overflows on these inputs, and that ends `ferr`.
 
-use std::sync::Arc;
-use std::thread;
-
-use ferrocup_java_parser::{NESTING_LIMIT, STACK_SIZE, parse};
-use ferrocup_java_version::JavaVersion;
-use ferrocup_text::SourceText;
-
+use crate::nested::{NESTED, deepest, nested};
 use crate::project::Project;
 use crate::stdin;
-
-/// What is before the nested code, what opens a level, what closes one, and what is after it.
-const NESTED: [[&str; 4]; 3] = [
-    ["class A { int a = ", "(", ")", "; }"],
-    ["class A { { ", "class B { { ", "} }", " } }"],
-    ["class A { { ", "switch (a) { case b -> { ", "} }", " } }"],
-];
-
-fn nested([before, open, close, after]: [&str; 4], levels: usize) -> String {
-    let inside = if open == "(" { "b" } else { "" };
-    let (open, close) = (open.repeat(levels), close.repeat(levels));
-    format!("{before}{open}{inside}{close}{after}\r\n")
-}
-
-/// The most levels of `code` that the parser follows.
-fn deepest(code: [&'static str; 4]) -> usize {
-    let is_followed = move |levels: &usize| {
-        let text = SourceText::from_string(nested(code, *levels)).unwrap();
-        let parsed = parse(&Arc::new(text), JavaVersion::NEWEST).unwrap();
-        parsed.errors.is_empty()
-    };
-    let thread = thread::Builder::new().stack_size(STACK_SIZE);
-    // Each level is one of the tree or more, so the limit is past the most.
-    let levels: Vec<_> = (1..=NESTING_LIMIT).collect();
-    let deepest = thread.spawn(move || levels.partition_point(is_followed));
-    deepest.unwrap().join().unwrap()
-}
 
 #[test]
 fn code_is_formatted_at_the_limit_of_nesting_and_reported_past_it() {
