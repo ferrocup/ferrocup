@@ -243,7 +243,16 @@ const WORDS: [&str; 64] = [
 ];
 
 /// What a byte can put after its word.
-const AFTER_WORDS: [&str; 4] = ["\n", "/**a*/", "///a\n///b\n", "//a\n"];
+const AFTER_WORDS: [&str; 8] = [
+    "\n",
+    "/**a*/",
+    "///a\n///b\n",
+    "//a\n",
+    "/*a*/",
+    "/*a\n*/",
+    "//a\\u000a",
+    "\r\n\r\n",
+];
 
 /// How many pairs of brackets a byte that asks for deep code makes. The target checks that it is past
 /// the parser's limit on nesting.
@@ -252,7 +261,7 @@ pub const DEEP: usize = 1_100;
 /// The Java that a fuzz target's input makes when each byte of it picks a word or a sign.
 ///
 /// The highest bit of a byte leaves out the space after it. The next one puts a line terminator or a
-/// comment after a word, picked by the two lowest bits. With a word that is an opening bracket, it
+/// comment after a word, picked by the three lowest bits. With a word that is an opening bracket, it
 /// asks for [`DEEP`] pairs of that bracket around what the next byte picks. Only the first four such
 /// bytes count, so that a text stays short enough to be parsed often.
 pub fn java_words(bytes: &[u8]) -> String {
@@ -275,7 +284,7 @@ pub fn java_words(bytes: &[u8]) -> String {
         }
         text.push_str(word);
         if byte & 0x40 != 0 && closer.is_empty() {
-            text.push_str(AFTER_WORDS.get(usize::from(byte & 3)).unwrap_or(&""));
+            text.push_str(AFTER_WORDS.get(usize::from(byte & 7)).unwrap_or(&""));
         }
         while let Some(closer) = closers.pop() {
             text.push_str(&closer.repeat(DEEP));
@@ -319,7 +328,7 @@ mod tests {
     fn a_byte_is_a_word_of_java_and_may_ask_for_deep_brackets() {
         assert_eq!(java_words(&[]), "");
         assert_eq!(java_words(&[1, 0x84, 0x88, 5, 9]), "import a.B ; ");
-        assert_eq!(java_words(&[0x49, 0xC9, 0x44]), ";/**a*/ ;/**a*/a\n ");
+        assert_eq!(java_words(&[0x49, 0xC9, 0x44]), ";/**a*/ ;/**a*/a/*a*/ ");
         let deep = java_words(&[0x4C, 0x4E, 4]);
         let [round, square] = ["(", "["].map(|bracket| bracket.repeat(DEEP));
         let [square_end, round_end] = ["]", ")"].map(|bracket| bracket.repeat(DEEP));

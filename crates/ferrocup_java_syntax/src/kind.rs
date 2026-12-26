@@ -20,6 +20,14 @@ impl SyntaxKind {
         self >= Self::FIRST_NODE
     }
 
+    /// Whether this is the kind of a comment, whatever its form. A comment is a skipped token.
+    pub fn is_comment(self) -> bool {
+        matches!(
+            self,
+            Self::LineComment | Self::DocLineComment | Self::BlockComment | Self::DocComment
+        )
+    }
+
     /// The lexer's kind of the same name. It is `None` for a contextual keyword and for a node.
     pub(crate) fn to_token_kind(self) -> Option<TokenKind> {
         // The kinds that the lexer gives come first here, in its order.

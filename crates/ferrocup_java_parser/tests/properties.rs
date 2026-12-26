@@ -11,7 +11,7 @@ use ferrocup_java_lexer::{LexErrorKind, Token, lex};
 use ferrocup_java_parser::{
     Construct, NESTING_LIMIT, Parsed, STACK_SIZE, SyntaxError, SyntaxErrorKind, parse,
 };
-use ferrocup_java_syntax::{WalkEvent, check, doc_comment, doc_comments};
+use ferrocup_java_syntax::{WalkEvent, check, check_comments};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
 use proptest::prelude::*;
@@ -123,6 +123,13 @@ const PIECES: &[&str] = &[
     "\n",
     "/**/",
     "// d\n",
+    "// d\\u000a",
+    "/\\u002f/ d\n",
+    "\\u007b",
+    "\\u007d",
+    "\\u000a",
+    "\r",
+    "/* c\n */",
     "/** e */",
     "/// f\n",
     "/*",
@@ -180,14 +187,7 @@ proptest! {
             prop_assert!(depth <= NESTING_LIMIT);
         }
 
-        let comments = doc_comments(&tree);
-        prop_assert!(comments.is_sorted_by_key(|comment| comment.first()));
-        for node in tree.nodes() {
-            if let Some(comment) = doc_comment(node.id(), &tree) {
-                prop_assert!(comment.last() < node.first_token().id());
-                prop_assert!(comments.contains(&comment));
-            }
-        }
+        prop_assert_eq!(check_comments(&tree), Ok(()));
 
         prop_assert!(errors.is_sorted_by_key(|error| error.range.start()));
         for error in &errors {

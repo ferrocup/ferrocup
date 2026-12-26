@@ -9,6 +9,7 @@
     reason = "expect-test writes a snapshot like this"
 )]
 
+mod comments;
 mod expressions;
 mod lambdas;
 mod members;

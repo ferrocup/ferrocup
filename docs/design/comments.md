@@ -96,7 +96,9 @@ For each comment, in the order of the file:
      comment; the comment is not a documentation comment; and the comment is a `//` comment, or a
      line break lies between it and the next token of the grammar, or nothing but an edge follows.
      `foo(); // why`, `{ // why`, `f(a /* why */)`. The start of the file is no element, so a
-     comment on the first line of a file trails nothing.
+     comment on the first line of a file trails nothing. A comment after one that leads does not
+     trail either: in `int x; /** y */ // z`, with `int y;` on the next line, both lead the
+     declaration of `y`. Proposed; not yet approved by the maintainer.
    - **Leading the following element,** when one follows that is not an edge.
    - **Trailing the preceding element** otherwise: a comment on a line of its own after the last
      statement of a block.
@@ -113,6 +115,14 @@ For each comment, in the order of the file:
 | `{`, a line with only `// c`, then `}`           | Dangles in the block                        |
 | `a();`, a line with only `// c`, then `}`        | Trails the statement `a();`                 |
 | `int x; /** y */` and `int y;` on the next line  | Leads the declaration of `y`                |
+
+An edge is a token of the enclosing node itself. A node that ends in an opening bracket, as one with
+an error can, is an element like any other.
+
+**Why a comment never trails after one that leads:** what trails an element and what leads the next
+are then in the order of the file, and a reader that prints the one and then the other keeps that
+order. It makes a difference only where a comment that leads has another after it on its line: a
+documentation comment, or a `/* */` comment before a `//` one that an escaped line terminator ends.
 
 **Why this rule:** it is what a person reading the file assumes. A comment at the end of a line is
 about that line, a comment on a line of its own is about what comes next, and a comment alone
@@ -175,13 +185,15 @@ impl CommentMap {
     pub fn new(tree: &SyntaxTree) -> CommentMap;
     pub fn comments(&self) -> &[Comment];                 // in the order of the file
     pub fn get(&self, token: TokenId) -> Option<&Comment>;
-    pub fn leading(&self, of: Element) -> &[Comment];
-    pub fn trailing(&self, of: Element) -> &[Comment];
+    pub fn leading(&self, of: impl Into<Element>) -> &[Comment];
+    pub fn trailing(&self, of: impl Into<Element>) -> &[Comment];
     pub fn dangling(&self, in_node: NodeId) -> &[Comment];
 }
 ```
 
-The names of the tree's own types are the design document for the syntax tree's.
+The names of the tree's own types are the design document for the syntax tree's. Each of its handles
+and numbers can be made into an `Element`, and an element of a tree gives its node or its token
+back.
 
 The two counts of line breaks say whether a comment has a line to itself, and whether a blank line
 stood before or after it. The nearest token may be another comment, so three comments in a row each
@@ -328,6 +340,12 @@ it is the style's to say.
   gives.
 
 ## How it is checked
+
+`check_comments` of `ferrocup_java_syntax` checks the map of one tree against the rules of this
+document, and that each documentation comment it finds for a declaration is the last before it. That
+a declaration has none is not checked there: tests and the comparison with javac do that. It works
+out each comment on its own, from the tokens around it, and shares nothing with the pass that makes
+the map. The property tests and the fuzz target of the parser call it.
 
 No numbered property of the architecture document is about the classification itself. It serves
 property 2, because it must not crash on any tree, and properties 4 and 5, because the formatter

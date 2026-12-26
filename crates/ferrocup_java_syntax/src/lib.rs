@@ -8,9 +8,9 @@
 //! and an index, or a typed view from [`ast`], which names a child by its role. Nothing here
 //! recurses, however deep a tree is.
 //!
-//! A comment is a token of the node around it, and the tree does not say what it is about.
-//! [`doc_comments`] gives the documentation comments of a tree, and [`doc_comment`] the one that
-//! documents a declaration.
+//! A comment is a token of the node around it, and the tree does not say what it is about. A
+//! [`CommentMap`] says what each one belongs to. [`doc_comments`] gives the documentation comments of
+//! a tree, and [`doc_comment`] the one that documents a declaration.
 //!
 //! The kinds are generated from the grammar description, `java.grammar` in this crate. The design
 //! documents are `docs/design/syntax-tree.md` and, for comments, `docs/design/comments.md`.
@@ -18,6 +18,8 @@
 pub mod ast;
 mod builder;
 mod check;
+mod check_comments;
+mod comment_map;
 mod cursor;
 mod doc_comment;
 mod generated {
@@ -35,6 +37,8 @@ mod tree;
 
 pub use builder::{BuildError, TreeBuilder};
 pub use check::{BrokenTree, check};
+pub use check_comments::{MisplacedComment, check_comments};
+pub use comment_map::{Comment, CommentMap, Element, Placement};
 pub use cursor::{
     Ancestors, Children, ChildrenWithTokens, Descendants, SyntaxElement, SyntaxNode, SyntaxToken,
     Tokens, Walk, WalkEvent,

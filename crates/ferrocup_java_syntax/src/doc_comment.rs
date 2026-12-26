@@ -110,7 +110,7 @@ pub fn doc_comment(declaration: NodeId, tree: &SyntaxTree) -> Option<DocCommentT
         return None;
     }
     let last = before(node.first_token())
-        .take_while(|token| is_blank_or_comment(token.kind()))
+        .take_while(|token| is_blank(token.kind()) || token.kind().is_comment())
         .find(|token| is_documentation(*token))?;
     let mut comment = DocCommentTokens::one(last);
     if comment.form == DocCommentForm::Markdown {
@@ -163,14 +163,6 @@ fn before(token: SyntaxToken<'_>) -> impl Iterator<Item = SyntaxToken<'_>> {
     std::iter::successors(token.previous(), |token| token.previous())
 }
 
-fn is_blank_or_comment(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::Whitespace
-            | SyntaxKind::LineTerminator
-            | SyntaxKind::LineComment
-            | SyntaxKind::BlockComment
-            | SyntaxKind::DocLineComment
-            | SyntaxKind::DocComment
-    )
+fn is_blank(kind: SyntaxKind) -> bool {
+    matches!(kind, SyntaxKind::Whitespace | SyntaxKind::LineTerminator)
 }
