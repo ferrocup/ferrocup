@@ -33,7 +33,7 @@ pub enum Subject<'a> {
 /// The text holds no color. Whoever writes it to a terminal can add the color around the parts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
-    /// The plain text. Each line ends with a line feed. It is empty when there are no diagnostics.
+    /// The plain text. Each line ends with a line feed. It is empty when there is nothing to show.
     pub text: String,
     /// The bytes of `text` that each colored part takes. They are in order, and none overlap.
     pub parts: Vec<(Range<usize>, Part)>,
@@ -96,11 +96,19 @@ impl std::error::Error for ShowError {
 /// The text form of the diagnostics of one subject, in the order that [`sort`](crate::sort) gives,
 /// whatever order they are in.
 ///
+/// `left_out` is how many more syntax errors the file has than `diagnostics` holds. When it is not
+/// 0, a last header says so, as in `src/Main.java: error: 50 more syntax errors are not shown`. The
+/// caller chooses which errors are left out.
+///
 /// # Errors
 ///
 /// Gives no text when a diagnostic has a range and the subject has no text, or when the range does
 /// not start and end at a place in the subject's text.
-pub fn to_text(subject: Subject<'_>, diagnostics: &[Diagnostic]) -> Result<Shown, ShowError> {
+pub fn to_text(
+    subject: Subject<'_>,
+    diagnostics: &[Diagnostic],
+    left_out: u32,
+) -> Result<Shown, ShowError> {
     let mut sorted: Vec<&Diagnostic> = diagnostics.iter().collect();
     // Equal ones give the same text, so it does not matter that this may swap them.
     sorted.sort_unstable();
@@ -111,6 +119,14 @@ pub fn to_text(subject: Subject<'_>, diagnostics: &[Diagnostic]) -> Result<Shown
             None => None,
         };
         writer.diagnostic(subject, diagnostic, excerpt.as_ref());
+    }
+    if left_out > 0 {
+        let more = if left_out == 1 {
+            "1 more syntax error is not shown".to_owned()
+        } else {
+            format!("{left_out} more syntax errors are not shown")
+        };
+        writer.diagnostic(subject, &Diagnostic::error(more), None);
     }
     Ok(writer.shown)
 }

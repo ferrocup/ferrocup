@@ -266,6 +266,7 @@ mod tests {
                     .with_help("add it"),
                 Diagnostic::warning("an error").at(at(4, 5)),
             ],
+            0,
         )
         .unwrap();
         expect![[r#"

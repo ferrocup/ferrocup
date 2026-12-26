@@ -362,7 +362,8 @@ The maintainer decided what the limit covers and where it is applied.
   of the text is a header with no range, in the second shape above, such as
   `src/Main.java: error: 50 more syntax errors are not shown`. When it is 1, the words are
   `1 more syntax error is not shown`. It comes after every diagnostic, whatever "The order within
-  one file" says of a diagnostic with no range.
+  one file" says of a diagnostic with no range. An empty line separates it from the diagnostic
+  before it, as it separates two diagnostics.
 - **The JSON form has the number as a field,** when that form is designed.
 
 **Why the engine and not `to_text`:** the text form is one output of several. A cut made here would
@@ -428,9 +429,9 @@ Every check below is a default test.
   from one digit to two, a marker at the start, in the middle and one past the end of a line, an
   empty line, a range that spans lines, a tab before and inside the marked text, a wide character
   and a combining mark under the marker, each row of the table of replaced characters in a line of
-  source and in a header, and a long line cut at the start, in the middle and at the end. A changed
-  snapshot is read in the diff before it is accepted. The same snapshots run on Linux, macOS and
-  Windows.
+  source and in a header, a long line cut at the start, in the middle and at the end, and the note
+  for one and for several syntax errors that are not shown. A changed snapshot is read in the diff
+  before it is accepted. The same snapshots run on Linux, macOS and Windows.
 - **Unit tests** of the order, among them that only equal diagnostics sort as equal.
 - **Property tests,** with `proptest`, on generated text, ranges, paths and messages:
   - `to_text` gives the same text whatever order the diagnostics are given in;
@@ -440,7 +441,8 @@ Every check below is a default test.
   - no line of the text ends with a space or a tab;
   - an excerpt is never wider than 120 cells, and the cells under the marker are the cells of the
     marked text, cut or not;
-  - any range gives text or a typed error.
+  - any range gives text or a typed error;
+  - the note on what is not shown is one header after the rest, which it does not change.
 
 ## What was consulted
 

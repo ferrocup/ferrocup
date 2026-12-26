@@ -59,7 +59,7 @@ pub fn run(
 
 /// Writes a diagnostic that is about no file to standard error.
 fn report(diagnostic: &Diagnostic, output: &mut Output<'_>, failures: &Failures) {
-    match to_text(Subject::Nothing, std::slice::from_ref(diagnostic)) {
+    match to_text(Subject::Nothing, std::slice::from_ref(diagnostic), 0) {
         Ok(shown) => output.diagnostics(&shown),
         Err(error) => failures.hand_over(error.to_string()),
     }

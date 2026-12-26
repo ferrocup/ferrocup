@@ -231,7 +231,25 @@ proptest! {
         (text, diagnostics, shuffled) in text_and_diagnostics(false),
     ) {
         let subject = Subject::Text { path: &path, text: &text };
-        prop_assert_eq!(to_text(subject, &diagnostics), to_text(subject, &shuffled));
+        prop_assert_eq!(to_text(subject, &diagnostics, 0), to_text(subject, &shuffled, 0));
+    }
+
+    #[test]
+    fn what_is_left_out_adds_one_header_and_changes_nothing_before_it(
+        path in text(6),
+        (text, diagnostics, _) in text_and_diagnostics(false),
+        left_out in 1_u32..,
+    ) {
+        let subject = Subject::Text { path: &path, text: &text };
+        let without = to_text(subject, &diagnostics, 0).unwrap();
+        let shown = to_text(subject, &diagnostics, left_out).unwrap();
+        let header = shown.text.strip_prefix(&without.text).unwrap();
+        let header = if without.text.is_empty() { header } else { header.strip_prefix('\n').unwrap() };
+        prop_assert_eq!(header.lines().count(), 1);
+        let words = format!(": error: {left_out} more ");
+        prop_assert!(header.contains(&words));
+        prop_assert_eq!(shown.parts.len(), without.parts.len() + 1);
+        prop_assert!(shown.parts.starts_with(&without.parts));
     }
 
     #[test]
@@ -242,9 +260,9 @@ proptest! {
         let ranges: Vec<_> = diagnostics.iter().filter_map(Diagnostic::range).collect();
         let is_place = |at: Offset| place(&text, at.to_usize()).is_some();
         let all_are_places = ranges.iter().all(|range| is_place(range.start()) && is_place(range.end()));
-        prop_assert_eq!(to_text(subject, &diagnostics).is_ok(), all_are_places);
-        prop_assert_eq!(to_text(Subject::File { path: "A.java" }, &diagnostics).is_ok(), ranges.is_empty());
-        prop_assert_eq!(to_text(Subject::Nothing, &diagnostics).is_ok(), ranges.is_empty());
+        prop_assert_eq!(to_text(subject, &diagnostics, 0).is_ok(), all_are_places);
+        prop_assert_eq!(to_text(Subject::File { path: "A.java" }, &diagnostics, 0).is_ok(), ranges.is_empty());
+        prop_assert_eq!(to_text(Subject::Nothing, &diagnostics, 0).is_ok(), ranges.is_empty());
     }
 
     #[test]
@@ -252,7 +270,7 @@ proptest! {
         path in text(6),
         (text, diagnostics, _) in text_and_diagnostics(false),
     ) {
-        let shown = to_text(Subject::Text { path: &path, text: &text }, &diagnostics).unwrap();
+        let shown = to_text(Subject::Text { path: &path, text: &text }, &diagnostics, 0).unwrap();
         prop_assert!(!shown.text.contains(|character| character != '\n' && is_replaced(character)));
         prop_assert!(shown.text.is_empty() || shown.text.ends_with('\n'));
         for line in shown.text.lines() {

@@ -107,7 +107,7 @@ impl Failures {
                     let first = list.iter().rfind(|failure| is_on_this_thread(failure));
                     report(first)
                 };
-                if let Ok(shown) = to_text(Subject::Nothing, &[first]) {
+                if let Ok(shown) = to_text(Subject::Nothing, &[first], 0) {
                     let mut stderr = stderr.lock().unwrap_or_else(PoisonError::into_inner);
                     // There is nowhere left to report a failure to.
                     let _ = stderr.write_all(shown.text.as_bytes());
@@ -225,7 +225,7 @@ pub fn guard(
         Err(payload) => mem::forget(payload),
     }
     // Only a diagnostic with a range can't be shown.
-    if let Ok(shown) = to_text(Subject::Nothing, &[report(&list)]) {
+    if let Ok(shown) = to_text(Subject::Nothing, &[report(&list)], 0) {
         output.diagnostics(&shown);
     }
     Exit::FAILED

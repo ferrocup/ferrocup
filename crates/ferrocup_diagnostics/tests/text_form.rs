@@ -28,7 +28,7 @@ fn check(marked: &str, diagnostic: Diagnostic, expected: &Expect) {
     let (text, range) = source(marked);
     let path = "src/Main.java";
     let subject = Subject::Text { path, text: &text };
-    let shown = to_text(subject, &[diagnostic.at(range)]).unwrap();
+    let shown = to_text(subject, &[diagnostic.at(range)], 0).unwrap();
     expected.assert_eq(&shown.text);
 }
 
@@ -41,7 +41,7 @@ fn check_marker(marked: &str, expected: &Expect) {
 /// Shows diagnostics that have no range.
 #[track_caller]
 fn check_whole(subject: Subject<'_>, diagnostics: &[Diagnostic], expected: &Expect) {
-    expected.assert_eq(&to_text(subject, diagnostics).unwrap().text);
+    expected.assert_eq(&to_text(subject, diagnostics, 0).unwrap().text);
 }
 
 #[test]
@@ -628,9 +628,93 @@ fn diagnostics_are_sorted_and_have_an_empty_line_between_them() {
     );
 }
 
+/// Shows some diagnostics of a text and how many syntax errors were left out.
+#[track_caller]
+fn check_left_out(diagnostics: &[Diagnostic], left_out: u32, expected: &Expect) {
+    let (text, _) = source("«a» b");
+    let path = "src/Main.java";
+    let subject = Subject::Text { path, text: &text };
+    let shown = to_text(subject, diagnostics, left_out).unwrap();
+    expected.assert_eq(&shown.text);
+}
+
+#[test]
+fn a_last_header_says_how_many_syntax_errors_are_not_shown() {
+    // One with no range comes first in the order, and the number still comes last.
+    let diagnostics = [
+        Diagnostic::error("an example message").at(range(2, 3)),
+        Diagnostic::warning("a warning about the file").with_note("an example of a note"),
+    ];
+    check_left_out(
+        &diagnostics,
+        50,
+        &expect![[r#"
+        src/Main.java: warning: a warning about the file
+          = note: an example of a note
+
+        src/Main.java:1:3: error: an example message
+          |
+        1 | a b
+          |   ^
+
+        src/Main.java: error: 50 more syntax errors are not shown
+    "#]],
+    );
+    check_left_out(
+        &diagnostics,
+        1,
+        &expect![[r#"
+        src/Main.java: warning: a warning about the file
+          = note: an example of a note
+
+        src/Main.java:1:3: error: an example message
+          |
+        1 | a b
+          |   ^
+
+        src/Main.java: error: 1 more syntax error is not shown
+    "#]],
+    );
+    check_left_out(
+        &diagnostics,
+        0,
+        &expect![[r#"
+        src/Main.java: warning: a warning about the file
+          = note: an example of a note
+
+        src/Main.java:1:3: error: an example message
+          |
+        1 | a b
+          |   ^
+    "#]],
+    );
+}
+
+#[test]
+fn errors_that_are_left_out_are_shown_with_no_diagnostic_too() {
+    check_left_out(
+        &[],
+        u32::MAX,
+        &expect![[r#"
+        src/Main.java: error: 4294967295 more syntax errors are not shown
+    "#]],
+    );
+    let shown = to_text(Subject::File { path: "A.java" }, &[], 2).unwrap();
+    expect![[r#"
+        A.java: error: 2 more syntax errors are not shown
+    "#]]
+    .assert_eq(&shown.text);
+    let shown = to_text(Subject::Nothing, &[], 2).unwrap();
+    expect![[r#"
+        error: 2 more syntax errors are not shown
+    "#]]
+    .assert_eq(&shown.text);
+    assert_eq!(shown.parts, [(0..5, Part::Severity(Severity::Error))]);
+}
+
 #[test]
 fn no_diagnostics_are_no_text() {
-    let shown = to_text(Subject::Nothing, &[]).unwrap();
+    let shown = to_text(Subject::Nothing, &[], 0).unwrap();
     assert_eq!((shown.text.as_str(), shown.parts.len()), ("", 0));
 }
 
@@ -648,7 +732,7 @@ fn the_colored_parts_are_the_severity_and_the_marks() {
             .as_finding("error"),
         Diagnostic::warning("warning"),
     ];
-    let shown = to_text(subject, &diagnostics).unwrap();
+    let shown = to_text(subject, &diagnostics, 0).unwrap();
     let parts: Vec<_> = shown
         .parts
         .into_iter()
@@ -673,8 +757,11 @@ fn a_range_without_its_text_is_refused() {
         Diagnostic::error("an example message"),
         Diagnostic::error("an example message").at(range(0, 1)),
     ];
-    assert_eq!(to_text(Subject::Nothing, &diagnostics), no_text);
-    assert_eq!(to_text(Subject::File { path: "A" }, &diagnostics), no_text);
+    assert_eq!(to_text(Subject::Nothing, &diagnostics, 0), no_text);
+    assert_eq!(
+        to_text(Subject::File { path: "A" }, &diagnostics, 0),
+        no_text
+    );
 }
 
 #[test]
@@ -688,6 +775,7 @@ fn a_range_that_is_not_in_the_text_is_refused() {
                 text: &text,
             },
             &[diagnostic],
+            0,
         )
         .unwrap_err()
     };
