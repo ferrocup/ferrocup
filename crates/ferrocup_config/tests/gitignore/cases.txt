@@ -250,6 +250,25 @@ ignored .gitignore:2 b␡
 ignored .gitignore:2 b␋
 kept bx
 
+=== a caret in a set
+--- .gitignore
+a[\^-]
+b[-!^]
+c[^^]
+d[!^]
++++
+ignored .gitignore:1 a^
+ignored .gitignore:1 a-
+kept ax
+ignored .gitignore:2 b^
+ignored .gitignore:2 b!
+ignored .gitignore:2 b-
+kept bx
+kept c^
+ignored .gitignore:3 cx
+kept d^
+ignored .gitignore:4 dx
+
 === a bracket that is not closed
 --- .gitignore
 [ab
