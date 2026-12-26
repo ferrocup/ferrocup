@@ -13,7 +13,10 @@ use ferrocup_cli::Output;
     reason = "the one place that opens the standard streams, which are then written to through `Output` and by the guard"
 )]
 fn main() -> ExitCode {
+    // Only `Output` writes to standard output, so it can hold the lock for the whole run.
     let mut stdout = io::stdout().lock();
+    // Not locked, because the guard's panic hook writes to standard error too, on the thread that
+    // panicked. On any thread but this one, it would wait for the lock until the run ends.
     let mut stderr = io::stderr();
     let on_a_terminal = stderr.is_terminal();
     let no_color = env::var_os("NO_COLOR");
