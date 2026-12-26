@@ -367,8 +367,7 @@ between two blocks in one container.
 
 **A Markdown comment is read as from Java 24 on, whatever the version of the file is.** JDK 23 ends
 the description before an indented code block at the end of a comment, and all of the block is lost
-there. No byte may be lost, and before 23 there is nothing to follow. Proposed; not yet approved by
-the maintainer.
+there. No byte may be lost, and before 23 there is nothing to follow.
 
 **Why two layers:** the first is where the JDK departs from CommonMark, and it is the part the JDK
 shows exactly. A parser built as one pass over CommonMark, with tags fitted in afterwards, could
@@ -570,7 +569,7 @@ hand-written comment has one, and one in the corpus would be found:
   end of a name in some.
 
 **One more difference is listed for Markdown comments,** and `LostAfterAnInlineTag` applies to them
-too. Proposed; not yet approved by the maintainer:
+too. The maintainer accepted it:
 
 - `SpaceAroundMarkdown`: the JDK's text after the name of a tag may start with the end of the line
   and the `///` of the next one. After empty lines at the start of a comment, the text and the
@@ -581,12 +580,12 @@ too. Proposed; not yet approved by the maintainer:
   has more forms of such places than these, so a corpus with Markdown comments may ask for a wider
   rule.
 
-**These readings of a Markdown comment are not followed and not listed.** Proposed; not yet approved
-by the maintainer. In two runs of 1,500 comments that were made at random from the parts of tags and
-of Markdown, none of the 2,917 that JDK 27 could read parted from it, where white space around text
-is not counted. In two of 800 with lines that no person would write, 23 of 1,559 did. A second
-generator, of whole comments with nested lists, fences, tables and tags, gave 146 of 3,854. The list
-may not be complete. No hand-written comment has one:
+**These readings of a Markdown comment are not followed and not listed.** The maintainer accepted
+each. In two runs of 1,500 comments that were made at random from the parts of tags and of Markdown,
+none of the 2,917 that JDK 27 could read parted from it, where white space around text is not
+counted. In two of 800 with lines that no person would write, 23 of 1,559 did. A second generator,
+of whole comments with nested lists, fences, tables and tags, gave 146 of 3,854. The list may not be
+complete. No hand-written comment has one:
 
 - After a run of backticks that starts no code span, the JDK goes on as if the line that ended the
   search was read, and is then wrong about some of the lines up to there: a tag may be raw text, or
