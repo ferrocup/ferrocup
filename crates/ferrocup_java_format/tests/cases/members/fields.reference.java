@@ -1,4 +1,8 @@
 class A {
+  Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb<
+          Cccccccccccccccccccccccccccccc, Ddddddddddddddddddddddddddddddddddddd>
+      y,
+      z;
   int a;
   static int b = 1, c = 2, d[], e;
   private static final String MESSAGE_THAT_IS_LONG =

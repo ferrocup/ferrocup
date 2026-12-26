@@ -824,13 +824,13 @@ rule here covers, the tool is run, and the rule is written here in the change th
   a `(`, a `.` or a `<` the space is after the comment and not before it (tool). One that starts a
   line has a space after it, but before the `;` that ends something.
 - The line breaks in the input after a block comment that follows code are not kept inside a
-  declaration. What follows the comment is laid out as if it were not there, so `a = /* b */` and
-  `1;` on the next line become `a = /* b */ 1;` (tool). A comment right after an opening bracket
-  keeps them.
-- Inside a declaration, a block comment that starts a line and has code after it on that line goes
-  where the code goes, so its line break is not kept either: `(` and `/* a */ int b)` on the next
-  line become `(/* a */ int b)` (tool). An empty line after a `//` comment that follows code is not
-  kept there, unless another comment is next (tool).
+  declaration or a statement. What follows the comment is laid out as if it were not there, so
+  `a = /* b */` and `1;` on the next line become `a = /* b */ 1;` (tool). A comment right after an
+  opening bracket keeps them.
+- Inside a declaration or a statement, a block comment that starts a line and has code after it on
+  that line goes where the code goes, so its line break is not kept either: `(` and `/* a */ int b)`
+  on the next line become `(/* a */ int b)` (tool). An empty line after a `//` comment that follows
+  code is not kept there, unless another comment is next (tool).
 - A documentation comment written between `/**` and `*/` is on lines of its own, wherever it is, and
   has no blank line after it, but before another comment (tool). One that starts with a further `*`
   is a banner, and is laid out as any block comment (tool).
@@ -926,17 +926,17 @@ rule here covers, the tool is run, and the rule is written here in the change th
   local variable are on lines of their own when there are two or more, or one has arguments (tool).
 - An annotation after a keyword modifier stays on the modifier's line (tool). The line can break
   after such an annotation, at the declaration's indentation, when what follows does not fit (tool).
-  With a comment among or after those modifiers it does not break there, so that a second run
-  changes nothing.
+  With a comment among those modifiers or right after them it does not break there, so that a second
+  run changes nothing.
 - The formatter cannot know which annotations apply to a type (§4.8.5.1), because that is written in
   the annotation's own declaration. It never moves an annotation among the modifiers. The tool takes
   four annotations for a part of the type after them, and so does Ferrocup (tool): `Nullable` and
   `NonNull`, when the file imports them by name from `org.jspecify.annotations` or from
-  `org.checkerframework.checker.nullness.qual`. Right before the type of a method, a field or a
-  parameter, with nothing but others of them between, such an annotation stays on the type's line.
-  An import of the whole package, and a name written in full, do not count (tool). Before a
-  constructor or a class it is an annotation like any other, which is a listed departure when it is
-  after a keyword.
+  `org.checkerframework.checker.nullness.qual`. Right before the type of a method, a field, a
+  parameter or a local variable, with nothing but others of them between, such an annotation stays
+  on the type's line. An import of the whole package, and a name written in full, do not count
+  (tool). Before a constructor or a class it is an annotation like any other, which is a listed
+  departure when it is after a keyword.
 - No space stands between an annotation's name and its `(`, nor before the `{` of an array in its
   arguments (§4.6.2, item 3). Arguments that do not fit go one to a line at a continuation (tool).
   They also do when there are several and one of them gives an array by name (tool), and when a `//`
@@ -986,12 +986,22 @@ rule here covers, the tool is run, and the rule is written here in the change th
   +1 indent, and its `}` is on a line of its own (§4.1.2, §4.2, §4.6.2, item 3).
 - Each statement is on a line of its own (§4.3).
 - An empty block is `{}`, except in a statement with several blocks, an `if` with an `else` or a
-  `try` with a `catch` or a `finally`, where the `{` and the `}` are on two lines (§4.1.3). Which
-  other empty blocks the tool writes on two lines is a **(tool)** rule.
+  `try` with a `catch` or a `finally`, where the `{` and the `}` are on two lines (§4.1.3). They
+  also are for an initializer, a `synchronized` statement and a block that is a statement of its own
+  (tool).
 - A block that is a statement of its own has its `{` on a new line (§4.1.2, exception).
 - Blank lines between statements are kept, at most one (§4.6.1; tool). A blank line before a `}` is
-  removed, and whether one after a `{` is kept depends on the block (tool).
-- A local variable is laid out as a field is.
+  removed (tool), but for one after a comment on a line of its own, and one before a `}` that an
+  `else`, a `catch`, a `finally` or the `while` of a `do` goes on after. One after a `{` is kept in
+  the body of a method, a constructor, an `if`, an `else`, a loop, a `try`, a `catch` and a
+  `finally`, and removed in any other block (tool). The tool also keeps one in a lambda when a
+  comment is after it. When the braces of an empty block are on two lines, an empty line between
+  them is kept where one after the `{` would be (tool).
+- A local variable is laid out as a field is, except for its annotations. When there are several or
+  one has an argument, those before the first keyword go one to a line, and the rest to the next
+  (tool). A single one is on the line of the variable if the whole fits there.
+- A `;` that a comment puts on a line of its own is at the indentation of the statement. After the
+  declaration of one local variable it is at a continuation (tool).
 
 #### Control flow
 
@@ -1140,6 +1150,7 @@ while the maintainer was away. It is not decided, and goes if the maintainer ref
 | `bound-after-a-long-one`      | Bounds joined by `&` where one takes several lines                                                                                                             | The `&` after it on a new line, also when it fits                                                                        | The `&` on the line of the `>`, when it fits                                                 | Proposed; not yet approved by the maintainer. One rule for each bound                                                                                  |
 | `comment-among-arguments`     | A block comment among short arguments that do not fit on a line                                                                                                | The lines filled                                                                                                         | One argument to a line                                                                       | Proposed; not yet approved by the maintainer. A filled list with such a comment could change on a second run                                           |
 | `unusual-names`               | A qualified type that does not fit, whose names do not follow Java's conventions, such as a class named `URL`                                                  | A line for each name, or other breaks, by the case of the letters                                                        | As many names to a line as fit, as for any other type                                        | Proposed; not yet approved by the maintainer. The layout does not depend on how a name is spelled                                                      |
+| `moved-empty-line`            | An empty line between two empty statements, or in the braces of an empty method                                                                                | The empty line removed, and one added at a later place, such as before a comment or a `}`                                | The empty line kept between the statements, and removed from the braces                      | Proposed; not yet approved by the maintainer. An empty line stays where its author put it, or goes                                                     |
 
 - **A departure has one of five reasons:** following the tool would break property 4; following it
   would break property 5 or change what the documentation tool shows; the tool refuses a file that
@@ -1271,8 +1282,8 @@ designed in the design document for the formatter. What the style asks of them i
 - The same google-java-format, run on the inputs in `crates/ferrocup_java_format/tests/cases/`, with
   each result kept beside its input. They confirm the **(tool)** rules under "The file", but for the
   order of imports, and those under "Comments", "Type declarations", "Members", "Annotations and
-  modifiers" and "Types and lists", but for the value of an array, the annotations of a local
-  variable and the types of a `catch`. The other **(tool)** rules are not confirmed.
+  modifiers", "Types and lists" and "Blocks and local variables", but for the value of an array and
+  the types of a `catch`. The other **(tool)** rules are not confirmed.
 
 ## Open questions
 

@@ -59,20 +59,21 @@ fn one_variable<'t>(
     }
 }
 
-/// Adds a type and its variables, which go one to a line when they do not fit on one. The first stays
-/// on the line of the type if it fits there.
+/// Adds a type and its variables, which go one to a line when they do not all fit on that of the type.
+/// The first stays there if it fits.
 fn several_variables<'t>(
     f: &mut Formatter<'t>,
     declared_type: SyntaxElement<'t>,
     declarators: &[SyntaxElement<'t>],
 ) {
-    add(f, declared_type);
     let Some((first, rest)) = declarators.split_first() else {
-        return;
+        return add(f, declared_type);
     };
+    f.comments_before(first_token(declared_type));
     f.indent(IndentKind::Continuation, |f| {
         f.group(|f| {
             f.group(|f| {
+                add(f, declared_type);
                 f.line();
                 add(f, *first);
             });

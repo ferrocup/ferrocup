@@ -95,6 +95,29 @@ fn a_comment_that_starts_a_line_after_one_of_several_lines_stays_on_its_own() {
     assert_eq!(formatted(&first, LineEnding::Lf), first);
 }
 
+/// Its width is that of its first line, also for what comes after it on its last line.
+#[test]
+fn what_follows_a_comment_of_several_lines_breaks_as_if_that_were_one_line() {
+    for length in 55..75 {
+        let name = "n".repeat(length);
+        let text = format!("class A {{ int /* c1 long long long\n*/ {name} =\n/* d */ 1; }}");
+        formatted(&text, LineEnding::Lf);
+    }
+}
+
+#[test]
+fn a_comment_before_the_modifiers_does_not_keep_their_line_from_breaking() {
+    for text in [
+        "class A { void a() { /* b */ final @C TYPE d; } }",
+        "class A { /* b */ final @C TYPE d; }",
+        "class A { /* b */ final @C TYPE d() {} }",
+    ] {
+        let text = text.replace("TYPE", &"T".repeat(90));
+        let result = formatted(&text, LineEnding::Lf);
+        assert!(result.contains("final @C\n"), "{result}");
+    }
+}
+
 #[test]
 fn every_line_ends_as_the_option_says() {
     let text = "/*a\nb*/ class A {\r  String b = \"\"\"\r\n    c\n    \"\"\"; //d\n\r}";

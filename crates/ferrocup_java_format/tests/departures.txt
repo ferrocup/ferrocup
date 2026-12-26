@@ -23,6 +23,7 @@ switch-empty-statement  not-built
 comment-mark            comments/marks
 doc-comment-stars       rewrites-off/doc-comment-stars
 comment-before-brace    type-declarations/comment-before-brace
+comment-before-brace    blocks/comment-before-brace
 markdown-line-break     rewrites-off/markdown-line-break
 annotation-after-keyword       annotations/type-use-after-a-keyword
 annotation-argument-comment    annotations/comment-after-an-argument
@@ -32,3 +33,4 @@ array-brackets                 types/array-brackets
 bound-after-a-long-one         types/bound-after-a-long-one
 comment-among-arguments        types/comment-among-short-arguments
 unusual-names                  types/unusual-names
+moved-empty-line               rewrites-off/moved-empty-line

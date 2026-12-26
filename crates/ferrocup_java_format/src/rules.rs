@@ -8,6 +8,7 @@ mod declarations;
 mod file;
 mod lists;
 mod members;
+mod statements;
 mod type_declarations;
 mod types;
 mod variables;
@@ -78,6 +79,9 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::Wildcard => types::wildcard,
         Kind::IntersectionType => types::intersection,
         Kind::Arguments => lists::arguments,
+        Kind::Block => statements::block,
+        Kind::EmptyStmt | Kind::ExprStmt => statements::simple,
+        Kind::LocalVariableStmt => statements::local_variables,
         // The kinds that no layout is described for.
         Kind::ModuleDecl
         | Kind::ModuleBody
@@ -89,12 +93,8 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::ProvidesDirective
         | Kind::WithClause
         | Kind::ArrayInitializer
-        | Kind::Block
         | Kind::LocalVariableDecl
-        | Kind::LocalVariableStmt
-        | Kind::EmptyStmt
         | Kind::LabeledStmt
-        | Kind::ExprStmt
         | Kind::IfStmt
         | Kind::IfClause
         | Kind::AssertStmt

@@ -111,6 +111,9 @@ impl<'t> Modifiers<'t> {
     }
 
     fn add_rest(&self, f: &mut Formatter<'t>) {
+        if let Some(first) = self.rest.first() {
+            f.comments_before(first_token(*first));
+        }
         // A comment can break the lines, and those would then not be the same the next time.
         let has_comments = self
             .rest

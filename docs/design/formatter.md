@@ -357,7 +357,8 @@ is written once, and its order among the tokens is the file's.
 Some text is placed and not laid out: a block comment that spans lines, a text block, a region where
 formatting is off, and a kind of node with no rule. Its first line counts toward the line it starts
 on, and its last line sets the column after it. The line breaks in it break the groups around it,
-but for those in a comment, which is laid out as if it were on one line.
+but for those in a comment, which is laid out as if it were on one line. What follows such a comment
+on its line fits only if it would also fit there, because the widths of the groups are counted so.
 
 - **Line terminators inside copied text become the line ending the options name.** This cannot
   change a program. In a text block, section 3.10.6 of the Java Language Specification turns every
