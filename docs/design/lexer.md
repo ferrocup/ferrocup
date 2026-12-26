@@ -346,10 +346,10 @@ start, part and ignorable, by the table of the file's version (section 3.8).
 
 A name's **text for comparing** is its text with escapes translated and the ignorable characters of
 the Basic Multilingual Plane removed. An ignorable character outside that plane, such as U+E0001, is
-part of the name like a letter _(proposed; not yet approved by the maintainer)_. The crate gives it
-as a function. The lexer takes a name for a reserved word, or for `true`, `false` or `null`, when
-its text for comparing is that word. So a keyword may be written with escapes, and with ignorable
-characters inside it. Two names are the same name when their texts for comparing are equal.
+part of the name like a letter. The crate gives it as a function. The lexer takes a name for a
+reserved word, or for `true`, `false` or `null`, when its text for comparing is that word. So a
+keyword may be written with escapes, and with ignorable characters inside it. Two names are the same
+name when their texts for comparing are equal.
 
 The words that are keywords only in some places, such as `record`, `var`, `yield`, `sealed`,
 `permits` and `when`, are `Identifier` tokens. So is `_`, which is a keyword from Java 9. The crate

@@ -249,10 +249,9 @@ sections 15.20.2 and 15.26 has either. The parser of each javac accepts both all
 Ferrocup follows javac, and accepts them. Before, javac applies it to the type, and refuses that
 after parsing, so Ferrocup reports `OperatorAfterTypeTest`. It reports that up to Java 14 as well
 for a `>=` right after the `>` of the type, as in `a instanceof B<C>>=d`, which the javac of those
-versions refuses. _(Proposed; not yet approved by the maintainer.)_
+versions refuses.
 
 Three more forms that no production has are read by javac's parser, and are errors in Ferrocup.
-_(Proposed; not yet approved by the maintainer.)_
 
 - Type arguments before a field. Section 15.12 has them before a method alone. Every javac takes one
   with `this`, `super`, `class`, `new` or more type arguments after it, as in `a.<B>c.<D>e()`, and
@@ -275,7 +274,7 @@ rule for every version. The first `->` that is in no brackets ends the label. A 
 parentheses, in an index or in the middle of a `? :`, and parentheses that can only be a lambda's
 parameters, are the error `LambdaInLabel`. Inside arguments, array values, annotations and bodies a
 lambda is read. At Java 8 to 11, `case a -> b:` is a label with a lambda to javac, and Ferrocup
-reports a rule that needs Java 14. _(Proposed; not yet approved by the maintainer.)_
+reports a rule that needs Java 14.
 
 A label is read in one way at every version, though before Java 21 no pattern can be in it. The
 javac of Java 8 to 18 reads `case a():` as a call, and that of 8 to 16 reads `case a<b> c:` as two
@@ -283,14 +282,14 @@ comparisons. Ferrocup reads a pattern, and reports the version that it needs. Ne
 (15.29), so no program that compiles has one. A label that goes on in a way no pattern does, as
 `case a(b(), c):`, may get another error too. An `&` in what looks like type arguments, or a `?`
 that starts none of them, as in `case a < b & c > d:`, makes it comparisons (4.5.1). At Java 8 `_`
-is a name, so `case a(_):` is a call there. _(Proposed; not yet approved by the maintainer.)_
+is a name, so `case a(_):` is a call there.
 
 From Java 17 on javac takes some constants for the start of a pattern and refuses the rest of them,
 such as `case (a()):`, `case a() + 1:`, `case a.<B>c():` and `case (a), B b:`. No program that
 compiles has those, but `case a < b ? c > d ? 1 : 2 : 3:` is a constant (15.29), and javac is wrong
 to refuse it. Ferrocup reads each at every version. The other way around, the javac of Java 21 to 23
 refuses `case a<b>.c d:`, and that of 21 to 26 `case a<b>[] c:`, though 14.30.1 has both and javac
-reads them after a `final`. Ferrocup reads them. _(Proposed; not yet approved by the maintainer.)_
+reads them after a `final`. Ferrocup reads them.
 
 These errors of patterns are found while parsing, as javac's parser finds them: a modifier that is
 not `final` (`ModifierOfPattern`), a modifier or an annotation of a record pattern
@@ -307,15 +306,14 @@ reports `AnnotatedExpression`. The other way around, section 15.13 has annotatio
 after type arguments, as in `A.@B C::d`, `A<B>.@C D::e` and `A<B> @C []::new`. javac takes none of
 them as a value or an argument, and Ferrocup refuses them everywhere. The javac of Java 26 and 27
 stops with an exception at an annotation before a class that is named with its outer one, as in
-`@A B.C::d`, which Ferrocup reads. _(Proposed; not yet approved by the maintainer.)_
+`@A B.C::d`, which Ferrocup reads.
 
 A step after a method reference, as in `a::b.c()`, is in no production. javac's parser accepts it,
 but refuses it at the start of a statement after a type with arguments, as in `A<B>::c.d();`.
 Ferrocup accepts it everywhere, as the type of a method reference has to be found by a later step.
-_(Proposed; not yet approved by the maintainer.)_
 
 The parameters of a lambda follow the javac of each version, but for these, where javac's reading
-depends on what comes first in the parentheses. _(Proposed; not yet approved by the maintainer.)_
+depends on what comes first in the parentheses.
 
 - A receiver, as in `(A a.this) -> b` at Java 8 and `(final A this) -> b` up to Java 10. Only a
   method has one, and the error is `ReceiverNotFirst`.
@@ -386,8 +384,7 @@ means two things. The list of such places is closed, and today it has four entri
   feature. That one takes it for a record and refuses it, and Ferrocup reports there that a record
   needs Java 16. A member with type parameters after its name or with `implements` after its `)`
   cannot be a method, so it is read as a record at every version, and gets that error too. In a
-  file, outside every class, nothing else starts like a record. _(Proposed; not yet approved by the
-  maintainer.)_
+  file, outside every class, nothing else starts like a record.
 
 A new entry needs an input that javac reads without error in two ways at two versions, and a test on
 each side of the change.
@@ -414,22 +411,20 @@ same.
 Two texts that no production of the specification has are read by javac's parser and refused by
 javac later: type arguments after an array type, as in `A[]<B>`, and a name after a primitive type
 or an array type, as in `int.A`. Ferrocup reports each as an error of its own, `ArgumentsOfAnArray`
-and `MemberOfNoClass`. _(Proposed; not yet approved by the maintainer.)_
+and `MemberOfNoClass`.
 
 A file that holds nothing but modifiers, of which the first is an annotation, such as `@A` or
 `@A public`, is accepted by javac's parser at each version from 8 to 27. Whole, javac was run on it
 at 17 and at 27, and accepts it too. No production has modifiers without a declaration, and one
 after an import, or one that starts with another modifier, is refused by javac as well. Ferrocup
-reports each of them, the first with an error of its own, `ModifiersAlone`. _(Proposed; not yet
-approved by the maintainer.)_
+reports each of them, the first with an error of its own, `ModifiersAlone`.
 
 A parameter with a `.` in its name is a receiver, and ends in its only `this`. Section 8.4 has one
 name before the `.`, and javac's parser takes several, so Ferrocup does. That parser also accepts
 three others: `A b.c` as the first parameter up to Java 10, `A b.c` as a later one or as the
 parameter of a `catch` from Java 11 and as a component of a record, and `A b.this.c.this` as the
 first one at every version. In a lambda it accepts `(A b.c) -> d` at Java 8 and from Java 11, and
-`(b.c) -> d` at Java 11 to 20. Ferrocup reports each as `ReceiverWithoutThis`. _(Proposed; not yet
-approved by the maintainer.)_
+`(b.c) -> d` at Java 11 to 20. Ferrocup reports each as `ReceiverWithoutThis`.
 
 In a block the same words are refused a little differently, and Ferrocup follows the javac of each
 version from 8 to 27 there too. `record` alone is still a type at Java 16, and `yield` in the
@@ -461,9 +456,8 @@ declarations are children of the file, and no node stands for the class that the
 without a word. A type with a name after it starts one, and so do type parameters and `a() {`, but
 `a();` and `a = b;` are no declarations. Section 7.3 also asks for a method in the file. javac
 refuses a file without one after parsing, as it refuses one without a `main`, and Ferrocup reports
-neither. _(Proposed; not yet approved by the maintainer.)_ A file with a package cannot have one
-(`PackageOfCompactSourceFile`), and a name with a `(` after it is a method without a type, as there
-is no class whose constructor it can be.
+neither. A file with a package cannot have one (`PackageOfCompactSourceFile`), and a name with a `(`
+after it is a method without a type, as there is no class whose constructor it can be.
 
 **Why:** one shape for each construct means the typed views, the formatter and the rules have one
 thing to read. The alternative is a grammar for each version. It gives a Java 11 file with a record
@@ -619,8 +613,7 @@ pub enum SyntaxErrorKind {
   specification it comes from. All are found while reading. A rule that only the finished tree shows
   would be found by a pass over it, which is a loop and not a recursion, and as a tree is never
   changed after it is built, its error would be in `errors` and leave no mark on the tree. No rule
-  needs that pass yet, so it arrives with the first that does. _(Proposed; not yet approved by the
-  maintainer.)_
+  needs that pass yet, so it arrives with the first that does.
 - **One mistake gets one error.** After an error, nothing more is reported until a token has been
   read in the ordinary way. At a token the lexer has already reported, the parser adds nothing.
 - **Only errors are reported.** javac's parser also warns, for example about `yield` as a name
@@ -653,8 +646,7 @@ that only a statement or a label starts with and a modifier that only a member h
   with a body or a `throws` does so as well. A block may have been left open when the table of
   closers has nothing for one of the braces around the place. Where each has its closer, as in
   `{ public int a; }`, the token is skipped as any other is, because to end the block there would
-  leave a `}` too many. _(The method and the condition are proposed; not yet approved by the
-  maintainer.)_
+  leave a `}` too many.
 - **Every loop reads a token or ends.** A loop that did neither is a bug. A debug assertion catches
   it, and in a release build the loop puts the token in an error node and goes on, so a bug in
   recovery costs a spare error and never a hang.
