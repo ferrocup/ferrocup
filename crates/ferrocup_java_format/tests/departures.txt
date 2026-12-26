@@ -28,7 +28,6 @@ markdown-line-break     rewrites-off/markdown-line-break
 annotation-after-keyword       annotations/type-use-after-a-keyword
 annotation-argument-comment    annotations/comment-after-an-argument
 blank-line-between-fields      members/lines-between-fields
-argument-width                 types/argument-width
 array-brackets                 types/array-brackets
 bound-after-a-long-one         types/bound-after-a-long-one
 comment-among-arguments        types/comment-among-short-arguments
@@ -37,3 +36,4 @@ moved-empty-line               rewrites-off/moved-empty-line
 annotation-in-a-header         control-flow/annotation-in-a-header
 body-after-a-comment           control-flow/body-after-a-comment
 comment-among-arguments        control-flow/comment-among-updates
+comment-among-arguments        operators/comment-among-short-operands

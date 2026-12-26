@@ -3,7 +3,6 @@
 # has its right result, and when one that is not here has another.
 
 comments/space-after-slashes
-comments/under-a-comment
 file/blank-lines
 imports/block-comment
 imports/groups

@@ -119,6 +119,13 @@ fn a_comment_before_the_modifiers_does_not_keep_their_line_from_breaking() {
 }
 
 #[test]
+fn a_space_is_after_the_last_of_the_comments_after_an_opening() {
+    // google-java-format has no space between the two comments.
+    let text = "class A {\n  int a = (/* b */ /* c */ d);\n}\n";
+    assert_eq!(formatted(text, LineEnding::Lf), text);
+}
+
+#[test]
 fn brackets_after_a_name_in_a_catch_stay_with_it() {
     // google-java-format fails on this input.
     let text = "class A {\n  {\n    try {\n    } catch (E | F e[]) {\n    }\n  }\n}\n";

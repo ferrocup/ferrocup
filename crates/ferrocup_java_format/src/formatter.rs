@@ -85,6 +85,8 @@ pub(crate) struct Formatter<'t> {
     is_spaced: bool,
     /// Whether a block comment of several lines is after the last token on its line.
     has_long_comment: bool,
+    /// Whether the last comment was right after an opening, or after another one there.
+    follows_opening: bool,
     /// The annotations that are taken for a part of the type after them, by their simple names.
     of_type: Vec<&'static str>,
     /// The group that decides about the empty lines around the field that ended last.
@@ -104,6 +106,7 @@ impl<'t> Formatter<'t> {
             line: Line::Empty,
             is_spaced: false,
             has_long_comment: false,
+            follows_opening: false,
             of_type: rules::imported_of_type(tree),
             field_group: None,
         }
@@ -338,7 +341,11 @@ impl<'t> Formatter<'t> {
         };
         let is_documentation = is_doc_block(token.kind(), token.text());
         let is_block = !is_documentation && !is_line_comment(Some(token.kind()));
-        let is_opening = is_block && self.is_after_opening(token);
+        // Each of several comments after an opening is as the first is.
+        let is_opening = is_block
+            && (self.is_after_opening(token)
+                || (self.follows_opening && self.is_after_comment(token)));
+        self.follows_opening = is_opening;
         let after = self.breaks_at(comment.token.get().saturating_add(1));
         let is_inside =
             self.owed == Breaks::None && !matches!(self.line, Line::Empty | Line::Comments);
@@ -420,11 +427,10 @@ impl<'t> Formatter<'t> {
     }
 
     /// The token before a comment that is text, another comment included.
-    fn text_before(&self, comment: SyntaxToken<'t>) -> Option<SyntaxKind> {
+    fn text_before(&self, comment: SyntaxToken<'t>) -> Option<SyntaxToken<'t>> {
         let previous = SyntaxToken::previous;
         std::iter::successors(previous(comment), |token| previous(*token))
             .find(|token| role(self.tree, token.id().get()) == Role::Text)
-            .map(SyntaxToken::kind)
     }
 
     /// The token after a comment that is text, another comment included.
@@ -434,20 +440,28 @@ impl<'t> Formatter<'t> {
             .find(|token| role(self.tree, token.id().get()) == Role::Text)
     }
 
-    /// Whether a comment is right after a `(`, a `.` or a `<`, which has the space after the comment.
+    /// Whether a comment is right after a `(`, a `.` or the `<` of a list, which has the space after the
+    /// comment.
     fn is_after_opening(&self, comment: SyntaxToken<'t>) -> bool {
-        matches!(
-            self.text_before(comment),
-            Some(SyntaxKind::LParen | SyntaxKind::Dot | SyntaxKind::Lt)
-        )
+        self.text_before(comment)
+            .is_some_and(|before| match before.kind() {
+                SyntaxKind::LParen | SyntaxKind::Dot => true,
+                _ => starts_type_list(before),
+            })
     }
 
     /// Whether a comment is right after the bracket that starts a list or a block.
     fn is_after_bracket(&self, comment: SyntaxToken<'t>) -> bool {
-        matches!(
-            self.text_before(comment),
-            Some(SyntaxKind::LParen | SyntaxKind::LBracket | SyntaxKind::LBrace | SyntaxKind::Lt)
-        )
+        self.text_before(comment)
+            .is_some_and(|before| match before.kind() {
+                SyntaxKind::LParen | SyntaxKind::LBracket | SyntaxKind::LBrace => true,
+                _ => starts_type_list(before),
+            })
+    }
+
+    fn is_after_comment(&self, comment: SyntaxToken<'t>) -> bool {
+        let before = self.text_before(comment);
+        before.is_some_and(|token| is_comment(token.kind()))
     }
 
     fn is_before_comment(&self, comment: SyntaxToken<'t>) -> bool {
@@ -759,6 +773,11 @@ impl<'t> Formatter<'t> {
         }
         Breaks::of(most)
     }
+}
+
+/// Whether a token is the `<` before type parameters or type arguments, and not the operator.
+fn starts_type_list(token: SyntaxToken<'_>) -> bool {
+    token.kind() == SyntaxKind::Lt && token.parent().kind() != SyntaxKind::BinaryExpr
 }
 
 /// Whether a comment is `/* name= */`, which names the argument after it.

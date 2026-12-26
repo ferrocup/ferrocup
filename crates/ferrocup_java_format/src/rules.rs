@@ -9,6 +9,7 @@ mod declarations;
 mod file;
 mod lists;
 mod members;
+mod operators;
 mod statements;
 mod switch_and_try;
 mod type_declarations;
@@ -104,6 +105,13 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::TryStmt | Kind::FinallyClause | Kind::Guard => switch_and_try::spaced,
         Kind::Resources => switch_and_try::resources,
         Kind::CatchParameter => switch_and_try::catch_parameter,
+        Kind::BinaryExpr => operators::binary,
+        Kind::ConditionalExpr => operators::conditional,
+        Kind::InstanceofExpr => operators::instance_of,
+        Kind::AssignExpr => operators::assignment,
+        Kind::CastExpr => operators::cast,
+        Kind::PrefixExpr => operators::prefix,
+        Kind::ParenExpr => operators::parentheses,
         // The kinds that no layout is described for.
         Kind::ModuleDecl
         | Kind::ModuleBody
@@ -125,7 +133,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::LiteralExpr
         | Kind::ThisExpr
         | Kind::SuperExpr
-        | Kind::ParenExpr
         | Kind::ClassLiteralExpr
         | Kind::CallExpr
         | Kind::ConstructorCallExpr
@@ -145,12 +152,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::LambdaExpr
         | Kind::LambdaParameters
         | Kind::InferredParameter
-        | Kind::PrefixExpr
-        | Kind::CastExpr
-        | Kind::BinaryExpr
-        | Kind::InstanceofExpr
-        | Kind::ConditionalExpr
-        | Kind::AssignExpr
         | Kind::Error => copied,
         _ => return None,
     };

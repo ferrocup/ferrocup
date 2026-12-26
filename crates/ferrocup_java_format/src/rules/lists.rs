@@ -143,9 +143,9 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
     });
 }
 
-/// Whether an argument is so short that a list of such arguments is filled. The case
+/// Whether an argument or an operand is so short that a list of such ones is filled. The case
 /// `types/arguments` shows the width.
-fn is_short(argument: SyntaxNode<'_>) -> bool {
+pub(super) fn is_short(argument: SyntaxNode<'_>) -> bool {
     let mut width = 0;
     let mut previous = None;
     for token in argument.tokens().filter(|token| !token.is_skipped()) {
@@ -194,16 +194,13 @@ fn has_space(before: SyntaxToken<'_>, after: SyntaxToken<'_>) -> bool {
         before.kind() == SyntaxKind::RParen && before.parent().kind() == SyntaxKind::CastExpr;
     let ends_annotation = before.kind() == SyntaxKind::RParen
         && before.parent().kind() == SyntaxKind::AnnotationArguments;
-    // Without a space, two signs would be another token.
-    let are_signs = [SyntaxKind::Plus, SyntaxKind::Minus].iter().any(|sign| {
-        let sign = sign.fixed_text().unwrap_or_default();
-        before.text().ends_with(sign) && after.text().starts_with(sign)
-    });
+    let are_prefixes = [SyntaxKind::Plus, SyntaxKind::Minus].contains(&before.kind())
+        && [before, after].map(|token| token.parent().kind()) == [SyntaxKind::PrefixExpr; 2];
     let starts_braces = after.kind() == SyntaxKind::LBrace
         && ![SyntaxKind::LBrace, SyntaxKind::LParen].contains(&before.kind());
     (is_word(before) && (is_word(after) || after.kind() == SyntaxKind::At))
         || ends_annotation
-        || are_signs
+        || are_prefixes
         || starts_braces
         || ((is_between(before) || is_between(after)) && !is_joined)
         || before.kind() == SyntaxKind::Comma

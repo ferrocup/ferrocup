@@ -172,18 +172,42 @@ pub(super) fn for_statement<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 
 /// Adds the expressions that a `for` starts with, which go one to a line when they do not fit.
 fn initializers<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
-    f.group(|f| f.indent(IndentKind::Continuation, |f| separated(f, children(list))));
+    if children(list).nth(1).is_none() {
+        separated(f, children(list));
+    } else {
+        f.group(|f| f.indent(IndentKind::Continuation, |f| separated(f, children(list))));
+    }
 }
 
-/// Adds the expressions that a `for` ends each round with, as many to a line as fit.
+/// Adds what a `for` does after each round. As many go to a line as fit, and one after another that
+/// takes several lines starts a line.
 fn updates<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
     f.comments_before(list.first_token());
+    let mut parts = children(list);
+    let Some(first) = parts.next() else {
+        return;
+    };
+    let rest: Vec<_> = parts.collect();
+    if rest.is_empty() {
+        return add(f, first);
+    }
     f.indent(IndentKind::Continuation, |f| {
         // A comment can break the lines, and those would then not be the same the next time.
         if f.has_comments_before(list.last_token()) {
             f.group(|f| separated(f, children(list)));
-        } else {
-            f.fill(|f| separated(f, children(list)));
+            return;
+        }
+        let (mut previous, ()) = f.group(|f| add(f, first));
+        for part in rest {
+            if part.kind() == SyntaxKind::Comma {
+                add(f, part);
+            } else {
+                let (_, (update, ())) = f.group_breaking_with(previous, |f| {
+                    f.line();
+                    f.group(|f| add(f, part))
+                });
+                previous = update;
+            }
         }
     });
 }
