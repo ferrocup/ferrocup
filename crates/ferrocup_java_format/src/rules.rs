@@ -10,6 +10,7 @@ mod file;
 mod lists;
 mod members;
 mod statements;
+mod switch_and_try;
 mod type_declarations;
 mod types;
 mod variables;
@@ -95,6 +96,14 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::YieldStmt | Kind::ReturnStmt | Kind::ThrowStmt => control_flow::jump,
         Kind::AssertStmt => control_flow::assertion,
         Kind::SynchronizedStmt => control_flow::synchronized,
+        Kind::SwitchStmt | Kind::SwitchExpr | Kind::CatchClause => switch_and_try::with_parentheses,
+        Kind::SwitchBlock => switch_and_try::switch_block,
+        Kind::SwitchGroup => switch_and_try::group,
+        Kind::SwitchRule => switch_and_try::rule,
+        Kind::SwitchLabel => switch_and_try::label,
+        Kind::TryStmt | Kind::FinallyClause | Kind::Guard => switch_and_try::spaced,
+        Kind::Resources => switch_and_try::resources,
+        Kind::CatchParameter => switch_and_try::catch_parameter,
         // The kinds that no layout is described for.
         Kind::ModuleDecl
         | Kind::ModuleBody
@@ -106,22 +115,11 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::ProvidesDirective
         | Kind::WithClause
         | Kind::ArrayInitializer
-        | Kind::SwitchStmt
-        | Kind::SwitchBlock
-        | Kind::SwitchGroup
-        | Kind::SwitchRule
-        | Kind::SwitchLabel
         | Kind::CaseDefault
-        | Kind::Guard
         | Kind::TypePattern
         | Kind::RecordPattern
         | Kind::ComponentPatterns
         | Kind::UnnamedPattern
-        | Kind::TryStmt
-        | Kind::Resources
-        | Kind::CatchClause
-        | Kind::CatchParameter
-        | Kind::FinallyClause
         | Kind::ElementArray
         | Kind::NameExpr
         | Kind::LiteralExpr
@@ -147,7 +145,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::LambdaExpr
         | Kind::LambdaParameters
         | Kind::InferredParameter
-        | Kind::SwitchExpr
         | Kind::PrefixExpr
         | Kind::CastExpr
         | Kind::BinaryExpr

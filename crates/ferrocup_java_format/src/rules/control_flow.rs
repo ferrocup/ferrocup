@@ -224,20 +224,45 @@ pub(super) fn for_each<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     body(f, *statement);
 }
 
-/// Lays out the variables that are declared in the parentheses of a `for` or a `try`, with their
-/// annotations on the line.
+/// Lays out the variables that are declared in the parentheses of a `for` or a `try`. The type goes to
+/// the next line, after the annotations, when they do not fit. In a `try` it also does when one of the
+/// annotations has an argument.
 pub(super) fn variables_in_header<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let parts: Vec<_> = children(node).collect();
     let (modifiers, rest) = match parts.as_slice() {
         [first, rest @ ..] if first.kind() == SyntaxKind::Modifiers => (Some(*first), rest),
         all => (None, all),
     };
-    if let Some(modifiers) = modifiers {
-        Modifiers::before_type(f, modifiers).on_the_line(f);
+    let Some((declared_type, declarators)) = rest.split_first() else {
+        return;
+    };
+    let modifiers = modifiers.map(|modifiers| Modifiers::before_type(f, modifiers));
+    let Some(modifiers) = modifiers else {
+        return variables(f, *declared_type, declarators, None);
+    };
+    if !modifiers.are_placed() {
+        modifiers.on_the_line(f);
+        return variables(f, *declared_type, declarators, None);
     }
-    if let Some((declared_type, declarators)) = rest.split_first() {
+    let header = node.parent().map(SyntaxNode::kind);
+    let is_resource = header == Some(SyntaxKind::Resources);
+    f.comments_before(node.first_token());
+    f.group(|f| {
+        // The parts of a `for` with a `;` are at a continuation already.
+        let is_indented = header == Some(SyntaxKind::ForStmt);
+        if !is_indented {
+            f.start_indent(IndentKind::Continuation);
+        }
+        if is_resource && modifiers.have_arguments() {
+            modifiers.on_lines(f, first_token(*declared_type));
+        } else {
+            modifiers.on_one_line(f);
+        }
         variables(f, *declared_type, declarators, None);
-    }
+        if !is_indented {
+            f.end();
+        }
+    });
 }
 
 /// Lays out a statement with a label, which has a line of its own.
@@ -314,18 +339,20 @@ pub(super) fn goes_on_after(block: SyntaxNode<'_>) -> bool {
     };
     match parent.kind() {
         SyntaxKind::DoStmt => true,
-        SyntaxKind::IfClause => parent
+        SyntaxKind::TryStmt => parent.last_token() != block.last_token(),
+        SyntaxKind::IfClause | SyntaxKind::CatchClause => parent
             .parent()
             .is_some_and(|whole| whole.last_token() != block.last_token()),
         _ => false,
     }
 }
 
-/// Whether a block is one of several that an `if` has.
+/// Whether a block is one of several that an `if` or a `try` has.
 pub(super) fn is_one_of_several(block: SyntaxNode<'_>) -> bool {
     let clause = block.parent();
     clause.is_some_and(|clause| match clause.kind() {
-        SyntaxKind::IfStmt => true,
+        SyntaxKind::IfStmt | SyntaxKind::CatchClause | SyntaxKind::FinallyClause => true,
+        SyntaxKind::TryStmt => clause.last_token() != block.last_token(),
         SyntaxKind::IfClause => clause.parent().is_some_and(|whole| {
             whole.first_token() != clause.first_token() || whole.last_token() != clause.last_token()
         }),

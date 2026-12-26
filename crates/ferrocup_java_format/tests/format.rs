@@ -119,6 +119,13 @@ fn a_comment_before_the_modifiers_does_not_keep_their_line_from_breaking() {
 }
 
 #[test]
+fn brackets_after_a_name_in_a_catch_stay_with_it() {
+    // google-java-format fails on this input.
+    let text = "class A {\n  {\n    try {\n    } catch (E | F e[]) {\n    }\n  }\n}\n";
+    assert_eq!(formatted(text, LineEnding::Lf), text);
+}
+
+#[test]
 fn every_line_ends_as_the_option_says() {
     let text = "/*a\nb*/ class A {\r  String b = \"\"\"\r\n    c\n    \"\"\"; //d\n\r}";
     let result = "/*a\nb*/ class A {\n  String b =\n      \"\"\"\n    c\n    \"\"\"; // d\n}\n";

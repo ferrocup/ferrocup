@@ -25,6 +25,10 @@ class A {
       t();
     }
     for (u = 0, v = 1; ; ) w();
+    for (@Aa
+        Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ccccccccccccccccccc = ddddddddddddddd(),
+            dddd = eeee;
+        ; ) {}
     for (final X y : z) {}
     for (int aaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 0;
         bbbbbbbbbbbbbbbbbbbbbbbbbbbbb;

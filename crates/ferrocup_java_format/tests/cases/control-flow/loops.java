@@ -15,6 +15,7 @@ class A {
     for (;;) { }
     for (int r = 0,s=1;r < s;r++,s--) { t(); }
     for (u = 0,v = 1;;) w();
+    for (@Aa Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ccccccccccccccccccc = ddddddddddddddd(), dddd = eeee;;) { }
     for (final X y:z) { }
     for (int aaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 0; bbbbbbbbbbbbbbbbbbbbbbbbbbbbb; ccccccccccccccccccccccccccc()) { }
     for (int aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 0, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb = 1; c; dddddd()) { }

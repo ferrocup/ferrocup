@@ -227,8 +227,8 @@ pub(super) fn parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     }
 }
 
-/// Adds the type and the name of a parameter.
-fn type_and_variable<'t>(f: &mut Formatter<'t>, parts: &[SyntaxElement<'t>]) {
+/// Adds the type and the name of a parameter. The name goes to the next line when it does not fit.
+pub(super) fn type_and_variable<'t>(f: &mut Formatter<'t>, parts: &[SyntaxElement<'t>]) {
     let Some((declared_type, mut name)) = parts.split_first() else {
         return;
     };

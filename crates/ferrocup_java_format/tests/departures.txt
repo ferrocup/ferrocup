@@ -13,7 +13,7 @@ long-line-comment       comments/long-line
 requires-modifiers      not-built
 import-comment-below    not-built
 import-comment-refused  imports/block-comment
-switch-label            not-built
+switch-label            switch-and-try/switch-label
 guide-rewrites          not-built
 text-block-whitespace   not-built
 java-lang-import        not-built

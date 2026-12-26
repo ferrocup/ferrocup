@@ -1,6 +1,6 @@
 class A {
   void b() {
-    for (@Ccccccccccccccccccccccccccccccccccccccc Dddddddddddddddddddddddddddddddddddddddd
-        eeeeeeeeeeeee : f) {}
+    for (@Ccccccccccccccccccccccccccccccccccccccc
+        Dddddddddddddddddddddddddddddddddddddddd eeeeeeeeeeeee : f) {}
   }
 }
