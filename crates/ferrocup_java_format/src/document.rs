@@ -13,7 +13,9 @@ use crate::count::Count;
 use crate::error::InternalError;
 use crate::lines::lines;
 use crate::rewrites::{MadeText, RewriteKind};
-use crate::tokens::{Role, Tokens, is_later_part, is_line_comment, role, token_text, trim_end};
+use crate::tokens::{
+    Role, Tokens, is_later_part, is_line_comment, line_comment_text, role, token_text, trim_end,
+};
 
 /// What an indent is for. The printer turns it into columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,18 +226,14 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
 
     /// The text of a token, for a line comment without the whitespace at its end.
     fn without_end(&self, token: u32) -> &'t str {
-        let text = token_text(self.tokens, token);
-        if is_line_comment(self.tokens.kind(token)) && !self.is_ended_by_an_escape(token) {
-            trim_end(text)
+        if is_line_comment(self.tokens.kind(token)) {
+            line_comment_text(self.tokens, token)
         } else {
-            text
+            token_text(self.tokens, token)
         }
     }
 
     /// Whether the line comment `token` is ended by a line terminator that is an escape.
-    ///
-    /// Such a comment keeps the whitespace at its end. Without it, a backslash before that would
-    /// come to stand before the one of the escape, which would then be none (JLS 3.3).
     fn is_ended_by_an_escape(&self, token: u32) -> bool {
         role(self.tokens, token.saturating_add(1)) == Role::Escaped
     }

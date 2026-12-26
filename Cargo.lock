@@ -206,6 +206,7 @@ dependencies = [
 name = "ferrocup_java_format_check"
 version = "0.0.1"
 dependencies = [
+ "ferrocup_config",
  "ferrocup_java_lexer",
  "ferrocup_java_parser",
  "ferrocup_java_syntax",

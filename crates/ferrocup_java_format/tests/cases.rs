@@ -199,7 +199,11 @@ fn formatted(name: &str, text: &str, version: JavaVersion, settings: &FormatterS
     let printed = print_tree(&before, settings).unwrap();
     assert_eq!(printed.text(), result, "{name}, {settings:?}");
     let after = tree(name, &result, version);
-    assert_eq!(kept(&before, &after), Ok(()), "{name}, {settings:?}");
+    assert_eq!(
+        kept(&before, &after, settings),
+        Ok(()),
+        "{name}, {settings:?}"
+    );
     assert_eq!(
         format(&after, settings),
         Ok(Vec::new()),
@@ -245,7 +249,7 @@ fn each_right_result_is_the_program_of_its_input() {
         if not_built.contains(&name) {
             continue;
         }
-        assert_eq!(kept(&before, &after), Ok(()), "{name}");
+        assert_eq!(kept(&before, &after, &case.settings), Ok(()), "{name}");
         let again = formatted(&name, right, case.version, &case.settings);
         assert_eq!(again, right, "{name}");
     }

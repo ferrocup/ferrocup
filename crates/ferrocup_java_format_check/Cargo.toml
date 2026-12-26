@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ferrocup_config.workspace = true
 ferrocup_java_lexer.workspace = true
 ferrocup_java_syntax.workspace = true
 ferrocup_text.workspace = true

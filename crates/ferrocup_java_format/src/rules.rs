@@ -251,7 +251,7 @@ import static e.F.*;
         for node in parsed.tree.nodes().skip(1) {
             kinds.insert(format!("{:?}", node.kind()));
             // The rest of the file is copied around the node, so that the count comes out.
-            let mut formatter = Formatter::new(&parsed.tree);
+            let mut formatter = Formatter::new(&parsed.tree, &settings);
             let first = node.first_token().id().get();
             if let Some(before) = (0..first).rfind(is_text) {
                 formatter.copy(0..before + 1);

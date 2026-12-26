@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxKind;
 
 use crate::tokens::{Role, Tokens, is_comment, role};
@@ -13,7 +14,6 @@ use crate::tokens::{Role, Tokens, is_comment, role};
 pub struct MadeText(String);
 
 impl MadeText {
-    #[cfg_attr(not(test), expect(dead_code, reason = "no rewrite makes text"))]
     fn new(text: impl Into<String>) -> Self {
         Self(text.into())
     }
@@ -22,6 +22,20 @@ impl MadeText {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// A line comment with a space after its `//`, or `None` when it stays as it is. The style says which
+/// do, under "Changes that have no option".
+pub(crate) fn spaced_comment(comment: &str, settings: &FormatterSettings) -> Option<MadeText> {
+    let text = comment.strip_prefix("//")?;
+    let starts_apart = text.is_empty() || text.starts_with([' ', '\t', '\u{C}', '/']);
+    // What Eclipse reads as `//$NON-NLS-1$`, and IntelliJ IDEA as `//noinspection`.
+    let is_mark = text.starts_with("noinspection")
+        || text
+            .strip_prefix("$NON-NLS-")
+            .is_some_and(|number| number.starts_with(|first: char| first.is_ascii_digit()));
+    let is_marker = text.trim() == settings.off_marker || text.trim() == settings.on_marker;
+    (!starts_apart && !is_mark && !is_marker).then(|| MadeText::new(format!("// {text}")))
 }
 
 /// Text for the tests of other modules.
@@ -167,4 +181,38 @@ pub(crate) fn is_modifier(kind: SyntaxKind) -> bool {
             | Kind::StrictfpKw
             | Kind::TransitiveKw
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_comment_gets_a_space_unless_another_tool_reads_it() {
+        let settings = FormatterSettings {
+            on_marker: "a marker".to_owned(),
+            ..FormatterSettings::default()
+        };
+        for (comment, spaced) in [
+            ("//a", Some("// a")),
+            ("//-----", Some("// -----")),
+            ("//\u{A0}a", Some("// \u{A0}a")),
+            ("//$NON-NLS-a", Some("// $NON-NLS-a")),
+            ("//a noinspection", Some("// a noinspection")),
+            ("//@formatter:off a", Some("// @formatter:off a")),
+            ("//@formatter:on", Some("// @formatter:on")),
+            ("//", None),
+            ("// a", None),
+            ("//\ta", None),
+            ("//\u{C}a", None),
+            ("////a", None),
+            ("//noinspection a", None),
+            ("//$NON-NLS-1$", None),
+            ("//@formatter:off", None),
+            ("//a marker", None),
+        ] {
+            let made = spaced_comment(comment, &settings);
+            assert_eq!(made.as_ref().map(MadeText::as_str), spaced, "{comment}");
+        }
+    }
 }

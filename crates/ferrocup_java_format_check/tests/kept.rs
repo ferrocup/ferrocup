@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use ferrocup_config::FormatterSettings;
 use ferrocup_java_format_check::{Difference, kept};
 use ferrocup_java_lexer::lex;
 use ferrocup_java_parser::parse;
@@ -36,7 +37,7 @@ fn tree(text: &str) -> Result<SyntaxTree, String> {
 fn check(before: &str, after: &str) -> Result<(), (String, String)> {
     let trees = [before, after].map(|text| tree(text).unwrap());
     let [before, after] = &trees;
-    match kept(before, after) {
+    match kept(before, after, &FormatterSettings::default()) {
         Ok(()) => Ok(()),
         Err(Difference::Changed {
             before: left,
@@ -77,6 +78,19 @@ fn a_file_is_the_same_as_itself_and_with_another_layout() {
         // An escape that a line ending would join.
         ("/*a§000d\r\nb*/", "/*a§000d \nb*/"),
         ("/*a\n§000ab*/", "/*a\r §000ab*/"),
+        // The lines of a comment that move, and the whitespace that ends one.
+        ("/*a\n   b\n\t   c \n   */", "/*a\nb\n c\n*/"),
+        ("/*a\n   * b\n*/", "/*a\n* b\n   */"),
+        ("/**\n* a\n\n*/", "/**\n * a \n\n */"),
+        ("/*a\n   b\n \t\n  */", "/*a\n b\n\n*/"),
+        ("/*a\n §000d*/", "/*a\n§000d*/"),
+        ("/*a\n   b\r §000a*/", "/*a\n b\r    §000a*/"),
+        // The space after `//`.
+        ("//a \t\npackage b;", "// a\npackage b;"),
+        ("//§0020a", "// §0020a"),
+        ("//$NON-NLS-a", "// $NON-NLS-a"),
+        ("///a ", "///a"),
+        ("///  ", "///"),
         (
             "class A { String a = \"\"\"\n§000a  \"\"\"; }",
             "class A { String a = \"\"\"\r §000a  \"\"\"; }",
@@ -112,10 +126,38 @@ fn one_thing_that_changed_is_a_difference() {
             "public",
             "final",
         ),
+        // Whitespace in a text block that is not before a line ending.
+        (
+            "class A { String a = \"\"\"\n  b \"\"\"; }",
+            "class A { String a = \"\"\"\n  b\"\"\"; }",
+            "\"\"\"\n  b \"\"\"",
+            "\"\"\"\n  b\"\"\"",
+        ),
+        (
+            "class A { String a = \"\"\"\n  b\"\"\"; }",
+            "class A { String a = \"\"\"\n b\"\"\"; }",
+            "\"\"\"\n  b\"\"\"",
+            "\"\"\"\n b\"\"\"",
+        ),
+        // The same tokens with another meaning: the `else` is of the other `if`.
+        (
+            "class A { { if (a) { if (b) c(); } else d(); } }",
+            "class A { { if (a) { if (b) c(); else d(); } } }",
+            "}",
+            "else",
+        ),
+    ] {
+        let difference = Err((left.to_owned(), right.to_owned()));
+        assert_eq!(check(before, after), difference, "{before:?} and {after:?}");
+    }
+}
+
+#[test]
+fn a_comment_that_changed_is_a_difference() {
+    for (before, after, left, right) in [
         // A comment: gone, new, with another text, of another kind, and across a token.
         ("/*a*/ package b;", "package b;", "/*a*/", "package b;"),
         ("package b;", "package b; //a", "", "//a"),
-        ("package b; //a", "package b; // a", "//a", "// a"),
         ("package b; //a", "package b; /*a*/", "//a", "/*a*/"),
         ("package /*a*/ b;", "package b /*a*/;", "/*a*/", "b"),
         (
@@ -133,37 +175,55 @@ fn one_thing_that_changed_is_a_difference() {
         ("/*a\nb*/", "/*a b*/", "/*a\nb*/", "/*a b*/"),
         ("/*a§000ab\n*/", "/*a\nb\n*/", "/*a§000ab\n*/", "/*a\nb\n*/"),
         ("/*a§0020\n*/", "/*a\n*/", "/*a§0020\n*/", "/*a\n*/"),
-        // Whitespace in a comment and in a text block that is not before a line ending.
+        // Whitespace that is not before a line ending.
         ("/*a */", "/*a*/", "/*a */", "/*a*/"),
-        ("/*a\n */", "/*a\n*/", "/*a\n */", "/*a\n*/"),
-        (
-            "/*a\n §000d*/",
-            "/*a\n§000d*/",
-            "/*a\n §000d*/",
-            "/*a\n§000d*/",
-        ),
         ("/*a §000a*/", "/*a§000a*/", "/*a §000a*/", "/*a§000a*/"),
+        // The same inside a line of a comment, at the start of it, and where the space decides what
+        // an escape is.
+        ("/*a\nb c*/", "/*a\nbc*/", "/*a\nb c*/", "/*a\nbc*/"),
+        ("/* a\n*/", "/*a\n*/", "/* a\n*/", "/*a\n*/"),
+        ("//a b", "//ab", "//a b", "//ab"),
+        ("//a §000a", "//a§000a", "//a ", "//a"),
+        ("//§0020a", "//a", "//§0020a", "//a"),
+        ("//  a", "// a", "//  a", "// a"),
+        ("//\ta", "// a", "//\ta", "// a"),
+        ("///a  ", "///a", "///a  ", "///a"),
+        // What another tool reads.
         (
-            "class A { String a = \"\"\"\n  b \"\"\"; }",
-            "class A { String a = \"\"\"\n  b\"\"\"; }",
-            "\"\"\"\n  b \"\"\"",
-            "\"\"\"\n  b\"\"\"",
+            "//noinspection a",
+            "// noinspection a",
+            "//noinspection a",
+            "// noinspection a",
         ),
-        ("//a \npackage b;", "//a\npackage b;", "//a ", "//a"),
-        ("/*a\n b*/", "/*a\nb*/", "/*a\n b*/", "/*a\nb*/"),
         (
-            "class A { String a = \"\"\"\n  b\"\"\"; }",
-            "class A { String a = \"\"\"\n b\"\"\"; }",
-            "\"\"\"\n  b\"\"\"",
-            "\"\"\"\n b\"\"\"",
+            "//$NON-NLS-1$",
+            "// $NON-NLS-1$",
+            "//$NON-NLS-1$",
+            "// $NON-NLS-1$",
         ),
-        // The same tokens with another meaning: the `else` is of the other `if`.
         (
-            "class A { { if (a) { if (b) c(); } else d(); } }",
-            "class A { { if (a) { if (b) c(); else d(); } } }",
-            "}",
-            "else",
+            "//@formatter:off",
+            "// @formatter:off",
+            "//@formatter:off",
+            "// @formatter:off",
         ),
+        // Lines of a comment that moved apart, and the space after a star.
+        (
+            "/*\n a\n  b*/",
+            "/*\n a\n b*/",
+            "/*\n a\n  b*/",
+            "/*\n a\n b*/",
+        ),
+        ("/*\n *a*/", "/*\n * a*/", "/*\n *a*/", "/*\n * a*/"),
+        (
+            "/*\n* a\n\n * b*/",
+            "/*\n* a\n\n* b*/",
+            "/*\n* a\n\n * b*/",
+            "/*\n* a\n\n* b*/",
+        ),
+        ("/// a", "///a", "/// a", "///a"),
+        ("//// a", "////a", "//// a", "////a"),
+        ("/*a\n§0020b*/", "/*a\nb*/", "/*a\n§0020b*/", "/*a\nb*/"),
     ] {
         let difference = Err((left.to_owned(), right.to_owned()));
         assert_eq!(check(before, after), difference, "{before:?} and {after:?}");
@@ -216,15 +276,30 @@ fn a_file_or_a_result_with_a_syntax_error_or_of_another_version_is_a_difference(
 
     let right = parsed("class A { }", VERSION);
     let wrong = parsed("class A { ", VERSION);
-    assert_eq!(kept(&right, &wrong), Err(Difference::SyntaxError));
-    assert_eq!(kept(&wrong, &right), Err(Difference::SyntaxError));
+    assert_eq!(
+        kept(&right, &wrong, &FormatterSettings::default()),
+        Err(Difference::SyntaxError)
+    );
+    assert_eq!(
+        kept(&wrong, &right, &FormatterSettings::default()),
+        Err(Difference::SyntaxError)
+    );
     // The two have the same nodes and tokens.
     let apart = parsed("class A { int a = b > > c; }", VERSION);
     let shift = parsed("class A { int a = b >> c; }", VERSION);
-    assert_eq!(kept(&apart, &shift), Err(Difference::SyntaxError));
-    assert_eq!(kept(&shift, &apart), Err(Difference::SyntaxError));
+    assert_eq!(
+        kept(&apart, &shift, &FormatterSettings::default()),
+        Err(Difference::SyntaxError)
+    );
+    assert_eq!(
+        kept(&shift, &apart, &FormatterSettings::default()),
+        Err(Difference::SyntaxError)
+    );
     let older = parsed("class A { }", JavaVersion::OLDEST);
-    assert_eq!(kept(&right, &older), Err(Difference::Version));
+    assert_eq!(
+        kept(&right, &older, &FormatterSettings::default()),
+        Err(Difference::Version)
+    );
 }
 
 /// A tree made by hand. Each step is a kind of node to open, a kind of token to take, or `None` to
@@ -256,8 +331,11 @@ fn the_same_tokens_in_other_nodes_are_a_difference() {
             before: first(one),
             after: first(other),
         };
-        assert_eq!(kept(one, other), Err(difference));
-        assert_eq!(kept(one, one), Ok(()));
+        assert_eq!(
+            kept(one, other, &FormatterSettings::default()),
+            Err(difference)
+        );
+        assert_eq!(kept(one, one, &FormatterSettings::default()), Ok(()));
     };
     let package = |end: [Option<SyntaxKind>; 2]| {
         let start = [CompilationUnit, PackageDecl, PackageKw, Name, Identifier].map(Some);
@@ -328,7 +406,10 @@ fn a_token_or_a_comment_that_is_gone_doubled_or_moved_is_never_taken() {
     let mut try_one = |words: &[&str], what: &str| {
         if let Ok(after) = tree(&words.concat()) {
             tried += 1;
-            assert!(kept(&before, &after).is_err(), "{what}");
+            assert!(
+                kept(&before, &after, &FormatterSettings::default()).is_err(),
+                "{what}"
+            );
         }
     };
     let written: Vec<usize> = (0..words.len())

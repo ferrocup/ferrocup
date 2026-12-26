@@ -116,7 +116,7 @@ fn check_formatter(text: &Arc<SourceText>, version: JavaVersion, settings: &Form
 
     let result = Arc::new(SourceText::from_string(result).expect("the result is a file"));
     let after = tree(&result, version).expect("the result has no syntax error");
-    assert_eq!(kept(&before, &after), Ok(()));
+    assert_eq!(kept(&before, &after, settings), Ok(()));
     assert_eq!(format(&after, settings), Ok(Vec::new()));
 }
 

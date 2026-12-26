@@ -398,9 +398,9 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
 
     /// Writes the lines of a block comment, with the later ones moved to its column.
     ///
-    /// When each of them starts with `*`, the stars are under the first one. Otherwise the lines
-    /// move together, so that the least indented is at the comment's column. Whitespace that ends a
-    /// line is left off. The cases `comments/block-*` of the reference formatter show each rule.
+    /// When each of them starts with `*`, the stars are under the first one. In a documentation
+    /// comment, lines with nothing on them do not count for that. Otherwise the lines move together,
+    /// so that the least indented is at the comment's column. Whitespace that ends a line is left off. The cases `comments/block-*` of the reference formatter show each rule.
     fn comment(&mut self, first: &str, later: &[&str]) -> Result<(), TooLarge> {
         let mut start = self.column;
         let first = trim_end(first);
@@ -409,7 +409,11 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         let on_one_line = self.column + self.ahead;
         // Each character of this is one byte.
         let leading = |line: &str| line.len() - trim_start(line).len();
-        let has_stars = later.iter().all(|line| trim_start(line).starts_with('*'));
+        let is_documentation = first.starts_with("/**") && !first.starts_with("/***");
+        let has_stars = later
+            .iter()
+            .map(|line| trim_start(line))
+            .all(|line| line.starts_with('*') || (is_documentation && line.is_empty()));
         let least = later
             .iter()
             .filter(|line| !trim_start(line).is_empty())

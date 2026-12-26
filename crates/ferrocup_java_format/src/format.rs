@@ -40,7 +40,7 @@ pub fn print_tree(tree: &SyntaxTree, settings: &FormatterSettings) -> Result<Pri
     if tree.has_errors() {
         return Err(FormatError::SyntaxError);
     }
-    let mut formatter = Formatter::new(tree);
+    let mut formatter = Formatter::new(tree, settings);
     formatter.node(tree.root());
     let document = formatter.finish()?;
     Ok(print(&document, tree, PrintOptions::from(settings))?)

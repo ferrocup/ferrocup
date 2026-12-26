@@ -35,7 +35,7 @@ fn formatted(text: &str, line_ending: LineEnding) -> String {
     let printed = print_tree(&before, &settings).unwrap();
     assert_eq!(result, printed.text());
     let after = tree(&result);
-    assert_eq!(kept(&before, &after), Ok(()), "{text:?}");
+    assert_eq!(kept(&before, &after, &settings), Ok(()), "{text:?}");
     assert_eq!(format(&after, &settings), Ok(Vec::new()), "{text:?}");
     result.replace("\\u", "§")
 }
@@ -50,10 +50,10 @@ fn a_file_starts_with_its_first_text_and_ends_after_its_last() {
         ("class  A{ }", "class  A{ }\n"),
         ("\n\n  class A { }  \n\n", "class A { }\n"),
         ("class A {\n\n\n  int a ;}\n", "class A {\n\n\n  int a ;}\n"),
-        ("//a", "//a\n"),
+        ("//a", "// a\n"),
         (
             " /* a */ package b; /* c\n*/ ",
-            "/* a */ package b; /* c\n*/\n",
+            "/* a */ package b; /* c\n                    */\n",
         ),
         ("class A { }\u{1A}", "class A { }\n"),
         ("class A { }§001a", "class A { }\n"),
@@ -71,13 +71,13 @@ fn a_comment_stays_between_the_tokens_it_is_between() {
         ),
         (
             "package // a\n b // c\n . // d\n\n e; /* f */ // g",
-            "package // a\nb // c\n. // d\n\ne; /* f */ // g\n",
+            "package // a\n    b // c\n    . // d\n\n    e; /* f */ // g\n",
         ),
         (
             "/* a */ import b.c; /* c */ /** d */ class E { }",
-            "/* a */ import b.c; /* c */\n\n/** d */ class E { }\n",
+            "/* a */ import b.c; /* c */\n\n/** d */\nclass E { }\n",
         ),
-        ("//a\n\n\n//b\n;//c", "//a\n\n//b\n; //c\n"),
+        ("//a\n\n\n//b\n;//c", "// a\n\n// b\n; // c\n"),
     ] {
         assert_eq!(formatted(text, LineEnding::Lf), result, "{text:?}");
     }
@@ -106,6 +106,8 @@ fn an_escape_stays() {
         "import a§000a.b; §0020 //c§000aclass D { }",
         "//a§000a§0020//b§000d/*c*/§0009\n\n§0020;",
         "/*a*/§0020\n§0020package b;",
+        "//a §000apackage b;",
+        "//§0020a \n/*b\n   §000a c\n§0020d*/ /*e*/§0020/** f */§000apackage g;",
         "/*a*/ §000aclass A { }",
         "/*a*/§000a class A { }",
         "package /*a*/ §000ap /*b*/§0020;",

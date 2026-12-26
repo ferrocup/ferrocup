@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 
+use ferrocup_config::FormatterSettings;
 use ferrocup_java_lexer::units;
 use ferrocup_java_syntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 use ferrocup_text::TextRange;
@@ -25,8 +26,8 @@ impl Entry<'_> {
 }
 
 /// The nodes and the tokens of a tree in the order of the file, each node before what it holds.
-pub(crate) fn entries(tree: &SyntaxTree) -> Vec<Entry<'_>> {
-    let mut entries: Vec<Entry<'_>> = Vec::new();
+pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) -> Vec<Entry<'t>> {
+    let mut entries: Vec<Entry<'t>> = Vec::new();
     let mut nodes = tree.nodes().peekable();
     // The nodes that the token is in, each with the index of its entry and its last token.
     let mut open = Vec::new();
@@ -43,7 +44,7 @@ pub(crate) fn entries(tree: &SyntaxTree) -> Vec<Entry<'_>> {
         if !is_layout(token) {
             entries.push(Entry {
                 kind: token.kind(),
-                text: text(token),
+                text: text(token, settings),
                 beneath: 0,
                 range: token.range(),
             });
@@ -83,17 +84,107 @@ fn is_end_mark(token: SyntaxToken<'_>) -> bool {
 }
 
 /// The text of a token that is compared.
-fn text(token: SyntaxToken<'_>) -> Cow<'_, str> {
+fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str> {
     match token.kind() {
         // The spaces beside an escaped one are in the same token, and are layout.
         SyntaxKind::Whitespace => Cow::Borrowed(token.text().trim_matches(SPACES)),
-        SyntaxKind::BlockComment | SyntaxKind::DocComment | SyntaxKind::TextBlock => lines(token),
+        SyntaxKind::TextBlock => lines(token),
+        SyntaxKind::BlockComment | SyntaxKind::DocComment => moved(lines(token)),
+        SyntaxKind::LineComment => spaced(without_end(token), settings),
+        SyntaxKind::DocLineComment => {
+            // Two spaces are a line break of the documentation, where text is before them.
+            let text = without_end(token);
+            let is_break = token.text().ends_with("  ") && text != "///";
+            Cow::Borrowed(if is_break { token.text() } else { text })
+        }
         _ => Cow::Borrowed(token.text()),
     }
 }
 
 /// The characters of whitespace, but for those of a line terminator (JLS 3.6).
 const SPACES: [char; 3] = [' ', '\t', '\u{C}'];
+
+/// The text of a line comment, without the whitespace that ends it.
+///
+/// Whitespace before an escaped line terminator that ends the comment is kept: a backslash before it
+/// would otherwise make the one of the escape no escape (JLS 3.3).
+fn without_end(token: SyntaxToken<'_>) -> &str {
+    let is_ended_by_an_escape = token.next().is_some_and(|next| {
+        next.kind() == SyntaxKind::LineTerminator && !next.text().contains(['\r', '\n'])
+    });
+    if is_ended_by_an_escape {
+        token.text()
+    } else {
+        token.text().trim_end_matches(SPACES)
+    }
+}
+
+/// The text of a `//` comment, with a space after its `//` where the style puts one: before text that
+/// follows directly and is no further `/`, no marker, and nothing that an editor reads.
+fn spaced<'t>(comment: &'t str, settings: &FormatterSettings) -> Cow<'t, str> {
+    let text = comment.get(2..).unwrap_or_default();
+    let markers = [&settings.off_marker, &settings.on_marker];
+    let mut after_nls = text
+        .strip_prefix("$NON-NLS-")
+        .into_iter()
+        .flat_map(str::chars);
+    let stays = text.is_empty()
+        || text.starts_with(SPACES)
+        || text.starts_with('/')
+        || text.starts_with("noinspection")
+        || after_nls.next().is_some_and(|first| first.is_ascii_digit())
+        || markers.into_iter().any(|marker| marker == text.trim());
+    if stays {
+        Cow::Borrowed(comment)
+    } else {
+        Cow::Owned(format!("// {text}"))
+    }
+}
+
+/// The lines of a comment, without how far they were moved: the later ones have no space before a
+/// star when each starts with one, and otherwise the least indented starts its line.
+///
+/// Empty lines do not count in a documentation comment, which a third star makes none for the style.
+fn moved(comment: Cow<'_, str>) -> Cow<'_, str> {
+    let Some((first, later)) = comment.split_once('\n') else {
+        return comment;
+    };
+    let is_documentation = first.starts_with("/**") && !first.starts_with("/***");
+    let later = || {
+        later
+            .split('\n')
+            .map(|line| (line, line.trim_start_matches(SPACES)))
+    };
+    let has_stars =
+        later().all(|(_, text)| text.starts_with('*') || (is_documentation && text.is_empty()));
+    // A line that starts with an escaped line feed has no space here, wherever it was moved to.
+    let counted = |text: &str| !text.is_empty() && !starts_with_escaped_line_feed(text);
+    let least = later()
+        .filter(|(_, text)| counted(text))
+        .map(|(line, text)| line.len() - text.len())
+        .min()
+        .unwrap_or_default();
+    let mut lines = String::with_capacity(comment.len());
+    lines.push_str(first);
+    for (line, text) in later() {
+        lines.push('\n');
+        // Each of the spaces is one byte.
+        lines.push_str(if has_stars || !counted(text) {
+            text
+        } else {
+            line.get(least..).unwrap_or(text)
+        });
+    }
+    Cow::Owned(lines)
+}
+
+/// Whether a line starts with a line feed that is written as an escape (JLS 3.3).
+fn starts_with_escaped_line_feed(line: &str) -> bool {
+    let digits = line
+        .strip_prefix("\\u")
+        .map(|rest| rest.trim_start_matches('u'));
+    digits.is_some_and(|digits| digits.starts_with("000a") || digits.starts_with("000A"))
+}
 
 /// The text of a token that can span lines, with each line ending made a line feed, and without two
 /// kinds of spaces: those before a line ending, and those that start a line whose first other

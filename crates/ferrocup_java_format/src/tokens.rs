@@ -83,6 +83,33 @@ pub(crate) fn trim_end(text: &str) -> &str {
     text.trim_end_matches(WHITESPACE)
 }
 
+/// The text of a line comment, without the whitespace at its end.
+///
+/// One that is ended by a line terminator that is an escape keeps that whitespace. Without it, a
+/// backslash before that would come to stand before the one of the escape, which would then be none
+/// (JLS 3.3).
+///
+/// Two spaces that end a line of a Markdown documentation comment keep it too. They are a line break
+/// of the documentation.
+pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> &str {
+    let text = token_text(tokens, token);
+    let trimmed = trim_end(text);
+    let is_markdown_break = tokens.kind(token) == Some(SyntaxKind::DocLineComment)
+        && text.ends_with("  ")
+        && trimmed != "///";
+    if is_markdown_break || role(tokens, token.saturating_add(1)) == Role::Escaped {
+        text
+    } else {
+        trimmed
+    }
+}
+
+/// Whether a comment is laid out as a documentation comment written between `/**` and `*/`. One that
+/// starts with a further `*` is a banner, and is laid out as any block comment.
+pub(crate) fn is_doc_block(kind: SyntaxKind, text: &str) -> bool {
+    kind == SyntaxKind::DocComment && !text.starts_with("/***")
+}
+
 /// Whether a token is a comment that goes on to the end of its line.
 pub(crate) fn is_line_comment(kind: Option<SyntaxKind>) -> bool {
     matches!(
