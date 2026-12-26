@@ -23,6 +23,8 @@ on:
 # Each job asks for what it needs.
 permissions: {}
 
+# A file that a job hands on is kept for 35 days, because an approval may take GitHub's 30.
+
 # One release at a time. A dry run waits for nothing.
 concurrency:
   group: release-${{ inputs.dry-run && github.run_id || 'real' }}
@@ -173,7 +175,7 @@ jobs:
           name: build-${{ matrix.target }}
           path: out/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 35
 
   # It is built here so that the job with the key builds nothing.
   signing-tool:
@@ -203,7 +205,7 @@ jobs:
           name: signing-tool
           path: target/release/ferrocup_tool_sign
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 35
 
   pack:
     name: Pack
@@ -247,7 +249,7 @@ jobs:
           name: archives
           path: archives/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 35
 
   # The one job that reads the key. It waits for the maintainer, and it checks out nothing, builds
   # nothing and runs no program but the runner's own and the signing tool.
@@ -317,7 +319,7 @@ jobs:
           name: signatures
           path: signatures/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 35
 
   # Without it, a run that skipped the job above for that reason would look like one that passed.
   not-ready:
@@ -399,7 +401,7 @@ jobs:
           name: signatures
           path: signatures/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 35
 
   # A person on any platform gets a build that the extension would take.
   verify:
@@ -460,6 +462,7 @@ jobs:
     outputs:
       # The hash of SHA256SUMS, which has the hash of every other file.
       sha256: ${{ steps.release.outputs.sha256 }}
+      notes: ${{ steps.notes.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -488,4 +491,108 @@ jobs:
           name: release
           path: release/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 35
+      # A dry run may come before the version is in the change log.
+      - name: Write the notes
+        id: notes
+        if: ${{ !inputs.dry-run }}
+        shell: bash
+        run: |
+          cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
+            --package ferrocup_tool_release -- notes "$VERSION" > notes.md
+          hash="$(sha256sum notes.md)"
+          echo "sha256=${hash%% *}" | tee -a "$GITHUB_OUTPUT"
+      - if: ${{ !inputs.dry-run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 35
+
+  # It waits for the maintainer, holds no secret and checks out nothing. While it waits, no change to a
+  # workflow may land on `main`: GitHub then refuses this job's token a release of an older commit.
+  #
+  # Nothing is public until the last step. When the job fails before that and there is a draft, delete
+  # the draft and start the job again. When the release is public, it can't be started again: look at
+  # what the last step says of the tag.
+  publish:
+    name: Publish
+    needs: release-files
+    # Without `cancelled`, it would be skipped because the job that signs in a dry run was.
+    if: ${{ !cancelled() && !inputs.dry-run && needs.release-files.result == 'success' }}
+    environment: release-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      # To make the release and its tag.
+      contents: write
+      # To write the attestations, and to sign them as this workflow.
+      attestations: write
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+      - name: Check the files
+        env:
+          NOTES: ${{ needs.release-files.outputs.notes }}
+          SUMS: ${{ needs.release-files.outputs.sha256 }}
+        run: |
+          echo "$NOTES  notes.md" | sha256sum --check --strict
+          cd release
+          echo "$SUMS  SHA256SUMS" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+          # The signatures get no attestation: each is checked through the build it is of.
+          grep --invert-match '\.sig$' SHA256SUMS > ../attested
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          # A draft has no tag yet, so both are asked for.
+          releases="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')"
+          tags="$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')"
+          if grep --quiet --fixed-strings --line-regexp "$tag" <<< "$releases" ||
+            grep --quiet --fixed-strings --line-regexp "refs/tags/$tag" <<< "$tags"; then
+            echo "::error::There is a release, a draft or a tag $tag already"
+            exit 1
+          fi
+          cd release
+          mapfile -t files < <(cut --characters 67- SHA256SUMS)
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Ferrocup $VERSION" \
+            --notes-file ../notes.md "${files[@]}" SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: attested
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GitHub would publish on a tag that somebody made since the draft, whatever its commit.
+          tag="v$VERSION"
+          tags="$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')"
+          if grep --quiet --fixed-strings --line-regexp "refs/tags/$tag" <<< "$tags"; then
+            echo "::error::There is a tag $tag already, and the release is still a draft"
+            exit 1
+          fi
+          gh release edit "$tag" --draft=false
+          # Publishing makes the tag. The release is public by now, so an answer is asked for again.
+          for wait in 5 15 45 0; do
+            made="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" && break
+            made=
+            sleep "$wait"
+          done
+          if [ "$made" != "$GITHUB_SHA" ]; then
+            echo "::error::The release is public. Its tag $tag should be on $GITHUB_SHA, and is on ${made:-a commit that GitHub did not tell}"
+            exit 1
+          fi

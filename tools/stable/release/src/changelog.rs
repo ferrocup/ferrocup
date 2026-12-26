@@ -17,6 +17,13 @@ pub(crate) fn section(changelog: &str, version: &str) -> Option<String> {
     Some(text.join("\n").trim().to_owned())
 }
 
+/// The notes of a release: its section, which must hold something.
+pub(crate) fn notes(changelog: &str, version: &str) -> Result<String, String> {
+    section(changelog, version)
+        .filter(|section| !section.is_empty())
+        .ok_or_else(|| format!("CHANGELOG.md says nothing under `## {version}`"))
+}
+
 /// What is missing for `version` in the change log.
 pub(crate) fn problem(changelog: &str, version: &str) -> Option<String> {
     let Some(section) = section(changelog, version) else {
@@ -45,6 +52,13 @@ mod tests {
     const LOG: &str = "# Changes\n\n## 1.2.0 (2027-01-02)\n\nNew.\n\n### More\n\n\
         [Guide](https://github.com/ferrocup/ferrocup/blob/v1.2.0/docs/guide/README.md)\n\n\
         ## 1.1.0\n\nOld. [Guide](https://github.com/ferrocup/ferrocup/tree/v1.1.0/docs/guide)\n";
+
+    #[test]
+    fn the_notes_are_never_empty() {
+        assert!(notes(LOG, "1.1.0").unwrap().starts_with("Old. "));
+        assert!(notes(LOG, "1.3.0").is_err());
+        assert!(notes("## 1.3.0\n\n## 1.2.0\n\nOld.\n", "1.3.0").is_err());
+    }
 
     #[test]
     fn a_section_is_what_is_under_the_heading_of_its_version() {

@@ -22,6 +22,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::files::TARGETS;
 use crate::{Failure, Kind, changelog, version};
 
 /// The environments that the maintainer guards: the one with the key, the one for publishing and the one
@@ -131,6 +132,7 @@ fn for_a_release(
         no_tag(answers, version),
         never_signed(kind, answers, version, run),
         read(root, "editors/vscode/src/keys.ts").map(|keys| two_keys(&keys).into_iter().collect()),
+        musl_notice(root),
     ] {
         problems.extend(found.unwrap_or_else(|problem| vec![problem]));
     }
@@ -394,6 +396,30 @@ fn never_signed(
     Ok(problems)
 }
 
+/// Asks that the notices of each musl build have musl's own `COPYRIGHT` file, which names the authors of
+/// every part of it. `docs/design/license-notices.md` asks for it before such a build is published.
+fn musl_notice(root: &Path) -> Result<Vec<String>, String> {
+    let mut problems = Vec::new();
+    for target in TARGETS.iter().filter(|target| target.ends_with("-musl")) {
+        let path = format!("crates/ferrocup_cli/notices/{target}.txt");
+        let list = read(root, &path)?;
+        let has_text = list
+            .lines()
+            .skip_while(|line| {
+                let version = line.strip_prefix("musl ");
+                !version.is_some_and(version::is_version)
+            })
+            // Its name and its license. The next one is of the next part.
+            .skip(2)
+            .take_while(|line| !line.starts_with("license: "))
+            .any(|line| line == "--- COPYRIGHT");
+        if !has_text {
+            problems.push(format!("{path} has no `COPYRIGHT` file of musl's own"));
+        }
+    }
+    Ok(problems)
+}
+
 /// Asks for two different public keys in the extension's list of them.
 fn two_keys(keys: &str) -> Option<String> {
     let path = "editors/vscode/src/keys.ts";
@@ -550,6 +576,12 @@ mod tests {
             for workflow in ["ci.yml", "advisories.yml", "title.yml", "notes.txt"] {
                 root.file(&format!("{WORKFLOWS}/{workflow}"), "");
             }
+            for target in TARGETS {
+                made.notices(
+                    target,
+                    "musl 1.2.5\nlicense: MIT\n\n\n--- COPYRIGHT\nmusl\n",
+                );
+            }
             made.stages(&STAGES);
             made.answer("main", &json!([{"object": {"sha": COMMIT}}]));
             made.answer("tags", &json!([[{"ref": "refs/tags/v1.2.01"}], []]));
@@ -583,6 +615,15 @@ mod tests {
                 );
             }
             made
+        }
+
+        /// Writes the list of a target's notices, with these between two others.
+        fn notices(&self, target: &str, middle: &str) {
+            let part =
+                |name: &str| format!("{name}\nlicense: MIT\n\n\n--- COPYRIGHT\nmusl and {name}\n");
+            let list = [part("one 1.0.0"), middle.to_owned(), part("other 1.0.0")].join("\n\n");
+            self.root
+                .file(&format!("crates/ferrocup_cli/notices/{target}.txt"), list);
         }
 
         /// Writes the workflow of a release, with these names of jobs.
@@ -807,6 +848,27 @@ mod tests {
         made.refuses("no heading `## 1.2.0`");
         made.root.remove("CHANGELOG.md");
         made.refuses("cannot read CHANGELOG.md");
+    }
+
+    #[test]
+    fn a_musl_build_has_the_copyright_of_musl() {
+        for target in ["aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"] {
+            for musl in [
+                "musl 1.2.5\nlicense: MIT\n\n\n--- LICENSE.txt: the same text as that of libm\n",
+                "musl 1.2.5\nlicense: MIT\n",
+                "",
+            ] {
+                let made = Made::new();
+                made.notices(target, musl);
+                made.refuses(&format!(
+                    "{target}.txt has no `COPYRIGHT` file of musl's own"
+                ));
+            }
+        }
+        // The others hold nothing of musl.
+        let made = Made::new();
+        made.notices("x86_64-unknown-linux-gnu", "");
+        assert!(made.ready(Kind::Release).is_ok());
     }
 
     #[test]

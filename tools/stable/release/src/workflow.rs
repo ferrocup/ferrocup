@@ -92,3 +92,36 @@ fn a_dry_run_signs_as_a_release_does() {
     assert!(signing.starts_with("for target in $TARGETS; do "));
     assert!(dry_run.ends_with(signing));
 }
+
+/// Only the job that publishes may write to the repository, and it waits for the maintainer.
+#[test]
+fn one_job_publishes() {
+    let publish = words(&job("publish"));
+    assert!(publish.contains(" if: ${{ !cancelled() && !inputs.dry-run && "));
+    assert!(publish.contains(" && needs.release-files.result == 'success' }} "));
+    assert!(publish.contains(" environment: release-publish "));
+    let writes = |text: &str| text.matches(": write").count();
+    assert_eq!(writes(&publish), 3);
+    assert_eq!(writes(&code(WORKFLOW.lines()).join("\n")), 3);
+    for part in ["checkout", "cargo", "cache"] {
+        assert!(!publish.contains(part), "{part}");
+    }
+}
+
+/// Every file and the attestations are there before anything is public.
+#[test]
+fn a_release_is_public_last() {
+    let publish = words(&job("publish"));
+    let steps = [
+        "sha256sum --check --strict SHA256SUMS",
+        "gh release create \"$tag\" --draft --target \"$GITHUB_SHA\" ",
+        "uses: actions/attest@",
+        "gh release edit \"$tag\" --draft=false",
+    ];
+    let places = steps.map(|step| {
+        assert_eq!(publish.matches(step).count(), 1, "{step}");
+        publish.find(step)
+    });
+    assert!(places.is_sorted());
+    assert_eq!(WORKFLOW.matches("gh release ").count(), 2);
+}

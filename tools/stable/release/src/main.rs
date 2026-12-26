@@ -13,6 +13,7 @@
 //!   that the jobs made, writes `SHA256SUMS` beside them, and prints its hash as an output of a job. The
 //!   variable `SUMS` holds what `sha256sum` printed for the archives and the signatures, and `BUILDS` is
 //!   as above.
+//! - `notes <version>` prints what `CHANGELOG.md` says of the version.
 //!
 //! The tool signs nothing, holds no secret, uses no network and publishes nothing. Its design document is
 //! `docs/design/release.md`.
@@ -36,15 +37,16 @@ mod version;
 #[cfg(test)]
 mod workflow;
 
-use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::{env, fs};
 
 const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <version> <answers>
        ferrocup_tool_release build <target> <folder>
        ferrocup_tool_release pack <version> <seconds> <builds> <folder>
-       ferrocup_tool_release release <version> <made> <folder>";
+       ferrocup_tool_release release <version> <made> <folder>
+       ferrocup_tool_release notes <version>";
 
 /// Whether a run may publish what it makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +122,11 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
             let (builds, sums) = (variable("BUILDS")?, variable("SUMS")?);
             let (made, folder) = (Path::new(made), Path::new(folder));
             Ok(release::release(version, &builds, &sums, made, folder)?)
+        }
+        ["notes", version] => {
+            let changelog = fs::read_to_string(root()?.join("CHANGELOG.md"))
+                .map_err(|error| format!("cannot read CHANGELOG.md: {error}"))?;
+            Ok(vec![changelog::notes(&changelog, version)?])
         }
         _ => Err(Failure::Usage),
     }

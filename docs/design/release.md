@@ -213,6 +213,18 @@ Proposed; not yet approved by the maintainer, on how Ready checks these:
   checks again.
 - **A real run needs a job for every stage in the table above.** A workflow that lacks one can be
   tried in a dry run, and can't make a release.
+- **A real run asks for musl's own `COPYRIGHT` in the notices of the two musl builds,** which the
+  design document for the license notices asks for before such a build is published.
+- **While a real run is not over, no change to a file in `.github/workflows` lands on `main`.**
+  GitHub's documentation of its API for releases says that a token without the permission to change
+  workflows can't make a release of a commit whose workflows differ from those of `main`, and the
+  job's token can't have it. The version is signed by then, and could be lost.
+- **A file that a job hands on is kept for 35 days,** because GitHub lets an approval wait for 30.
+- **Publish refuses a version that has a release, a draft or a tag already.** When it fails before
+  anything is public, the maintainer deletes the draft, if there is one, and starts that job again.
+  Once the release is public the job can't be started again. The notes of the release are what
+  `CHANGELOG.md` says under the version. After it publishes, it checks that the tag is on the commit
+  that was built.
 - **Until the extension's package is made, Verify reads the two keys from the extension's source**
   at the same commit, and the list of files that a release must have is without the package. Each
   runner checks all eight signatures.
@@ -226,9 +238,9 @@ a published release can't be tried twice.
 **What a dry run does not reach:** the Publish and Extension stages, and a part of four others.
 Those parts are the Ready checks that only a real run makes, as they run against GitHub itself; the
 Sign stage's environment, its approval and its reading of the real key; the Pack stage's refusal of
-a package with no public keys; and the Verify stage's check against the two keys the extension
-ships. Each is tested on made-up inputs where it can be, and runs whole for the first time in a real
-release. A change to one of them says so.
+a package with no public keys; and, in the Verify stage, the check against the two keys the
+extension ships and the notes of the release. Each is tested on made-up inputs where it can be, and
+runs whole for the first time in a real release. A change to one of them says so.
 
 The logic of the stages that decides pass or fail is a Rust tool, `ferrocup_tool_release`, in the
 folder `tools/stable/release` of the `tools/` workspace for stable Rust: the comparison of runs, the
@@ -759,6 +771,9 @@ relies on it.
 - The image of AlmaLinux 8.10 for both CPUs, run: its glibc is 2.28, it holds `ld` from binutils
   2.30, and neither a C compiler nor glibc's start files. `dnf` said what `gcc` brings on each CPU.
   On ARM64, `ferr` was built there with the pinned toolchain, and ran in the image as it is.
+- The documentation of `gh release create` and of version 4.2.2 of GitHub's action `attest`, which
+  takes a list of checksums and makes a statement of provenance when it is given no other. It says
+  that attestations in a private repository need a plan of GitHub Enterprise Cloud.
 - `gh` 2.105.0, for the options its help lists for `gh attestation verify`, and rustup 1.29.3, for
   the components it lists for Rust 1.88.0.
 - The folder of the `llvm-tools` component as installed with Rust 1.100.1 on macOS for ARM64,
