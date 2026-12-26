@@ -396,9 +396,12 @@ steps is chosen to leave the old bytes whole for as long as possible, and a fail
   free the room for the bytes on a disk that never writes over a byte in its place. Each is tried
   even when the other fails. The result is an error for that file whose kind says that it could not
   be written and is as it was.
-- **When putting it back fails too,** the error has a kind of its own: the file may now hold part of
-  the old text and part of the new. The message made from it names the file and says to restore it
-  from version control. This is the one error that reports damage, and its wording is the strongest
+- **When putting it back fails too,** the file is read once more through the same handle. A step of
+  putting it back can fail where it had nothing to do, and a file that holds exactly the old text is
+  reported as the one above is: it could not be written and is as it was. For any other file, and
+  for one that cannot be read, the error has a kind of its own: the file may now hold part of the
+  old text and part of the new. The message made from it names the file and says to restore it from
+  version control. This is the one error that reports damage, and its wording is the strongest
   Ferrocup has.
 
 What cannot be undone: a process that is killed, or a machine that loses power, between the first

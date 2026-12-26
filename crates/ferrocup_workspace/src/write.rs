@@ -170,7 +170,8 @@ fn replace(file: &mut impl Opened, before: &[u8], after: &[u8]) -> Result<(), Wr
     if !longer.is_empty()
         && let Err(error) = write_at(file, length(before), longer)
     {
-        return Err(undone(&error, &file.set_len(length(before))));
+        let undo = file.set_len(length(before));
+        return Err(undone(file, before, &error, &undo));
     }
     let shorter = after.len() < before.len();
     let written = write_at(file, 0, over).and_then(|()| {
@@ -185,17 +186,33 @@ fn replace(file: &mut impl Opened, before: &[u8], after: &[u8]) -> Result<(), Wr
         // the other fails, so that as little as possible is wrong.
         let len = file.set_len(length(before));
         let bytes = write_at(file, 0, before);
-        undone(&error, &len.and(bytes))
+        undone(file, before, &error, &len.and(bytes))
     })
 }
 
-/// The error for a write that stopped with `error`, where `undo` says whether the old text is back.
-fn undone(error: &io::Error, undo: &io::Result<()>) -> WriteError {
+/// The error for a write that stopped with `error`, where `undo` says how putting `before` back
+/// went.
+fn undone(
+    file: &mut impl Opened,
+    before: &[u8],
+    error: &io::Error,
+    undo: &io::Result<()>,
+) -> WriteError {
     let failure = write_failure(error);
-    match undo {
-        Ok(()) => WriteError::Failed(failure),
-        Err(_) => WriteError::Damaged(failure),
+    // A step of the undoing can fail where it had nothing to do, and the file then holds the old
+    // text all the same. So the file is read before damage is reported. A file that cannot be read
+    // either is taken for damaged.
+    if undo.is_ok() || holds(file, before) {
+        WriteError::Failed(failure)
+    } else {
+        WriteError::Damaged(failure)
     }
+}
+
+/// Whether `file` holds `text` and nothing else, as far as reading it says.
+fn holds(file: &mut impl Opened, text: &[u8]) -> bool {
+    let from_the_start = file.seek(SeekFrom::Start(0)).is_ok();
+    from_the_start && matches!(held(file, text, text), Ok(Held::Before))
 }
 
 fn write_at(file: &mut impl Opened, start: u64, bytes: &[u8]) -> io::Result<()> {
@@ -227,6 +244,9 @@ mod tests {
         failed: &'a mut usize,
         /// What the file answers when it is asked for its length.
         says_len: SaysLen,
+        /// The old text, for a disk that is full from the moment the file no longer starts with it.
+        /// Such a disk writes nothing more while the file is longer than that text.
+        full_once_changed: Option<&'static str>,
     }
 
     /// What a file answers when it is asked for its length.
@@ -275,6 +295,13 @@ mod tests {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
             // One byte at a time, so that a failure can come after each.
             self.step()?;
+            let held = self.file.get_ref();
+            if let Some(old) = self.full_once_changed
+                && held.len() > old.len()
+                && !held.starts_with(old.as_bytes())
+            {
+                return Err(io::ErrorKind::StorageFull.into());
+            }
             self.file.write(&bytes[..1])
         }
 
@@ -327,6 +354,7 @@ mod tests {
             step: 0,
             failed: &mut failed,
             says_len: SaysLen::Truth,
+            full_once_changed: None,
         };
         let before = SourceText::from_string(before.to_owned()).unwrap();
         let result = Workspace::new(None).write_opened(&before, after, || Ok(file));
@@ -349,6 +377,7 @@ mod tests {
             step: 0,
             failed: &mut failed,
             says_len,
+            full_once_changed: None,
         };
         let before = SourceText::from_string(before.to_owned()).unwrap();
         let result = Workspace::new(None).write_opened(&before, after, || Ok(file));
@@ -405,20 +434,29 @@ mod tests {
 
     #[test]
     fn an_undoing_that_fails_too_is_the_one_error_that_reports_damage() {
-        let mut damaged = 0;
+        let (mut damaged, mut intact_though_the_undoing_failed) = (0, 0);
         for (before, after) in TEXTS {
             for first in 0..STEPS {
+                // Two failures, three, and every step from the first one on. The third of three
+                // can be the reading that says whether the file is as it was.
                 let and_another = (first + 1..STEPS).map(|second| vec![first, second]);
+                let and_two_more = (first + 1..STEPS).flat_map(|second| {
+                    (second + 1..STEPS).map(move |third| vec![first, second, third])
+                });
                 let and_all_after = (first..STEPS).collect();
-                for fail_at in and_another.chain([and_all_after]) {
+                for fail_at in and_another.chain(and_two_more).chain([and_all_after]) {
                     let (result, held, failed) = write(before, after, fail_at.clone());
                     match result {
                         Ok(_) => assert_eq!((held.as_str(), failed), (after, 0)),
                         Err(WriteError::Failed(WriteFailure::NoSpace)) => {
                             assert_eq!(held, before, "{fail_at:?}");
+                            intact_though_the_undoing_failed += usize::from(failed == 2);
                         }
                         Err(WriteError::Damaged(WriteFailure::NoSpace)) => {
                             assert!(failed > 1);
+                            // With two failures the file could be read after them, and it does
+                            // not hold the old text. With more, the reading may have failed.
+                            assert!(failed > 2 || held != before, "{fail_at:?}");
                             damaged += usize::from(held != before);
                         }
                         Err(error) => panic!("{error:?}"),
@@ -427,6 +465,32 @@ mod tests {
             }
         }
         assert!(damaged > 0);
+        // A step of the undoing that had nothing to do failed, and the file was as before.
+        assert!(intact_though_the_undoing_failed > 0);
+    }
+
+    #[test]
+    fn the_undoing_cuts_the_file_before_it_writes_the_old_bytes() {
+        // The disk fills up once the first old byte is written over. It has room for the old bytes
+        // again only when what was added to the file is cut off.
+        let (before, after) = ("abc", "uvwxyz");
+        let mut held = before.as_bytes().to_vec();
+        let mut failed = 0;
+        let file = Fails {
+            file: Cursor::new(&mut held),
+            fail_at: Vec::new(),
+            step: 0,
+            failed: &mut failed,
+            says_len: SaysLen::Truth,
+            full_once_changed: Some(before),
+        };
+        let source = SourceText::from_string(before.to_owned()).unwrap();
+        let result = Workspace::new(None).write_opened(&source, after, || Ok(file));
+        let error = WriteError::Failed(WriteFailure::NoSpace);
+        assert_eq!(
+            (result, String::from_utf8(held).unwrap().as_str()),
+            (Err(error), before)
+        );
     }
 
     #[test]
@@ -488,6 +552,7 @@ mod tests {
             step: 0,
             failed,
             says_len: SaysLen::Truth,
+            full_once_changed: None,
         };
         let first_file = file(&mut first, first_failed);
         let second_file = file(&mut second, second_failed);
