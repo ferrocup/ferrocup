@@ -75,4 +75,5 @@ disallowed-types = [
   { path = "std::os::unix::net::UnixDatagram", reason = "`ferr` never uses the network", allow-invalid = true },
   { path = "std::os::unix::net::UnixListener", reason = "`ferr` never uses the network", allow-invalid = true },
   { path = "std::os::unix::net::UnixStream", reason = "`ferr` never uses the network", allow-invalid = true },
+  { path = "std::process::Command", reason = "`ferr` starts no program, which could use the network" },
 ]

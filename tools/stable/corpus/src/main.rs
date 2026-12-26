@@ -6,9 +6,10 @@
 //! folder, so that each check runs on the same files in the same order.
 #![expect(
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::print_stderr,
     clippy::print_stdout,
-    reason = "a tool that fetches files, and says what it did or what went wrong"
+    reason = "a tool that runs Git to fetch files, and says what it did or what went wrong"
 )]
 
 mod git;

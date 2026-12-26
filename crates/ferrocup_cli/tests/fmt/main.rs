@@ -3,7 +3,8 @@
 #![expect(
     clippy::unwrap_used,
     clippy::disallowed_methods,
-    reason = "tests make the files that `ferr` formats"
+    clippy::disallowed_types,
+    reason = "tests start the binary and make the files that it formats"
 )]
 
 mod arguments;

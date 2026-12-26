@@ -5,8 +5,9 @@
 #![expect(
     clippy::unwrap_used,
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::needless_raw_string_hashes,
-    reason = "a test makes the file that `ferr` reads, and expect-test writes every snapshot with hashes"
+    reason = "a test makes the file that `ferr` reads and starts it, and expect-test writes every snapshot with hashes"
 )]
 
 use std::path::Path;

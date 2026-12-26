@@ -2,8 +2,9 @@
 //! each stream. The snapshots are the same on every platform, which shows that the bytes are.
 #![expect(
     clippy::unwrap_used,
+    clippy::disallowed_types,
     clippy::needless_raw_string_hashes,
-    reason = "a binary that can't be run fails the test, and expect-test writes every snapshot with hashes"
+    reason = "a test starts the binary, one that can't be run fails the test, and expect-test writes every snapshot with hashes"
 )]
 
 use std::process::{Command, Output, Stdio};

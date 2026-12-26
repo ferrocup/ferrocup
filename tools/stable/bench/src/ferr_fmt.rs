@@ -4,7 +4,8 @@
 //! for it. The copy is written before each run and the exit code is read after it, both outside the clock.
 #![expect(
     clippy::disallowed_methods,
-    reason = "the files that are formatted are on the disk"
+    clippy::disallowed_types,
+    reason = "a benchmark starts the built `ferr`, and the files that it formats are on the disk"
 )]
 
 use std::ffi::OsString;

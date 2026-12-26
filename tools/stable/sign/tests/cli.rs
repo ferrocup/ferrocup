@@ -3,7 +3,8 @@
 #![expect(
     clippy::unwrap_used,
     clippy::disallowed_methods,
-    reason = "tests make the files that the tool reads, and one that can't be made fails the test"
+    clippy::disallowed_types,
+    reason = "tests start the tool and make the files that it reads, and one that can't be made fails the test"
 )]
 
 use std::fs;

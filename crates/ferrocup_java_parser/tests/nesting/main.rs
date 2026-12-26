@@ -8,8 +8,9 @@
 )]
 #![expect(
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::print_stdout,
-    reason = "a test reads the corpus, and says what it measured"
+    reason = "a test reads the corpus, starts itself again, and says what it measured"
 )]
 
 mod code;

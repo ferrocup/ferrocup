@@ -2,8 +2,9 @@
 #![expect(
     clippy::unwrap_used,
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::needless_raw_string_hashes,
-    reason = "a file or a binary that can't be read or run fails the test, and expect-test writes every snapshot with hashes"
+    reason = "a test starts the binary, a file or a binary that can't be read or run fails the test, and expect-test writes every snapshot with hashes"
 )]
 
 use std::env::consts::{ARCH, OS};

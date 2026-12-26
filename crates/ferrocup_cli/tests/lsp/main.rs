@@ -2,10 +2,11 @@
 #![expect(
     clippy::unwrap_used,
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::indexing_slicing,
     clippy::panic,
     clippy::needless_raw_string_hashes,
-    reason = "a helper of these tests stops at the first thing that is wrong, and expect-test writes every snapshot with hashes"
+    reason = "a test starts the binary, a helper of these tests stops at the first thing that is wrong, and expect-test writes every snapshot with hashes"
 )]
 
 mod client;

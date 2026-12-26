@@ -7,7 +7,7 @@
     clippy::unwrap_used,
     clippy::disallowed_types,
     unsafe_code,
-    reason = "a terminal that can't be made fails the test, a terminal is opened as a file, and the system's functions are foreign code"
+    reason = "a terminal that can't be made fails the test, a terminal is opened as a file, a test starts the binary, and the system's functions are foreign code"
 )]
 
 use std::ffi::{CStr, OsStr, c_char, c_int};

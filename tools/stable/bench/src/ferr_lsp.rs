@@ -1,6 +1,10 @@
 //! The benchmark of the built `ferr lsp`: a process, from its start to its answer to `initialize`.
 //!
 //! What ends the process is outside the clock.
+#![expect(
+    clippy::disallowed_types,
+    reason = "a benchmark starts the built `ferr`"
+)]
 
 use std::io::BufReader;
 use std::path::{Path, PathBuf};

@@ -119,9 +119,9 @@ same checks on it.
 - **One module touches the file system,** of all the code that ships: `disk` in
   `ferrocup_workspace`. `clippy.toml` lists the calls that are banned everywhere else. When the
   standard library gains one, add it there.
-- **Nothing that ships uses the network.** `clippy.toml` bans what is in `std::net`, and the root
-  `deny.toml` refuses a list of crates that open connections. Neither list can be complete, so read
-  what a new dependency does. No lint sees a program that is started and uses the network itself.
+- **Nothing that ships uses the network,** or starts a program, which could use it. `clippy.toml`
+  bans what is in `std::net` and `std::process::Command`, and the root `deny.toml` refuses a list of
+  crates that open connections. Neither list can be complete, so read what a new dependency does.
   The lint is `clippy::disallowed_types`, which guards the file system too: turn it off for one
   statement, never for a module that ships.
 - **`unsafe` code needs a yes first,** and each block has a `// SAFETY:` comment.

@@ -8,8 +8,9 @@
 //! the machine or of the person who runs the tool.
 #![expect(
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::print_stderr,
-    reason = "a tool that reads and writes files, and says what went wrong"
+    reason = "a tool that starts a program, reads and writes files, and says what went wrong"
 )]
 
 mod cases;

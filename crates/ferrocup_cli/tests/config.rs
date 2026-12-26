@@ -3,8 +3,9 @@
 #![expect(
     clippy::unwrap_used,
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::needless_raw_string_hashes,
-    reason = "tests make the files that `ferr` reads, and expect-test writes every snapshot with hashes"
+    reason = "tests start the binary and make the files that it reads, and expect-test writes every snapshot with hashes"
 )]
 
 use std::fs;

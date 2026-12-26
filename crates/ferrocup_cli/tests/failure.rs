@@ -9,8 +9,9 @@
     clippy::panic,
     clippy::print_stdout,
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::needless_raw_string_hashes,
-    reason = "a test that has its own `main`, so Clippy does not know it for one, and expect-test writes every snapshot with hashes"
+    reason = "a test that starts itself and has its own `main`, so Clippy does not know it for one, and expect-test writes every snapshot with hashes"
 )]
 
 use std::ffi::OsString;

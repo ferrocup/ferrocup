@@ -14,8 +14,9 @@
 //! All but the first run the fetched file on the JDK that `JAVA_HOME` names.
 #![expect(
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::print_stderr,
-    reason = "a tool that reads and writes files, and says what went wrong"
+    reason = "a tool that starts `curl` and Java, reads and writes files, and says what went wrong"
 )]
 
 mod cases;

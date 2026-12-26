@@ -6,8 +6,9 @@
 #![expect(
     clippy::unwrap_used,
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     unsafe_code,
-    reason = "a test makes the files that `ferr` formats, and the system's function is foreign code"
+    reason = "a test starts the binary and makes the files that it formats, and the system's function is foreign code"
 )]
 
 use std::ffi::c_int;

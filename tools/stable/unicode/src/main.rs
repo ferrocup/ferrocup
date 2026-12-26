@@ -11,8 +11,9 @@
 //!   `curl`, and does nothing else. It never uses the network otherwise.
 #![expect(
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::print_stderr,
-    reason = "a tool that reads and writes files of the repository, and says what went wrong"
+    reason = "a tool that starts a program, reads and writes files of the repository, and says what went wrong"
 )]
 
 mod data;
