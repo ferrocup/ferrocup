@@ -86,11 +86,31 @@ pub(crate) enum Element {
     /// to the next place where a line can break. With a `forced` break in it, it is never flat.
     /// `starts_with_space` says whether the width starts with a space. It is broken as well when the
     /// group whose element has the index `with` is. In a flat group it is flat.
+    ///
+    /// `hanging` is the index of the [`Hanging`](Self::Hanging) right in it, if it has one. With a break
+    /// that is always made in that, `width` is that of what is before the break.
     Group {
         width: u32,
         forced: bool,
         starts_with_space: bool,
         with: Option<u32>,
+        hanging: Option<u32>,
+    },
+    /// The last item of the group right around it, which can go on over more lines while that group is
+    /// flat. A break that is always made after its first line does not break that group, but breaks the
+    /// ones around that. The groups in it are flat only if they fit, also when the one around it is flat.
+    ///
+    /// With a `first`, which is the width of the group up to the end of the first line, that group is flat
+    /// as well when so much fits and the item would not fit on a line of its own either. That line is
+    /// `whole` wide, which is no width that fits when a break is always made.
+    ///
+    /// With `from_line`, the lines that start inside it are indented from the line that it starts on, and
+    /// not from the containers around it. Without it they are indented from those, but by no more than a
+    /// continuation from that line.
+    Hanging {
+        from_line: bool,
+        first: Option<u32>,
+        whole: u32,
     },
     /// Its contents, with the lines that start inside it indented.
     Indent(IndentKind),
@@ -122,6 +142,10 @@ struct Open {
     start: u64,
     /// Whether it holds a break that is always made.
     forced: bool,
+    /// For a group, the flat position of the first break that is always made in what hangs from its line.
+    stop: Option<u64>,
+    /// For what hangs from the line of a group, whether a break in it leaves that group flat.
+    spares_group: bool,
     /// Whether a space is the first that has a width in it.
     starts_with_space: bool,
     /// Which open container is the fill that a line element here separates items of: this one, or
@@ -141,6 +165,8 @@ struct EndNote {
     separator: Option<(usize, bool)>,
     /// Whether the container ends in a space, which is only there when text follows on the line.
     ends_in_space: bool,
+    /// Whether the line of a group ends in what hangs from it, so that nothing follows it there.
+    is_stopped: bool,
 }
 
 /// An item of a fill, and the separator before it.
@@ -489,14 +515,28 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     /// The item that ends here is not always marked with its fill: an indent in the fill can have
     /// its mark from an item before this one. So each container on the way marks the item that is
     /// open in the fill that its own line elements belong to.
+    ///
+    /// From what hangs from the line of a group, the marks skip that group and what is between when the
+    /// first line of that has ended.
     fn force_break(&mut self) {
+        let mut is_spared = false;
         for index in (0..self.open.len()).rev() {
             #[cfg(test)]
             crate::work::add(1);
             let Some(open) = self.open.get_mut(index) else {
                 continue;
             };
-            let was_forced = mem::replace(&mut open.forced, true);
+            let element = self.elements.get(open.element);
+            let was_forced = if is_spared {
+                if matches!(element, Some(Element::Group { .. })) {
+                    open.stop.get_or_insert(self.text_end);
+                    is_spared = false;
+                }
+                false
+            } else {
+                is_spared = open.spares_group;
+                mem::replace(&mut open.forced, true)
+            };
             let fill = open.fill.and_then(|fill| self.open.get_mut(fill));
             if let Some(item) = fill.and_then(|fill| fill.item.as_mut()) {
                 item.stop.get_or_insert(self.text_end);
@@ -525,8 +565,66 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             forced: false,
             starts_with_space: false,
             with,
+            hanging: None,
         };
         GroupId(narrow(self.start(element, |_, _| None) as u64))
+    }
+
+    /// Starts what hangs from the line of the innermost group, whose last item it is: that group can stay
+    /// flat when this goes on over more lines after [`end_first_line`](Self::end_first_line). With
+    /// `from_line`, those are indented from the line that this starts on.
+    pub fn start_hanging(&mut self, from_line: bool) {
+        self.pay_break();
+        let index = narrow(self.elements.len() as u64);
+        if let Some((group, _)) = self.group_around(self.open.len())
+            && let Some(Element::Group { hanging, .. }) = self.elements.get_mut(group)
+        {
+            *hanging = Some(index);
+        }
+        let element = Element::Hanging {
+            from_line,
+            first: None,
+            whole: 0,
+        };
+        self.start(element, |_, _| None);
+    }
+
+    /// Says that the first line of what hangs ends here. Only a break that is always made after this
+    /// place leaves the group around it flat. It is nothing when neither the innermost container nor the
+    /// one around that is what hangs.
+    ///
+    /// When it is the one around, that group also stays flat when what hangs fits neither on its line
+    /// nor on a line of its own, at a continuation.
+    pub fn end_first_line(&mut self) {
+        let all = self.open.len();
+        for place in (all.saturating_sub(2)..all).rev() {
+            let Some(open) = self.open.get_mut(place) else {
+                return;
+            };
+            let hanging = open.element;
+            if !matches!(self.elements.get(hanging), Some(Element::Hanging { .. })) {
+                continue;
+            }
+            open.spares_group = !open.forced;
+            if place + 1 < all
+                && let Some((_, start)) = self.group_around(place)
+                && let Some(Element::Hanging { first, .. }) = self.elements.get_mut(hanging)
+            {
+                *first = Some(narrow(self.text_end.saturating_sub(start)));
+            }
+            return;
+        }
+    }
+
+    /// The innermost of the first `len` open containers that is a group: the index of its element, and
+    /// where it starts.
+    fn group_around(&self, len: usize) -> Option<(usize, u64)> {
+        let mut around = self.open.iter().take(len).rev();
+        // Nothing but an indent is between what hangs and its group.
+        around.find_map(|open| {
+            let element = self.elements.get(open.element);
+            matches!(element, Some(Element::Group { .. })).then_some((open.element, open.start))
+        })
     }
 
     /// Starts an indent. A line that starts inside it is indented by one more step of its kind.
@@ -580,6 +678,8 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             element: index,
             start: self.position,
             forced: false,
+            stop: None,
+            spares_group: false,
             starts_with_space: false,
             fill: fill(around, self.open.len()),
             item: None,
@@ -603,18 +703,28 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
                 ..
             }) => {
                 *starts_with_space = open.starts_with_space;
-                *width = narrow(self.text_end.saturating_sub(open.start));
+                let end = open.stop.unwrap_or(self.text_end);
+                *width = narrow(end.saturating_sub(open.start));
                 *forced = open.forced;
+            }
+            Some(Element::Hanging { whole, .. }) => {
+                *whole = if open.forced {
+                    u32::MAX
+                } else {
+                    narrow(self.text_end.saturating_sub(open.start))
+                };
             }
             Some(Element::Rewrite { .. }) => self.count.end_rewrite(),
             _ => {}
         }
         let ends_in_space = self.position > self.text_end.max(open.start);
-        if separator.is_some() || ends_in_space {
+        let is_stopped = open.stop.is_some();
+        if separator.is_some() || ends_in_space || is_stopped {
             self.end_notes.push(EndNote {
                 end: self.elements.len(),
                 separator,
                 ends_in_space,
+                is_stopped,
             });
         }
         self.elements.push(Element::End);
@@ -652,7 +762,10 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
         let note = end_notes.pop_if(|note| note.end == index);
         // What is on the line after a container's last text, when text follows the container there.
         let after = |ends_in_space| follows + u64::from(ends_in_space && follows > 0);
-        let after_end = after(note.as_ref().is_some_and(|note| note.ends_in_space));
+        let after_end = match &note {
+            Some(note) if note.is_stopped => 0,
+            _ => after(note.as_ref().is_some_and(|note| note.ends_in_space)),
+        };
         if let Some((separator, ends_in_space)) = note.and_then(|note| note.separator)
             && let Some(Element::Separator { next, .. }) = elements.get_mut(separator)
         {
@@ -693,6 +806,10 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
                 let (after_end, is_space_after) = after_ends.pop().unwrap_or_default();
                 *starts_with_space |= *width == 0 && is_space_after;
                 *width = narrow(u64::from(*width) + after_end);
+            }
+            Element::Hanging { whole, .. } => {
+                let (after_end, _) = after_ends.pop().unwrap_or_default();
+                *whole = narrow(u64::from(*whole) + after_end);
             }
             Element::Indent(_)
             | Element::IndentIfBroken { .. }

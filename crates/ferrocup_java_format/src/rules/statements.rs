@@ -41,7 +41,7 @@ impl BlockStyle {
                 | SyntaxKind::CatchClause
                 | SyntaxKind::FinallyClause,
             ) => (!is_one_of_several(block), EmptyLine::AsInFile),
-            Some(SyntaxKind::SwitchRule) => (true, EmptyLine::Never),
+            Some(SyntaxKind::SwitchRule | SyntaxKind::LambdaExpr) => (true, EmptyLine::Never),
             _ => (false, EmptyLine::Never),
         };
         let last_line = if goes_on_after(block) {

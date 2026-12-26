@@ -4,7 +4,8 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 use ferrocup_text::text_width;
 
-use super::{add, children, first_token, separated};
+use super::rows::{add_rows, rows_of};
+use super::{add, children, first_token, lambdas, separated};
 use crate::document::{GroupId, IndentKind};
 use crate::formatter::Formatter;
 
@@ -94,13 +95,80 @@ pub(super) fn type_list<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
     f.token(close);
 }
 
-/// Lays out the arguments of a call.
+/// Which lambdas stay on the line of the `(` when they are the only argument and do not fit there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Hanging {
+    None,
+    /// Those that give an expression, which is indented as the other arguments of the call are.
+    Expressions,
+    /// Those that give an expression, which is indented from the line that the lambda starts on.
+    ExpressionsFromLine,
+    /// All of them, with what they give indented from the line that the lambda starts on.
+    All,
+}
+
+/// Lays out the arguments of a call, or of an object or a constant that is created.
+pub(super) fn call_arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
+    let created = list.parent();
+    let hanging = match created {
+        Some(call) if is_condition(call) => Hanging::None,
+        // The body of a class follows them.
+        Some(call) if call.last_token() != list.last_token() => Hanging::ExpressionsFromLine,
+        _ => Hanging::All,
+    };
+    arguments(f, list, hanging);
+}
+
+/// Whether an expression is all that is in the parentheses after a keyword, where nothing in it hangs.
+pub(super) fn is_condition(expression: SyntaxNode<'_>) -> bool {
+    let Some(parent) = expression.parent() else {
+        return false;
+    };
+    match parent.kind() {
+        SyntaxKind::IfClause
+        | SyntaxKind::WhileStmt
+        | SyntaxKind::SwitchStmt
+        | SyntaxKind::SwitchExpr => true,
+        // The first expression of a `for`.
+        SyntaxKind::ExprList => {
+            let before = std::iter::successors(expression.first_token().previous(), |token| {
+                token.previous()
+            });
+            let before = before.into_iter().find(|token| !token.is_skipped());
+            before.is_some_and(|before| before.kind() == SyntaxKind::LParen)
+        }
+        _ => false,
+    }
+}
+
+/// Lays out the patterns for the components of a record, which go one to a line when they do not fit. The
+/// `)` is outside their group, so that a line comment before it does not break them.
+pub(super) fn component_patterns<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
+    let (open, close) = (list.first_token(), list.last_token());
+    let is_item = |child: &SyntaxElement<'t>| !matches!(child, SyntaxElement::Token(token) if [open, close].contains(token));
+    f.token(open);
+    let mut items = children(list).filter(is_item).peekable();
+    let Some(first) = items.peek() else {
+        return end_empty(f, close);
+    };
+    let first = first_token(*first);
+    f.indent(IndentKind::Continuation, |f| {
+        f.group(|f| {
+            f.soft_line();
+            f.comments_before(first);
+            separated(f, items);
+        });
+    });
+    f.token(close);
+}
+
+/// Lays out the arguments of a call. `hanging` says which lambda stays on the line of the `(`.
 ///
 /// They are all on the line of the `(` if they fit, or else all on the next line, or else one to a
 /// line. When each is short, as many go to a line as fit. When they do not fit on the next line
 /// and the first is a format string, that is on a line of its own, and the others are a list after it. The
 /// `)` is in their group, so that a line comment before it breaks them.
-pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
+pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>, hanging: Hanging) {
     let (open, close) = (list.first_token(), list.last_token());
     let is_item = |child: &SyntaxElement<'t>| !matches!(child, SyntaxElement::Token(token) if [open, close].contains(token));
     f.token(open);
@@ -108,9 +176,27 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
     let Some((first, rest)) = items.split_first() else {
         return end_empty(f, close);
     };
+    if let SyntaxElement::Node(lambda) = *first
+        && rest.is_empty()
+        && lambda.kind() == SyntaxKind::LambdaExpr
+        && hanging != Hanging::None
+    {
+        let has_block = lambdas::has_block(lambda);
+        if !has_block || hanging == Hanging::All {
+            let group = f.start_group();
+            f.indent_if_broken(group, |f| {
+                f.soft_line();
+                f.comments_before(lambda.first_token());
+                f.hanging(hanging != Hanging::Expressions, |f| f.node(lambda));
+                f.token(close);
+            });
+            return f.end();
+        }
+    }
+    let rows = rows_of(list);
     let add_list = |f: &mut Formatter<'t>, items: &[SyntaxElement<'t>], can_fill: bool| {
-        let mut nodes = items.iter().filter_map(|item| item.node());
-        let is_filled = can_fill && items.len() > 1 && nodes.all(is_short);
+        let nodes = items.iter().filter_map(|item| item.node());
+        let is_filled = can_fill && items.len() > 1 && are_short(nodes);
         let add_items = |f: &mut Formatter<'t>| separated(f, items.iter().copied());
         if is_filled {
             f.fill(add_items);
@@ -124,6 +210,7 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
             let can_fill = f.has_only_line_comments_before(close);
             f.comments_before(first_token(*first));
             match rest {
+                _ if let Some(rows) = rows => add_rows(f, items.iter().copied(), rows),
                 [comma, rest @ ..] if first.node().is_some_and(is_format_string) => {
                     f.group(|f| {
                         add(f, *first);
@@ -141,6 +228,31 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
             f.token(close);
         });
     });
+}
+
+/// Whether each argument or value of a list is so short that the list is filled. With a comment on lines
+/// of its own, it is not.
+pub(super) fn are_short<'t>(items: impl Iterator<Item = SyntaxNode<'t>>) -> bool {
+    let mut items = items;
+    items.all(|item| is_short(item) && !item.tokens().any(follows_own_line))
+}
+
+/// Whether a comment on lines of its own is before a token.
+fn follows_own_line(token: SyntaxToken<'_>) -> bool {
+    let mut ends_line = false;
+    let mut is_comment = false;
+    let before = std::iter::successors(token.previous(), |token| token.previous());
+    for token in before.take_while(|token| token.is_skipped()) {
+        if token.kind() == SyntaxKind::LineTerminator {
+            if is_comment {
+                return true;
+            }
+            ends_line = true;
+        } else if token.kind().is_comment() {
+            is_comment = ends_line;
+        }
+    }
+    false
 }
 
 /// Whether an argument or an operand is so short that a list of such ones is filled. The case
@@ -166,7 +278,11 @@ pub(super) fn flat_width(node: SyntaxNode<'_>, most: usize) -> Option<usize> {
                 )
                 && token.kind() != SyntaxKind::RBrace
         });
-        if width > most || is_in_body || token.kind() == SyntaxKind::TextBlock {
+        // So does an array that a comma ends.
+        let ends_in_comma = token.kind() == SyntaxKind::RBrace
+            && previous.is_some_and(|previous| previous.kind() == SyntaxKind::Comma)
+            && token.parent().children().next().is_some();
+        if width > most || is_in_body || ends_in_comma || token.kind() == SyntaxKind::TextBlock {
             return None;
         }
         previous = Some(token);
@@ -253,7 +369,7 @@ fn has_escaped_percent(text: &str) -> bool {
 
 /// Adds the bracket that ends a list without an item. A comment in the list stays there, with a space
 /// after it.
-fn end_empty<'t>(f: &mut Formatter<'t>, close: SyntaxToken<'t>) {
+pub(super) fn end_empty<'t>(f: &mut Formatter<'t>, close: SyntaxToken<'t>) {
     if f.has_comments_before(close) {
         f.indent(IndentKind::Continuation, |f| {
             f.comments_before(close);

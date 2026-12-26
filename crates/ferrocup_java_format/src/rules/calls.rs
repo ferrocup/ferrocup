@@ -5,9 +5,10 @@ use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use ferrocup_text::text_width;
 
-use super::lists::{self, flat_width};
+use super::lambdas::has_block;
+use super::lists::{self, Hanging, flat_width, is_condition};
 use super::names::{filled, is_type, joined};
-use super::{add, children, copied, first_token};
+use super::{add, children, first_token};
 use crate::document::{GroupId, IndentKind};
 use crate::formatter::Formatter;
 
@@ -17,20 +18,27 @@ const STAYING: [&str; 3] = ["stream", "parallelStream", "toBuilder"];
 /// How many letters the name of a call has at most for its only argument to stay on its line.
 const SHORT_NAME: usize = 4;
 
-/// Lays out a call with nothing before it, a name, `this`, `super`, or a step by itself. The [`chain`] has
-/// the layout of what is between the steps.
+/// Lays out parts with nothing between them, such as a call with nothing before it, a name, or a step by
+/// itself. The [`chain`] has the layout of what is between the steps.
 pub(super) fn in_order<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     children(node).for_each(|part| add(f, part));
 }
 
 /// Lays out `new A(b) { }`.
 pub(super) fn creation<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
-    created_object(f, node);
+    let hanging = if class_body_of(node).is_some() {
+        Hanging::ExpressionsFromLine
+    } else if is_condition(node) {
+        Hanging::None
+    } else {
+        Hanging::All
+    };
+    created_object(f, node, hanging);
     class_body(f, node);
 }
 
-/// Adds `new A(b)`.
-fn created_object<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+/// Adds `new A(b)`, or a call such as `a(b)`.
+fn created_object<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>, hanging: Hanging) {
     let mut follows_keyword = false;
     for part in children(node) {
         if follows_keyword {
@@ -41,6 +49,9 @@ fn created_object<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             SyntaxElement::Node(list) if list.kind() == SyntaxKind::TypeArguments => {
                 f.indent(IndentKind::Continuation, |f| filled_types(f, list));
             }
+            SyntaxElement::Node(list) if list.kind() == SyntaxKind::Arguments => {
+                lists::arguments(f, list, hanging);
+            }
             SyntaxElement::Node(body) if body.kind() == SyntaxKind::ClassBody => {}
             _ => add(f, part),
         }
@@ -49,18 +60,22 @@ fn created_object<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 
 /// Adds the body of the anonymous class of a `new A(b) { }`.
 fn class_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
-    if let Some(body) = node.children().last()
-        && body.kind() == SyntaxKind::ClassBody
-    {
+    if let Some(body) = class_body_of(node) {
         f.space();
         f.node(body);
     }
 }
 
+fn class_body_of(created: SyntaxNode<'_>) -> Option<SyntaxNode<'_>> {
+    let last = created.children().last();
+    last.filter(|last| last.kind() == SyntaxKind::ClassBody)
+}
+
 /// Lays out `A.class`, whose dots break as those of a chain when it is only names.
 pub(super) fn class_literal<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let (root, links) = of_class_literal(node);
-    let chain = Chain::new(root, links, f.continuation());
+    let chain = Chain::new(root, links, f.continuation(), false);
+    f.comments_before(node.first_token());
     let staying = chain.start(f);
     let first = chain.add_root(f);
     chain.finish(f, &staying, first);
@@ -75,14 +90,42 @@ pub(super) fn chain<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let Some(SyntaxElement::Node(start)) = parts.next() else {
         return;
     };
-    let steps: Vec<_> = parts.filter_map(SyntaxElement::node).collect();
-    // One with a reference to a method is copied, because the layout of that is not built.
-    if steps
-        .iter()
-        .any(|step| step.kind() == SyntaxKind::MethodRefStep)
-    {
-        return copied(f, node);
+    let mut steps: Vec<_> = parts.filter_map(SyntaxElement::node).collect();
+    f.comments_before(node.first_token());
+    // Nothing comes after the name of a method.
+    let Some(method) = steps.pop_if(|last| last.kind() == SyntaxKind::MethodRefStep) else {
+        return chains(f, start, steps, is_condition(node));
+    };
+    f.group(|f| {
+        f.indent(IndentKind::Continuation, |f| {
+            chains(f, start, steps, false);
+            f.comments_joined(method.first_token());
+            f.soft_line();
+            method_name(f, method);
+        });
+    });
+}
+
+/// Adds the `::` of a method reference and what comes after it.
+fn method_name<'t>(f: &mut Formatter<'t>, step: SyntaxNode<'t>) {
+    for part in children(step) {
+        match part {
+            SyntaxElement::Node(list) if list.kind() == SyntaxKind::TypeArguments => {
+                f.indent(IndentKind::Continuation, |f| filled_types(f, list));
+            }
+            _ => add(f, part),
+        }
     }
+}
+
+/// Adds a chain without a method reference at its end. `is_condition` says whether it is all that is in the
+/// parentheses after a keyword.
+fn chains<'t>(
+    f: &mut Formatter<'t>,
+    start: SyntaxNode<'t>,
+    steps: Vec<SyntaxNode<'t>>,
+    is_condition: bool,
+) {
     let (mut root, mut links) = if start.kind() == SyntaxKind::ClassLiteralExpr {
         of_class_literal(start)
     } else {
@@ -96,19 +139,15 @@ pub(super) fn chain<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                 None => root.suffixes.push(step),
             },
             SyntaxKind::NewStep => {
-                chains.push(Chain::new(
-                    root,
-                    std::mem::take(&mut links),
-                    f.continuation(),
-                ));
+                let links = std::mem::take(&mut links);
+                chains.push(Chain::new(root, links, f.continuation(), is_condition));
                 root = Root::of(step);
             }
             _ => links.push(Link::of(step)),
         }
     }
-    chains.push(Chain::new(root, links, f.continuation()));
+    chains.push(Chain::new(root, links, f.continuation(), is_condition));
 
-    f.comments_before(node.first_token());
     // For each chain that is started, the group that its start gives.
     let mut staying = Vec::new();
     for chain in chains.iter().rev() {
@@ -146,10 +185,8 @@ fn of_class_literal(node: SyntaxNode<'_>) -> (Root<'_>, Vec<Link<'_>>) {
     let mut parts = children(class).chain(parts);
     root.element = parts.next();
     while let Some(dot) = parts.next() {
-        links.push(Link {
-            parts: [Some(dot), parts.next()].into_iter().flatten().collect(),
-            ..Link::default()
-        });
+        let parts = [Some(dot), parts.next()].into_iter().flatten().collect();
+        links.push(Link::with_parts(parts));
     }
     (root, links)
 }
@@ -160,6 +197,8 @@ struct Root<'t> {
     suffixes: Vec<SyntaxNode<'t>>,
     /// Whether it creates an object of an anonymous class.
     has_body: bool,
+    /// Which lambda stays on its line.
+    hanging: Hanging,
 }
 
 impl<'t> Root<'t> {
@@ -169,13 +208,18 @@ impl<'t> Root<'t> {
         } else {
             Some(node)
         };
-        let is_body = |part: SyntaxNode<'_>| part.kind() == SyntaxKind::ClassBody;
+        let hanging = if node.kind() == SyntaxKind::NewExpr {
+            Hanging::ExpressionsFromLine
+        } else {
+            Hanging::Expressions
+        };
         Self {
             element: Some(SyntaxElement::Node(node)),
             suffixes: Vec::new(),
             has_body: created.is_some_and(|created| {
-                created.kind() == SyntaxKind::NewExpr && created.children().any(is_body)
+                created.kind() == SyntaxKind::NewExpr && class_body_of(created).is_some()
             }),
+            hanging,
         }
     }
 
@@ -239,18 +283,29 @@ impl<'t> Root<'t> {
 }
 
 /// A `.` and what it is before, with the indexes after that.
-#[derive(Default)]
 struct Link<'t> {
     /// The `.` and the name.
     parts: Vec<SyntaxElement<'t>>,
     type_arguments: Option<SyntaxNode<'t>>,
     arguments: Option<SyntaxNode<'t>>,
     suffixes: Vec<SyntaxNode<'t>>,
+    /// Which lambda stays on its line.
+    hanging: Hanging,
 }
 
 impl<'t> Link<'t> {
+    fn with_parts(parts: Vec<SyntaxElement<'t>>) -> Self {
+        Self {
+            parts,
+            type_arguments: None,
+            arguments: None,
+            suffixes: Vec::new(),
+            hanging: Hanging::Expressions,
+        }
+    }
+
     fn of(step: SyntaxNode<'t>) -> Self {
-        let mut link = Self::default();
+        let mut link = Self::with_parts(Vec::new());
         for part in children(step) {
             match part {
                 SyntaxElement::Node(list) if list.kind() == SyntaxKind::Arguments => {
@@ -279,6 +334,11 @@ impl<'t> Link<'t> {
     /// Whether it calls one of the [`STAYING`] methods.
     fn is_staying(&self) -> bool {
         self.is_call() && STAYING.contains(&self.name())
+    }
+
+    /// Whether its only argument is a lambda with a block.
+    fn gives_block(&self) -> bool {
+        self.arguments.is_some_and(only_gives_block)
     }
 
     /// The width that it has on one line, without the `.`, if that is at most `most`.
@@ -369,12 +429,20 @@ impl<'t> Link<'t> {
             f.start_indent_if_broken(name);
         }
         if let Some(arguments) = self.arguments {
-            lists::arguments(f, arguments);
+            lists::arguments(f, arguments, self.hanging);
         }
         if name.is_some() {
             f.end();
         }
     }
+}
+
+/// Whether the only argument in a list is a lambda with a block.
+fn only_gives_block(arguments: SyntaxNode<'_>) -> bool {
+    let mut arguments = arguments.children();
+    let first = arguments.next();
+    arguments.next().is_none()
+        && first.is_some_and(|only| only.kind() == SyntaxKind::LambdaExpr && has_block(only))
 }
 
 /// How the lines of a chain break.
@@ -415,8 +483,43 @@ struct Chain<'t> {
 }
 
 impl<'t> Chain<'t> {
-    fn new(root: Root<'t>, links: Vec<Link<'t>>, continuation: usize) -> Self {
+    fn new(
+        mut root: Root<'t>,
+        mut links: Vec<Link<'t>>,
+        continuation: usize,
+        is_condition: bool,
+    ) -> Self {
         let shape = Shape::of(&root, &links, continuation);
+        // Which lambda stays on the line of the last call, when that is no line of its own.
+        let last = if is_condition {
+            Hanging::None
+        } else {
+            Hanging::All
+        };
+        if is_condition || (links.is_empty() && !root.has_body) {
+            root.hanging = last;
+        }
+        let names = shape.names(root.has_body);
+        let staying = links.iter().rposition(Link::is_staying);
+        // Those are on a line of their own already in a chain whose links are all after the first line.
+        let staying = staying.filter(|_| shape != Shape::MovedBroken);
+        let all = links.len();
+        for (index, link) in links.iter_mut().enumerate() {
+            link.hanging = if index >= names && staying.is_none_or(|staying| index > staying) {
+                Hanging::All
+            } else if index >= names
+                && staying > Some(index)
+                && (is_condition || link.gives_block())
+                && !link.is_staying()
+            {
+                // The lines of the block break the links up to the one that they stay with.
+                Hanging::All
+            } else if is_condition || index + 1 == all {
+                last
+            } else {
+                Hanging::Expressions
+            };
+        }
         Self { root, links, shape }
     }
 
@@ -483,10 +586,12 @@ impl<'t> Chain<'t> {
             && !self.links.iter().any(Link::is_staying)
             && call.first_token().text().chars().count() <= SHORT_NAME
             && !is_type(call.first_token().text())
-            && call
-                .children()
-                .next()
-                .is_some_and(|list| list.children().count() == 1)
+            && call.children().next().is_some_and(|list| {
+                let mut arguments = list.children();
+                let first = arguments.next();
+                arguments.next().is_none()
+                    && first.is_some_and(|only| only.kind() != SyntaxKind::LambdaExpr)
+            })
     }
 
     /// Adds what the chain starts with. When that has indexes and the first `.` has to start a line if it
@@ -506,7 +611,7 @@ impl<'t> Chain<'t> {
                             f.token(dot);
                         }
                         SyntaxElement::Node(created) => {
-                            created_object(f, created);
+                            created_object(f, created, self.root.hanging);
                             f.end();
                             class_body(f, created);
                         }
@@ -524,6 +629,12 @@ impl<'t> Chain<'t> {
                         SyntaxElement::Token(token) => f.token(token),
                     }
                 }
+            }
+            Some(SyntaxElement::Node(node))
+                if matches!(node.kind(), SyntaxKind::NewExpr | SyntaxKind::CallExpr) =>
+            {
+                created_object(f, node, self.root.hanging);
+                class_body(f, node);
             }
             Some(element) => add(f, element),
             None => {}
@@ -750,6 +861,18 @@ fn add_own_arguments<'t>(
 }
 
 impl Shape {
+    /// How many of the first links can be on the line of the start, but for those that stay together up
+    /// to one of the [`STAYING`] methods.
+    fn names(self, has_body: bool) -> usize {
+        match self {
+            Self::Filled { call, .. } => call + 1,
+            Self::Broken(Names::Filled(names) | Names::Joined(names)) => {
+                names.max(usize::from(has_body))
+            }
+            Self::Plain | Self::Moved { .. } | Self::MovedBroken => 0,
+        }
+    }
+
     fn of(root: &Root<'_>, links: &[Link<'_>], continuation: usize) -> Self {
         let Some(last) = links.len().checked_sub(1) else {
             return Self::Plain;

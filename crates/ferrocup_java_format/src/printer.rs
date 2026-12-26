@@ -79,6 +79,7 @@ fn print_up_to(
         ahead: 0,
         breaks: 0,
         break_indent: 0,
+        line_indent: 0,
         line_breaks: 0,
         space: false,
         place: Place::FileStart,
@@ -149,6 +150,8 @@ struct Printer<'t, T: ?Sized> {
     /// The line breaks to write before the next text, and the indent of the line after them.
     breaks: u8,
     break_indent: u32,
+    /// The indent of the last line that was started.
+    line_indent: u32,
     /// How many line breaks are right before the last line.
     line_breaks: u8,
     /// Whether a space is to be written before the next text. With a line break it is not.
@@ -228,33 +231,28 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     forced,
                     starts_with_space,
                     with,
+                    hanging,
                 } => {
                     // A space at the start of a line prints nothing.
                     let is_at_start = self.breaks > 0 || self.place != Place::Text;
                     let space = u64::from(*starts_with_space && is_at_start);
                     let fits = !forced && self.fits(u64::from(*width).saturating_sub(space));
                     self.check(fits, elements, index);
+                    let stays =
+                        fits || (!forced && self.stays(elements, *hanging, space, top.indent));
                     around.push(top);
-                    top.flat |= fits && !with.is_some_and(|group| is_broken(&broken, group));
+                    top.flat |= stays && !with.is_some_and(|group| is_broken(&broken, group));
                     top.is_rewrite = false;
                     if let Some(broken) = broken.get_mut(index) {
                         *broken = !top.flat;
                     }
                 }
-                Element::Indent(_) | Element::IndentIfBroken { .. } => {
-                    let steps = match element {
-                        Element::Indent(IndentKind::Block) => 1,
-                        Element::IndentIfBroken { group } if !is_broken(&broken, *group) => 0,
-                        _ => 2,
-                    };
-                    let columns = u32::from(self.options.indent_width) * steps;
+                Element::Indent(_)
+                | Element::IndentIfBroken { .. }
+                | Element::Fill
+                | Element::Hanging { .. } => {
                     around.push(top);
-                    top.indent = top.indent.saturating_add(columns);
-                    top.is_rewrite = false;
-                }
-                Element::Fill => {
-                    around.push(top);
-                    top.is_rewrite = false;
+                    top = self.inside(element, top, &broken);
                 }
                 Element::Rewrite { range, .. } => {
                     if self.rewrites.is_empty() {
@@ -281,6 +279,39 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         Ok(())
     }
 
+    /// What is known in a container that is no group and no rewrite, by what is known around it.
+    fn inside(&self, container: &Element, around: Frame, broken: &[bool]) -> Frame {
+        let columns = |steps| u32::from(self.options.indent_width) * steps;
+        let mut frame = Frame {
+            is_rewrite: false,
+            ..around
+        };
+        match container {
+            Element::Indent(IndentKind::Block) => {
+                frame.indent = frame.indent.saturating_add(columns(1));
+            }
+            Element::IndentIfBroken { group } if !is_broken(broken, *group) => {}
+            Element::Indent(_) | Element::IndentIfBroken { .. } => {
+                frame.indent = frame.indent.saturating_add(columns(2));
+            }
+            Element::Hanging { from_line, .. } => {
+                frame.flat = false;
+                let line = if self.breaks > 0 {
+                    self.break_indent
+                } else {
+                    self.line_indent
+                };
+                frame.indent = if *from_line {
+                    line
+                } else {
+                    frame.indent.min(line.saturating_add(columns(2)))
+                };
+            }
+            _ => {}
+        }
+        frame
+    }
+
     /// Checks whether the element at `index` fits against a slow count of its own, in the tests.
     #[cfg(not(test))]
     #[expect(clippy::unused_self, reason = "the one for the tests needs it")]
@@ -297,6 +328,25 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             self.column + self.ahead + u64::from(self.space && width > 0)
         };
         column + width <= u64::from(self.options.line_width)
+    }
+
+    /// Whether a group that does not fit is flat all the same, because of the item with the index
+    /// `hanging` in it. `space` is the width that the group has only after text, and `indent` that of the
+    /// lines around it.
+    fn stays(&self, elements: &[Element], hanging: Option<u32>, space: u64, indent: u32) -> bool {
+        let hanging = hanging.and_then(|hanging| usize::try_from(hanging).ok());
+        match hanging.and_then(|hanging| elements.get(hanging)) {
+            Some(Element::Hanging {
+                first: Some(first),
+                whole,
+                ..
+            }) => {
+                let indent = u64::from(indent) + u64::from(self.options.indent_width) * 2;
+                indent + u64::from(*whole) > u64::from(self.options.line_width)
+                    && self.fits(u64::from(*first).saturating_sub(space))
+            }
+            _ => false,
+        }
     }
 
     /// Whether the group whose element has the index `group` is broken, when it is after the element
@@ -622,6 +672,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             self.break_indent = 0;
         }
         self.line_breaks = self.breaks;
+        self.line_indent = self.break_indent;
         for _ in 0..self.breaks {
             self.write(self.options.line_ending)?;
         }

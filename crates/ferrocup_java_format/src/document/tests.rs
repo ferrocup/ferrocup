@@ -796,6 +796,43 @@ fn a_break_in_an_indent_in_a_fill_ends_each_item_that_holds_one() {
 }
 
 #[test]
+fn a_break_in_what_hangs_leaves_its_group_flat_after_the_first_line() {
+    let forced = |ends_line: bool| {
+        let elements = build("a b c d e", |b, t| {
+            b.start_group();
+            b.start_group();
+            b.token(t[0]);
+            b.start_hanging(true);
+            b.token(t[1]);
+            if ends_line {
+                b.end_first_line();
+            }
+            b.hard_line();
+            b.token(t[2]);
+            b.end();
+            b.token(t[3]);
+            b.end();
+            b.end();
+            b.token(t[4]);
+        });
+        let groups = elements.unwrap().into_iter().filter_map(|element| {
+            if let Element::Group { forced, width, .. } = element {
+                Some((forced, width))
+            } else {
+                None
+            }
+        });
+        groups.collect::<Vec<_>>()
+    };
+    let [outer, inner] = forced(true)[..] else {
+        panic!("two groups");
+    };
+    // The group is as wide as its line up to the break.
+    assert_eq!((outer.0, inner), (true, (false, 2)));
+    assert!(forced(false).iter().all(|(forced, _)| *forced));
+}
+
+#[test]
 fn a_line_element_in_a_group_in_a_fill_is_no_separator() {
     let elements = build("a b c", |b, t| {
         b.start_fill();

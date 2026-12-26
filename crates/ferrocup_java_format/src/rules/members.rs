@@ -208,6 +208,10 @@ pub(super) fn parameter_list<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 /// Lays out a parameter or a component of a record. Its name goes to the next line when it does not
 /// fit. Its annotations go to a line before it first.
 pub(super) fn parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+    // The lines of one of a lambda are where the other parameters start.
+    let is_of_lambda = node
+        .parent()
+        .is_some_and(|list| list.kind() == SyntaxKind::LambdaParameters);
     let parts: Vec<_> = children(node).collect();
     let mut rest = parts.as_slice();
     let Some(modifiers) = take(&mut rest, SyntaxKind::Modifiers) else {
@@ -217,9 +221,20 @@ pub(super) fn parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let modifiers = Modifiers::before_type(f, modifiers);
     if modifiers.are_placed() {
         f.group(|f| {
-            modifiers.before_parameter(f);
-            type_and_variable(f, rest);
-            f.end();
+            if is_of_lambda {
+                match rest.first() {
+                    Some(next) if modifiers.have_arguments() => {
+                        modifiers.on_lines(f, first_token(*next));
+                    }
+                    _ => modifiers.before_parameter(f),
+                }
+                type_and_variable(f, rest);
+            } else {
+                f.start_indent(IndentKind::Continuation);
+                modifiers.before_parameter(f);
+                type_and_variable(f, rest);
+                f.end();
+            }
         });
     } else {
         modifiers.on_the_line(f);

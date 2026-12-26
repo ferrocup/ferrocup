@@ -4,17 +4,21 @@
 //! between them. It keeps no state.
 
 mod annotations;
+mod arrays;
 mod calls;
 mod control_flow;
 mod declarations;
 mod file;
 mod imports;
+mod lambdas;
 mod lists;
 mod literals;
 mod members;
 mod modules;
 mod names;
 mod operators;
+mod patterns;
+mod rows;
 mod statements;
 mod switch_and_try;
 mod type_declarations;
@@ -86,7 +90,14 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::ArrayType => types::array,
         Kind::Wildcard => types::wildcard,
         Kind::IntersectionType => types::intersection,
-        Kind::Arguments => lists::arguments,
+        Kind::Arguments => lists::call_arguments,
+        Kind::ArrayInitializer | Kind::ElementArray => arrays::values,
+        Kind::ArrayCreationExpr => arrays::creation,
+        Kind::DimensionExpr => arrays::length,
+        Kind::LambdaExpr => lambdas::lambda,
+        Kind::LambdaParameters => lambdas::parameters,
+        Kind::TypePattern | Kind::UnnamedPattern => patterns::typed,
+        Kind::ComponentPatterns => lists::component_patterns,
         Kind::Block => statements::block,
         Kind::EmptyStmt | Kind::ExprStmt => statements::simple,
         Kind::LocalVariableStmt => statements::local_variables,
@@ -133,7 +144,11 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::ThisStep
         | Kind::SuperStep
         | Kind::ConstructorCallStep
-        | Kind::PostfixStep => calls::in_order,
+        | Kind::MethodRefStep
+        | Kind::PostfixStep
+        | Kind::InferredParameter
+        | Kind::RecordPattern
+        | Kind::CaseDefault => calls::in_order,
         Kind::ModuleDecl => modules::module,
         Kind::ModuleBody => modules::body,
         Kind::RequiresDirective
@@ -150,24 +165,7 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
 
 /// Whether a kind of node is one that no layout is described for. It is copied, with all that is in it.
 pub(crate) const fn is_copied(kind: SyntaxKind) -> bool {
-    use SyntaxKind as Kind;
-    matches!(
-        kind,
-        Kind::ArrayInitializer
-            | Kind::CaseDefault
-            | Kind::TypePattern
-            | Kind::RecordPattern
-            | Kind::ComponentPatterns
-            | Kind::UnnamedPattern
-            | Kind::ElementArray
-            | Kind::ArrayCreationExpr
-            | Kind::DimensionExpr
-            | Kind::MethodRefStep
-            | Kind::LambdaExpr
-            | Kind::LambdaParameters
-            | Kind::InferredParameter
-            | Kind::Error
-    )
+    matches!(kind, SyntaxKind::Error)
 }
 
 // A kind of node that is added to the grammar does not compile until it has a rule.

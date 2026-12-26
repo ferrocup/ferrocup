@@ -654,6 +654,17 @@ impl<'t> Formatter<'t> {
     ///
     /// A comment after the code before it stays on that line, unless it belongs to what follows.
     pub(crate) fn line(&mut self) {
+        self.comments_beside();
+        if self.owed == Breaks::None {
+            self.document.line();
+            self.line = Line::Open;
+        } else {
+            self.document();
+        }
+    }
+
+    /// Adds the comments that stay on the line of the code before them, with a space before each.
+    fn comments_beside(&mut self) {
         self.is_spaced = true;
         while self.owed == Breaks::None
             && let Some(comment) = self.peek_comment()
@@ -662,12 +673,12 @@ impl<'t> Formatter<'t> {
         {
             self.pass_to(comment.token.get().saturating_add(1));
         }
-        if self.owed == Breaks::None {
-            self.document.line();
-            self.line = Line::Open;
-        } else {
-            self.document();
-        }
+    }
+
+    /// Adds what [`line`](Self::line) adds in a broken group.
+    pub(crate) fn broken_line(&mut self) {
+        self.comments_beside();
+        self.hard_line();
     }
 
     /// Whether a comment after code on its line stays there when the line breaks after that code.
@@ -710,6 +721,25 @@ impl<'t> Formatter<'t> {
         let result = contents(self);
         self.document.end();
         (group, result)
+    }
+
+    /// Adds what hangs from the line of the innermost group, around what `contents` adds. That group can
+    /// stay flat when this goes on over more lines. With `from_line`, those are indented from the line that
+    /// this starts on.
+    pub(crate) fn hanging(&mut self, from_line: bool, contents: impl FnOnce(&mut Self)) {
+        self.document.start_hanging(from_line);
+        contents(self);
+        self.document.end();
+    }
+
+    /// Ends the first line of what hangs, with the comments that stay on it. When this is in a group of what
+    /// hangs, the group around that stays flat also when it fits neither on its line nor on a line of its
+    /// own.
+    pub(crate) fn end_first_line(&mut self) {
+        self.comments_beside();
+        if self.owed == Breaks::None {
+            self.document.end_first_line();
+        }
     }
 
     /// Adds an indent around what `contents` adds. Gives what `contents` gives.

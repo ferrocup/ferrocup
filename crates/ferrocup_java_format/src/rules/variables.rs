@@ -30,7 +30,7 @@ pub(super) fn variables<'t>(
 }
 
 /// Adds a type and its one variable. The name goes to the next line when it does not fit with its
-/// `=`, and the value is then indented from the name.
+/// `=`, and the value is then indented from the name, but for the value of an array.
 fn one_variable<'t>(
     f: &mut Formatter<'t>,
     declared_type: SyntaxElement<'t>,
@@ -55,6 +55,10 @@ fn one_variable<'t>(
     }
     f.end();
     if let [_, value] = value {
+        if value.kind() == SyntaxKind::ArrayInitializer {
+            // Its lines are indented from the type, also after a name that is on the next line.
+            return value_after(f, *value);
+        }
         f.indent_if_broken(group, |f| value_after(f, *value));
     }
 }

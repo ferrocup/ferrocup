@@ -43,38 +43,18 @@ impl<T: ?Sized> Printer<'_, T> {
     /// Whether the group or the item of a fill at `index` fits, worked out by walking over what
     /// would be on its line.
     fn fits_slowly(&self, elements: &[Element], index: usize) -> bool {
-        // The containers to leave before the line can break again: the group, or the fill.
-        let mut inside = match elements[index] {
-            Element::Separator { .. } => {
-                let mut ended = 0;
-                let mut inside = 0;
-                for element in elements[..index].iter().rev() {
-                    match element {
-                        Element::End => ended += 1,
-                        Element::Group { .. }
-                        | Element::Indent(_)
-                        | Element::IndentIfBroken { .. }
-                        | Element::Rewrite { .. }
-                            if ended > 0 =>
-                        {
-                            ended -= 1;
-                        }
-                        Element::Fill if ended > 0 => ended -= 1,
-                        Element::Indent(_)
-                        | Element::IndentIfBroken { .. }
-                        | Element::Rewrite { .. } => inside += 1,
-                        Element::Fill => {
-                            inside += 1;
-                            break;
-                        }
-                        _ => {}
-                    }
-                }
-                inside
-            }
-            _ => 1,
-        };
+        let mut inside = containers_to_leave(elements, index);
         let is_item = matches!(elements[index], Element::Separator { .. });
+        // A break that is always made leaves this group flat when it is in what hangs from its line.
+        let is_spared = matches!(
+            elements[index],
+            Element::Group {
+                forced: false,
+                hanging: Some(_),
+                ..
+            }
+        );
+        let breaks_group = !is_item && !is_spared;
         let starts_line = self.place != Place::Text || self.breaks > 0;
         let mut column = match () {
             () if self.place == Place::FileStart => 0,
@@ -91,12 +71,14 @@ impl<T: ?Sized> Printer<'_, T> {
             let (width, ends) = match element {
                 Element::Token { width, .. } | Element::Made { width, .. } => (*width, false),
                 Element::Copied { width, breaks, .. } => {
-                    if *breaks && inside > 0 && !is_item {
+                    if *breaks && inside > 0 && breaks_group {
                         return false;
                     }
                     (*width, *breaks)
                 }
-                Element::HardLine | Element::BlankLine if inside > 0 && !is_item => return false,
+                Element::HardLine | Element::BlankLine if inside > 0 && breaks_group => {
+                    return false;
+                }
                 Element::HardLine | Element::BlankLine => break,
                 Element::Separator { .. } if is_item && is_own => break,
                 Element::Line | Element::SoftLine | Element::Separator { .. } if inside == 0 => {
@@ -113,7 +95,7 @@ impl<T: ?Sized> Printer<'_, T> {
                 | Element::Escaped { .. } => {
                     continue;
                 }
-                Element::Group { .. } | Element::Fill => {
+                Element::Group { .. } | Element::Fill | Element::Hanging { .. } => {
                     opened.push(true);
                     continue;
                 }
@@ -137,6 +119,40 @@ impl<T: ?Sized> Printer<'_, T> {
         }
         column <= u64::from(self.options.line_width)
     }
+}
+
+/// How many containers end before the line can break again: the group at `index`, or those from an item
+/// of a fill to the fill.
+fn containers_to_leave(elements: &[Element], index: usize) -> usize {
+    if !matches!(elements[index], Element::Separator { .. }) {
+        return 1;
+    }
+    let mut ended = 0;
+    let mut inside = 0;
+    for element in elements[..index].iter().rev() {
+        match element {
+            Element::End => ended += 1,
+            Element::Group { .. }
+            | Element::Indent(_)
+            | Element::IndentIfBroken { .. }
+            | Element::Hanging { .. }
+            | Element::Rewrite { .. }
+                if ended > 0 =>
+            {
+                ended -= 1;
+            }
+            Element::Fill if ended > 0 => ended -= 1,
+            Element::Indent(_) | Element::IndentIfBroken { .. } | Element::Rewrite { .. } => {
+                inside += 1;
+            }
+            Element::Fill => {
+                inside += 1;
+                break;
+            }
+            _ => {}
+        }
+    }
+    inside
 }
 
 /// Adds tokens one by one, with nothing between them.
@@ -198,6 +214,123 @@ fn what_follows_a_group_on_its_line_has_to_fit_too() {
     assert_eq!(
         printed("fffff(aaa,bbb,ccc);", rule),
         "fffff(\n    aaa, bbb, ccc);\n"
+    );
+}
+
+/// Adds `f(x -> {b; c})`, with the lambda hanging from the line of the call.
+fn hanging_block(b: &mut Builder<'_>, t: &[u32]) {
+    let group = b.start_group();
+    b.token(t[0]);
+    b.token(t[1]);
+    b.start_indent_if_broken(group);
+    b.soft_line();
+    b.start_hanging(true);
+    b.token(t[2]);
+    b.space();
+    b.token(t[3]);
+    b.space();
+    b.end_first_line();
+    b.token(t[4]);
+    b.start_indent(IndentKind::Block);
+    for pair in t[5..t.len() - 2].chunks(2) {
+        b.hard_line();
+        add_all(b, pair);
+    }
+    b.end();
+    b.hard_line();
+    b.token(t[t.len() - 2]);
+    b.end();
+    b.end();
+    b.token(t[t.len() - 1]);
+    b.end();
+}
+
+#[test]
+fn what_hangs_goes_on_over_more_lines_after_a_flat_group() {
+    // The first line has twenty columns, and then one more.
+    assert_eq!(
+        printed("fffffffffffff(x->{b;c;})", hanging_block),
+        "fffffffffffff(x -> {\n  b;\n  c;\n})\n"
+    );
+    assert_eq!(
+        printed("ffffffffffffff(x->{b;c;})", hanging_block),
+        "ffffffffffffff(\n    x -> {\n      b;\n      c;\n    })\n"
+    );
+}
+
+#[test]
+fn what_hangs_is_indented_from_its_line_and_breaks_the_groups_further_out() {
+    let rule = |b: &mut Builder<'_>, t: &[u32]| {
+        b.start_group();
+        b.token(t[0]);
+        b.start_indent(IndentKind::Continuation);
+        b.line();
+        b.token(t[1]);
+        b.space();
+        // An indent that is not there for the line.
+        b.start_indent(IndentKind::Continuation);
+        hanging_block(b, &t[2..]);
+        b.end();
+        b.end();
+        b.end();
+    };
+    assert_eq!(
+        printed("a b f(x->{c;})", rule),
+        "a\n    b f(x -> {\n      c;\n    })\n"
+    );
+}
+
+/// Adds `f(x -> b(c, d))`, with the lambda hanging from the line of the call.
+fn hanging_call(b: &mut Builder<'_>, t: &[u32], from_line: bool) {
+    let group = b.start_group();
+    b.token(t[0]);
+    b.token(t[1]);
+    b.start_indent_if_broken(group);
+    b.soft_line();
+    b.start_hanging(from_line);
+    b.start_group();
+    b.token(t[2]);
+    b.space();
+    b.token(t[3]);
+    b.end_first_line();
+    b.start_group();
+    b.start_indent(IndentKind::Continuation);
+    b.line();
+    call(b, &t[4..t.len() - 1]);
+    b.end();
+    b.end();
+    b.end();
+    b.end();
+    b.end();
+    b.token(t[t.len() - 1]);
+    b.end();
+}
+
+#[test]
+fn what_hangs_stays_when_it_does_not_fit_on_a_line_of_its_own_either() {
+    let rule = |b: &mut Builder<'_>, t: &[u32]| hanging_call(b, t, true);
+    // It fits on its line, on a line of its own, and on neither.
+    assert_eq!(
+        printed("fffff(x->b(cc,dd))", rule),
+        "fffff(\n    x -> b(cc, dd))\n"
+    );
+    assert_eq!(printed("f(x->b(ccc,ddd))", rule), "f(x -> b(ccc, ddd))\n");
+    assert_eq!(
+        printed("ff(x->bbb(ccc,ddd))", rule),
+        "ff(x ->\n    bbb(ccc, ddd))\n"
+    );
+}
+
+#[test]
+fn what_hangs_and_is_not_indented_from_its_line_is_no_deeper_than_its_containers() {
+    let rule = |b: &mut Builder<'_>, t: &[u32]| {
+        b.start_indent(IndentKind::Continuation);
+        hanging_call(b, t, false);
+        b.end();
+    };
+    assert_eq!(
+        printed("ff(x->bbb(ccc,ddd))", rule),
+        "ff(x ->\n        bbb(\n            ccc,\n            ddd))\n"
     );
 }
 
@@ -856,6 +989,9 @@ pub(crate) enum Call {
     /// An empty line that the next group decides about.
     EmptyLineIfNextBroken,
     Fill,
+    /// What hangs from the line of a group, and whether it is indented from that.
+    Hanging(bool),
+    EndFirstLine,
     End,
 }
 
@@ -874,6 +1010,8 @@ pub(crate) fn any_call() -> impl Strategy<Value = Call> {
         Just(Call::Indent(IndentKind::Block)),
         Just(Call::Indent(IndentKind::Continuation)),
         Just(Call::Fill),
+        any::<bool>().prop_map(Call::Hanging),
+        Just(Call::EndFirstLine),
         Just(Call::End),
     ]
 }
@@ -998,6 +1136,8 @@ pub(crate) fn run(
                 }
                 Call::Indent(kind) => b.start_indent(*kind),
                 Call::Fill => b.start_fill(),
+                Call::Hanging(from_line) => b.start_hanging(*from_line),
+                Call::EndFirstLine => b.end_first_line(),
                 Call::End if open == 0 => continue,
                 Call::End => b.end(),
             }
@@ -1008,7 +1148,9 @@ pub(crate) fn run(
                         b.set_group(line, groups[groups.len() - 1]);
                     }
                 }
-                Call::Indent(_) | Call::IndentIfBroken(_) | Call::Fill => open += 1,
+                Call::Indent(_) | Call::IndentIfBroken(_) | Call::Fill | Call::Hanging(_) => {
+                    open += 1;
+                }
                 Call::End => open -= 1,
                 _ => {}
             }

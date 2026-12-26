@@ -92,11 +92,9 @@ impl<'t> Modifiers<'t> {
         ends_in_comment
     }
 
-    /// The same for a parameter, whose later lines are at a continuation. It starts an indent, which
-    /// the caller ends after the parameter.
+    /// The same for a parameter, which it does not start a line for.
     pub(super) fn before_parameter(&self, f: &mut Formatter<'t>) {
-        f.group(|f| f.indent(IndentKind::Continuation, |f| self.add_placed(f)));
-        f.start_indent(IndentKind::Continuation);
+        f.group(|f| self.add_placed(f));
         f.line();
         self.add_rest(f);
     }

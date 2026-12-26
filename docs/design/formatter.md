@@ -197,6 +197,7 @@ building a document, printing it and dropping it never recurse.
 | Group that breaks with another, to its end | The same as a group, and broken when a group that started before it is. Inside a flat group it is flat               |
 | Indent if a group is broken, to its end    | Its contents, with the lines that start inside it at a continuation when a group that started before it is broken    |
 | Fill, to its end                           | Items and separators. A separator breaks only when the next item does not fit                                        |
+| What hangs from a line, to its end         | The last item of a group, which can go on over more lines while the group is flat                                    |
 | Rewrite, to its end                        | Its contents. It names its kind and the span of the input it replaces                                                |
 
 An indent names a kind, such as the inside of a block or the rest of a broken line, and never a
@@ -210,6 +211,14 @@ what the rules around it asked for.
 A line or a soft line directly in a fill, or in an indent or a rewrite in it, is one of its
 separators. The item after a separator reaches to the next one, or to the first break in it that is
 always made. What follows the fill counts toward its last item, because it is on that line.
+
+What hangs from the line of a group is there for a lambda that is the only argument of a call. The
+group stays flat when it fits up to the end of the lambda's first line, and then the `(` and the
+start of the lambda are on one line. That a break which is always made comes after that line breaks
+only the groups further out. For a lambda that gives an expression, the group stays flat also when
+the lambda fits neither after the `(` nor on a line of its own. The lines after the first are
+indented from the line that the lambda starts on, or as the other arguments of the call would be,
+but by no more than a continuation from that line. The rule says which.
 
 Further elements are added only when a rule of the style cannot be said with these, and each is
 written into this table with the rule that needs it. The group that breaks with another is there for

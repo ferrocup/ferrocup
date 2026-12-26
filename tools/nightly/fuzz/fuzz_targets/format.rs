@@ -47,7 +47,7 @@ fuzz_target!(|data: &[u8]| {
 });
 
 /// What the pieces of a file are put into, so that most files are valid.
-const FRAMES: [(&str, &str); 53] = [
+const FRAMES: [(&str, &str); 64] = [
     ("", ""),
     ("/*", "*/"),
     ("/**", "*/ class A { }"),
@@ -104,6 +104,17 @@ const FRAMES: [(&str, &str); 53] = [
     ("class A { { (a)", ".b().stream(c); } }"),
     ("class A { { a.<B, ", ">b(c).d(); } }"),
     ("class A { { a.new B(", ") { }.c()[d].e(); } }"),
+    ("class A { { a(b -> { ", " }).c(); } }"),
+    ("class A { { a.b(c -> ", ").d(); } }"),
+    ("class A { { a(1, (b, c", ") -> { }); } }"),
+    ("class A { { a = b", "::<C>d; } }"),
+    ("class A { int[] a = {1, ", ", }; }"),
+    ("class A { int[] a = {\n1, 2,\n3, ", "}; }"),
+    ("class A { { a(\"b\", c,\n\"d\", ", "); } }"),
+    ("class A { @A({1, ", "}) int a; }"),
+    ("class A { { a = new int[b][", "]; } }"),
+    ("class A { { if (a instanceof A(B b, ", ")) { } } }"),
+    ("class A { { switch (a) { case A(var b) ", " -> { } } } }"),
 ];
 
 /// The file that two numbers and the rest of the input say: the bytes of a file, words of Java, or

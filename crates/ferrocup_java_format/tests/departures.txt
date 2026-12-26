@@ -8,7 +8,7 @@ line-ending             file/carriage-returns
 line-ending             file/crlf
 line-ending             file/mixed-line-endings
 region                  not-built
-line-unit               not-built
+line-unit               calls-and-chains/wide-characters
 long-line-comment       comments/long-line
 requires-modifiers      modules/requires-modifiers
 final-sealed            modifiers/final-sealed
@@ -55,3 +55,9 @@ index-after-an-expression      calls-and-chains/index-after-an-expression
 type-before-class              calls-and-chains/type-before-class
 type-after-an-expression       calls-and-chains/type-after-an-expression
 comment-before-a-dot           calls-and-chains/comment-before-a-dot
+array-brackets                 arrays/brackets-after-a-name
+index-after-an-expression      arrays/index-after-an-array
+comment-beside-a-brace         arrays/comment-beside-a-brace
+rows-of-arrays                 arrays/rows-of-arrays
+comment-after-an-arrow         lambdas/comment-after-an-arrow
+comment-among-arguments        arrays/comment-before-a-comma

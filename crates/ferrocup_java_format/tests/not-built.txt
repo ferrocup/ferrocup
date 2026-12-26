@@ -4,4 +4,3 @@
 
 comments/space-after-slashes
 imports/doc-comment-words
-removals/annotations-in-arrays
