@@ -23,6 +23,7 @@ deny = [
   { crate = "async-io", reason = "it waits for sockets" },
   { crate = "async-net", reason = "it opens connections" },
   { crate = "async-std", reason = "it opens connections" },
+  { crate = "lsp-server", reason = "it can open connections" },
   { crate = "mio", reason = "it opens connections" },
   { crate = "net2", reason = "it opens connections" },
   { crate = "smol", reason = "it opens connections" },

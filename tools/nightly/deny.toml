@@ -1,5 +1,6 @@
 # What cargo-deny checks of the crates that the workspace for nightly Rust depends on. It is the
-# root deny.toml, with one exception.
+# root deny.toml, with one exception for a license, and without the list of refused crates: nothing
+# in this workspace ships.
 
 [graph]
 all-features = true
