@@ -66,3 +66,19 @@ dbg_macro = "warn"
 # An exception is an `#[expect]` with a reason, so that it goes when it is no longer needed.
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
+
+# Builds for development, which the tests use too. Most of the time of a test run goes into
+# Ferrocup's own code, so a little optimization saves far more than it costs. Debug assertions and
+# overflow checks stay on. Line tables are what a backtrace needs to name a line. For a debugger, set
+# `CARGO_PROFILE_DEV_OPT_LEVEL=0` and `CARGO_PROFILE_DEV_DEBUG=full`.
+#
+# Optimized code uses less stack. A test that means to find out whether a stack is large enough says
+# more with `CARGO_PROFILE_DEV_OPT_LEVEL=0`.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+# What people run: smaller and a little faster, for no longer a build.
+[profile.release]
+lto = "fat"
+codegen-units = 1
