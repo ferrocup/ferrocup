@@ -12,6 +12,7 @@ comments/under-a-comment
 file/blank-lines
 file/comments-only
 imports/block-comment
+imports/groups
 indent-4/nested
 line-width-60/arguments
 rewrites-off/every-rewrite

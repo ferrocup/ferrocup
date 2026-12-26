@@ -57,5 +57,8 @@ repository and its tools joins the recipe `check` in the `justfile` too.
 - **A case of the formatter whose layout is not built is listed** in
   `crates/ferrocup_java_format/tests/not-built.txt`. The change that builds the layout takes it out.
   Never add a case there because a change broke it.
+- **A case that shows a departure from the reference formatter is listed** in
+  `crates/ferrocup_java_format/tests/departures.txt`, with the name that the style's table gives the
+  departure. The change that builds a departure replaces its mark there with a case.
 - **Check each commit, not just the last one,** when a branch has more than one. Every commit must
   stand alone (see AGENTS.md, "Commits and PRs").

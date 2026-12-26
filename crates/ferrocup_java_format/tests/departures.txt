@@ -1,0 +1,22 @@
+# The cases that show a departure from google-java-format 2.0.0, each after the name of its departure
+# in the table "Departures from google-java-format" of `docs/design/format-style.md`.
+#
+# `not-built` in the place of a case says that the departure is not built yet and has no case. The
+# change that builds it adds a case and takes that line out.
+
+line-ending             file/carriage-returns
+line-ending             file/crlf
+line-ending             file/mixed-line-endings
+region                  not-built
+line-unit               not-built
+long-line-comment       not-built
+requires-modifiers      not-built
+import-comment-below    not-built
+import-comment-refused  imports/block-comment
+switch-label            not-built
+guide-rewrites          not-built
+text-block-whitespace   not-built
+java-lang-import        not-built
+doc-comment-owner       not-built
+java-8-static-import    not-built
+switch-empty-statement  not-built

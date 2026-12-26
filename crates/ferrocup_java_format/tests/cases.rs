@@ -107,14 +107,82 @@ fn cases() -> BTreeMap<String, Case> {
     cases
 }
 
-/// The cases whose right result Ferrocup does not give yet.
-fn not_built() -> BTreeSet<String> {
-    let list = fs::read_to_string(folder().join("not-built.txt")).unwrap();
+/// The lines of a list beside `cases/`, without the comments.
+fn list(file: &str) -> Vec<String> {
+    let list = fs::read_to_string(folder().join(file)).unwrap();
     list.lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(str::to_owned)
         .collect()
 }
+
+/// The cases whose right result Ferrocup does not give yet.
+fn not_built() -> BTreeSet<String> {
+    list("not-built.txt").into_iter().collect()
+}
+
+/// The names in the first column of the style's table of departures.
+fn departures(style: &str) -> Vec<&str> {
+    let (_, section) = style
+        .split_once("\n### Departures from google-java-format\n")
+        .unwrap();
+    let rows = section
+        .lines()
+        .skip_while(|line| !line.starts_with('|'))
+        .take_while(|line| line.starts_with('|'));
+    // The first two are the heading and the line under it.
+    rows.skip(2)
+        .map(|row| row.split('|').nth(1).unwrap().trim().trim_matches('`'))
+        .collect()
+}
+
+/// What is wrong with the list of departures: `entries` has the lines of it, `table` the names in
+/// the style, and `cases` the name of each case and whether it has to be in the list.
+fn faults(entries: &[String], table: &[&str], cases: &BTreeMap<&str, bool>) -> Vec<String> {
+    let mut faults = Vec::new();
+    let mut entered: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut listed = BTreeSet::new();
+    for entry in entries {
+        let words: Vec<&str> = entry.split_whitespace().collect();
+        let &[departure, case] = words.as_slice() else {
+            faults.push(format!("`{entry}` is not a departure and a case"));
+            continue;
+        };
+        if !table.contains(&departure) {
+            faults.push(format!("the style has no departure `{departure}`"));
+        }
+        entered.entry(departure).or_default().push(case);
+        if case == NOT_BUILT {
+            continue;
+        }
+        match cases.get(case) {
+            None => faults.push(format!("{case} is no case")),
+            Some(false) => faults.push(format!("{case} shows no departure")),
+            Some(true) => {}
+        }
+        if !listed.insert(case) {
+            faults.push(format!("{case} is listed twice"));
+        }
+    }
+    for &departure in table {
+        match entered.get(departure).map(Vec::as_slice) {
+            None => faults.push(format!("`{departure}` has no case and no mark")),
+            Some(cases) if cases.len() > 1 && cases.contains(&NOT_BUILT) => {
+                faults.push(format!("`{departure}` has a mark beside another entry"));
+            }
+            Some(_) => {}
+        }
+    }
+    for (case, _) in cases.iter().filter(|&(_, is_departure)| *is_departure) {
+        if !listed.contains(case) {
+            faults.push(format!("{case} shows a departure and is not listed"));
+        }
+    }
+    faults
+}
+
+/// What stands for a case of a departure that is not built.
+const NOT_BUILT: &str = "not-built";
 
 fn tree(name: &str, text: &str, version: JavaVersion) -> SyntaxTree {
     let text = Arc::new(SourceText::from_string(text.to_owned()).unwrap());
@@ -199,6 +267,74 @@ fn an_expected_file_is_there_where_the_reference_file_is_not_right() {
             && !settings.uppercase_long_suffix
             && !settings.sort_doc_tags;
         assert!(is_off || case.expected.is_some(), "{name}");
+    }
+}
+
+/// A case shows a departure when it has an expected file, in a folder that has reference files. A
+/// folder with none has options that the reference formatter does not have.
+#[test]
+fn each_departure_of_the_style_has_a_case_or_is_marked_as_not_built() {
+    let style = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/design/format-style.md");
+    let style = fs::read_to_string(style).unwrap();
+    let all = cases();
+    let folder = |name: &str| name.split('/').next().unwrap().to_owned();
+    let with_reference: BTreeSet<String> = all
+        .iter()
+        .filter(|(_, case)| case.reference.is_some())
+        .map(|(name, _)| folder(name))
+        .collect();
+    let cases = all.iter().map(|(name, case)| {
+        let is_departure = case.expected.is_some() && with_reference.contains(&folder(name));
+        (name.as_str(), is_departure)
+    });
+    let faults = faults(
+        &list("departures.txt"),
+        &departures(&style),
+        &cases.collect(),
+    );
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+fn a_list_of_departures_that_does_not_fit_the_table_and_the_cases_is_wrong() {
+    let style = "a\n### Departures from google-java-format\n\nb\n\n| Name | Input |\n| --- | --- |\n\
+                 | `one` | c |\n| `two`   | d |\n\ne\n\n| `three` | f |\n";
+    let table = departures(style);
+    assert_eq!(table, ["one", "two"]);
+    let cases = BTreeMap::from([("a/shown", true), ("a/plain", false)]);
+    for (entries, wrong) in [
+        (&["one a/shown", "two not-built"][..], &[][..]),
+        (
+            &["one a/shown", "two"],
+            &[
+                "`two` is not a departure and a case",
+                "`two` has no case and no mark",
+            ],
+        ),
+        (
+            &["one a/shown", "two not-built", "three not-built"],
+            &["the style has no departure `three`"],
+        ),
+        (&["one a/shown", "two a/gone"], &["a/gone is no case"]),
+        (
+            &["one a/shown", "two a/plain"],
+            &["a/plain shows no departure"],
+        ),
+        (
+            &["one a/shown", "two a/shown"],
+            &["a/shown is listed twice"],
+        ),
+        (
+            &["one a/shown", "one not-built", "two not-built"],
+            &["`one` has a mark beside another entry"],
+        ),
+        (
+            &["one not-built", "two not-built"],
+            &["a/shown shows a departure and is not listed"],
+        ),
+    ] {
+        let entries: Vec<String> = entries.iter().map(|&entry| entry.to_owned()).collect();
+        assert_eq!(faults(&entries, &table, &cases), wrong, "{entries:?}");
     }
 }
 

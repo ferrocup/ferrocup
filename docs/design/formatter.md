@@ -715,12 +715,13 @@ beside it say what is expected.
   the two files are the same, because the case no longer shows a departure. Where the tool refuses
   the input there is no reference file. The list of departures says so, and the comparison fails
   when the tool formats that input.
-- **One file beside the cases lists the departure cases.** Each entry gives a case and the name of
-  its departure, from the first column of the style's table of departures. A default test reads the
-  names from that table in the style document. It fails when a departure case is not in the list,
-  when an entry names a case that is not there or a name the table does not have, and when a row of
-  the table has neither a case nor an entry that marks it as not built yet. A folder with no
-  reference files, described below, is not held to this.
+- **One file beside the cases lists the departure cases,** `tests/departures.txt` of the crate. Each
+  entry gives the name of a departure, from the first column of the style's table of departures, and
+  a case that shows it, or `not-built` in the place of a case. A default test reads the names from
+  that table in the style document. It fails when a departure case is not in the list, when an entry
+  names a case that is not there or a name the table does not have, and when a row of the table has
+  neither a case nor an entry that marks it as not built yet. A mark beside a case of the same
+  departure is an error too. A folder with no reference files, described below, is not held to this.
 - **The comparison turns off the rewrites that the guide asks for.** The reference tool makes none
   of the six. So a folder of cases with reference files sets each of them that has a key to `false`,
   and the comparison on the corpus does the same. The two that have no key yet are not built before
