@@ -20,6 +20,7 @@ QuotedAttributeEnd
   at-sign-after-a-line-break-in-html: 15x7 16x7 17x7
   attributes: 14x8 17x8
   braces-before-the-end: 16x1 17x1
+  code-in-pre: 17x1
   escaped-tags-in-values: 17x10
   escapes: 16x1 17x1
   not-attributes: 14x2 15x2 17x2
@@ -37,6 +38,7 @@ EmptySpace
   ends-of-first-sentences: 8x4 16x6 17x6 21x6 25x6 27x6
 SpaceAfterTheFirstSentence
   carriage-returns-after-the-first-sentence: 8x4 11x4 15x4 16x4 17x4 21x4 25x4 27x4
+  code-in-pre: 8x1 11x1 17x1 21x1 24x1 25x1 26x1 27x1
   ends-of-first-sentences: 8x8 11x8 15x8 16x8 17x8 21x8 25x8 27x8
   first-sentences: 8x1 11x1 15x1 16x1 17x1 21x1 25x1 27x1
 TextAfterAnEscapedTag
@@ -85,6 +87,8 @@ CarriageReturn
   carriage-returns-before-the-end: 8x3 11x3
   carriage-returns-in-tags: 11x3 15x3
   line-breaks: 8x3 11x3 15x3
+CodeInPre
+  code-in-pre: 25x13 26x13 27x13
 SpaceAroundMarkdown
   commonmark-headings: 25x4 27x4
   markdown-at-signs-after-a-backtick: 25x3 27x3

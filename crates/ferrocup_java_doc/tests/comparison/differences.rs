@@ -64,6 +64,10 @@ pub(crate) enum Difference {
     /// Before 16 a node that ends before a carriage return and a line feed has the first in it, and
     /// text that starts with them starts after the first.
     CarriageReturn,
+    /// From 25 a `{@code}` or `{@literal}` that comes first in a `<pre>`, and has the end of a line right
+    /// after its name or after one space there, ends before its `}`, which is in no node. Its text starts
+    /// after the end of that line, and white space before the tag is in no node either.
+    CodeInPre,
     /// In a Markdown comment the text after the name of a tag, or at the start of the comment, may start
     /// with the end of the line and what is taken off the next one. After empty lines at the start of a
     /// comment, it and the comment start too early. Text may end with the white space before a block tag,
@@ -97,6 +101,7 @@ impl Difference {
         Self::SpaceBeforeTheEnd,
         Self::InsideAUnicodeEscape,
         Self::CarriageReturn,
+        Self::CodeInPre,
         Self::SpaceAroundMarkdown,
         Self::ContainerOfALazyLine,
         Self::PlaceAfterAPipe,
@@ -285,6 +290,24 @@ impl Context<'_> {
         start.is_some_and(|start| self.text[start..].starts_with(['{', '\\']))
     }
 
+    /// Whether a tag is the first thing in a `<pre>`, and has the end of a line right after its name.
+    fn is_code_in_pre(&self, tag: Record<'_>) -> bool {
+        let start = tag.start.unwrap_or_default();
+        let before = self.slice(0, start).trim_end_matches([' ', '\t']);
+        let element = before.rfind('<').map_or("", |start| &before[start..]);
+        let name = element.get(1..4).unwrap_or_default();
+        let rest = element.get(4..).unwrap_or_default();
+        let written = self.text.get(start..).unwrap_or_default();
+        let after = written.trim_start_matches(|c: char| c.is_alphabetic() || c == '{' || c == '@');
+        let after = after.strip_prefix(' ').unwrap_or(after);
+        self.version >= 25
+            && matches!(tag.kind, "CODE" | "LITERAL")
+            && name.eq_ignore_ascii_case("pre")
+            && rest.starts_with(|c: char| c == '>' || c.is_whitespace())
+            && rest.find('>') == Some(rest.len() - 1)
+            && after.starts_with(['\r', '\n'])
+    }
+
     /// What is before the end of a node of the JDK's. Before 16 the carriage return of the end of a
     /// line may be in the node.
     fn before(&self, end: usize) -> &str {
@@ -321,7 +344,13 @@ impl Context<'_> {
         if our.kind != "TEXT" {
             return None;
         }
-        let is_all_space = is_space(self.slice(our.start?, our.end?));
+        let written = self.slice(our.start?, our.end?);
+        if written.chars().all(|c| matches!(c, ' ' | '\t'))
+            && around.next.is_some_and(|tag| self.is_code_in_pre(tag))
+        {
+            return Some(Difference::CodeInPre);
+        }
+        let is_all_space = is_space(written);
         if self.version >= 21 && self.slice(0, our.start?).ends_with("{@@") {
             let is_value = around
                 .parent
@@ -443,6 +472,11 @@ impl Context<'_> {
         if our.kind != "TEXT" {
             return None;
         }
+        // The rest of the line's end is what the form takes off the next line.
+        let is_line_end = between.trim_matches([' ', '\t', '\r', '*']) == "\n";
+        if is_line_end && around.parent.is_some_and(|tag| self.is_code_in_pre(tag)) {
+            return Some(Difference::CodeInPre);
+        }
         let before = self.slice(0, start);
         if self.version >= 21 {
             let is_value = around
@@ -495,6 +529,9 @@ impl Context<'_> {
             return Some(Difference::SpaceBeforeTheEnd);
         }
         let between = self.slice(other, end);
+        if between == "}" && self.is_code_in_pre(our) {
+            return Some(Difference::CodeInPre);
+        }
         if our.kind == "ATTRIBUTE" && self.version >= 21 {
             let escape = self.slice(our.start?, end).rfind("{@@")?;
             let first = self.text[our.start? + escape + 3..].chars().next()?;

@@ -137,8 +137,34 @@ record-javac input="" versions="": (javac-answers input versions)
 [private]
 javac-answers input="" versions="": (answers "run-javac" javac_inputs "target/javac" input versions)
 
-# Check that the JDK of each version still reads the hand-written documentation comments as recorded
-doc-comments: doc-answers (compare-recorded doc_inputs "target/doc-comments/recorded")
+# Compare how Ferrocup and each JDK read documentation comments: the hand-written ones, and the corpus
+doc-comments: doc-answers (compare-recorded doc_inputs "target/doc-comments/recorded") doc-comments-corpus
+    # The recorded answers are the JDK's, so the default test compares Ferrocup with the JDK.
+    cargo test --locked --package ferrocup_java_doc --test comparison -- --nocapture
+
+# Compare Ferrocup with each JDK on every documentation comment of the corpus
+[private]
+doc-comments-corpus:
+    #!/bin/sh
+    set -eu
+    # It fetches nothing that is there, and refuses files that are not what the list of projects names.
+    (cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus)
+    export FERROCUP_CORPUS="$PWD/target/corpus"
+    export FERROCUP_DOC_ANSWERS="$PWD/target/doc-comments/corpus"
+    mkdir -p "$FERROCUP_DOC_ANSWERS"
+    # An earlier run's answers would stand in for a JDK that is not run, so they go first.
+    rm -f "$FERROCUP_DOC_ANSWERS"/answers-*
+    for version in {{ compared_versions }}; do
+        "{{ just_executable() }}" run-doc-answers "$version" "$FERROCUP_CORPUS" \
+            "$FERROCUP_CORPUS/files.txt" "$FERROCUP_DOC_ANSWERS/answers-$version"
+    done
+    result=$FERROCUP_DOC_ANSWERS/result
+    cargo test --locked --package ferrocup_java_doc --test comparison -- --ignored --exact --nocapture \
+        corpus::every_comment_of_the_corpus_is_read_as_the_jdk_of_each_version_reads_it > "$result" ||
+        { cat "$result"; exit 1; }
+    cat "$result"
+    # A test that was renamed would compare nothing, and pass.
+    grep -q "1 passed" "$result"
 
 # Record how the JDKs read those comments, and at more versions for one file, as in `name "15 16"`
 record-doc-comments input="" versions="": (doc-answers input versions)

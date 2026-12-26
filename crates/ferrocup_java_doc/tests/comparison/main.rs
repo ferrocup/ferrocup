@@ -2,7 +2,7 @@
 //! `tools/doc-comments/comments`.
 //!
 //! Beside each file is what the JDK of each version gave for it, which `just record-doc-comments`
-//! writes. `just doc-comments` checks that it still does. The design document is
+//! writes. `just doc-comments` checks that it still does, and compares the corpus too. The design document is
 //! `docs/design/doc-comments.md`.
 #![expect(
     clippy::expect_used,
@@ -19,8 +19,10 @@
 
 mod answers;
 mod commonmark;
+mod corpus;
 mod differences;
 mod markdown;
+mod nesting;
 mod records;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -97,14 +99,24 @@ fn is_markdown(text: &SourceText, token: TextRange) -> bool {
     text.as_str()[token.to_usize()].starts_with("///")
 }
 
-/// Compares the comments of one file at one version. Gives how many were compared and the differences
-/// that applied, or says where the two part.
-fn compare(
-    text: &Arc<SourceText>,
-    answer: &Answer<'_>,
-) -> Result<(usize, Vec<Difference>), String> {
-    let mut applied = Vec::new();
-    let mut compared = 0;
+/// What a comparison of some comments comes to.
+#[derive(Default)]
+struct Report {
+    /// How many comments agree with the JDK's tree, and how many of them are Markdown.
+    compared: usize,
+    markdown: usize,
+    /// How many the JDK gives no tree, as no declaration has them.
+    unpaired: usize,
+    /// How many have a problem.
+    with_problems: usize,
+    applied: BTreeMap<Difference, usize>,
+    /// The most levels that one comment nests, of all that counts to the limit on nesting.
+    deepest: usize,
+}
+
+/// Compares the comments of one file at one version, and adds what comes of it to the report. Or says
+/// where the two part.
+fn compare(text: &Arc<SourceText>, answer: &Answer<'_>, report: &mut Report) -> Result<(), String> {
     let mut theirs = answer.comments.iter().peekable();
     for tokens in comments(text, answer.version) {
         let comment = match tokens.as_slice() {
@@ -122,6 +134,8 @@ fn compare(
         };
         check(&comment).map_err(|error| error.to_string())?;
         records::check_frame(&comment)?;
+        report.deepest = report.deepest.max(nesting::levels(&comment));
+        report.with_problems += usize::from(!comment.problems().is_empty());
         let ours = records::records(&comment, answer.version);
         // The JDK's tree has the comment that it starts in. One with nothing in it starts nowhere.
         let (start, end) = records::offsets(comment.range());
@@ -133,32 +147,35 @@ fn compare(
                 },
             );
         let Some(their) = their else {
-            return Err(format!(
-                "the JDK has no tree for {:?}",
-                &text.as_str()[start..end]
-            ));
+            report.unpaired += 1;
+            continue;
         };
         if ours.is_empty() && their.records.len() == 1 && their.records[0].kind == "DOC_COMMENT" {
+            report.compared += 1;
             continue;
         }
         let version = answer.version.number();
         let nodes = their.records.clone();
-        applied.extend(if is_markdown(text, tokens[0]) {
+        let applied = if is_markdown(text, tokens[0]) {
             let mut applied = markdown::compare(ours, nodes, &comment, version, text.as_str())?;
             // What the JDK loses of a comment is not there to compare.
             if !applied.contains(&Difference::LostAfterAnInlineTag) {
                 applied.extend(commonmark::compare(&comment, their, text.as_str())?);
             }
+            report.markdown += 1;
             applied
         } else {
             differences::compare(ours, nodes, version, text.as_str())?
-        });
-        compared += 1;
+        };
+        report.compared += 1;
+        for difference in applied {
+            *report.applied.entry(difference).or_insert(0) += 1;
+        }
     }
     if theirs.next().is_some() {
         return Err("the JDK has a tree for a comment that Ferrocup has not".to_owned());
     }
-    Ok((compared, applied))
+    Ok(())
 }
 
 #[test]
@@ -175,13 +192,19 @@ fn every_comment_is_read_as_the_jdk_of_each_version_reads_it() {
         );
         for answer in answers {
             let version = answer.version.number();
-            match compare(&text, &answer) {
-                Ok((count, applied)) => {
-                    *compared.entry(version).or_insert(0) += count;
-                    for difference in applied {
+            let mut report = Report::default();
+            match compare(&text, &answer, &mut report) {
+                // Each comment of these files is one that the JDK reads.
+                Ok(()) if report.unpaired > 0 => failures.push(format!(
+                    "{name}, Java {version}: the JDK has no tree for {} comments",
+                    report.unpaired
+                )),
+                Ok(()) => {
+                    *compared.entry(version).or_insert(0) += report.compared;
+                    for (difference, count) in report.applied {
                         let shown = shown.entry(difference).or_default();
                         let versions = shown.entry(name.clone()).or_default();
-                        *versions.entry(version).or_insert(0) += 1;
+                        *versions.entry(version).or_insert(0) += count;
                     }
                 }
                 Err(difference) => failures.push(format!("{name}, Java {version}: {difference}")),
@@ -224,7 +247,10 @@ fn an_answer_that_is_changed_is_a_difference() {
     for (name, text, recorded) in inputs() {
         let differs = |recorded: &str| {
             let answers = answers::read(recorded);
-            answers.iter().any(|answer| compare(&text, answer).is_err())
+            answers.iter().any(|answer| {
+                let mut report = Report::default();
+                compare(&text, answer, &mut report).is_err() || report.unpaired > 0
+            })
         };
         // The newest version alone, as each version is compared by itself.
         let last = recorded.rfind("J ").expect("an answer has a JDK");

@@ -6,6 +6,11 @@ use ferrocup_java_version::JavaVersion;
 /// What the JDK of one version gives for one file.
 pub(crate) struct Answer<'a> {
     pub(crate) version: JavaVersion,
+    /// The build and the vendor of the JDK, as it names them.
+    pub(crate) jdk: &'a str,
+    pub(crate) path: &'a str,
+    /// Whether the JDK could read the file.
+    pub(crate) is_read: bool,
     /// Each documentation comment that the JDK gave a tree for.
     pub(crate) comments: Vec<Comment<'a>>,
 }
@@ -40,13 +45,20 @@ pub(crate) struct Record<'a> {
 pub(crate) fn read(text: &str) -> Vec<Answer<'_>> {
     let mut answers: Vec<Answer<'_>> = Vec::new();
     let mut version = None;
+    let mut jdk = "";
     for line in text.lines() {
         let fields: Vec<&str> = line.split(' ').collect();
         match *fields.as_slice() {
-            ["J", ..] => version = None,
+            ["J", ..] => {
+                version = None;
+                jdk = &line["J ".len()..];
+            }
             ["V", number] => version = JavaVersion::new(number.parse().expect(line)),
-            ["F", "ok", _] => answers.push(Answer {
+            ["F", "ok", path] => answers.push(Answer {
                 version: version.expect(line),
+                jdk,
+                path,
+                is_read: true,
                 comments: Vec::new(),
             }),
             ["D"] => answers
@@ -73,6 +85,14 @@ pub(crate) fn read(text: &str) -> Vec<Answer<'_>> {
                 let links = &mut comments.last_mut().expect(line).links;
                 links.push(&line["L ".len()..]);
             }
+            // The hand-written comments have none. The corpus may have a file that a JDK refuses.
+            ["F", _, path] => answers.push(Answer {
+                version: version.expect(line),
+                jdk,
+                path,
+                is_read: false,
+                comments: Vec::new(),
+            }),
             _ => panic!("{line:?} is no record"),
         }
     }

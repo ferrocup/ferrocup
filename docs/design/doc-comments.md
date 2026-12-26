@@ -41,7 +41,7 @@ to. The design document for where a comment belongs covers that.
 | `/**/` is an empty `/* */` comment and not a documentation comment, so this crate is never given it                                                                                                                                                                                                                                                   | Decided by the maintainer; recorded in the design document for the lexer               |
 | The crate holds its tree in storage, a builder and kinds of its own, a small copy of the form of the syntax tree. It does not use the storage or the builder of `ferrocup_java_syntax`                                                                                                                                                                | Decided by the maintainer; recorded here                                               |
 | The Markdown parser starts from version 0.31.2 of the CommonMark specification, which the JDK's documentation of documentation comments links to. That was read for JDK 25, and is confirmed for each pinned JDK that reads Markdown comments when the parser is written. If a later JDK names another version, each place it differs is written down | Decided by the maintainer; recorded here                                               |
-| The limit on nesting inside one comment is 32. The deepest comment of the corpus and what a level costs are still measured, and the limit changes only if one of the two says it must                                                                                                                                                                 | Decided by the maintainer; recorded here                                               |
+| The limit on nesting inside one comment is 32. The deepest comment of the corpus and what a level costs were measured, and neither says it must change                                                                                                                                                                                                | Decided by the maintainer; recorded here                                               |
 | The parsing of documentation comments has a benchmark of its own, which milestone 2 builds                                                                                                                                                                                                                                                            | The architecture document, and the roadmap                                             |
 | The small Java programs that run a JDK for a check live in `tools/`                                                                                                                                                                                                                                                                                   | The architecture document                                                              |
 | Snapshot tests use `expect-test`, and property tests use `proptest`                                                                                                                                                                                                                                                                                   | The roadmap                                                                            |
@@ -386,7 +386,10 @@ it. A reference with deeper type arguments is erroneous as a whole. Quotes, item
 emphasis, links and images are counted together, for each description on its own. The one that is a
 level too deep is an `Erroneous` node, and all in it is text but for its tags. Parentheses in the
 address of a link nest at most 32 deep too, as they do in the JDK. The limit is 32, as the
-maintainer decided, unless the measurement says it must change.
+maintainer decided. The measurement does not ask for another: the deepest comment of the corpus, one
+project with 7,019 of them, nests one level, and a build without optimization reads each kind of
+nesting at the limit on a stack of 64 KiB. The comparison fails when a comment of the corpus nests
+more than 16 levels.
 
 A parser's work grows linearly with the length of the comment. What is in the value of an attribute
 is not read as it is outside one, so a comment can be written in which every `<` makes the parser
@@ -521,7 +524,8 @@ without a JVM. The check that is asked for runs the program on the pinned JDK of
 when a recorded answer is no longer what that JDK gives, and then compares every documentation
 comment of the corpus. It prints how many comments matched, how many had no pair, how many left a
 problem, how often each known difference applied, and how deep the deepest comment nests, which the
-limit on nesting is set from.
+limit on nesting is set from. A snapshot holds these counts, so that a comment the JDK gives no tree
+for any more is seen.
 
 **The check has a recipe and a CI job of its own.** The recipe, `just doc-comments`, compiles the
 program, runs it on the hand-written comments and compares with the recorded answers, and then runs
@@ -545,8 +549,11 @@ The rest are places. The JDK gives a place that is not where the node is written
 out of every node, and Ferrocup's tree has each byte where it is: `QuotedAttributeEnd`,
 `DoctypeStart`, `EmptySpace`, `SpaceAfterTheFirstSentence`, `TextAfterAnEscapedTag`,
 `SpaceInALabel`, `AsteriskAtTheStart`, `AsteriskAfterANode`, `BraceAtTheStart`, `BraceAtTheEnd`,
-`SpaceBeforeTheEnd`, `InsideAUnicodeEscape` and `CarriageReturn`. The list in the tests says what
-each is.
+`SpaceBeforeTheEnd`, `InsideAUnicodeEscape`, `CarriageReturn` and `CodeInPre`. The list in the tests
+says what each is. `CodeInPre` was found in the corpus and is proposed; not yet approved by the
+maintainer. From 25 the JDK ends a `{@code}` before its `}` when it is the first thing in a `<pre>`
+and a line ends right after its name or after one space there, as in `<pre>{@code`. So the `}` is in
+no node, and neither is white space between the two.
 
 **Some readings of the JDK are not followed and not listed.** The maintainer accepted each. They
 were seen when Ferrocup was compared with the JDK on comments made at random from the parts of tags.
@@ -746,11 +753,11 @@ the part of property 3 that compares its parsers with the JDK.
 | Every documentation comment of the corpus: its round trip, and its tree against the JDK's | The pinned JDK of each version, the corpus | Check that is asked for               |
 | The benchmark of both parsers, as the design document for the benchmarks describes it     | Earlier numbers, read by a person          | Check that is asked for               |
 
-The first corpus may hold no Markdown comment, since the form is newer than most Java code. Until
-the corpus has one, the Markdown parser is checked against the JDK on hand-written comments only.
-The check prints the number of Markdown comments it compared, so that this is seen. Which project
-gives the corpus Markdown comments is part of an open question of the design document for the
-comparison with javac, which owns the corpus.
+The corpus has no Markdown comment yet, since the form is newer than most Java code. Until it has
+one, the Markdown parser is checked against the JDK on hand-written comments only. The check prints
+the number of Markdown comments it compared, so that this is seen. Which project gives the corpus
+Markdown comments is part of an open question of the design document for the comparison with javac,
+which owns the corpus.
 
 ## What was consulted
 

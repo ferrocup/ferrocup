@@ -1,0 +1,56 @@
+Java 8: 7019 comments agree
+  0 of them are Markdown
+  11 more belong to no declaration
+  21 have a problem
+  the deepest nests 1 levels
+  0 files are left out, as the JDK refuses them
+  EmptySpace: 13
+  SpaceAfterTheFirstSentence: 1779
+  AsteriskAtTheStart: 13
+  AsteriskAfterANode: 12
+  InsideAUnicodeEscape: 1
+Java 11: 7019 comments agree
+  0 of them are Markdown
+  11 more belong to no declaration
+  21 have a problem
+  the deepest nests 1 levels
+  0 files are left out, as the JDK refuses them
+  SpaceAfterTheFirstSentence: 1782
+  AsteriskAtTheStart: 13
+  AsteriskAfterANode: 12
+  InsideAUnicodeEscape: 1
+Java 17: 7019 comments agree
+  0 of them are Markdown
+  11 more belong to no declaration
+  9 have a problem
+  the deepest nests 1 levels
+  0 files are left out, as the JDK refuses them
+  QuotedAttributeEnd: 398
+  EmptySpace: 13
+  SpaceAfterTheFirstSentence: 1782
+Java 21: 7019 comments agree
+  0 of them are Markdown
+  11 more belong to no declaration
+  9 have a problem
+  the deepest nests 1 levels
+  0 files are left out, as the JDK refuses them
+  EmptySpace: 13
+  SpaceAfterTheFirstSentence: 1782
+Java 25: 7019 comments agree
+  0 of them are Markdown
+  11 more belong to no declaration
+  9 have a problem
+  the deepest nests 1 levels
+  0 files are left out, as the JDK refuses them
+  EmptySpace: 13
+  SpaceAfterTheFirstSentence: 1782
+  CodeInPre: 216
+Java 27: 7019 comments agree
+  0 of them are Markdown
+  11 more belong to no declaration
+  9 have a problem
+  the deepest nests 1 levels
+  0 files are left out, as the JDK refuses them
+  EmptySpace: 13
+  SpaceAfterTheFirstSentence: 1782
+  CodeInPre: 216
