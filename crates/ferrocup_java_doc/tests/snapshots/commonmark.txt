@@ -1,0 +1,2855 @@
+## commonmark-breaks-and-code
+
+"/// ***"
+    ThematicBreak "***"
+    marks: ***
+
+"/// ---"
+    ThematicBreak "---"
+    marks: ---
+
+"/// ___"
+    ThematicBreak "___"
+    marks: ___
+
+"/// **"
+    Paragraph "**"
+    marks: 
+
+"/// - - -"
+    ThematicBreak "- - -"
+    marks: - - -
+
+"/// .\n\n  * * *\t*"
+    Paragraph "."
+    ThematicBreak "* * *\t*"
+    marks: * * * *
+
+"/// ***a"
+    Paragraph "***a"
+    marks: 
+
+"/// *-*"
+    Paragraph "*-*"
+      Emphasis "*-*"
+    marks: * *
+
+"/// a\n ***"
+    Paragraph "a"
+    ThematicBreak "***"
+    marks: ***
+
+"/// a\n     ***"
+    Paragraph "a\n     ***"
+    marks: 
+
+"/// .\n\n     a"
+    Paragraph "."
+    CodeBlock "a"
+    marks: 
+
+"/// a\n     b"
+    Paragraph "a\n     b"
+    marks: 
+
+"///     a\n\n       b\n\n\n c"
+    CodeBlock "a\n\n       b"
+    Paragraph "c"
+    marks: 
+
+"/// .\n\n       a\n     b"
+    Paragraph "."
+    CodeBlock "  a\n     b"
+    marks: 
+
+"/// .\n\n \ta"
+    Paragraph "."
+    CodeBlock "a"
+    marks: 
+
+"/// .\n\n   \ta"
+    Paragraph "."
+    CodeBlock "a"
+    marks: 
+
+"/// # a\n     b"
+    Heading "# a"
+    CodeBlock "b"
+    marks: #
+
+"/// ```\n a\n ```"
+    CodeBlock "```\n a\n ```"
+    marks: ``` ```
+
+"/// ~~~\n a\n ~~~"
+    CodeBlock "~~~\n a\n ~~~"
+    marks: ~~~ ~~~
+
+"/// ``\n a\n ``"
+    Paragraph "``\n a\n ``"
+      CodeSpan "``\n a\n ``"
+    marks: `` ``
+
+"/// ```\n a\n ~~~\n ```"
+    CodeBlock "```\n a\n ~~~\n ```"
+    marks: ``` ```
+
+"/// ```\n a\n ``"
+    CodeBlock "```\n a\n ``"
+    marks: ```
+
+"/// ```\n a\n ````"
+    CodeBlock "```\n a\n ````"
+    marks: ``` ````
+
+"/// ````\n a\n ```"
+    CodeBlock "````\n a\n ```"
+    marks: ````
+
+"/// ```\n a\n ``` b"
+    CodeBlock "```\n a\n ``` b"
+    marks: ```
+
+"/// ```\n a\n     ```"
+    CodeBlock "```\n a\n     ```"
+    marks: ```
+
+"/// .\n\n    ```\n    a\n   b"
+    Paragraph "."
+    CodeBlock "```\n    a\n   b"
+    marks: ```
+
+"///     ```\n a"
+    CodeBlock "```"
+    Paragraph "a"
+    marks: 
+
+"/// ``` a b\n c"
+    CodeBlock "``` a b\n c"
+    marks: ```
+
+"/// ``` a`b\n c"
+    Paragraph "``` a`b\n c"
+    marks: 
+
+"/// ~~~ a`b ~~~\n c"
+    CodeBlock "~~~ a`b ~~~\n c"
+    marks: ~~~
+
+"/// a\n ```\n b\n ```\n c"
+    Paragraph "a"
+    CodeBlock "```\n b\n ```"
+    Paragraph "c"
+    marks: ``` ```
+
+"/// ```\n a"
+    CodeBlock "```\n a"
+    marks: ```
+
+"/// > ```\n > a\n b"
+    BlockQuote "> ```\n > a"
+      CodeBlock "```\n > a"
+    Paragraph "b"
+    marks: > ``` >
+
+"/// > ```\n a\n ```"
+    BlockQuote "> ```"
+      CodeBlock "```"
+    Paragraph "a"
+    CodeBlock "```"
+    marks: > ``` ```
+
+"/// - ```\n   a\n\n   b\n   ```"
+    List "- ```\n   a\n\n   b\n   ```"
+      ListItem "- ```\n   a\n\n   b\n   ```"
+        CodeBlock "```\n   a\n\n   b\n   ```"
+    marks: - ``` ```
+
+"/// ```\n\n\n ```"
+    CodeBlock "```\n\n\n ```"
+    marks: ``` ```
+
+"/// ````\n a\n ```\n b\n ````"
+    CodeBlock "````\n a\n ```\n b\n ````"
+    marks: ```` ````
+
+## commonmark-code-spans
+
+"/// `a`"
+    Paragraph "`a`"
+      CodeSpan "`a`"
+    marks: ` `
+
+"/// `` a`b ``"
+    Paragraph "`` a`b ``"
+      CodeSpan "`` a`b ``"
+    marks: `` ``
+
+"/// ` `` `"
+    Paragraph "` `` `"
+      CodeSpan "` `` `"
+    marks: ` `
+
+"/// `a``b`"
+    Paragraph "`a``b`"
+      CodeSpan "`a``b`"
+    marks: ` `
+
+"/// `a"
+    Paragraph "`a"
+    marks: 
+
+"/// ``a`"
+    Paragraph "``a`"
+    marks: 
+
+"/// `a\\`b`"
+    Paragraph "`a\\`b`"
+      CodeSpan "`a\\`"
+    marks: ` `
+
+"/// \\`a`"
+    Paragraph "\\`a`"
+      BackslashEscape "\\`"
+    marks: \
+
+"/// \\``a`"
+    Paragraph "\\``a`"
+      BackslashEscape "\\`"
+      CodeSpan "`a`"
+    marks: \ ` `
+
+"/// `a\n b`"
+    Paragraph "`a\n b`"
+      CodeSpan "`a\n b`"
+    marks: ` `
+
+"/// `a  \n b`"
+    Paragraph "`a  \n b`"
+      CodeSpan "`a  \n b`"
+    marks: ` `
+
+"/// > `a\n > b`"
+    BlockQuote "> `a\n > b`"
+      Paragraph "`a\n > b`"
+        CodeSpan "`a\n > b`"
+    marks: > ` > `
+
+"/// `*a*` *b`*`"
+    Paragraph "`*a*` *b`*`"
+      CodeSpan "`*a*`"
+      CodeSpan "`*`"
+    marks: ` ` ` `
+
+"/// `<a`>`"
+    Paragraph "`<a`>`"
+      CodeSpan "`<a`"
+    marks: ` `
+
+"/// <a b=\"`\">`"
+    Paragraph "<a b=\"`\">`"
+      HtmlInline "<a b=\"`\">"
+    marks: 
+
+"/// `&amp;`"
+    Paragraph "`&amp;`"
+      CodeSpan "`&amp;`"
+    marks: ` `
+
+"/// `[a`](b)"
+    Paragraph "`[a`](b)"
+      CodeSpan "`[a`"
+    marks: ` `
+
+"/// `a\n\n b`"
+    Paragraph "`a"
+    Paragraph "b`"
+    marks: 
+
+"/// ```a``` b"
+    Paragraph "```a``` b"
+      CodeSpan "```a```"
+    marks: ``` ```
+
+## commonmark-definitions
+
+"/// [a]: b\n [a]"
+    LinkDefinition "[a]: b"
+    Paragraph "[a]"
+      Link "[a]"
+    marks: [ ]: [ ]
+
+"/// [a]\n\n [a]: b"
+    Paragraph "[a]"
+      Link "[a]"
+    LinkDefinition "[a]: b"
+    marks: [ ] [ ]:
+
+"/// [a]: <b c> \"d\"\n [a]"
+    LinkDefinition "[a]: <b c> \"d\""
+    Paragraph "[a]"
+      Link "[a]"
+    marks: [ ]: [ ]
+
+"/// [a]: <>\n [a]"
+    LinkDefinition "[a]: <>"
+    Paragraph "[a]"
+      Link "[a]"
+    marks: [ ]: [ ]
+
+"/// [a]:\n [a]"
+    LinkDefinition "[a]:\n [a]"
+    marks: [ ]:
+
+"/// [a]:\n b\n 'c'\n [a]"
+    LinkDefinition "[a]:\n b\n 'c'"
+    Paragraph "[a]"
+      Link "[a]"
+    marks: [ ]: [ ]
+
+"/// [a]: b \"c\"d\n [a]"
+    Paragraph "[a]: b \"c\"d\n [a]"
+      Link "[a]"
+        Reference "a"
+      Link "[a]"
+        Reference "a"
+    marks: [ ] [ ]
+
+"/// [a]: b 'c\n d'\n [a]"
+    LinkDefinition "[a]: b 'c\n d'"
+    Paragraph "[a]"
+      Link "[a]"
+    marks: [ ]: [ ]
+
+"/// [a]: b\n 'c'\n d"
+    LinkDefinition "[a]: b\n 'c'"
+    Paragraph "d"
+    marks: [ ]:
+
+"/// [a]: b (c)\n [a]"
+    LinkDefinition "[a]: b (c)"
+    Paragraph "[a]"
+      Link "[a]"
+    marks: [ ]: [ ]
+
+"/// [a]: b\"c\"\n [a]"
+    LinkDefinition "[a]: b\"c\""
+    Paragraph "[a]"
+      Link "[a]"
+    marks: [ ]: [ ]
+
+"/// [ß]: b\n [SS]"
+    LinkDefinition "[ß]: b"
+    Paragraph "[SS]"
+      Link "[SS]"
+    marks: [ ]: [ ]
+
+"/// [1  A\n b]: c\n [ 1 a B ]"
+    LinkDefinition "[1  A\n b]: c"
+    Paragraph "[ 1 a B ]"
+      Link "[ 1 a B ]"
+    marks: [ ]: [ ]
+
+"/// [\\]]: b\n [\\]]"
+    LinkDefinition "[\\]]: b"
+    Paragraph "[\\]]"
+      Link "[\\]]"
+        BackslashEscape "\\]"
+    marks: [ ]: [ \ ]
+
+"/// [a[]: b"
+    Paragraph "[a[]: b"
+    marks: 
+
+"/// [ ]: b\n [ ]"
+    Paragraph "[ ]: b\n [ ]"
+    marks: 
+
+"/// []: b"
+    Paragraph "[]: b"
+    marks: 
+
+"/// [1a] : b"
+    Paragraph "[1a] : b"
+    marks: 
+
+"/// d\n [1a]: b\n [1a]"
+    Paragraph "d\n [1a]: b\n [1a]"
+    marks: 
+
+"/// [1a]: b\n [1c]: d\n [1a] [1c]"
+    LinkDefinition "[1a]: b"
+    LinkDefinition "[1c]: d"
+    Paragraph "[1a] [1c]"
+      Link "[1a]"
+      Link "[1c]"
+    marks: [ ]: [ ]: [ ] [ ]
+
+"/// [1a]: b\n [1a]: c"
+    LinkDefinition "[1a]: b"
+    LinkDefinition "[1a]: c"
+    marks: [ ]: [ ]:
+
+"/// [1a]: b\n c\n ==="
+    LinkDefinition "[1a]: b"
+    Heading "c\n ==="
+    marks: [ ]: ===
+
+"/// [1a]: b\n ==="
+    LinkDefinition "[1a]: b"
+    Paragraph "==="
+    marks: [ ]:
+
+"/// [1a]: b\n ---"
+    LinkDefinition "[1a]: b"
+    ThematicBreak "---"
+    marks: [ ]: ---
+
+"/// [1a]: b\n - c"
+    LinkDefinition "[1a]: b"
+    List "- c"
+      ListItem "- c"
+        Paragraph "c"
+    marks: [ ]: -
+
+"/// [1a]: b\n 2. c"
+    LinkDefinition "[1a]: b"
+    List "2. c"
+      ListItem "2. c"
+        Paragraph "c"
+    marks: [ ]: 2.
+
+"/// [1a]: b\n -"
+    LinkDefinition "[1a]: b"
+    List "-"
+      ListItem "-"
+    marks: [ ]: -
+
+"/// [1a]: b\n c\n 2. d"
+    LinkDefinition "[1a]: b"
+    Paragraph "c\n 2. d"
+    marks: [ ]:
+
+"/// [1a]: b\n c|d\n -|-"
+    LinkDefinition "[1a]: b"
+    Table "c|d\n -|-"
+      TableRow "c|d"
+        TableCell "c"
+        TableCell "d"
+    marks: [ ]: | -|-
+
+"/// > [1a]: b\n\n [1a]"
+    BlockQuote "> [1a]: b"
+      LinkDefinition "[1a]: b"
+    Paragraph "[1a]"
+      Link "[1a]"
+    marks: > [ ]: [ ]
+
+"/// - [1a]: b\n - [1a]"
+    List "- [1a]: b\n - [1a]"
+      ListItem "- [1a]: b"
+        LinkDefinition "[1a]: b"
+      ListItem "- [1a]"
+        Paragraph "[1a]"
+          Link "[1a]"
+    marks: - [ ]: - [ ]
+
+"///     [1a]: b\n\n [1a]"
+    CodeBlock "[1a]: b"
+    Paragraph "[1a]"
+    marks: 
+
+"/// [1a]: b  \n c"
+    LinkDefinition "[1a]: b"
+    Paragraph "c"
+    marks: [ ]:
+
+"/// @return [1a]\n @since [1a]: b"
+  BlockTag "@return [1a]\n "
+      Paragraph "[1a]"
+  BlockTag "@since [1a]: b"
+      LinkDefinition "[1a]: b"
+    marks: @ @ [ ]:
+
+"/// {@link A [1a]} [1a]\n\n [1a]: b"
+    Paragraph "{@link A [1a]} [1a]"
+      InlineTag "{@link A [1a]}"
+        Reference "A"
+          Paragraph "[1a]"
+      Link "[1a]"
+    LinkDefinition "[1a]: b"
+    marks: {@ } [ ] [ ]:
+
+"/// [1a]: /{@code b}\n [1a]"
+    LinkDefinition "[1a]: /{@code b}"
+      InlineTag "{@code b}"
+    Paragraph "[1a]"
+      Link "[1a]"
+    marks: [ ]: {@ } [ ]
+
+"/// [111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111]: b"
+    LinkDefinition "[111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111]: b"
+    marks: [ ]:
+
+"/// [1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111]: b"
+    Paragraph "[1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111]: b"
+    marks: 
+
+"/// [1a]: b (c(d)"
+    Paragraph "[1a]: b (c(d)"
+    marks: 
+
+"/// [1a]: b\n \"x\n 2. y\""
+    LinkDefinition "[1a]: b\n \"x\n 2. y\""
+    marks: [ ]:
+
+"/// [1a]: b \"x\n 2. \\\" b"
+    Paragraph "[1a]: b \"x\n 2. \\\" b"
+      BackslashEscape "\\\""
+    marks: \
+
+"/// [1a]: b\n 2. \"x\""
+    LinkDefinition "[1a]: b"
+    List "2. \"x\""
+      ListItem "2. \"x\""
+        Paragraph "\"x\""
+    marks: [ ]: 2.
+
+## commonmark-emphasis
+
+"/// *a*"
+    Paragraph "*a*"
+      Emphasis "*a*"
+    marks: * *
+
+"/// _a_"
+    Paragraph "_a_"
+      Emphasis "_a_"
+    marks: _ _
+
+"/// **a**"
+    Paragraph "**a**"
+      Strong "**a**"
+    marks: ** **
+
+"/// __a__"
+    Paragraph "__a__"
+      Strong "__a__"
+    marks: __ __
+
+"/// ***a***"
+    Paragraph "***a***"
+      Emphasis "***a***"
+        Strong "**a**"
+    marks: * ** ** *
+
+"/// * a*"
+    List "* a*"
+      ListItem "* a*"
+        Paragraph "a*"
+    marks: *
+
+"/// *a *"
+    Paragraph "*a *"
+    marks: 
+
+"/// a*b*c"
+    Paragraph "a*b*c"
+      Emphasis "*b*"
+    marks: * *
+
+"/// a_b_c"
+    Paragraph "a_b_c"
+    marks: 
+
+"/// a_b_"
+    Paragraph "a_b_"
+    marks: 
+
+"/// _b_c"
+    Paragraph "_b_c"
+    marks: 
+
+"/// a__b__c"
+    Paragraph "a__b__c"
+    marks: 
+
+"/// -_a_-"
+    Paragraph "-_a_-"
+      Emphasis "_a_"
+    marks: _ _
+
+"/// _(a)_b"
+    Paragraph "_(a)_b"
+    marks: 
+
+"/// *(a)*b"
+    Paragraph "*(a)*b"
+    marks: 
+
+"/// b*(a)*"
+    Paragraph "b*(a)*"
+    marks: 
+
+"/// a*\"b\"*"
+    Paragraph "a*\"b\"*"
+    marks: 
+
+"/// a**\"b\"**c"
+    Paragraph "a**\"b\"**c"
+    marks: 
+
+"/// *a **b** c*"
+    Paragraph "*a **b** c*"
+      Emphasis "*a **b** c*"
+        Strong "**b**"
+    marks: * ** ** *
+
+"/// **a *b* c**"
+    Paragraph "**a *b* c**"
+      Strong "**a *b* c**"
+        Emphasis "*b*"
+    marks: ** * * **
+
+"/// *a**b**c*"
+    Paragraph "*a**b**c*"
+      Emphasis "*a**b**c*"
+        Strong "**b**"
+    marks: * ** ** *
+
+"/// *a**b*"
+    Paragraph "*a**b*"
+      Emphasis "*a**b*"
+    marks: * *
+
+"/// **a*b**"
+    Paragraph "**a*b**"
+      Strong "**a*b**"
+    marks: ** **
+
+"/// ***a** b*"
+    Paragraph "***a** b*"
+      Emphasis "***a** b*"
+        Strong "**a**"
+    marks: * ** ** *
+
+"/// ***a* b**"
+    Paragraph "***a* b**"
+      Strong "***a* b**"
+        Emphasis "*a*"
+    marks: ** * * **
+
+"/// *a **b* c**"
+    Paragraph "*a **b* c**"
+      Emphasis "*a **b* c**"
+        Emphasis "**b* c*"
+          Emphasis "*b*"
+    marks: * * * * * *
+
+"/// *a _b* c_"
+    Paragraph "*a _b* c_"
+      Emphasis "*a _b*"
+    marks: * *
+
+"/// **a*"
+    Paragraph "**a*"
+      Emphasis "*a*"
+    marks: * *
+
+"/// *a**"
+    Paragraph "*a**"
+      Emphasis "*a*"
+    marks: * *
+
+"/// ****a****"
+    Paragraph "****a****"
+      Strong "****a****"
+        Strong "**a**"
+    marks: ** ** ** **
+
+"/// **a***"
+    Paragraph "**a***"
+      Strong "**a**"
+    marks: ** **
+
+"/// ***a**"
+    Paragraph "***a**"
+      Strong "**a**"
+    marks: ** **
+
+"/// *a* *b*"
+    Paragraph "*a* *b*"
+      Emphasis "*a*"
+      Emphasis "*b*"
+    marks: * * * *
+
+"/// *a\n b*"
+    Paragraph "*a\n b*"
+      Emphasis "*a\n b*"
+    marks: * *
+
+"/// a*b**c*"
+    Paragraph "a*b**c*"
+      Emphasis "*b**c*"
+    marks: * *
+
+"/// a**b*c**"
+    Paragraph "a**b*c**"
+      Strong "**b*c**"
+    marks: ** **
+
+"/// *a***b*"
+    Paragraph "*a***b*"
+      Emphasis "*a*"
+      Emphasis "*b*"
+    marks: * * * *
+
+"/// **a**b*c*"
+    Paragraph "**a**b*c*"
+      Strong "**a**"
+      Emphasis "*c*"
+    marks: ** ** * *
+
+"/// _a__b_"
+    Paragraph "_a__b_"
+      Emphasis "_a__b_"
+    marks: _ _
+
+"/// €*a*"
+    Paragraph "€*a*"
+      Emphasis "*a*"
+    marks: * *
+
+"/// *€a*b"
+    Paragraph "*€a*b"
+      Emphasis "*€a*"
+    marks: * *
+
+"/// .\n\n  * a*"
+    Paragraph "."
+    List "* a*"
+      ListItem "* a*"
+        Paragraph "a*"
+    marks: *
+
+"/// * a *"
+    List "* a *"
+      ListItem "* a *"
+        Paragraph "a *"
+    marks: *
+
+"/// *a`*`"
+    Paragraph "*a`*`"
+      CodeSpan "`*`"
+    marks: ` `
+
+"/// *a<b c='*'>"
+    Paragraph "*a<b c='*'>"
+      HtmlInline "<b c='*'>"
+    marks: 
+
+"/// *[a*](b)"
+    Paragraph "*[a*](b)"
+      Link "[a*](b)"
+    marks: [ ]( )
+
+"/// [*a](b)*"
+    Paragraph "[*a](b)*"
+      Link "[*a](b)"
+    marks: [ ]( )
+
+"/// **{@code a}**"
+    Paragraph "**{@code a}**"
+      Strong "**{@code a}**"
+        InlineTag "{@code a}"
+    marks: ** {@ } **
+
+"/// a**{@code a}**b"
+    Paragraph "a**{@code a}**b"
+      InlineTag "{@code a}"
+    marks: {@ }
+
+"/// ~~a~~"
+    Paragraph "~~a~~"
+    marks: 
+
+"/// \\*a*"
+    Paragraph "\\*a*"
+      BackslashEscape "\\*"
+    marks: \
+
+"/// *a\\* b"
+    Paragraph "*a\\* b"
+      BackslashEscape "\\*"
+    marks: \
+
+"/// **** a"
+    Paragraph "**** a"
+    marks: 
+
+"/// **"
+    Paragraph "**"
+    marks: 
+
+"/// foo*bar**baz***qux"
+    Paragraph "foo*bar**baz***qux"
+      Emphasis "*bar**baz***"
+        Strong "**baz**"
+    marks: * ** ** *
+
+"/// a*«b»*"
+    Paragraph "a*«b»*"
+    marks: 
+
+"/// a*—b*"
+    Paragraph "a*—b*"
+    marks: 
+
+"/// a *\u{2003}b*"
+    Paragraph "a *\u{2003}b*"
+    marks: 
+
+"/// a*€b*"
+    Paragraph "a*€b*"
+    marks: 
+
+## commonmark-escapes-and-breaks
+
+"/// \\!\\\"\\#\\$\\%\\&\\'\\(\\)\\*\\+\\,\\-\\.\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~ b"
+    Paragraph "\\!\\\"\\#\\$\\%\\&\\'\\(\\)\\*\\+\\,\\-\\.\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~ b"
+      BackslashEscape "\\!"
+      BackslashEscape "\\\""
+      BackslashEscape "\\#"
+      BackslashEscape "\\$"
+      BackslashEscape "\\%"
+      BackslashEscape "\\&"
+      BackslashEscape "\\'"
+      BackslashEscape "\\("
+      BackslashEscape "\\)"
+      BackslashEscape "\\*"
+      BackslashEscape "\\+"
+      BackslashEscape "\\,"
+      BackslashEscape "\\-"
+      BackslashEscape "\\."
+      BackslashEscape "\\/"
+      BackslashEscape "\\:"
+      BackslashEscape "\\;"
+      BackslashEscape "\\<"
+      BackslashEscape "\\="
+      BackslashEscape "\\>"
+      BackslashEscape "\\?"
+      BackslashEscape "\\@"
+      BackslashEscape "\\["
+      BackslashEscape "\\\\"
+      BackslashEscape "\\]"
+      BackslashEscape "\\^"
+      BackslashEscape "\\_"
+      BackslashEscape "\\`"
+      BackslashEscape "\\{"
+      BackslashEscape "\\|"
+      BackslashEscape "\\}"
+      BackslashEscape "\\~"
+    marks: \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \
+
+"/// \\a\\1\\é\\ "
+    Paragraph "\\a\\1\\é\\"
+    marks: 
+
+"/// \\\\*a*"
+    Paragraph "\\\\*a*"
+      BackslashEscape "\\\\"
+      Emphasis "*a*"
+    marks: \ * *
+
+"/// a\\\n b"
+    Paragraph "a\\\n b"
+      HardBreak "\\\n "
+    marks: \
+
+"/// a\\\\\n b"
+    Paragraph "a\\\\\n b"
+      BackslashEscape "\\\\"
+    marks: \
+
+"/// a\\\\ \n b"
+    Paragraph "a\\\\ \n b"
+      BackslashEscape "\\\\"
+    marks: \
+
+"/// a  \n b"
+    Paragraph "a  \n b"
+      HardBreak "  \n "
+    marks: 
+
+"/// a \n b"
+    Paragraph "a \n b"
+    marks: 
+
+"/// a     \n      b"
+    Paragraph "a     \n      b"
+      HardBreak "     \n "
+    marks: 
+
+"/// a\t \n b"
+    Paragraph "a\t \n b"
+    marks: 
+
+"/// a  "
+    Paragraph "a"
+    marks: 
+
+"/// # a  \n b"
+    Heading "# a"
+    Paragraph "b"
+    marks: #
+
+"/// a  \n\n b"
+    Paragraph "a"
+    Paragraph "b"
+    marks: 
+
+"/// *a  \n b*"
+    Paragraph "*a  \n b*"
+      Emphasis "*a  \n b*"
+        HardBreak "  \n "
+    marks: * *
+
+"/// > a  \n > b"
+    BlockQuote "> a  \n > b"
+      Paragraph "a  \n > b"
+        HardBreak "  \n "
+    marks: > >
+
+"/// > a\\\n > b"
+    BlockQuote "> a\\\n > b"
+      Paragraph "a\\\n > b"
+        HardBreak "\\\n "
+    marks: > \ >
+
+"/// &amp; &a1; &nosuch; &amp &; &1a; & amp;"
+    Paragraph "&amp; &a1; &nosuch; &amp &; &1a; & amp;"
+      Entity "&amp;"
+      Entity "&a1;"
+      Entity "&nosuch;"
+    marks: & ; & ; & ;
+
+"/// &#1; &#1234567; &#12345678; &#; &#a;"
+    Paragraph "&#1; &#1234567; &#12345678; &#; &#a;"
+      Entity "&#1;"
+      Entity "&#1234567;"
+    marks: & ; & ;
+
+"/// &#x1; &#Xabcdef; &#xabcdef1; &#x; &#xg;"
+    Paragraph "&#x1; &#Xabcdef; &#xabcdef1; &#x; &#xg;"
+      Entity "&#x1;"
+      Entity "&#Xabcdef;"
+    marks: & ; & ;
+
+"/// \\&amp; &amp\\; b"
+    Paragraph "\\&amp; &amp\\; b"
+      BackslashEscape "\\&"
+      BackslashEscape "\\;"
+    marks: \ \
+
+"/// &{@code a};"
+    Paragraph "&{@code a};"
+      InlineTag "{@code a}"
+    marks: {@ }
+
+## commonmark-headings
+
+"/// # a"
+    Heading "# a"
+    marks: #
+
+"/// ###### a"
+    Heading "###### a"
+    marks: ######
+
+"/// ####### a"
+    Paragraph "####### a"
+    marks: 
+
+"/// #a"
+    Paragraph "#a"
+    marks: 
+
+"/// #"
+    Heading "#"
+    marks: #
+
+"/// # #"
+    Heading "# #"
+    marks: # #
+
+"/// # a #"
+    Heading "# a #"
+    marks: # #
+
+"/// # a ##  "
+    Heading "# a ##"
+    marks: # ##
+
+"/// # a#"
+    Heading "# a#"
+    marks: #
+
+"/// # a \\#\n b"
+    Heading "# a \\#"
+      BackslashEscape "\\#"
+    Paragraph "b"
+    marks: # \
+
+"/// # a # b"
+    Heading "# a # b"
+    marks: #
+
+"/// #\ta"
+    Heading "#\ta"
+    marks: #
+
+"/// .\n\n    # a"
+    Paragraph "."
+    Heading "# a"
+    marks: #
+
+"/// a\n # b\n c"
+    Paragraph "a"
+    Heading "# b"
+    Paragraph "c"
+    marks: #
+
+"/// a\n     # b"
+    Paragraph "a\n     # b"
+    marks: 
+
+"/// a\n ==="
+    Heading "a\n ==="
+    marks: ===
+
+"/// a\n ---"
+    Heading "a\n ---"
+    marks: ---
+
+"/// a\n b\n   =  "
+    Heading "a\n b\n   ="
+    marks: =
+
+"/// a\n     ==="
+    Paragraph "a\n     ==="
+    marks: 
+
+"/// a\n = ="
+    Paragraph "a\n = ="
+    marks: 
+
+"/// a\n =-=\n b"
+    Paragraph "a\n =-=\n b"
+    marks: 
+
+"/// ==="
+    Paragraph "==="
+    marks: 
+
+"/// > a\n ==="
+    BlockQuote "> a\n ==="
+      Paragraph "a\n ==="
+    marks: >
+
+"/// > a\n ---"
+    BlockQuote "> a"
+      Paragraph "a"
+    ThematicBreak "---"
+    marks: > ---
+
+"/// - a\n ==="
+    List "- a\n ==="
+      ListItem "- a\n ==="
+        Paragraph "a\n ==="
+    marks: -
+
+"/// - a\n ---"
+    List "- a"
+      ListItem "- a"
+        Paragraph "a"
+    ThematicBreak "---"
+    marks: - ---
+
+"/// a  \n ==="
+    Heading "a  \n ==="
+    marks: ===
+
+"/// # a\n ==="
+    Heading "# a"
+    Paragraph "==="
+    marks: #
+
+"/// ***\n ==="
+    ThematicBreak "***"
+    Paragraph "==="
+    marks: ***
+
+"/// a\\\n ==="
+    Heading "a\\\n ==="
+    marks: ===
+
+## commonmark-html-blocks
+
+"/// <div>\n *a*\n\n *b*"
+    HtmlBlock "<div>\n *a*"
+    Paragraph "*b*"
+      Emphasis "*b*"
+    marks: * *
+
+"/// <DIV\n id=\"a\">\n b"
+    HtmlBlock "<DIV\n id=\"a\">\n b"
+    marks: 
+
+"/// </div>a"
+    HtmlBlock "</div>a"
+    marks: 
+
+"/// <div/>a"
+    HtmlBlock "<div/>a"
+    marks: 
+
+"/// <div/a"
+    Paragraph "<div/a"
+    marks: 
+
+"/// <divs>\n a"
+    HtmlBlock "<divs>\n a"
+    marks: 
+
+"/// <search>*a*"
+    HtmlBlock "<search>*a*"
+    marks: 
+
+"/// <x>\n *a*"
+    HtmlBlock "<x>\n *a*"
+    marks: 
+
+"/// </x>  \n *a*"
+    HtmlBlock "</x>  \n *a*"
+    marks: 
+
+"/// <x>*a*"
+    Paragraph "<x>*a*"
+      HtmlInline "<x>"
+      Emphasis "*a*"
+    marks: * *
+
+"/// <x a='b\n c'>"
+    Paragraph "<x a='b\n c'>"
+      HtmlInline "<x a='b\n c'>"
+    marks: 
+
+"/// a\n <x>"
+    Paragraph "a\n <x>"
+      HtmlInline "<x>"
+    marks: 
+
+"/// a\n <div>"
+    Paragraph "a"
+    HtmlBlock "<div>"
+    marks: 
+
+"/// <pre>\n\n *a*</pre>*b*\n *c*"
+    HtmlBlock "<pre>\n\n *a*</pre>*b*"
+    Paragraph "*c*"
+      Emphasis "*c*"
+    marks: * *
+
+"/// <style\n\n *a*\n </STYLE>\n *b*"
+    HtmlBlock "<style\n\n *a*\n </STYLE>"
+    Paragraph "*b*"
+      Emphasis "*b*"
+    marks: * *
+
+"/// <textarea>\n\n </pre>\n *b*"
+    HtmlBlock "<textarea>\n\n </pre>"
+    Paragraph "*b*"
+      Emphasis "*b*"
+    marks: * *
+
+"/// </pre>*a*"
+    Paragraph "</pre>*a*"
+      HtmlInline "</pre>"
+      Emphasis "*a*"
+    marks: * *
+
+"/// </pre>\n *a*"
+    HtmlBlock "</pre>\n *a*"
+    marks: 
+
+"/// <!-- a\n\n b --> *c*\n *d*"
+    HtmlBlock "<!-- a\n\n b --> *c*"
+    Paragraph "*d*"
+      Emphasis "*d*"
+    marks: * *
+
+"/// <!---->*a*\n *b*"
+    HtmlBlock "<!---->*a*"
+    Paragraph "*b*"
+      Emphasis "*b*"
+    marks: * *
+
+"/// a\n <!-- b"
+    Paragraph "a"
+    HtmlBlock "<!-- b"
+    marks: 
+
+"/// <?a\n\n b?>*c*\n *d*"
+    HtmlBlock "<?a\n\n b?>*c*"
+    Paragraph "*d*"
+      Emphasis "*d*"
+    marks: * *
+
+"/// <!A\n\n b>*c*\n *d*"
+    HtmlBlock "<!A\n\n b>*c*"
+    Paragraph "*d*"
+      Emphasis "*d*"
+    marks: * *
+
+"/// <![CDATA[\n\n *a*]]>*b*\n *c*"
+    HtmlBlock "<![CDATA[\n\n *a*]]>*b*"
+    Paragraph "*c*"
+      Emphasis "*c*"
+    marks: * *
+
+"/// <!-a"
+    Paragraph "<!-a"
+    marks: 
+
+"///   <div>\n a"
+    HtmlBlock "<div>\n a"
+    marks: 
+
+"/// .\n\n     <div>"
+    Paragraph "."
+    CodeBlock "<div>"
+    marks: 
+
+"/// <h1>a\n <h7>b"
+    HtmlBlock "<h1>a\n <h7>b"
+    marks: 
+
+"/// <div>\n\n\n a"
+    HtmlBlock "<div>"
+    Paragraph "a"
+    marks: 
+
+## commonmark-inline-html
+
+"/// a <b>c</b>"
+    Paragraph "a <b>c</b>"
+      HtmlInline "<b>"
+      HtmlInline "</b>"
+    marks: 
+
+"/// a <b/>"
+    Paragraph "a <b/>"
+      HtmlInline "<b/>"
+    marks: 
+
+"/// a <b />"
+    Paragraph "a <b />"
+      HtmlInline "<b />"
+    marks: 
+
+"/// a <b/ >"
+    Paragraph "a <b/ >"
+    marks: 
+
+"/// a <b / >"
+    Paragraph "a <b / >"
+    marks: 
+
+"/// a <b-1>"
+    Paragraph "a <b-1>"
+      HtmlInline "<b-1>"
+    marks: 
+
+"/// a <1b>"
+    Paragraph "a <1b>"
+    marks: 
+
+"/// a < b>"
+    Paragraph "a < b>"
+    marks: 
+
+"/// a <b c d=e f='g' h=\"i\">"
+    Paragraph "a <b c d=e f='g' h=\"i\">"
+      HtmlInline "<b c d=e f='g' h=\"i\">"
+    marks: 
+
+"/// a <b c=\"d\"e>"
+    Paragraph "a <b c=\"d\"e>"
+    marks: 
+
+"/// a <b c = d>"
+    Paragraph "a <b c = d>"
+      HtmlInline "<b c = d>"
+    marks: 
+
+"/// a <b c=d'>"
+    Paragraph "a <b c=d'>"
+    marks: 
+
+"/// a <b c=>"
+    Paragraph "a <b c=>"
+    marks: 
+
+"/// a <b *c>"
+    Paragraph "a <b *c>"
+    marks: 
+
+"/// a <b _:c.-d>"
+    Paragraph "a <b _:c.-d>"
+      HtmlInline "<b _:c.-d>"
+    marks: 
+
+"/// a <b\n c\n =\n \"d\n e\">"
+    Heading "a <b\n c\n ="
+    Paragraph "\"d\n e\">"
+    marks: =
+
+"/// a </b >"
+    Paragraph "a </b >"
+      HtmlInline "</b >"
+    marks: 
+
+"/// a </b c>"
+    Paragraph "a </b c>"
+    marks: 
+
+"/// a </ b>"
+    Paragraph "a </ b>"
+    marks: 
+
+"/// a <b"
+    Paragraph "a <b"
+    marks: 
+
+"/// a <b c='d>"
+    Paragraph "a <b c='d>"
+    marks: 
+
+"/// a <!-- b -- c -->d-->"
+    Paragraph "a <!-- b -- c -->d-->"
+      HtmlInline "<!-- b -- c -->"
+    marks: 
+
+"/// a <!-->b-->"
+    Paragraph "a <!-->b-->"
+      HtmlInline "<!-->"
+    marks: 
+
+"/// a <!--->b-->"
+    Paragraph "a <!--->b-->"
+      HtmlInline "<!--->"
+    marks: 
+
+"/// a <!--b"
+    Paragraph "a <!--b"
+    marks: 
+
+"/// a <!--b->"
+    Paragraph "a <!--b->"
+    marks: 
+
+"/// a <?b?c?>d?>"
+    Paragraph "a <?b?c?>d?>"
+      HtmlInline "<?b?c?>"
+    marks: 
+
+"/// a <!B c>d>"
+    Paragraph "a <!B c>d>"
+      HtmlInline "<!B c>"
+    marks: 
+
+"/// a <![CDATA[b]>]]>c"
+    Paragraph "a <![CDATA[b]>]]>c"
+      HtmlInline "<![CDATA[b]>]]>"
+    marks: 
+
+"/// a <![cdata[b]]>"
+    Paragraph "a <![cdata[b]]>"
+      Link "[b]"
+        Reference "b"
+    marks: [ ]
+
+"/// *a <b c=\"*\">"
+    Paragraph "*a <b c=\"*\">"
+      HtmlInline "<b c=\"*\">"
+    marks: 
+
+"/// a <b c=\"{@code d}\">"
+    Paragraph "a <b c=\"{@code d}\">"
+      HtmlInline "<b c=\"{@code d}\">"
+        InlineTag "{@code d}"
+    marks: {@ }
+
+"/// a <b {@code c}>"
+    Paragraph "a <b {@code c}>"
+      InlineTag "{@code c}"
+    marks: {@ }
+
+"/// a <http://b>"
+    Paragraph "a <http://b>"
+      Autolink "<http://b>"
+    marks: < >
+
+"/// a <http://b c>"
+    Paragraph "a <http://b c>"
+    marks: 
+
+"/// a <ab:>"
+    Paragraph "a <ab:>"
+      Autolink "<ab:>"
+    marks: < >
+
+"/// a <a:b>"
+    Paragraph "a <a:b>"
+    marks: 
+
+"/// a <1b:c>"
+    Paragraph "a <1b:c>"
+    marks: 
+
+"/// a <a+.-1:b>"
+    Paragraph "a <a+.-1:b>"
+      Autolink "<a+.-1:b>"
+    marks: < >
+
+"/// a <aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:b>"
+    Paragraph "a <aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:b>"
+      Autolink "<aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:b>"
+    marks: < >
+
+"/// a <aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:b>"
+    Paragraph "a <aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:b>"
+    marks: 
+
+"/// a <http://b\\*>"
+    Paragraph "a <http://b\\*>"
+      Autolink "<http://b\\*>"
+    marks: < >
+
+"/// a <b@c.d>"
+    Paragraph "a <b@c.d>"
+      Autolink "<b@c.d>"
+    marks: < >
+
+"/// a <b@c-d.e>"
+    Paragraph "a <b@c-d.e>"
+      Autolink "<b@c-d.e>"
+    marks: < >
+
+"/// a <b@-c>"
+    Paragraph "a <b@-c>"
+    marks: 
+
+"/// a <b@c->"
+    Paragraph "a <b@c->"
+    marks: 
+
+"/// a <b@c..d>"
+    Paragraph "a <b@c..d>"
+    marks: 
+
+"/// a <b\\+@c>"
+    Paragraph "a <b\\+@c>"
+      BackslashEscape "\\+"
+    marks: \
+
+"/// a <b@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa>"
+    Paragraph "a <b@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa>"
+      Autolink "<b@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa>"
+    marks: < >
+
+"/// a <b@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa>"
+    Paragraph "a <b@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa>"
+    marks: 
+
+"/// a http://b"
+    Paragraph "a http://b"
+    marks: 
+
+"/// \\<b>"
+    Paragraph "\\<b>"
+      BackslashEscape "\\<"
+    marks: \
+
+## commonmark-links
+
+"/// [a](b)"
+    Paragraph "[a](b)"
+      Link "[a](b)"
+    marks: [ ]( )
+
+"/// [a](<b c>)"
+    Paragraph "[a](<b c>)"
+      Link "[a](<b c>)"
+    marks: [ ]( )
+
+"/// [a](b c)"
+    Paragraph "[a](b c)"
+      Link "[a]"
+        Reference "a"
+    marks: [ ]
+
+"/// [a]()"
+    Paragraph "[a]()"
+      Link "[a]()"
+    marks: [ ]()
+
+"/// [a](<>)"
+    Paragraph "[a](<>)"
+      Link "[a](<>)"
+    marks: [ ]( )
+
+"/// [a](  b  )"
+    Paragraph "[a](  b  )"
+      Link "[a](  b  )"
+    marks: [ ]( )
+
+"/// [a](\n b\n \"c\"\n )"
+    Paragraph "[a](\n b\n \"c\"\n )"
+      Link "[a](\n b\n \"c\"\n )"
+    marks: [ ]( )
+
+"/// [a](b \"c\")"
+    Paragraph "[a](b \"c\")"
+      Link "[a](b \"c\")"
+    marks: [ ]( )
+
+"/// [a](b 'c')"
+    Paragraph "[a](b 'c')"
+      Link "[a](b 'c')"
+    marks: [ ]( )
+
+"/// [a](b (c))"
+    Paragraph "[a](b (c))"
+      Link "[a](b (c))"
+    marks: [ ]( )
+
+"/// [a](b \"c\" d)"
+    Paragraph "[a](b \"c\" d)"
+      Link "[a]"
+        Reference "a"
+    marks: [ ]
+
+"/// [a](b\"c\")"
+    Paragraph "[a](b\"c\")"
+      Link "[a](b\"c\")"
+    marks: [ ]( )
+
+"/// [a](b \"c\"d\")"
+    Paragraph "[a](b \"c\"d\")"
+      Link "[a]"
+        Reference "a"
+    marks: [ ]
+
+"/// [a](b \"c\\\"d\")"
+    Paragraph "[a](b \"c\\\"d\")"
+      Link "[a](b \"c\\\"d\")"
+    marks: [ ]( )
+
+"/// [a] (b)"
+    Paragraph "[a] (b)"
+      Link "[a]"
+        Reference "a"
+    marks: [ ]
+
+"/// [a](b(c)d)"
+    Paragraph "[a](b(c)d)"
+      Link "[a](b(c)d)"
+    marks: [ ]( )
+
+"/// [a](b(c)"
+    Paragraph "[a](b(c)"
+      Link "[a]"
+        Reference "a"
+    marks: [ ]
+
+"/// [a](b\\)c)"
+    Paragraph "[a](b\\)c)"
+      Link "[a](b\\)c)"
+    marks: [ ]( )
+
+"/// [a](<b)"
+    Paragraph "[a](<b)"
+      Link "[a]"
+        Reference "a"
+    marks: [ ]
+
+"/// [a](<b<c>)"
+    Paragraph "[a](<b<c>)"
+      Link "[a]"
+        Reference "a"
+      HtmlInline "<c>"
+    marks: [ ]
+
+"/// [a](<b\\>c>)"
+    Paragraph "[a](<b\\>c>)"
+      Link "[a](<b\\>c>)"
+    marks: [ ]( )
+
+"/// [a](b"
+    Paragraph "[a](b"
+      Link "[a]"
+        Reference "a"
+    marks: [ ]
+
+"/// [a\\](b)"
+    Paragraph "[a\\](b)"
+      BackslashEscape "\\]"
+    marks: \
+
+"/// [a]](b)"
+    Paragraph "[a]](b)"
+      Link "[a]"
+        Reference "a"
+    marks: [ ]
+
+"/// [a[b](c)"
+    Paragraph "[a[b](c)"
+      Link "[b](c)"
+    marks: [ ]( )
+
+"/// [a [b] c](d)"
+    Paragraph "[a [b] c](d)"
+      Link "[a [b] c](d)"
+        Link "[b]"
+          Reference "b"
+    marks: [ [ ] ]( )
+
+"/// [a [b](c) d](e)"
+    Paragraph "[a [b](c) d](e)"
+      Link "[b](c)"
+    marks: [ ]( )
+
+"/// [a ![b](c) d](e)"
+    Paragraph "[a ![b](c) d](e)"
+      Link "[a ![b](c) d](e)"
+        Image "![b](c)"
+    marks: [ ![ ]( ) ]( )
+
+"/// ![a [b](c) d](e)"
+    Paragraph "![a [b](c) d](e)"
+      Image "![a [b](c) d](e)"
+        Link "[b](c)"
+    marks: ![ [ ]( ) ]( )
+
+"/// ![a](b)"
+    Paragraph "![a](b)"
+      Image "![a](b)"
+    marks: ![ ]( )
+
+"/// !a](b)"
+    Paragraph "!a](b)"
+    marks: 
+
+"/// \\![a](b)"
+    Paragraph "\\![a](b)"
+      BackslashEscape "\\!"
+      Link "[a](b)"
+    marks: \ [ ]( )
+
+"/// !\\[a](b)"
+    Paragraph "!\\[a](b)"
+      BackslashEscape "\\["
+    marks: \
+
+"/// [*a*](b)"
+    Paragraph "[*a*](b)"
+      Link "[*a*](b)"
+        Emphasis "*a*"
+    marks: [ * * ]( )
+
+"/// *[a](b*c)"
+    Paragraph "*[a](b*c)"
+      Link "[a](b*c)"
+    marks: [ ]( )
+
+"/// [](b)"
+    Paragraph "[](b)"
+      Link "[](b)"
+    marks: []( )
+
+"/// [1a][1b]\n\n [1b]: c"
+    Paragraph "[1a][1b]"
+      Link "[1a][1b]"
+    LinkDefinition "[1b]: c"
+    marks: [ ][ ] [ ]:
+
+"/// [1a][1b]\n\n [1a]: c"
+    Paragraph "[1a][1b]"
+    LinkDefinition "[1a]: c"
+    marks: [ ]:
+
+"/// [1a][]\n\n [1a]: c"
+    Paragraph "[1a][]"
+      Link "[1a][]"
+    LinkDefinition "[1a]: c"
+    marks: [ ][] [ ]:
+
+"/// [1a][ ]\n\n [1a]: c"
+    Paragraph "[1a][ ]"
+    LinkDefinition "[1a]: c"
+    marks: [ ]:
+
+"/// [1a] [1b]\n\n [1b]: c"
+    Paragraph "[1a] [1b]"
+      Link "[1b]"
+    LinkDefinition "[1b]: c"
+    marks: [ ] [ ]:
+
+"/// [1a][1c][1b]\n\n [1b]: c"
+    Paragraph "[1a][1c][1b]"
+      Link "[1c][1b]"
+    LinkDefinition "[1b]: c"
+    marks: [ ][ ] [ ]:
+
+"/// [1 [1b]]\n\n [1b]: c\n [1 [1b]]: d"
+    Paragraph "[1 [1b]]"
+      Link "[1b]"
+    LinkDefinition "[1b]: c"
+    Paragraph "[1 [1b]]: d"
+      Link "[1b]"
+    marks: [ ] [ ]: [ ]
+
+"/// [*1a*]\n\n [*1a*]: b"
+    Paragraph "[*1a*]"
+      Link "[*1a*]"
+        Emphasis "*1a*"
+    LinkDefinition "[*1a*]: b"
+    marks: [ * * ] [ ]:
+
+"/// [*1a*][1A]\n\n [1a]: b"
+    Paragraph "[*1a*][1A]"
+      Link "[*1a*][1A]"
+        Emphasis "*1a*"
+    LinkDefinition "[1a]: b"
+    marks: [ * * ][ ] [ ]:
+
+"/// ![1a]\n\n [1a]: b"
+    Paragraph "![1a]"
+      Image "![1a]"
+    LinkDefinition "[1a]: b"
+    marks: ![ ] [ ]:
+
+"/// ![1a][]\n\n [1a]: b"
+    Paragraph "![1a][]"
+      Image "![1a][]"
+    LinkDefinition "[1a]: b"
+    marks: ![ ][] [ ]:
+
+"/// ![b][1a]\n\n [1a]: b"
+    Paragraph "![b][1a]"
+      Image "![b][1a]"
+    LinkDefinition "[1a]: b"
+    marks: ![ ][ ] [ ]:
+
+"/// [1a](b c)\n\n [1a]: d"
+    Paragraph "[1a](b c)"
+      Link "[1a]"
+    LinkDefinition "[1a]: d"
+    marks: [ ] [ ]:
+
+"/// [1a]:\n\n [1a]: d"
+    Paragraph "[1a]:"
+      Link "[1a]"
+    LinkDefinition "[1a]: d"
+    marks: [ ] [ ]:
+
+"/// [{@code a](b)}](c)"
+    Paragraph "[{@code a](b)}](c)"
+      Link "[{@code a](b)}](c)"
+        InlineTag "{@code a](b)}"
+    marks: [ {@ } ]( )
+
+"/// [a](b{@code c}d)"
+    Paragraph "[a](b{@code c}d)"
+      Link "[a](b{@code c}d)"
+        InlineTag "{@code c}"
+    marks: [ ]( {@ } )
+
+"/// [a](b {@code c})"
+    Paragraph "[a](b {@code c})"
+      Link "[a]"
+        Reference "a"
+      InlineTag "{@code c}"
+    marks: [ ] {@ }
+
+"/// [a](b(((((((((((((((((((((((((((((((()))))))))))))))))))))))))))))))))"
+    Paragraph "[a](b(((((((((((((((((((((((((((((((()))))))))))))))))))))))))))))))))"
+      Link "[a](b(((((((((((((((((((((((((((((((()))))))))))))))))))))))))))))))))"
+    marks: [ ]( )
+
+"/// [a](b((((((((((((((((((((((((((((((((())))))))))))))))))))))))))))))))))"
+    Paragraph "[a](b((((((((((((((((((((((((((((((((())))))))))))))))))))))))))))))))))"
+      Link "[a]"
+        Reference "a"
+    marks: [ ]
+
+## commonmark-lists
+
+"/// - a"
+    List "- a"
+      ListItem "- a"
+        Paragraph "a"
+    marks: -
+
+"/// -a"
+    Paragraph "-a"
+    marks: 
+
+"/// + a\n * b\n - c"
+    List "+ a"
+      ListItem "+ a"
+        Paragraph "a"
+    List "* b"
+      ListItem "* b"
+        Paragraph "b"
+    List "- c"
+      ListItem "- c"
+        Paragraph "c"
+    marks: + * -
+
+"/// - a\n - b"
+    List "- a\n - b"
+      ListItem "- a"
+        Paragraph "a"
+      ListItem "- b"
+        Paragraph "b"
+    marks: - -
+
+"/// - a\n\n - b"
+    List "- a\n\n - b"
+      ListItem "- a"
+        Paragraph "a"
+      ListItem "- b"
+        Paragraph "b"
+    marks: - -
+
+"/// - a\n\n\n   b"
+    List "- a\n\n\n   b"
+      ListItem "- a\n\n\n   b"
+        Paragraph "a"
+        Paragraph "b"
+    marks: -
+
+"/// - a\n  b"
+    List "- a\n  b"
+      ListItem "- a\n  b"
+        Paragraph "a\n  b"
+    marks: -
+
+"/// - a\n\n  b"
+    List "- a"
+      ListItem "- a"
+        Paragraph "a"
+    Paragraph "b"
+    marks: -
+
+"/// -   a\n\n    b"
+    List "-   a"
+      ListItem "-   a"
+        Paragraph "a"
+    Paragraph "b"
+    marks: -
+
+"/// -     a"
+    List "-     a"
+      ListItem "-     a"
+        CodeBlock "a"
+    marks: -
+
+"/// -      a\n   b"
+    List "-      a\n   b"
+      ListItem "-      a\n   b"
+        CodeBlock " a"
+        Paragraph "b"
+    marks: -
+
+"/// 1.\ta\n\n     b"
+    List "1.\ta\n\n     b"
+      ListItem "1.\ta\n\n     b"
+        Paragraph "a"
+        Paragraph "b"
+    marks: 1.
+
+"/// .\n\n  -\ta\n\n \tb"
+    Paragraph "."
+    List "-\ta\n\n \tb"
+      ListItem "-\ta\n\n \tb"
+        Paragraph "a"
+        Paragraph "b"
+    marks: -
+
+"/// - a\n\n \tb"
+    List "- a\n\n \tb"
+      ListItem "- a\n\n \tb"
+        Paragraph "a"
+        Paragraph "b"
+    marks: -
+
+"/// -\n   a"
+    List "-\n   a"
+      ListItem "-\n   a"
+        Paragraph "a"
+    marks: -
+
+"/// -\n\n   a"
+    List "-"
+      ListItem "-"
+    Paragraph "a"
+    marks: -
+
+"/// -   \n   a"
+    List "-   \n   a"
+      ListItem "-   \n   a"
+        Paragraph "a"
+    marks: -
+
+"/// - a\n -\n - b"
+    List "- a\n -\n - b"
+      ListItem "- a"
+        Paragraph "a"
+      ListItem "-"
+      ListItem "- b"
+        Paragraph "b"
+    marks: - - -
+
+"/// a\n -\n b"
+    Heading "a\n -"
+    Paragraph "b"
+    marks: -
+
+"/// a\n *\n b"
+    Paragraph "a\n *\n b"
+    marks: 
+
+"/// a\n - b"
+    Paragraph "a"
+    List "- b"
+      ListItem "- b"
+        Paragraph "b"
+    marks: -
+
+"/// a\n 1. b"
+    Paragraph "a"
+    List "1. b"
+      ListItem "1. b"
+        Paragraph "b"
+    marks: 1.
+
+"/// a\n 01. b"
+    Paragraph "a"
+    List "01. b"
+      ListItem "01. b"
+        Paragraph "b"
+    marks: 01.
+
+"/// a\n 2. b"
+    Paragraph "a\n 2. b"
+    marks: 
+
+"/// 1. a\n 2. b\n 3) c"
+    List "1. a\n 2. b"
+      ListItem "1. a"
+        Paragraph "a"
+      ListItem "2. b"
+        Paragraph "b"
+    List "3) c"
+      ListItem "3) c"
+        Paragraph "c"
+    marks: 1. 2. 3)
+
+"/// 0. a"
+    List "0. a"
+      ListItem "0. a"
+        Paragraph "a"
+    marks: 0.
+
+"/// 123456789. a"
+    List "123456789. a"
+      ListItem "123456789. a"
+        Paragraph "a"
+    marks: 123456789.
+
+"/// 1234567890. a"
+    Paragraph "1234567890. a"
+    marks: 
+
+"/// 1.a"
+    Paragraph "1.a"
+    marks: 
+
+"/// -1. a"
+    Paragraph "-1. a"
+    marks: 
+
+"/// - - a\n   - b"
+    List "- - a\n   - b"
+      ListItem "- - a\n   - b"
+        List "- a\n   - b"
+          ListItem "- a"
+            Paragraph "a"
+          ListItem "- b"
+            Paragraph "b"
+    marks: - - -
+
+"/// - a\n   - b\n     - c\n - d"
+    List "- a\n   - b\n     - c\n - d"
+      ListItem "- a\n   - b\n     - c"
+        Paragraph "a"
+        List "- b\n     - c"
+          ListItem "- b\n     - c"
+            Paragraph "b"
+            List "- c"
+              ListItem "- c"
+                Paragraph "c"
+      ListItem "- d"
+        Paragraph "d"
+    marks: - - - -
+
+"/// - a\n  - b\n   - c\n    - d\n     - e"
+    List "- a\n  - b\n   - c\n    - d\n     - e"
+      ListItem "- a"
+        Paragraph "a"
+      ListItem "- b"
+        Paragraph "b"
+      ListItem "- c"
+        Paragraph "c"
+      ListItem "- d\n     - e"
+        Paragraph "d\n     - e"
+    marks: - - - -
+
+"/// 1. a\n   - b"
+    List "1. a"
+      ListItem "1. a"
+        Paragraph "a"
+    List "- b"
+      ListItem "- b"
+        Paragraph "b"
+    marks: 1. -
+
+"/// 1. a\n    - b"
+    List "1. a\n    - b"
+      ListItem "1. a\n    - b"
+        Paragraph "a"
+        List "- b"
+          ListItem "- b"
+            Paragraph "b"
+    marks: 1. -
+
+"/// - # a\n - ***\n - > b"
+    List "- # a\n - ***\n - > b"
+      ListItem "- # a"
+        Heading "# a"
+      ListItem "- ***"
+        ThematicBreak "***"
+      ListItem "- > b"
+        BlockQuote "> b"
+          Paragraph "b"
+    marks: - # - *** - >
+
+"/// - a\n   > b\n   c"
+    List "- a\n   > b\n   c"
+      ListItem "- a\n   > b\n   c"
+        Paragraph "a"
+        BlockQuote "> b\n   c"
+          Paragraph "b\n   c"
+    marks: - >
+
+"/// - a\n ***\n - b"
+    List "- a"
+      ListItem "- a"
+        Paragraph "a"
+    ThematicBreak "***"
+    List "- b"
+      ListItem "- b"
+        Paragraph "b"
+    marks: - *** -
+
+"/// - a\n     b"
+    List "- a\n     b"
+      ListItem "- a\n     b"
+        Paragraph "a\n     b"
+    marks: -
+
+"/// - a\n\n       b"
+    List "- a\n\n       b"
+      ListItem "- a\n\n       b"
+        Paragraph "a"
+        CodeBlock "b"
+    marks: -
+
+"/// - a\n       b"
+    List "- a\n       b"
+      ListItem "- a\n       b"
+        Paragraph "a\n       b"
+    marks: -
+
+"/// - a\n\n\n - b\n\n\n c"
+    List "- a\n\n\n - b"
+      ListItem "- a"
+        Paragraph "a"
+      ListItem "- b"
+        Paragraph "b"
+    Paragraph "c"
+    marks: - -
+
+"/// 1.  a\n\n     b\n\n         c"
+    List "1.  a\n\n     b\n\n         c"
+      ListItem "1.  a\n\n     b\n\n         c"
+        Paragraph "a"
+        Paragraph "b"
+        CodeBlock "c"
+    marks: 1.
+
+"/// > 1. > a\n b"
+    BlockQuote "> 1. > a\n b"
+      List "1. > a\n b"
+        ListItem "1. > a\n b"
+          BlockQuote "> a\n b"
+            Paragraph "a\n b"
+    marks: > 1. >
+
+"/// - a\n b"
+    List "- a\n b"
+      ListItem "- a\n b"
+        Paragraph "a\n b"
+    marks: -
+
+"/// 1.\ta"
+    List "1.\ta"
+      ListItem "1.\ta"
+        Paragraph "a"
+    marks: 1.
+
+"/// a\n 11. b"
+    Paragraph "a\n 11. b"
+    marks: 
+
+## commonmark-quotes
+
+"/// > a"
+    BlockQuote "> a"
+      Paragraph "a"
+    marks: >
+
+"/// >a"
+    BlockQuote ">a"
+      Paragraph "a"
+    marks: >
+
+"/// >  a"
+    BlockQuote ">  a"
+      Paragraph "a"
+    marks: >
+
+"/// >     a"
+    BlockQuote ">     a"
+      CodeBlock "a"
+    marks: >
+
+"/// >      a"
+    BlockQuote ">      a"
+      CodeBlock " a"
+    marks: >
+
+"/// >\ta"
+    BlockQuote ">\ta"
+      Paragraph "a"
+    marks: >
+
+"/// .\n\n    > a"
+    Paragraph "."
+    BlockQuote "> a"
+      Paragraph "a"
+    marks: >
+
+"/// .\n\n     > a"
+    Paragraph "."
+    CodeBlock "> a"
+    marks: 
+
+"/// > a\n > b"
+    BlockQuote "> a\n > b"
+      Paragraph "a\n > b"
+    marks: > >
+
+"/// > a\n b"
+    BlockQuote "> a\n b"
+      Paragraph "a\n b"
+    marks: >
+
+"/// > a\n\n > b"
+    BlockQuote "> a"
+      Paragraph "a"
+    BlockQuote "> b"
+      Paragraph "b"
+    marks: > >
+
+"/// > a\n >\n > b"
+    BlockQuote "> a\n >\n > b"
+      Paragraph "a"
+      Paragraph "b"
+    marks: > > >
+
+"/// >\n >\n a"
+    BlockQuote ">\n >"
+    Paragraph "a"
+    marks: > >
+
+"/// > a\n >"
+    BlockQuote "> a\n >"
+      Paragraph "a"
+    marks: > >
+
+"/// >> a\n > b"
+    BlockQuote ">> a\n > b"
+      BlockQuote "> a\n > b"
+        Paragraph "a\n > b"
+    marks: > > >
+
+"/// > > a\n b"
+    BlockQuote "> > a\n b"
+      BlockQuote "> a\n b"
+        Paragraph "a\n b"
+    marks: > >
+
+"/// > - a\n b"
+    BlockQuote "> - a\n b"
+      List "- a\n b"
+        ListItem "- a\n b"
+          Paragraph "a\n b"
+    marks: > -
+
+"/// > - a\n > - b"
+    BlockQuote "> - a\n > - b"
+      List "- a\n > - b"
+        ListItem "- a"
+          Paragraph "a"
+        ListItem "- b"
+          Paragraph "b"
+    marks: > - > -
+
+"/// > a\n     - b"
+    BlockQuote "> a\n     - b"
+      Paragraph "a\n     - b"
+    marks: >
+
+"/// a\n > b"
+    Paragraph "a"
+    BlockQuote "> b"
+      Paragraph "b"
+    marks: >
+
+"/// > ***\n a"
+    BlockQuote "> ***"
+      ThematicBreak "***"
+    Paragraph "a"
+    marks: > ***
+
+"/// > # a\n b"
+    BlockQuote "> # a"
+      Heading "# a"
+    Paragraph "b"
+    marks: > #
+
+"/// >     a\n b"
+    BlockQuote ">     a"
+      CodeBlock "a"
+    Paragraph "b"
+    marks: >
+
+"/// > <div>\n a"
+    BlockQuote "> <div>"
+      HtmlBlock "<div>"
+    Paragraph "a"
+    marks: >
+
+## commonmark-references
+
+"/// [String] [String][] [the text][String]"
+    Paragraph "[String] [String][] [the text][String]"
+      Link "[String]"
+        Reference "String"
+      Link "[String][]"
+        Reference "String"
+      Link "[the text][String]"
+        Reference "String"
+    marks: [ ] [ ][] [ ][ ]
+
+"/// [String#length()] [#a] [f(int, String b)] [java.base/java.lang.String] [java.base/]"
+    Paragraph "[String#length()] [#a] [f(int, String b)] [java.base/java.lang.String] [java.base/]"
+      Link "[String#length()]"
+        Reference "String#length()"
+      Link "[#a]"
+        Reference "#a"
+      Link "[f(int, String b)]"
+        Reference "f(int, String b)"
+      Link "[java.base/java.lang.String]"
+        Reference "java.base/java.lang.String"
+      Link "[java.base/]"
+        Reference "java.base/"
+    marks: [ # ( ) ] [ # ] [ ( int , ) ] [ . / . . ] [ . / ]
+
+"/// [String\\[\\]] [t][f(int\\[\\], A\\[\\]\\[\\])] [A\\[ \\]] [A\\[]"
+    Paragraph "[String\\[\\]] [t][f(int\\[\\], A\\[\\]\\[\\])] [A\\[ \\]] [A\\[]"
+      Link "[String\\[\\]]"
+        Reference "String\\[\\]"
+      Link "[t][f(int\\[\\], A\\[\\]\\[\\])]"
+        Reference "f(int\\[\\], A\\[\\]\\[\\])"
+      BackslashEscape "\\["
+      BackslashEscape "\\]"
+      BackslashEscape "\\["
+    marks: [ \ [ \ ] ] [ ][ ( int \ [ \ ] , \ [ \ ] \ [ \ ] ) ] \ \ \
+
+"/// [List<String>] [A#b(List<? extends C>)] [int] [void]"
+    Paragraph "[List<String>] [A#b(List<? extends C>)] [int] [void]"
+      Link "[List<String>]"
+        Reference "List<String>"
+      Link "[A#b(List<? extends C>)]"
+        Reference "A#b(List<? extends C>)"
+      Link "[int]"
+        Reference "int"
+      Link "[void]"
+        Reference "void"
+    marks: [ < > ] [ # ( < ? extends > ) ] [ int ] [ void ]
+
+"/// [ A ] [A #b] [ A . B # c ( int ) ] [f(int,\n int)]"
+    Paragraph "[ A ] [A #b] [ A . B # c ( int ) ] [f(int,\n int)]"
+      Link "[ A ]"
+        Reference "A"
+      Link "[A #b]"
+        Reference "A #b"
+      Link "[f(int,\n int)]"
+        Reference "f(int,\n int)"
+    marks: [ ] [ # ] [ ( int , int ) ]
+
+"/// [ #a] [A#b() ] [a/ ] [ A#b]"
+    Paragraph "[ #a] [A#b() ] [a/ ] [ A#b]"
+      Link "[ A#b]"
+        Reference "A#b"
+    marks: [ # ]
+
+"/// > [f(int,\n > int)]"
+    BlockQuote "> [f(int,\n > int)]"
+      Paragraph "[f(int,\n > int)]"
+        Link "[f(int,\n > int)]"
+          Reference "f(int,\n > int)"
+    marks: > [ ( int , > int ) ]
+
+"/// > [A\n > .B]"
+    BlockQuote "> [A\n > .B]"
+      Paragraph "[A\n > .B]"
+        Link "[A\n > .B]"
+          Reference "A\n > .B"
+    marks: > [ > . ]
+
+"/// [a b] [a.] [1a] [`a`] [*a*] [class] [A#class] [var] [var()]"
+    Paragraph "[a b] [a.] [1a] [`a`] [*a*] [class] [A#class] [var] [var()]"
+      CodeSpan "`a`"
+      Emphasis "*a*"
+      Link "[var()]"
+        Reference "var()"
+    marks: ` ` * * [ ( ) ]
+
+"/// [A##b-c] [##b] [t][A##b c] [A##b(c)d]"
+    Paragraph "[A##b-c] [##b] [t][A##b c] [A##b(c)d]"
+      Link "[A##b-c]"
+        Reference "A##b-c"
+      Link "[##b]"
+        Reference "##b"
+      Link "[t][A##b c]"
+        Reference "A##b c"
+    marks: [ ## ] [ ## ] [ ][ ## ]
+
+"/// [A [B] c] [A [B][C] d][E]"
+    Paragraph "[A [B] c] [A [B][C] d][E]"
+      Link "[B]"
+        Reference "B"
+      Link "[B][C]"
+        Reference "C"
+      Link "[E]"
+        Reference "E"
+    marks: [ ] [ ][ ] [ ]
+
+"/// [A][B][C]"
+    Paragraph "[A][B][C]"
+      Link "[A][B]"
+        Reference "B"
+      Link "[C]"
+        Reference "C"
+    marks: [ ][ ] [ ]
+
+"/// [A{@code b}] [a {@code b}][C]"
+    Paragraph "[A{@code b}] [a {@code b}][C]"
+      InlineTag "{@code b}"
+      Link "[a {@code b}][C]"
+        InlineTag "{@code b}"
+        Reference "C"
+    marks: {@ } [ {@ } ][ ]
+
+"/// ![A] ![b][A]"
+    Paragraph "![A] ![b][A]"
+      Image "![A]"
+        Reference "A"
+      Image "![b][A]"
+        Reference "A"
+    marks: ![ ] ![ ][ ]
+
+"/// [A](b) [A][b.] [A]: c"
+    Paragraph "[A](b) [A][b.] [A]: c"
+      Link "[A](b)"
+      Link "[A]"
+        Reference "A"
+    marks: [ ]( ) [ ]
+
+"/// [A]\n\n [a]: b"
+    Paragraph "[A]"
+      Link "[A]"
+    LinkDefinition "[a]: b"
+    marks: [ ] [ ]:
+
+"/// \\[A] [A\\] \\[A\\] b"
+    Paragraph "\\[A] [A\\] \\[A\\] b"
+      BackslashEscape "\\["
+      BackslashEscape "\\]"
+      BackslashEscape "\\["
+      BackslashEscape "\\]"
+    marks: \ \ \ \
+
+"/// {@code [A]} {@link B [C]} `[D]`"
+    Paragraph "{@code [A]} {@link B [C]} `[D]`"
+      InlineTag "{@code [A]}"
+      InlineTag "{@link B [C]}"
+        Reference "B"
+          Paragraph "[C]"
+            Link "[C]"
+              Reference "C"
+      CodeSpan "`[D]`"
+    marks: {@ } {@ [ ] } ` `
+
+"/// [A#b(@C int)]"
+    Paragraph "[A#b(@C int)]"
+    marks: 
+
+"/// [a/ #b] [a/ ##b] [a/ B] [a/#b]"
+    Paragraph "[a/ #b] [a/ ##b] [a/ B] [a/#b]"
+      Link "[a/ B]"
+        Reference "a/ B"
+      Link "[a/#b]"
+        Reference "a/#b"
+    marks: [ / ] [ / # ]
+
+"/// [a [B] c](d) [a [B] c][1d] [[B]](d) [a [B] [b](c) d](e)\n\n [1d]: e"
+    Paragraph "[a [B] c](d) [a [B] c][1d] [[B]](d) [a [B] [b](c) d](e)"
+      Link "[a [B] c](d)"
+        Link "[B]"
+          Reference "B"
+      Link "[a [B] c][1d]"
+        Link "[B]"
+          Reference "B"
+      Link "[[B]](d)"
+        Link "[B]"
+          Reference "B"
+      Link "[B]"
+        Reference "B"
+      Link "[b](c)"
+    LinkDefinition "[1d]: e"
+    marks: [ [ ] ]( ) [ [ ] ][ ] [ [ ] ]( ) [ ] [ ]( ) [ ]:
+
+## commonmark-tables
+
+"/// a|b\n -|-"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    marks: | -|-
+
+"/// |a|b|\n |-|-|"
+    Table "|a|b|\n |-|-|"
+      TableRow "|a|b|"
+        TableCell "a"
+        TableCell "b"
+    marks: | | | |-|-|
+
+"/// | a | b\n |---|:-:|\n | c | d |\n | e"
+    Table "| a | b\n |---|:-:|\n | c | d |\n | e"
+      TableRow "| a | b"
+        TableCell "a"
+        TableCell "b"
+      TableRow "| c | d |"
+        TableCell "c"
+        TableCell "d"
+      TableRow "| e"
+        TableCell "e"
+    marks: | | |---|:-:| | | | |
+
+"/// a|b\n -|-\n c|d|e"
+    Table "a|b\n -|-\n c|d|e"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+      TableRow "c|d|e"
+        TableCell "c"
+        TableCell "d"
+    marks: | -|- | |
+
+"/// a|b\n -|-\n c"
+    Table "a|b\n -|-\n c"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+      TableRow "c"
+        TableCell "c"
+    marks: | -|-
+
+"/// a|b\n -|-\n\n c|d"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    Paragraph "c|d"
+    marks: | -|-
+
+"/// a\n -|-"
+    Paragraph "a\n -|-"
+    marks: 
+
+"/// a\n |-|"
+    Paragraph "a\n |-|"
+    marks: 
+
+"/// |a\n -"
+    Heading "|a\n -"
+    marks: -
+
+"/// |a|\n |-|-|"
+    Table "|a|\n |-|-|"
+      TableRow "|a|"
+        TableCell "a"
+    marks: | | |-|-|
+
+"/// |a|b|\n |-|"
+    Paragraph "|a|b|\n |-|"
+    marks: 
+
+"/// |a|\n |-"
+    Table "|a|\n |-"
+      TableRow "|a|"
+        TableCell "a"
+    marks: | | |-
+
+"/// |a|\n |- -|"
+    Paragraph "|a|\n |- -|"
+    marks: 
+
+"/// |a|\n |--:--|"
+    Paragraph "|a|\n |--:--|"
+    marks: 
+
+"/// |a|\n |:|"
+    Paragraph "|a|\n |:|"
+    marks: 
+
+"/// |a|\n ||"
+    Paragraph "|a|\n ||"
+    marks: 
+
+"/// a|b\n :-|-:"
+    Table "a|b\n :-|-:"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    marks: | :-|-:
+
+"/// a|b\n -|-c"
+    Paragraph "a|b\n -|-c"
+    marks: 
+
+"/// a\\|b|c\n -|-"
+    Table "a\\|b|c\n -|-"
+      TableRow "a\\|b|c"
+        TableCell "a\\|b"
+          BackslashEscape "\\|"
+        TableCell "c"
+    marks: \ | -|-
+
+"/// `a|b`\n -|-"
+    Table "`a|b`\n -|-"
+      TableRow "`a|b`"
+        TableCell "`a"
+        TableCell "b`"
+    marks: | -|-
+
+"/// |`a\\|b`|\n |-|"
+    Table "|`a\\|b`|\n |-|"
+      TableRow "|`a\\|b`|"
+        TableCell "`a\\|b`"
+          CodeSpan "`a\\|b`"
+    marks: | ` ` | |-|
+
+"/// a|b\n -|-\n |"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    Paragraph "|"
+    marks: | -|-
+
+"/// a|b\n -|-\n ||"
+    Table "a|b\n -|-\n ||"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+      TableRow "||"
+    marks: | -|- ||
+
+"/// a|b\n -|-\n - c"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    List "- c"
+      ListItem "- c"
+        Paragraph "c"
+    marks: | -|- -
+
+"/// a|b\n -|-\n - c|d"
+    Table "a|b\n -|-\n - c|d"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+      TableRow "- c|d"
+        TableCell "- c"
+        TableCell "d"
+    marks: | -|- |
+
+"/// a|b\n -|-\n # c"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    Heading "# c"
+    marks: | -|- #
+
+"/// a|b\n -|-\n # c|d"
+    Table "a|b\n -|-\n # c|d"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+      TableRow "# c|d"
+        TableCell "# c"
+        TableCell "d"
+    marks: | -|- |
+
+"/// a|b\n -|-\n     c"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    CodeBlock "c"
+    marks: | -|-
+
+"/// a|b\n -|-\n     c|d"
+    Table "a|b\n -|-\n     c|d"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+      TableRow "c|d"
+        TableCell "c"
+        TableCell "d"
+    marks: | -|- |
+
+"/// a|b\n -|-\n <div>"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    HtmlBlock "<div>"
+    marks: | -|-
+
+"/// a|b\n -|-\n <x>"
+    Table "a|b\n -|-\n <x>"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+      TableRow "<x>"
+        TableCell "<x>"
+          HtmlInline "<x>"
+    marks: | -|-
+
+"/// a|b\n -|-\n ```"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    CodeBlock "```"
+    marks: | -|- ```
+
+"/// a|b\n -|-\n 2. c"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    List "2. c"
+      ListItem "2. c"
+        Paragraph "c"
+    marks: | -|- 2.
+
+"/// a|b\n -|-\n ***"
+    Table "a|b\n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    ThematicBreak "***"
+    marks: | -|- ***
+
+"/// a|b\n     -|-"
+    Table "a|b\n     -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    marks: | -|-
+
+"/// a|b  \n -|-"
+    Table "a|b  \n -|-"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+    marks: | -|-
+
+"/// a|b| \n -|-"
+    Paragraph "a|b| \n -|-"
+    marks: 
+
+"/// |\n |-|"
+    Table "|\n |-|"
+      TableRow "|"
+    marks: | |-|
+
+"/// ||\n |-|"
+    Table "||\n |-|"
+      TableRow "||"
+    marks: || |-|
+
+"/// c\n a|b\n -|-"
+    Paragraph "c\n a|b\n -|-"
+    marks: 
+
+"/// > a|b\n > -|-\n > c|d"
+    BlockQuote "> a|b\n > -|-\n > c|d"
+      Table "a|b\n > -|-\n > c|d"
+        TableRow "a|b"
+          TableCell "a"
+          TableCell "b"
+        TableRow "c|d"
+          TableCell "c"
+          TableCell "d"
+    marks: > | > -|- > |
+
+"/// > a|b\n > -|-\n c"
+    BlockQuote "> a|b\n > -|-\n c"
+      Table "a|b\n > -|-\n c"
+        TableRow "a|b"
+          TableCell "a"
+          TableCell "b"
+        TableRow "c"
+          TableCell "c"
+    marks: > | > -|-
+
+"/// > a|b\n -|-"
+    BlockQuote "> a|b\n -|-"
+      Paragraph "a|b\n -|-"
+    marks: >
+
+"/// > a|b\n > -|-\n - c|d"
+    BlockQuote "> a|b\n > -|-"
+      Table "a|b\n > -|-"
+        TableRow "a|b"
+          TableCell "a"
+          TableCell "b"
+    List "- c|d"
+      ListItem "- c|d"
+        Paragraph "c|d"
+    marks: > | > -|- -
+
+"/// - a|b\n   -|-\n   *c*|[d](e)"
+    List "- a|b\n   -|-\n   *c*|[d](e)"
+      ListItem "- a|b\n   -|-\n   *c*|[d](e)"
+        Table "a|b\n   -|-\n   *c*|[d](e)"
+          TableRow "a|b"
+            TableCell "a"
+            TableCell "b"
+          TableRow "*c*|[d](e)"
+            TableCell "*c*"
+              Emphasis "*c*"
+            TableCell "[d](e)"
+              Link "[d](e)"
+    marks: - | -|- * * | [ ]( )
+
+"/// *a|b*\n -|-"
+    Table "*a|b*\n -|-"
+      TableRow "*a|b*"
+        TableCell "*a"
+        TableCell "b*"
+    marks: | -|-
+
+"/// |{@code a|b}|\n |-|"
+    Table "|{@code a|b}|\n |-|"
+      TableRow "|{@code a|b}|"
+        TableCell "{@code a|b}"
+          InlineTag "{@code a|b}"
+    marks: | {@ } | |-|
+
+"/// # a|b\n -|-"
+    Heading "# a|b"
+    Paragraph "-|-"
+    marks: #
+
+"/// |a| \n |-|"
+    Table "|a| \n |-|"
+      TableRow "|a|"
+        TableCell "a"
+    marks: | | |-|
+
+"/// |a|b|  \n |-|-|"
+    Table "|a|b|  \n |-|-|"
+      TableRow "|a|b|"
+        TableCell "a"
+        TableCell "b"
+    marks: | | | |-|-|
+
+"/// a|\n -|-\n c|d"
+    Table "a|\n -|-\n c|d"
+      TableRow "a|"
+        TableCell "a"
+      TableRow "c|d"
+        TableCell "c"
+    marks: | -|- |
+
+"/// a|b\n -|-|-\n c|d|e"
+    Table "a|b\n -|-|-\n c|d|e"
+      TableRow "a|b"
+        TableCell "a"
+        TableCell "b"
+      TableRow "c|d|e"
+        TableCell "c"
+        TableCell "d"
+    marks: | -|-|- | |
+
+"/// |\n -|-\n c"
+    Table "|\n -|-\n c"
+      TableRow "|"
+      TableRow "c"
+    marks: | -|-
+

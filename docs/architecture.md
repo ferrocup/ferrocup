@@ -97,26 +97,26 @@ Three boundaries in this table carry most of the design:
 - **Identifier characters come from Unicode's data files.** The table for a Java version is made
   from the Unicode version that the JDK of that version ships with. Section 3.1 of that version's
   Java Language Specification gives it: it names the version, or points to the documentation of the
-  class `Character`, which does. A tool written in Rust, in `tools/`, makes the tables from the data
-  files. The data files and the tables are both committed, with Unicode's license text beside them.
-  The tool downloads a data file only when an option asks it to, so a new file never arrives by
-  accident.
+  class `Character`, which does. What Markdown takes for punctuation comes from the newest of those
+  versions. A tool written in Rust, in `tools/`, makes the tables from the data files. The data
+  files and the tables are both committed, with Unicode's license text beside them. The tool
+  downloads a data file only when an option asks it to, so a new file never arrives by accident.
 - **Tooling lives in `tools/`.** What is not part of what ships lives there, and is not part of the
-  main workspace: the generator, the tool that makes the identifier tables, the tool that signs a
-  release, the tool that checks and packs a release, the tool that fetches the corpus, the tool that
-  records what Git ignores, the tool that lists the license notices, the tool that fetches the
-  reference formatter, the benchmarks, the fuzz targets, and the small Java programs that run a JDK
-  for a check. Two things there are not tools: the fixed set of Java files that the release runs
+  main workspace: the generator, the tool that makes the tables from Unicode's data, the tool that
+  signs a release, the tool that checks and packs a release, the tool that fetches the corpus, the
+  tool that records what Git ignores, the tool that lists the license notices, the tool that fetches
+  the reference formatter, the benchmarks, the fuzz targets, and the small Java programs that run a
+  JDK for a check. Two things there are not tools: the fixed set of Java files that the release runs
   format, and the one POSIX `sh` script that drives a release run. `tools/` has two workspaces:
   `tools/stable`, for everything that builds on stable Rust, which holds the generator, the seven
   tools and the benchmarks, and `tools/nightly`, for everything that needs nightly Rust, which holds
   the fuzz targets. Each of these is in a folder named for what it does, such as
   `tools/stable/bench`, and its package is named `ferrocup_tool_` and that name, with an underscore
   for a hyphen, so that no tool is taken for a crate that ships. The folders of `tools/stable` are
-  `grammar` for the generator, `unicode` for the identifier tables, `sign`, `release`, `corpus`,
-  `git-ignore`, `notices`, `reference` for the reference formatter, and `bench`. Each workspace is
-  made in the change that adds its first member. The one command that runs every default check runs
-  them on both, as well as on the main workspace.
+  `grammar` for the generator, `unicode` for the tables from Unicode's data, `sign`, `release`,
+  `corpus`, `git-ignore`, `notices`, `reference` for the reference formatter, and `bench`. Each
+  workspace is made in the change that adds its first member. The one command that runs every
+  default check runs them on both, as well as on the main workspace.
 - **The VS Code extension is not a crate.** It is a TypeScript package outside the Cargo workspaces.
   It starts `ferr lsp` and talks to it. It holds no logic about Java, and none about formatting
   beyond setting a document's line ending to the one the server's edits carry.

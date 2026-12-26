@@ -8,10 +8,13 @@
 
 mod shared;
 
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 use expect_test::expect;
-use ferrocup_java_doc::{DocComment, DocError, DocProblemKind, NESTING_LIMIT, parse_markdown};
+use ferrocup_java_doc::{
+    DocComment, DocError, DocProblemKind, NESTING_LIMIT, NodeKind, parse_markdown,
+};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextRange};
 use proptest::prelude::*;
@@ -94,6 +97,23 @@ const PARTS: &[&str] = &[
     "[a](b)",
     "[A]",
     "| a |",
+    "\na|b\n-|-\n",
+    "|",
+    "**",
+    "__",
+    "![",
+    "[",
+    "]",
+    "](",
+    "[a]: b",
+    "[a][A#b(int%[%])]",
+    "<http://a>",
+    "<a b=\"",
+    "-->",
+    "'",
+    "  \n",
+    "\n    ",
+    ":",
     "&amp;",
     "<b>",
     "<!--",
@@ -236,6 +256,184 @@ fn a_tag_deeper_than_the_limit_is_erroneous() {
 }
 
 #[test]
+fn markdown_deeper_than_the_limit_is_erroneous() {
+    on_a_small_stack(|| {
+        for (open, middle, close) in [
+            (">", "x", ""),
+            ("- ", "x", ""),
+            ("1. > ", "x", ""),
+            ("*a _a ", "x", " a_ a*"),
+            ("![", "x", "](y)"),
+        ] {
+            let levels_of_one = open.matches(['>', '-', '.', '*', '_', '[']).count();
+            for levels in [NESTING_LIMIT, NESTING_LIMIT + levels_of_one, 5_000] {
+                let times = levels / levels_of_one;
+                let content = open.repeat(times) + middle + &close.repeat(times);
+                let comment = parsed(&content);
+                let problems = comment.problems().iter();
+                let too_deep = problems.filter(|it| it.kind == DocProblemKind::NestingTooDeep);
+                let is_too_deep = levels > NESTING_LIMIT;
+                assert_eq!(too_deep.count() > 0, is_too_deep, "{times} times {open}");
+            }
+        }
+    });
+}
+
+/// The nodes of Markdown in a comment, each with its text.
+fn markdown(content: &str) -> String {
+    let comment = parsed(content);
+    let mut written = String::new();
+    for node in comment.nodes() {
+        if matches!(node.kind(), NodeKind::Comment | NodeKind::Description) {
+            continue;
+        }
+        let depth = std::iter::successors(node.parent(), |node| node.parent()).count();
+        let text = &comment.source().as_str()[node.range().to_usize()];
+        let text = text.replace("\n  ///", "\n");
+        let indentation = "  ".repeat(depth.saturating_sub(2));
+        writeln!(written, "{indentation}{:?} {text:?}", node.kind()).unwrap();
+    }
+    written
+}
+
+#[test]
+fn the_nodes_of_each_kind_of_block() {
+    expect![[r##"
+          Heading "# A *b* #"
+            Emphasis "*b*"
+          Heading "c\nd\n==="
+          BlockQuote "> e\nf"
+            Paragraph "e\nf"
+          List "1. g\n\n       h\n2. ~~~i\n   j\n   ~~~"
+            ListItem "1. g\n\n       h"
+              Paragraph "g"
+              CodeBlock "h"
+            ListItem "2. ~~~i\n   j\n   ~~~"
+              CodeBlock "~~~i\n   j\n   ~~~"
+          List "- k"
+            ListItem "- k"
+              Paragraph "k"
+          ThematicBreak "***"
+          HtmlBlock "<div>\n*l*"
+          Table "| m | n |\n|--:|---|\n| o\\|p"
+            TableRow "| m | n |"
+              TableCell "m"
+              TableCell "n"
+            TableRow "| o\\|p"
+              TableCell "o\\|p"
+                BackslashEscape "\\|"
+          LinkDefinition "[q]: r\n  's'"
+    "##]].assert_eq(&markdown(
+        "# A *b* #\n\nc\nd\n===\n\n> e\nf\n\n1. g\n\n       h\n2. ~~~i\n   j\n   ~~~\n- k\n***\n<div>\n*l*\n\n| m | n |\n|--:|---|\n| o%|p\n\n[q]: r\n  's'"
+            .replace('%', "\\")
+            .as_str(),
+    ));
+}
+
+#[test]
+fn the_nodes_of_each_kind_of_inline() {
+    expect![[r#"
+          Paragraph "`a` *b **c*** [d](e 'f') [g][h] [h][] ![i](<j>) <http://k> <l m='n'>&amp;\\*  \no\\\np"
+            CodeSpan "`a`"
+            Emphasis "*b **c***"
+              Strong "**c**"
+            Link "[d](e 'f')"
+            Link "[g][h]"
+            Link "[h][]"
+            Image "![i](<j>)"
+            Autolink "<http://k>"
+            HtmlInline "<l m='n'>"
+            Entity "&amp;"
+            BackslashEscape "\\*"
+            HardBreak "  \n"
+            HardBreak "\\\n"
+          LinkDefinition "[h]: q"
+    "#]].assert_eq(&markdown(
+        "`a` *b **c*** [d](e 'f') [g][h] [h][] ![i](<j>) <http://k> <l m='n'>&amp;%*  \no%\np\n\n[h]: q"
+            .replace('%', "\\")
+            .as_str(),
+    ));
+}
+
+#[test]
+fn a_label_that_names_a_program_element_is_a_reference() {
+    expect![[r#"
+          Paragraph "[A] [b][C#d(int\\[\\], E)] [f #g]"
+            Link "[A]"
+              Reference "A"
+            Link "[b][C#d(int\\[\\], E)]"
+              Reference "C#d(int\\[\\], E)"
+            Link "[f #g]"
+              Reference "f #g"
+          BlockQuote "> [h(I,\n> J)] [k.] [a b] `[A]` [L] [m {@code n}][A]"
+            Paragraph "[h(I,\n> J)] [k.] [a b] `[A]` [L] [m {@code n}][A]"
+              Link "[h(I,\n> J)]"
+                Reference "h(I,\n> J)"
+              CodeSpan "`[A]`"
+              Link "[L]"
+              Link "[m {@code n}][A]"
+                InlineTag "{@code n}"
+                Reference "A"
+          LinkDefinition "[L]: o"
+    "#]].assert_eq(&markdown(
+        "[A] [b][C#d(int%[%], E)] [f #g]\n\n> [h(I,\n> J)] [k.] [a b] `[A]` [L] [m {@code n}][A]\n\n[L]: o"
+            .replace('%', "\\")
+            .as_str(),
+    ));
+}
+
+#[test]
+fn a_tag_is_one_symbol_to_markdown() {
+    // The same marks are emphasis around a tag, and none between a tag and a letter.
+    expect![[r#"
+        Paragraph "*{@code a*}* b*{@code c}*d [{@code ]}](e) {@link F *g*}"
+          Emphasis "*{@code a*}*"
+            InlineTag "{@code a*}"
+          InlineTag "{@code c}"
+          Link "[{@code ]}](e)"
+            InlineTag "{@code ]}"
+          InlineTag "{@link F *g*}"
+            Reference "F"
+              Paragraph "*g*"
+                Emphasis "*g*"
+        BlockTag "@return *h\n"
+          Paragraph "*h"
+        BlockTag "@since i*"
+          Paragraph "i*"
+    "#]]
+    .assert_eq(&markdown(
+        "*{@code a*}* b*{@code c}*d [{@code ]}](e) {@link F *g*}\n@return *h\n@since i*",
+    ));
+}
+
+/// The JDK's parser reads these otherwise, so no hand-written comment for the comparison has them.
+#[test]
+fn a_line_after_a_definition_that_only_starts_like_a_title() {
+    expect![[r#"
+        LinkDefinition "[a]: b"
+        Paragraph "\"x\n-|-"
+    "#]]
+    .assert_eq(&markdown("[a]: b\n\"x\n-|-"));
+    expect![[r#"
+        LinkDefinition "[a]: b"
+        Table "\"x|y\n-|-"
+          TableRow "\"x|y"
+            TableCell "\"x"
+            TableCell "y"
+    "#]]
+    .assert_eq(&markdown("[a]: b\n\"x|y\n-|-"));
+}
+
+#[test]
+fn a_link_that_is_too_deep_has_no_reference() {
+    let comment = parsed(&("> ".repeat(NESTING_LIMIT + 1) + "[A] {@code b}"));
+    let count = |kind| comment.nodes().filter(|node| node.kind() == kind).count();
+    assert_eq!(count(NodeKind::Erroneous), 1);
+    assert_eq!(count(NodeKind::Reference), 0);
+    assert_eq!(count(NodeKind::InlineTag), 1);
+}
+
+#[test]
 fn an_older_version_reads_a_comment_as_java_24_does() {
     let (text, lines) = framed("a\n\n    {@code b}\n@param c d {@snippet e}", "\n");
     let trees = JavaVersion::all().map(|version| {
@@ -257,11 +455,15 @@ fn the_tree_of_a_comment_with_each_part_of_the_form() {
           Margin@16..18 "  "
           Description@18..86
             Whitespace@18..19 " "
-            Text@19..20 "A"
-            Whitespace@20..21 " "
-            Text@21..28 "`{@code"
-            Whitespace@28..29 " "
-            Text@29..32 "a}`"
+            Paragraph@19..32
+              Text@19..20 "A"
+              Whitespace@20..21 " "
+              CodeSpan@21..32
+                Mark@21..22 "`"
+                Text@22..28 "{@code"
+                Whitespace@28..29 " "
+                Text@29..31 "a}"
+                Mark@31..32 "`"
             LineBreak@32..33 "\n"
             Margin@33..35 "  "
             LineMarker@35..38 "///"
@@ -269,25 +471,29 @@ fn the_tree_of_a_comment_with_each_part_of_the_form() {
             Margin@39..41 "  "
             LineMarker@41..44 "///"
             Margin@44..46 "  "
-            Text@46..47 "-"
-            Whitespace@47..48 " "
-            InlineTag@48..57
-              Mark@48..50 "{@"
-              Name@50..54 "code"
-              Whitespace@54..55 " "
-              Text@55..56 "b"
-              Mark@56..57 "}"
-            LineBreak@57..58 "\n"
-            Margin@58..60 "  "
-            LineMarker@60..63 "///"
-            LineBreak@63..64 "\n"
-            Margin@64..66 "  "
-            LineMarker@66..69 "///"
-            Margin@69..71 "  "
-            Whitespace@71..77 "      "
-            Text@77..83 "{@code"
-            Whitespace@83..84 " "
-            Text@84..86 "c}"
+            List@46..86
+              ListItem@46..86
+                Mark@46..47 "-"
+                Whitespace@47..48 " "
+                Paragraph@48..57
+                  InlineTag@48..57
+                    Mark@48..50 "{@"
+                    Name@50..54 "code"
+                    Whitespace@54..55 " "
+                    Text@55..56 "b"
+                    Mark@56..57 "}"
+                LineBreak@57..58 "\n"
+                Margin@58..60 "  "
+                LineMarker@60..63 "///"
+                LineBreak@63..64 "\n"
+                Margin@64..66 "  "
+                LineMarker@66..69 "///"
+                Margin@69..71 "  "
+                Whitespace@71..77 "      "
+                CodeBlock@77..86
+                  Text@77..83 "{@code"
+                  Whitespace@83..84 " "
+                  Text@84..86 "c}"
           LineBreak@86..87 "\n"
           Margin@87..89 "  "
           LineMarker@89..92 "///"
@@ -301,13 +507,15 @@ fn the_tree_of_a_comment_with_each_part_of_the_form() {
             Name@103..104 "d"
             Whitespace@104..105 " "
             Description@105..119
-              Text@105..106 "e"
+              Paragraph@105..106
+                Text@105..106 "e"
               LineBreak@106..107 "\n"
               Margin@107..109 "  "
               LineMarker@109..112 "///"
               Margin@112..114 "  "
               Whitespace@114..116 "  "
-              Text@116..119 "```"
+              CodeBlock@116..119
+                Mark@116..119 "```"
             LineBreak@119..120 "\n"
             Margin@120..122 "  "
             LineMarker@122..125 "///"
@@ -320,12 +528,13 @@ fn the_tree_of_a_comment_with_each_part_of_the_form() {
             LineMarker@132..135 "///"
             Margin@135..137 "  "
             Description@137..150
-              Text@137..140 "```"
-              LineBreak@140..141 "\n"
-              Margin@141..143 "  "
-              LineMarker@143..146 "///"
-              Margin@146..148 "  "
-              Text@148..150 "@@"
+              CodeBlock@137..150
+                Mark@137..140 "```"
+                LineBreak@140..141 "\n"
+                Margin@141..143 "  "
+                LineMarker@143..146 "///"
+                Margin@146..148 "  "
+                Text@148..150 "@@"
 
     "#]]
     .assert_debug_eq(&comment);

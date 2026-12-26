@@ -66,12 +66,47 @@ pub(crate) fn is_unicode_version(text: &str) -> bool {
 }
 
 /// The class of every code point, from the text of a `UnicodeData.txt`.
+pub(crate) fn classes(text: &str) -> Result<Vec<Class>, String> {
+    let mut classes = vec![Class::None; CODE_POINTS];
+    for (first, last, category) in categories(text)? {
+        if let Some(class) = of_category(category)
+            && let Some(range) = classes.get_mut(first as usize..=last as usize)
+        {
+            range.fill(class);
+        }
+    }
+    for (code_point, class) in (0..).zip(&mut classes) {
+        if is_ignorable_control(code_point) {
+            *class = Class::Ignorable;
+        }
+    }
+    Ok(classes)
+}
+
+/// The code points whose category is one of punctuation or of symbols, from the text of a
+/// `UnicodeData.txt`: the first and the last of each range, in order.
+pub(crate) fn punctuation(text: &str) -> Result<Vec<(u32, u32)>, String> {
+    let mut ranges: Vec<(u32, u32)> = Vec::new();
+    for (first, last, category) in categories(text)? {
+        if !category.starts_with(['P', 'S']) {
+            continue;
+        }
+        match ranges.last_mut() {
+            Some((_, end)) if *end + 1 == first => *end = last,
+            _ => ranges.push((first, last)),
+        }
+    }
+    Ok(ranges)
+}
+
+/// The first and the last code point of each range, and their category, from the text of a
+/// `UnicodeData.txt`.
 ///
 /// Its format is in section 5.7.1 of Unicode Standard Annex 44. Each line is one code point, or one
 /// end of a range of them, and the third field is its general category. A code point with no line is
 /// not assigned.
-pub(crate) fn classes(text: &str) -> Result<Vec<Class>, String> {
-    let mut classes = vec![Class::None; CODE_POINTS];
+fn categories(text: &str) -> Result<Vec<(u32, u32, &str)>, String> {
+    let mut categories = Vec::new();
     let mut next = 0;
     let mut range: Option<(u32, &str)> = None;
     for (index, line) in text.lines().enumerate() {
@@ -102,11 +137,10 @@ pub(crate) fn classes(text: &str) -> Result<Vec<Class>, String> {
             Some((first, of_first)) if name.ends_with(", Last>") && of_first == category => first,
             Some(_) => return Err(wrong("the range on the line before does not end here")),
         };
-        let class = of_category(category).ok_or_else(|| wrong("the category is not known"))?;
-        classes
-            .get_mut(first as usize..=code_point as usize)
-            .ok_or_else(|| wrong("the range is not one of code points"))?
-            .fill(class);
+        if of_category(category).is_none() {
+            return Err(wrong("the category is not known"));
+        }
+        categories.push((first, code_point, category));
     }
     if range.is_some() {
         return Err("the last range does not end".to_owned());
@@ -114,12 +148,7 @@ pub(crate) fn classes(text: &str) -> Result<Vec<Class>, String> {
     if next == 0 {
         return Err("it is empty".to_owned());
     }
-    for (code_point, class) in (0..).zip(&mut classes) {
-        if is_ignorable_control(code_point) {
-            *class = Class::Ignorable;
-        }
-    }
-    Ok(classes)
+    Ok(categories)
 }
 
 /// The class that a general category gives, or `None` when Unicode has no such category.
@@ -234,6 +263,22 @@ DB7F;<Non Private Use High Surrogate, Last>;Cs;0;L;;;;;N;;;;;
         ] {
             assert_eq!(classes[code_point], class, "U+{code_point:04X}");
         }
+    }
+
+    #[test]
+    fn punctuation_and_symbols_side_by_side_are_one_range() {
+        let text = "\
+0020;SPACE;Zs;0;WS;;;;;N;;;;;
+0021;EXCLAMATION MARK;Po;0;ON;;;;;N;;;;;
+0024;DOLLAR SIGN;Sc;0;ET;;;;;N;;;;;
+0025;PERCENT SIGN;Po;0;ET;;;;;N;;;;;
+0030;DIGIT ZERO;Nd;0;EN;;0;0;0;N;;;;;
+005F;LOW LINE;Pc;0;ON;;;;;N;SPACING UNDERSCORE;;;;
+D800;<Non Private Use High Surrogate, First>;Cs;0;L;;;;;N;;;;;
+DB7F;<Non Private Use High Surrogate, Last>;Cs;0;L;;;;;N;;;;;
+";
+        let expected = vec![(0x21, 0x21), (0x24, 0x25), (0x5F, 0x5F)];
+        assert_eq!(punctuation(text).unwrap(), expected);
     }
 
     #[test]

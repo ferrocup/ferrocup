@@ -1,9 +1,10 @@
-//! Writes the table of the characters of a Java name from Unicode's data files.
+//! Writes the table of the characters of a Java name, and that of the characters that are punctuation to
+//! Markdown, from Unicode's data files.
 //!
 //! Beside it are `versions.txt`, which names the Unicode version of each Java version, and `data/`,
 //! with the `UnicodeData.txt` of each of those and the license they are under.
 //!
-//! - With no option it writes the table, and a copy of the license beside the table.
+//! - With no option it writes the tables, and a copy of the license beside each.
 //! - With `--check` it writes nothing, and fails when a committed file differs from what it would
 //!   write.
 //! - With `--download <Unicode version>` it fetches the data file of that version into `data/` with
@@ -27,6 +28,8 @@ const VERSIONS: &str = "tools/stable/unicode/versions.txt";
 const DATA: &str = "tools/stable/unicode/data";
 const TABLE: &str = "crates/ferrocup_java_lexer/src/generated/identifier_tables.rs";
 const LICENSE: &str = "crates/ferrocup_java_lexer/src/generated/unicode_license.txt";
+const PUNCTUATION: &str = "crates/ferrocup_java_doc/src/generated/punctuation.rs";
+const PUNCTUATION_LICENSE: &str = "crates/ferrocup_java_doc/src/generated/unicode_license.txt";
 
 /// What the tool is asked to do.
 enum Task {
@@ -101,7 +104,7 @@ fn check(root: &Path) -> Result<(), String> {
 }
 
 /// The generated files: the path of each from the root of the repository, and its text.
-fn generate(root: &Path) -> Result<[(&'static str, String); 2], String> {
+fn generate(root: &Path) -> Result<[(&'static str, String); 4], String> {
     let versions = read(root, VERSIONS)?;
     let versions = data::versions(&versions).map_err(|error| format!("{VERSIONS}: {error}"))?;
     let mut classes = BTreeMap::new();
@@ -119,9 +122,17 @@ fn generate(root: &Path) -> Result<[(&'static str, String); 2], String> {
         .map(Vec::as_slice)
         .collect();
     let first = versions.first().map_or(0, |version| version.java);
+    // Markdown is read in the same way at every version.
+    let newest = versions.last().map_or("", |version| version.unicode);
+    let path = data_file(newest);
+    let punctuation =
+        data::punctuation(&read(root, &path)?).map_err(|error| format!("{path}: {error}"))?;
+    let license = read(root, &format!("{DATA}/license.txt"))?;
     Ok([
         (TABLE, table::table(first, &columns)?),
-        (LICENSE, read(root, &format!("{DATA}/license.txt"))?),
+        (LICENSE, license.clone()),
+        (PUNCTUATION, table::punctuation(newest, &punctuation)),
+        (PUNCTUATION_LICENSE, license),
     ])
 }
 

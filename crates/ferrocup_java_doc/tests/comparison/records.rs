@@ -79,12 +79,30 @@ impl Writer {
 
     /// The nodes in a node, and each run of text between them.
     fn children(&mut self, node: DocNode<'_>, depth: usize) {
-        let mut text: Option<(usize, usize)> = None;
+        let mut text = None;
+        self.runs(node, depth, &mut text);
+        if let Some((start, end)) = text {
+            self.add(depth, start, end, self.text);
+        }
+    }
+
+    /// The nodes in a node, and each run of text before one of them. `text` is the run so far.
+    fn runs(&mut self, node: DocNode<'_>, depth: usize, text: &mut Option<(usize, usize)>) {
         for element in node.children_with_pieces() {
             match element {
                 DocElement::Piece(piece) => {
                     let (start, end) = offsets(piece.range());
-                    text = Some((text.map_or(start, |(start, _)| start), end));
+                    *text = Some((text.map_or(start, |(start, _)| start), end));
+                }
+                // What is Markdown is text to the JDK.
+                DocElement::Node(node)
+                    if self.text == "MARKDOWN"
+                        && !matches!(
+                            node.kind(),
+                            NodeKind::InlineTag | NodeKind::Escape | NodeKind::Erroneous
+                        ) =>
+                {
+                    self.runs(node, depth, text);
                 }
                 DocElement::Node(node) => {
                     if let Some((start, end)) = text.take() {
@@ -93,9 +111,6 @@ impl Writer {
                     self.child(node, depth);
                 }
             }
-        }
-        if let Some((start, end)) = text {
-            self.add(depth, start, end, self.text);
         }
     }
 
@@ -125,7 +140,7 @@ impl Writer {
             }
             NodeKind::Description => self.children(node, depth),
             NodeKind::Snippet => self.snippet(node, depth),
-            NodeKind::Comment | NodeKind::BlockTag => panic!("{:?} in a node", node.kind()),
+            kind => panic!("{kind:?} in a node"),
         }
     }
 

@@ -327,6 +327,44 @@ The JDK gave the same tree for a Markdown comment at `--release` 8, 21 and 27.
   that a tag takes, the white space is not content.
 - **The escapes** `@@`, `@*`, `@/` and `{@@` are read as in a traditional comment.
 
+**Layer 2 follows version 0.31.2 of the CommonMark specification.** These are the places where it
+leaves a choice, where Markdown meets a tag, or where the JDK adds something. Each was seen on JDK
+27, and is proposed; not yet approved by the maintainer:
+
+- **A tag is one character to it,** U+FFFC. That is a symbol, so `*{@code x}*` is emphasis and
+  `a*{@code x}*b` is not (section 6.2). The label of an inline tag is a document of its own, and so
+  is the description of each block tag: a definition counts for the description that it is in.
+- **A link needs a label that is defined, or that is a reference to a program element** and has no
+  definition. `[text][A#b(int\[\])]` and `[A]` are links, and the `Reference` is a node in the link.
+  White space may be between any two parts of such a reference, which it may not in `{@link}`, but
+  not before a `#` at the start, nor after a `)` or a `/` at the end, nor between a `/` and a `#`.
+  Brackets have a backslash before them, and those are `Mark` pieces in the reference. An image
+  takes a reference too, though `javadoc` has no use for that. Such a link may be in another link
+  that has an address or a definition, as `javadoc` has it: in `[a [B] c](d)` both are links. The
+  specification has no link in a link (section 6.3).
+- **A table** is read as the JDK's parser does. The specification has none. Its header is a
+  paragraph of one line with a `|`, which may come after definitions, and the line under it has at
+  least as many columns, and a `|` too. That line may be indented by any width. White space after
+  the last `|` of the header is one more column, unless the header starts with a `|`. Every line
+  after that is a row up to a blank line, a line with only a `|`, or one that starts another block
+  and has no `|`. A row has no more cells than the header, and what is after them is in no cell. The
+  line under the header is `Mark` in the table, and in no row.
+- **A list may start right after a definition** with an empty item or any number, which it may not
+  after a paragraph (section 5.2).
+- **An entity** is anything of the form `&name;`, whether HTML has that name or not. The names would
+  be a table of their own, and the text is the same.
+- **No address without `<` and `>` is a link, and `~~` is text,** since the JDK's parser reads
+  neither.
+- **Punctuation is what Unicode's categories say** (section 2.1), in the newest version of Unicode's
+  data that a pinned JDK has. The table of it is made with that of the characters of a name.
+- **What layer 1 reads as code is not always a code block here,** and the other way round. Layer 1
+  follows the JDK's search for tags, and layer 2 the JDK's parser, which are two pieces of code
+  there too.
+
+The marks of a block are `Mark` pieces, wherever they are: the `>` of a later line is one inside a
+code span that goes over it. White space around a block is in none of its nodes, but for the lines
+between two blocks in one container.
+
 **A Markdown comment is read as from Java 24 on, whatever the version of the file is.** JDK 23 ends
 the description before an indented code block at the end of a comment, and all of the block is lost
 there. No byte may be lost, and before 23 there is nothing to follow. Proposed; not yet approved by
@@ -344,7 +382,10 @@ the tag's rules. Emphasis must not pair across a tag's braces.
 Inline tags, type arguments in a reference, and Markdown's blocks and inlines nest at most a fixed
 number of levels in one comment. Content nested deeper is kept as text inside an `Erroneous` node,
 with a problem. For an inline tag that node is its `{@`, and what follows is read as the text around
-it. A reference with deeper type arguments is erroneous as a whole. The limit is 32, as the
+it. A reference with deeper type arguments is erroneous as a whole. Quotes, items of lists,
+emphasis, links and images are counted together, for each description on its own. The one that is a
+level too deep is an `Erroneous` node, and all in it is text but for its tags. Parentheses in the
+address of a link nest at most 32 deep too, as they do in the JDK. The limit is 32, as the
 maintainer decided, unless the measurement says it must change.
 
 A parser's work grows linearly with the length of the comment. What is in the value of an attribute

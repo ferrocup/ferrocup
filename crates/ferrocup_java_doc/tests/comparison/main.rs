@@ -18,6 +18,7 @@
 )]
 
 mod answers;
+mod commonmark;
 mod differences;
 mod markdown;
 mod records;

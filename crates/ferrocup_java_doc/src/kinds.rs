@@ -68,6 +68,50 @@ pub enum NodeKind {
     Entity,
     /// An escape: `@@`, `@*` or `@/`.
     Escape,
+    /// A paragraph of a Markdown comment. This kind and those after it, but for the last one, are those
+    /// of Markdown.
+    Paragraph,
+    /// A heading, with the marks before or under its text.
+    Heading,
+    /// A quote, with the `>` of its lines.
+    BlockQuote,
+    /// A list. Its children are its items.
+    List,
+    /// An item of a list, with its marker.
+    ListItem,
+    /// Code, between fences or indented.
+    CodeBlock,
+    /// Lines of HTML, which are not looked into.
+    HtmlBlock,
+    /// A line across the page.
+    ThematicBreak,
+    /// A table. Its children are its rows. The line under the first one is in none.
+    Table,
+    /// A row of a table, with the pipes between its cells.
+    TableRow,
+    /// A cell with something in it, without the white space around that.
+    TableCell,
+    /// The definition of a label that links can have, with its address and its title.
+    LinkDefinition,
+    /// Code in a line, between backticks.
+    CodeSpan,
+    /// Text with emphasis.
+    Emphasis,
+    /// Text with strong emphasis.
+    Strong,
+    /// A link, with its address or its label. When the label is a reference to a program element, that is
+    /// a [`NodeKind::Reference`] in it.
+    Link,
+    /// An image.
+    Image,
+    /// An address between `<` and `>`.
+    Autolink,
+    /// An HTML tag, comment or declaration in a line.
+    HtmlInline,
+    /// The end of a line with a break after it, and the mark that asks for it.
+    HardBreak,
+    /// A backslash, and the mark after it that is text.
+    BackslashEscape,
     /// What could not be read as what it started as.
     Erroneous,
 }

@@ -2,7 +2,7 @@
 
 use std::thread;
 
-use ferrocup_java_doc::{DocComment, NESTING_LIMIT, NodeKind, check};
+use ferrocup_java_doc::{DocComment, NESTING_LIMIT, NodeKind, PieceKind, check};
 use ferrocup_text::TextRange;
 use proptest::prelude::*;
 
@@ -16,6 +16,16 @@ pub(crate) fn check_promises(comment: &DocComment, range: TextRange) -> Result<(
         prop_assert!(!piece.text().is_empty());
         end = piece.range().end();
         written.push_str(piece.text());
+        // Text that is read as white space would be missed by nothing else.
+        let is_space = |c: char| c.is_whitespace() || c == '*';
+        let is_frame = match piece.kind() {
+            PieceKind::Margin | PieceKind::Whitespace | PieceKind::LineBreak => {
+                piece.text().contains("\\u") || piece.text().chars().all(is_space)
+            }
+            PieceKind::LineMarker => piece.text() == "///",
+            _ => true,
+        };
+        prop_assert!(is_frame, "{:?} is {:?}", piece.text(), piece.kind());
     }
     prop_assert_eq!(end, range.end());
     prop_assert_eq!(

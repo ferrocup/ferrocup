@@ -14,6 +14,7 @@ use std::sync::Arc;
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextRange};
 
+use crate::commonmark;
 use crate::content::{Content, Item, is_blank, is_space};
 use crate::markdown::Lines;
 use crate::readings::{BlockTag, InlineTag, Reading, Readings};
@@ -99,11 +100,18 @@ pub(crate) fn build(
 ) -> Result<(DocComment, u64), DocError> {
     parser.comment();
     let Parser {
-        events,
+        mut events,
         mut problems,
-        steps,
+        mut steps,
+        lines,
+        readings,
         ..
     } = parser;
+    if lines.is_some() {
+        let (read, more) = commonmark::read(&content.items, readings, events, &mut problems);
+        events = read;
+        steps += more;
+    }
     problems.sort_by_key(|problem| (problem.range.start(), problem.range.end()));
 
     let mut builder = DocBuilder::new(Arc::clone(text), comment);
