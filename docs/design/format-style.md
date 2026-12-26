@@ -506,6 +506,24 @@ keyword stays before it and no other comment gets there. That matters because ja
 `@deprecated` only from a comment before the first modifier, and a comment that crossed that place
 could change the class file.
 
+The guide has `final` before `sealed` and `non-sealed`, and the tool has it after them. No class can
+have both (section 8.1.1.2), so only a file that javac refuses shows it. Ferrocup follows the guide,
+which is a listed departure.
+
+A list stays as written when javac's parser would not read its keywords in each order. These are the
+lists that hold:
+
+- a modifier other than `abstract`, `final` and `strictfp` on a class in a block. Section 14.3
+  forbids each, but the javac of Java 16 and later compiles `final static class A {}` there, and
+  refuses `static final class A {}`. So sorting it would break a program that compiles;
+- a second modifier on a variable in a block;
+- `sealed` or `non-sealed` on anything but a class or an interface, or beside a modifier that no
+  class has.
+
+The tool refuses most files with one of these. It sorts `sealed static enum A {}` in a class, and
+`final volatile transient int a = 1;` in a block, both of which javac refuses. Proposed; not yet
+approved by the maintainer.
+
 **Why it is safe:** the Java Language Specification gives the order of modifiers no meaning. For the
 modifiers of a class, a field, a method, a constructor, an interface and a field of an interface it
 calls one order customary and not required (sections 8.1.1, 8.3.1, 8.4.3, 8.8.3, 9.1.1 and 9.3). For
@@ -1244,6 +1262,7 @@ while the maintainer was away. It is not decided, and goes if the maintainer ref
 | `line-unit`                   | A line with a character outside the Basic Multilingual Plane                                                                                                        | A break where the count of UTF-16 code units passes the limit                                         | A break where the count of Unicode code points passes it                                                     | The guide and the tool disagree, and the maintainer decided for the guide                                                                              |
 | `long-line-comment`           | A `//` comment that is longer than the line                                                                                                                         | The comment wrapped                                                                                   | The comment as written                                                                                       | The maintainer decided                                                                                                                                 |
 | `requires-modifiers`          | `requires static transitive`                                                                                                                                        | The two modifiers as written                                                                          | `requires transitive static`, while `reorder-modifiers` is on                                                | The maintainer decided to follow the guide                                                                                                             |
+| `final-sealed`                | A `final` beside a `sealed` or a `non-sealed`, which no program has                                                                                                 | `sealed final`                                                                                        | `final sealed`, while `reorder-modifiers` is on                                                              | The guide and the tool disagree, and the guide comes first (§4.8.7)                                                                                    |
 | `import-comment-below`        | A `//` comment on a line of its own between two imports, or a comment on one right above the first                                                                  | The comment moved with the import above it, and one above the first left there                        | The comment moved with the import below it                                                                   | The maintainer decided                                                                                                                                 |
 | `import-comment-refused`      | A block comment after an import or between two, a comment that follows a blank line among the imports, or a comment inside an import's name                         | The file refused. While `sort-imports` is off, the lines after a comment inside the name not indented | The file formatted                                                                                           | The tool refuses a file that Ferrocup must format, and the maintainer decided                                                                          |
 | `switch-label`                | The label of a switch with colons that has a guard or does not fit                                                                                                  | Its later lines and its guard, always on a line of its own, at the label's own indentation            | On one line if it fits, and otherwise its later lines and its guard at a continuation indent                 | The maintainer decided to follow the guide                                                                                                             |

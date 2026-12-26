@@ -571,6 +571,96 @@ fn the_directives_of_a_module_may_be_in_the_order_of_the_guide_while_the_option_
 }
 
 #[test]
+fn modifiers_may_be_in_the_order_of_the_guide_while_the_option_is_on() {
+    let is_off = FormatterSettings {
+        reorder_modifiers: false,
+        ..FormatterSettings::default()
+    };
+    let takes = |before: &str, after: &str, settings: &FormatterSettings| {
+        check_at(VERSION, before, after, settings)
+    };
+    let default = FormatterSettings::default();
+    let class = |modifiers: &str| format!("{modifiers} class A {{ }}");
+    let field = |modifiers: &str| format!("class A {{ {modifiers} int a; }}");
+    for (before, after) in [
+        (class("final public"), class("public final")),
+        (class("static non-sealed public"), class("public static non-sealed")),
+        (
+            class("strictfp static sealed abstract private"),
+            class("private abstract static sealed strictfp"),
+        ),
+        (
+            field("volatile transient final static protected"),
+            field("protected static final transient volatile"),
+        ),
+        (
+            "interface A { static private strictfp void a() {} strictfp default void b() {} }".into(),
+            "interface A { private static strictfp void a() {} default strictfp void b() {} }".into(),
+        ),
+        (
+            "class A { native synchronized void a(); }".into(),
+            "class A { synchronized native void a(); }".into(),
+        ),
+        (
+            "module a { requires static transitive b; }".into(),
+            "module a { requires transitive static b; }".into(),
+        ),
+        // A comment and an escape keep their places, and an annotation parts two runs.
+        (
+            field("/* a */ static /* b */ public // c\n"),
+            field("/* a */ public /* b */ static // c\n"),
+        ),
+        (field("static§0020 public"), field("public§0020 static")),
+        (
+            field("final static @B(1) volatile public"),
+            field("static final @B(1) public volatile"),
+        ),
+        // One that is in no region, and one in a region that stays.
+        (
+            field("static /* @formatter:on */ public"),
+            field("public /* @formatter:on */ static"),
+        ),
+        (
+            "class A { /* @formatter:off */ final static int a; /* @formatter:on */ static public int b; }".into(),
+            "class A { /* @formatter:off */ final static int a; /* @formatter:on */ public static int b; }".into(),
+        ),
+    ] {
+        assert!(takes(&before, &after, &default), "{before}");
+        assert!(!takes(&before, &after, &is_off), "{before}");
+        assert!(!takes(&after, &before, &default), "{after}");
+    }
+    for (before, after) in [
+        // Another order, and another keyword.
+        (class("final public static"), class("public final static")),
+        (field("final public"), field("public")),
+        (field("final public"), field("public static")),
+        (field("public"), field("public final")),
+        // Across an annotation, and a comment that moved.
+        (field("final @B public"), field("public @B final")),
+        (field("@B final public"), field("public final @B")),
+        (field("final /* a */ public"), field("/* a */ public final")),
+        (field("final /* a */ public"), field("public final /* a */")),
+        (field("/* a */ final public"), field("public /* a */ final")),
+        (field("final /* a */ public"), field("public final")),
+        // A region that touches the list.
+        (
+            field("static /* @formatter:off */ public"),
+            field("public /* @formatter:off */ static"),
+        ),
+        (
+            field("@B /* @formatter:off */ /* @formatter:on */ static public"),
+            field("@B /* @formatter:off */ /* @formatter:on */ public static"),
+        ),
+        (
+            "module a { requires static /* @formatter:off */ transitive b; }".into(),
+            "module a { requires transitive /* @formatter:off */ static b; }".into(),
+        ),
+    ] {
+        assert!(!takes(&before, &after, &default), "{before} and {after}");
+    }
+}
+
+#[test]
 fn imports_in_another_order_are_taken_while_the_option_is_on() {
     let is_off = FormatterSettings {
         sort_imports: false,

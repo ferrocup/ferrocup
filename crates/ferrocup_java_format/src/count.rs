@@ -124,11 +124,13 @@ impl<'t, T: Tokens + ?Sized> Count<'t, T> {
 
     /// Starts a rewrite of the tokens of a range. To what is around it, they are all added.
     pub(crate) fn start_rewrite(&mut self, kind: RewriteKind, range: Range<u32>) {
-        // The modifiers hold no other rewrite, so each token is marked by one run at most.
+        // Modifiers hold no rewrite but that of a comment, so each token is marked by one run at most.
         let around = self.rewrites.last().and_then(|frame| frame.kind);
+        let is_right_there =
+            around != Some(RewriteKind::Modifiers) || kind == RewriteKind::LineCommentSpace;
         let mut tokens = range.start..range.start;
         if self.add_range(range.clone()) {
-            if around != Some(RewriteKind::Modifiers) && kind.is_of(self.tokens, &range) {
+            if is_right_there && kind.is_of(self.tokens, &range) {
                 tokens = range;
             } else {
                 self.mistake(InternalError::RewriteOutOfPlace);

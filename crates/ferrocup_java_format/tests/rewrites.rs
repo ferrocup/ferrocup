@@ -1,0 +1,145 @@
+//! Formats classes made of pieces that are put together at random, with rewrites on and off.
+#![expect(
+    clippy::unwrap_used,
+    reason = "a helper of tests, whose texts are in this file"
+)]
+
+use std::sync::Arc;
+
+use ferrocup_config::FormatterSettings;
+use ferrocup_java_format::format;
+use ferrocup_java_format_check::kept;
+use ferrocup_java_parser::parse;
+use ferrocup_java_syntax::SyntaxTree;
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::{SourceText, apply_edits};
+use proptest::prelude::*;
+
+/// Whitespace and comments, any of which can be between two pieces. A `§` is the start of a Unicode
+/// escape, which is built here so that no tool translates it.
+const BETWEEN: [&str; 22] = [
+    " ",
+    " ",
+    " ",
+    "\n",
+    "\n\n",
+    " /* a */ ",
+    "\n/* b */ ",
+    " /* c */\n",
+    " /* d */ /* e */ ",
+    "\n/* f\n * g */\n",
+    " /* h\n i */ ",
+    " // j\n",
+    " // k\n\n",
+    "\n// l\n",
+    " //q\n",
+    " /** m */ ",
+    "\n/** n */\n\n",
+    " /*** o */ ",
+    "\n/// p\n",
+    " /* @formatter:off */ ",
+    " /* @formatter:on */ ",
+    "§0020",
+];
+
+/// The modifiers of a declaration.
+const MODIFIERS: [&str; 16] = [
+    "public",
+    "protected",
+    "private",
+    "abstract",
+    "default",
+    "static",
+    "static",
+    "final",
+    "final",
+    "sealed",
+    "non-sealed",
+    "volatile",
+    "synchronized",
+    "strictfp",
+    "@A",
+    "@B(1)",
+];
+
+/// What the modifiers are before.
+const DECLARATIONS: [&str; 5] = [
+    "int a;",
+    "void b() { }",
+    "class C { }",
+    "interface D { }",
+    "int eeeeeeeeeeeeeeeeeeeeeeeeeeeee = ffffffffffffffffffffffffffffffffffff + 1;",
+];
+
+/// What the declarations are in.
+const FRAMES: [(&str, &str); 4] = [
+    ("class Z {", "}"),
+    ("class Z {", "}"),
+    ("", ""),
+    ("class Z { void z() {", "} }"),
+];
+
+/// The tree of a file, or `None` when it has a syntax error.
+fn tree(text: String) -> Option<SyntaxTree> {
+    let text = Arc::new(SourceText::from_string(text).unwrap());
+    let parsed = parse(&text, JavaVersion::JAVA_26).unwrap();
+    parsed.errors.is_empty().then_some(parsed.tree)
+}
+
+fn formatted(tree: &SyntaxTree, settings: &FormatterSettings) -> String {
+    let edits = format(tree, settings).unwrap();
+    apply_edits(tree.text().as_str(), &edits).unwrap()
+}
+
+/// Formats a file, if it has no error, and checks that the result is the same program and stays as it
+/// is.
+fn check(text: &str, settings: &FormatterSettings) -> Result<(), TestCaseError> {
+    let Some(before) = tree(text.replace('§', "\\u")) else {
+        return Ok(());
+    };
+    let result = formatted(&before, settings);
+    let after = tree(result.clone());
+    let after = after.ok_or_else(|| TestCaseError::fail(format!("no Java:\n{result}")))?;
+    prop_assert_eq!(kept(&before, &after, settings), Ok(()), "{}", result);
+    prop_assert_eq!(formatted(&after, settings), result);
+    Ok(())
+}
+
+/// Some of the pieces with something between each two.
+fn mixed(pieces: &'static [&'static str], most: usize) -> impl Strategy<Value = String> {
+    let piece = (
+        prop::sample::select(pieces),
+        prop::sample::select(&BETWEEN[..]),
+    );
+    prop::collection::vec(piece, 0..=most).prop_map(|pieces| {
+        let words = pieces
+            .into_iter()
+            .map(|(piece, after)| [piece, after].concat());
+        words.collect()
+    })
+}
+
+const WIDTHS: [u16; 4] = [100, 60, 20, 1];
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 3_000, failure_persistence: None, ..ProptestConfig::default() })]
+
+    #[test]
+    fn any_modifiers_keep_the_program_and_are_formatted_once(
+        (start, end) in prop::sample::select(&FRAMES[..]),
+        before in prop::sample::select(&BETWEEN[..]),
+        members in prop::collection::vec(
+            (mixed(&MODIFIERS, 5), prop::sample::select(&DECLARATIONS[..])),
+            1..3,
+        ),
+        reorder_modifiers in prop::bool::weighted(0.8),
+        line_width in prop::sample::select(&WIDTHS[..]),
+    ) {
+        let members: String = members
+            .into_iter()
+            .map(|(modifiers, declaration)| [&modifiers, declaration, "\n"].concat())
+            .collect();
+        let settings = FormatterSettings { reorder_modifiers, line_width, ..FormatterSettings::default() };
+        check(&[start, before, &members, end].concat(), &settings)?;
+    }
+}

@@ -582,7 +582,7 @@ fn a_token_of_another_place_is_a_mistake_in_a_rewrite() {
 }
 
 #[test]
-fn a_rewrite_may_hold_another_one_unless_it_is_of_modifiers() {
+fn a_rewrite_may_hold_another_one_unless_both_are_of_modifiers() {
     // `if (a) if (b) 1l;` with both bodies in braces, and the suffix of the literal.
     let result = rewrite("{ x 1l ; }", RewriteKind::Braces, |b, t| {
         b.made(made("{"));
@@ -605,6 +605,15 @@ fn a_rewrite_may_hold_another_one_unless_it_is_of_modifiers() {
         b.end();
     });
     assert_eq!(result, Err(InternalError::RewriteOutOfPlace));
+    // The space of a comment among them is the exception.
+    let result = rewrite("{ static //a\nfinal }", RewriteKind::Modifiers, |b, t| {
+        b.token(t[2]);
+        b.start_rewrite(RewriteKind::LineCommentSpace, t[1]..t[1] + 1);
+        b.made(made("// a"));
+        b.end();
+        b.token(t[0]);
+    });
+    result.unwrap();
 }
 
 #[test]

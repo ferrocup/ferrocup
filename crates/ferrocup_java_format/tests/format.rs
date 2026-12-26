@@ -119,6 +119,60 @@ fn a_comment_before_the_modifiers_does_not_keep_their_line_from_breaking() {
 }
 
 #[test]
+fn modifiers_stay_as_written_where_a_region_touches_their_list() {
+    for (text, result) in [
+        (
+            "class A { static /* @formatter:off */ public int a; /* @formatter:on */ }",
+            "static /* @formatter:off */ public int a;",
+        ),
+        (
+            "class A { @B /* @formatter:off */ /* @formatter:on */ static public int a; }",
+            "/* @formatter:off */ /* @formatter:on */ static public int a;",
+        ),
+        // The list ends before the region, or starts after it.
+        (
+            "class A { static public /* @formatter:off */ int a; /* @formatter:on */ }",
+            "public static /* @formatter:off */ int a;",
+        ),
+        (
+            "class A { /* @formatter:off */ int a; /* @formatter:on */ static public int b; }",
+            "public static int b;",
+        ),
+        // It is in no region.
+        (
+            "class A { static /* @formatter:on */ public int a; }",
+            "public /* @formatter:on */ static int a;",
+        ),
+        (
+            "class A { static§0020public int a; }",
+            "public§0020static int a;",
+        ),
+    ] {
+        let formatted = formatted(text, LineEnding::Lf);
+        // An escape is written right after the text before it, with the layout's space after it.
+        let formatted = formatted.replace("§0020 ", "§0020");
+        assert!(formatted.contains(result), "{formatted}");
+    }
+}
+
+/// The parser takes the words of each only in some orders. The first compiles from Java 16 on, though
+/// section 14.3 of the JLS forbids it, and no longer once it is sorted. The others never compile.
+#[test]
+fn modifiers_that_a_declaration_cannot_have_stay_as_written() {
+    for declaration in [
+        "{\n    final static class B {}\n  }",
+        "{\n    final volatile transient int a = 1;\n  }",
+        "sealed public int a;",
+        "sealed static enum B {}",
+        "volatile sealed class B {}",
+        "synchronized non-sealed class B {}",
+    ] {
+        let text = format!("class A {{\n  {declaration}\n}}\n");
+        assert_eq!(formatted(&text, LineEnding::Lf), text);
+    }
+}
+
+#[test]
 fn a_space_is_after_the_last_of_the_comments_after_an_opening() {
     // google-java-format has no space between the two comments.
     let text = "class A {\n  int a = (/* b */ /* c */ d);\n}\n";

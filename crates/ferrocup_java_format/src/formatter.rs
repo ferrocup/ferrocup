@@ -4,6 +4,7 @@
 //! whitespace there that is written as a Unicode escape, are added by [`Formatter::token`], each in
 //! its place. So no rule can forget one, and none can come before or after another token than it did.
 
+mod modifiers;
 mod parts;
 
 use std::ops::Range;
@@ -172,13 +173,18 @@ impl<'t> Formatter<'t> {
                 None => self.document.token(index),
             }
         }
+        self.after_text(index.saturating_add(1));
+        self.trailing_comments(token.id());
+    }
+
+    /// Goes on after the code before the token at `next`, which was added.
+    fn after_text(&mut self, next: u32) {
         self.line = Line::Code;
         self.is_spaced = false;
         self.has_long_comment = false;
         self.follows_opening = false;
-        self.next = index.saturating_add(1);
+        self.next = next;
         self.pass_escapes();
-        self.trailing_comments(token.id());
     }
 
     /// Adds some tokens as they stand in the file, with everything between them.

@@ -22,6 +22,7 @@ mod format;
 mod formatter;
 mod imports;
 mod lines;
+mod modifiers;
 mod parts;
 mod printer;
 mod regions;

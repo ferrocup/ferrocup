@@ -16,7 +16,8 @@ pub(crate) fn touches_region(
         if token.range().start() >= range.end() {
             break;
         }
-        if regions.pass(token) && token.range().end() > range.start() {
+        let is_off = regions.pass(token) || regions.turns(token) != [false; 2];
+        if is_off && token.range().end() > range.start() {
             return true;
         }
     }
@@ -39,8 +40,16 @@ impl<'s> Regions<'s> {
     }
 
     /// Passes the next token, and says whether formatting is off there. It is at a comment that turns
-    /// it off or on.
+    /// it off, and at the one that turns it on again.
     pub(crate) fn pass(&mut self, token: SyntaxToken<'_>) -> bool {
+        let [turns_off, turns_on] = self.turns(token);
+        let is_off = self.is_off || turns_off;
+        self.is_off = if self.is_off { !turns_on } else { turns_off };
+        is_off
+    }
+
+    /// Whether a token is a comment that turns formatting off, and whether it is one that turns it on.
+    fn turns(&self, token: SyntaxToken<'_>) -> [bool; 2] {
         let content = match token.kind() {
             SyntaxKind::LineComment => token.text().get(2..),
             SyntaxKind::BlockComment => {
@@ -52,11 +61,7 @@ impl<'s> Regions<'s> {
         let content = content
             .filter(|content| !content.contains(['\n', '\r']))
             .map(str::trim);
-        let is_marker = |marker: &String| content == Some(marker.as_str());
-        let turns_off = is_marker(&self.settings.off_marker);
-        let turns_on = is_marker(&self.settings.on_marker);
-        let is_off = self.is_off || turns_off || turns_on;
-        self.is_off = if self.is_off { !turns_on } else { turns_off };
-        is_off
+        let markers = [&self.settings.off_marker, &self.settings.on_marker];
+        markers.map(|marker| content == Some(marker.as_str()))
     }
 }

@@ -9,7 +9,7 @@ use super::{add, children, first_token};
 use crate::directives::{DirectiveSection, PlacedDirective};
 use crate::document::IndentKind;
 use crate::formatter::{EmptyLine, Formatter};
-use crate::rewrites::RewriteKind;
+use crate::rewrites::{RewriteKind, is_modifier};
 
 /// Lays out a module declaration: each annotation on a line of its own, then the header and the body.
 pub(super) fn module<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
@@ -107,7 +107,21 @@ fn reordered<'t>(f: &mut Formatter<'t>, body: SyntaxNode<'t>, section: &Directiv
 pub(super) fn directive<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     f.comments_before(node.first_token());
     f.start_indent(IndentKind::Continuation);
-    words(f, children(node), part);
+    let mut parts = children(node).peekable();
+    if let Some(keyword) = parts.next() {
+        add(f, keyword);
+        f.space();
+    }
+    let modifiers: Vec<_> = std::iter::from_fn(|| {
+        let token = parts.peek()?.token()?;
+        parts.next_if(|_| is_modifier(token.kind()))?.token()
+    })
+    .collect();
+    if !modifiers.is_empty() {
+        f.keywords(&modifiers);
+        f.space();
+    }
+    words(f, parts, part);
     f.end();
 }
 

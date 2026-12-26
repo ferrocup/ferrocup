@@ -20,6 +20,8 @@ pub(crate) struct Entry<'t> {
     /// How many of the entries after this one are inside the node.
     pub(crate) beneath: usize,
     pub(crate) range: TextRange,
+    /// Whether formatting is turned off for the token, or for one in the node.
+    pub(crate) is_off: bool,
 }
 
 impl Entry<'_> {
@@ -38,6 +40,8 @@ pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) ->
     // The nodes that the token is in, each with the index of its entry and its last token.
     let mut open = Vec::new();
     let mut regions = Regions::new(settings);
+    // One more than the index of the last token for which formatting is off.
+    let mut last_off = None;
     for token in tree.tokens() {
         let is_off = regions.pass(token);
         while let Some(node) = nodes.next_if(|node| node.first_token() == token) {
@@ -48,6 +52,7 @@ pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) ->
                 rewritten: None,
                 beneath: 0,
                 range: node.range(),
+                is_off: false,
             });
         }
         if !is_layout(token) {
@@ -57,12 +62,19 @@ pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) ->
                 rewritten: (!is_off).then(|| uppercase_long(token, settings)).flatten(),
                 beneath: 0,
                 range: token.range(),
+                is_off,
             });
+            last_off = if is_off {
+                Some(entries.len())
+            } else {
+                last_off
+            };
         }
         while let Some((node, _)) = open.pop_if(|(_, last)| *last == token) {
             let beneath = entries.len() - node - 1;
             if let Some(entry) = entries.get_mut(node) {
                 entry.beneath = beneath;
+                entry.is_off = last_off > Some(node);
             }
         }
     }

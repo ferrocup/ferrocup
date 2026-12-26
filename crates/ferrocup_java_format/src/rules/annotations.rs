@@ -134,15 +134,46 @@ fn spaced<'t>(
     parts: &[SyntaxElement<'t>],
     after_annotation: fn(&mut Formatter<'t>),
 ) {
-    for (index, part) in parts.iter().enumerate() {
-        add(f, *part);
-        // The three tokens of `non-sealed` are one word.
-        let next = parts.get(index + 1);
-        if is_annotation(part) {
-            after_annotation(f);
-        } else if !next.is_some_and(|next| f.is_later_part(first_token(*next))) {
-            f.space();
+    joined(f, parts, after_annotation);
+    if let Some(last) = parts.last() {
+        after(f, last, after_annotation);
+    }
+}
+
+/// Adds the same with nothing after the last.
+fn joined<'t>(
+    f: &mut Formatter<'t>,
+    parts: &[SyntaxElement<'t>],
+    after_annotation: fn(&mut Formatter<'t>),
+) {
+    // Each annotation is by itself, and the keywords between two are together.
+    let runs = parts.chunk_by(|one, next| !is_annotation(one) && !is_annotation(next));
+    let mut previous = None;
+    for run in runs {
+        if let Some(previous) = previous {
+            after(f, previous, after_annotation);
         }
+        match run {
+            [annotation] if is_annotation(annotation) => add(f, *annotation),
+            keywords => {
+                let keywords: Vec<_> = keywords.iter().filter_map(|part| part.token()).collect();
+                f.keywords(&keywords);
+            }
+        }
+        previous = run.last();
+    }
+}
+
+/// Adds what is after a modifier.
+fn after<'t>(
+    f: &mut Formatter<'t>,
+    part: &SyntaxElement<'t>,
+    after_annotation: fn(&mut Formatter<'t>),
+) {
+    if is_annotation(part) {
+        after_annotation(f);
+    } else {
+        f.space();
     }
 }
 
@@ -161,10 +192,7 @@ fn is_annotation(part: &SyntaxElement<'_>) -> bool {
 /// Lays out modifiers that no declaration places, on one line.
 pub(super) fn modifiers<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let parts: Vec<_> = children(node).collect();
-    if let Some((last, before)) = parts.split_last() {
-        spaced(f, before, Formatter::space);
-        add(f, *last);
-    }
+    joined(f, &parts, Formatter::space);
 }
 
 /// Lays out an annotation, with nothing between its parts.

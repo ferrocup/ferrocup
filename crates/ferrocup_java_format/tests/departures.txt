@@ -10,7 +10,8 @@ line-ending             file/mixed-line-endings
 region                  not-built
 line-unit               not-built
 long-line-comment       comments/long-line
-requires-modifiers      not-built
+requires-modifiers      modules/requires-modifiers
+final-sealed            modifiers/final-sealed
 import-comment-below    imports/comment-below
 import-comment-below    imports/head
 import-comment-refused  imports/block-comment
