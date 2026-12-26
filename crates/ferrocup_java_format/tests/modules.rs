@@ -17,9 +17,10 @@ use proptest::prelude::*;
 
 /// What stands before the first directive. A `§` is the start of a Unicode escape, which is built
 /// here so that no tool translates it.
-const STARTS: [&str; 6] = [
+const STARTS: [&str; 7] = [
     "module a {",
     "module a { // a\n",
+    "module a { /*** a */ /** b */",
     "module a { /* a */\n\n",
     "/** a */ @A @B /* b */ open module /* c */ a.b /* d\n */ {\n",
     "import a.b;\n@A\n// a\nmodule a // b\n{ ",
@@ -27,7 +28,7 @@ const STARTS: [&str; 6] = [
 ];
 
 /// Directives, comments and whitespace.
-const PIECES: [&str; 40] = [
+const PIECES: [&str; 42] = [
     "requires b;",
     "requires c.d;",
     "requires static transitive e;",
@@ -63,6 +64,8 @@ const PIECES: [&str; 40] = [
     "\n/* d */\n",
     "\n/* e\n * f */",
     "/** a */",
+    "/*** a */",
+    "\n/***\n * b */",
     "/// a\n",
     "// @formatter:off\n",
     "/* @formatter:on */",
@@ -91,12 +94,14 @@ proptest! {
         pieces in prop::collection::vec(prop::sample::select(&PIECES[..]), 0..14),
         end in prop::sample::select(&["}", "\n}", "}\n\n// a", "/* a */ } /* b */"][..]),
         indent_width in prop::sample::select(&[2, 4][..]),
+        sort_module_directives in prop::bool::weighted(0.8),
         line_width in prop::sample::select(&[100, 60, 20, 1][..]),
     ) {
         let text = [start, &pieces.concat(), end].concat().replace('§', "\\u");
         let settings = FormatterSettings {
             indent_width,
             line_width,
+            sort_module_directives,
             ..FormatterSettings::default()
         };
         if let Some(before) = tree(text) {

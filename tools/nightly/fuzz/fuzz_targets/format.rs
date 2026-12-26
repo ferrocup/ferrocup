@@ -47,7 +47,7 @@ fuzz_target!(|data: &[u8]| {
 });
 
 /// What the pieces of a file are put into, so that most files are valid.
-const FRAMES: [(&str, &str); 40] = [
+const FRAMES: [(&str, &str); 41] = [
     ("", ""),
     ("/*", "*/"),
     ("/**", "*/ class A { }"),
@@ -90,6 +90,7 @@ const FRAMES: [(&str, &str); 40] = [
     ("class A { long a = ", "1l; }"),
     ("module a { ", " }"),
     ("module a { requires a; exports ", " to a; uses A; }"),
+    ("module a { uses A; ", " requires a; exports b; }"),
     ("module a { provides a.B with ", "; requires a.b; }"),
 ];
 

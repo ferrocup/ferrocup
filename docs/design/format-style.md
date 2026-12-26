@@ -705,7 +705,14 @@ rewrites leave alone.
 - **The order of a module's directives (§3.5.1).** The directives are put in the guide's order:
   `requires`, `exports`, `opens`, `uses`, `provides`. Those of one kind keep the order they were
   written in, and a comment moves with the directive it belongs to. Section 7.7 gives the order of
-  directives no meaning.
+  directives no meaning. A comment belongs to a directive as one belongs to an import, under
+  "Sorting imports": after a directive on its line to that one, and otherwise to the one below. A
+  documentation comment always belongs to the one below, but one that starts with `/***` is as any
+  other block comment. A comment on the line of the `{` stays there, and one above the first
+  directive with an empty line after it stays at the head of the module. A comment after the last
+  directive stays at the end. The directives are left as written when whitespace that is written as
+  a Unicode escape is in the body of the module. What a comment belongs to is proposed, and not yet
+  approved by the maintainer.
 - **Braces (§4.1.1).** The body of an `if`, an `else`, a `for`, a `do` or a `while` that is not a
   block is put in braces. An `else` followed directly by `if` stays as it is, and an empty statement
   that is a body becomes `{}`. The braces follow the tree, so an `else` stays with the `if` it

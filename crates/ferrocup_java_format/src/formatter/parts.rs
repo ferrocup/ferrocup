@@ -3,14 +3,31 @@
 
 use std::ops::Range;
 
-use ferrocup_java_syntax::{SyntaxElement, SyntaxToken};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
 
 use super::{Breaks, Formatter};
+use crate::directives::DirectiveSection;
 use crate::imports::ImportSection;
 use crate::rewrites::RewriteKind;
 use crate::tokens::is_doc_block;
 
 impl<'t> Formatter<'t> {
+    /// The directives in the body of a module, when they get another order.
+    pub(crate) fn directive_section(&self, body: SyntaxNode<'t>) -> Option<DirectiveSection<'t>> {
+        DirectiveSection::plan(body, self.settings, &self.regions)
+    }
+
+    /// Whether a comment is before the token at `index` that is not added yet.
+    pub(crate) fn has_comments_up_to(&self, index: u32) -> bool {
+        self.peek_comment()
+            .is_some_and(|comment| comment.token.get() < index)
+    }
+
+    /// Whether an empty line is before the token at `index` in the file.
+    pub(crate) fn is_after_empty_line(&self, index: u32) -> bool {
+        self.breaks_at(index) == Breaks::Blank
+    }
+
     /// The imports that stay, when they are put in order. They are given once.
     pub(crate) fn take_import_section(&mut self) -> Option<ImportSection<'t>> {
         self.imports.take_section()
@@ -130,13 +147,26 @@ impl<'t> Formatter<'t> {
     }
 
     /// Adds a part of the file by itself, wherever it stands: `contents`, and what is left of the
-    /// comments in `tokens`. In it, no line is left empty.
-    pub(crate) fn part(&mut self, tokens: Range<u32>, contents: impl FnOnce(&mut Self)) {
+    /// comments in `tokens`. `keeps_empty_lines` says whether an empty line in it can stay.
+    pub(crate) fn part(
+        &mut self,
+        tokens: Range<u32>,
+        keeps_empty_lines: bool,
+        contents: impl FnOnce(&mut Self),
+    ) {
         self.go_to(tokens.start);
-        self.part_end = Some(tokens.end);
+        self.part = Some(tokens.clone());
+        self.most_breaks = if keeps_empty_lines {
+            Breaks::Blank
+        } else {
+            Breaks::Line
+        };
         contents(self);
         self.pass_to(tokens.end);
-        self.part_end = None;
+        // An empty line after it in the file is not one after it here.
+        self.owed = self.owed.min(Breaks::Line);
+        self.part = None;
+        self.most_breaks = Breaks::Blank;
     }
 
     /// Adds, as one rewrite, parts of the file in another order. They are all that `tokens` holds.

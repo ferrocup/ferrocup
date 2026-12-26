@@ -500,6 +500,77 @@ fn the_suffix_of_a_long_may_be_uppercase_while_the_option_is_on() {
 }
 
 #[test]
+fn the_directives_of_a_module_may_be_in_the_order_of_the_guide_while_the_option_is_on() {
+    let is_off = FormatterSettings {
+        sort_module_directives: false,
+        ..FormatterSettings::default()
+    };
+    for (before, after) in [
+        ("uses a.B; requires c;", "requires c; uses a.B;"),
+        (
+            "provides a.B with c.D; uses a.B; opens a; exports a; requires d; requires c;",
+            "requires d; requires c; exports a; opens a; uses a.B; provides a.B with c.D;",
+        ),
+        // The comments that go with a directive, and those that go with none.
+        (
+            "/* a */\n// b\n\n// c\nuses a.B; // d\n\n// e\n\n/* f */ requires c; /** g */ exports a;\n// h\n",
+            "/* a */\n// b\n\n// e\n\n/* f */ requires c; /** g */ exports a;\n// c\nuses a.B; // d\n// h\n",
+        ),
+        (
+            "\n/** a */\n\nuses a.B; requires c;",
+            "requires c; /** a */ uses a.B;",
+        ),
+    ] {
+        let [before, after] = [before, after].map(|body| format!("module m {{ {body} }}"));
+        let on = FormatterSettings::default();
+        assert!(check_at(VERSION, &before, &after, &on), "{before}");
+        assert!(!check_at(VERSION, &before, &after, &is_off), "{before}");
+        assert!(!check_at(VERSION, &after, &before, &on), "{before}");
+    }
+    for (before, after) in [
+        ("requires a; requires b;", "requires b; requires a;"),
+        (
+            "uses a.B; requires c; requires d;",
+            "requires d; requires c; uses a.B;",
+        ),
+        ("uses a.B; requires c;", "requires c;"),
+        ("uses a.B; requires c;", "requires c; uses a.B; uses a.B;"),
+        ("uses a.B; requires c;", "requires static c; uses a.B;"),
+        (
+            "uses a.B; exports a; requires c;",
+            "exports a; requires c; uses a.B;",
+        ),
+        // A comment that goes with the other directive, or is gone.
+        (
+            "uses a.B; // a\n requires c;",
+            "// a\n requires c; uses a.B;",
+        ),
+        (
+            "uses a.B;\n// a\n requires c;",
+            "requires c; // a\n uses a.B;",
+        ),
+        ("uses a.B; // a\n requires c;", "requires c; uses a.B;"),
+        (
+            "\n// a\n\nuses a.B; requires c;",
+            "requires c; // a\n uses a.B;",
+        ),
+        // A region, and an escape.
+        (
+            "uses a.B; /* @formatter:off */ requires c; /* @formatter:on */ exports d;",
+            "/* @formatter:off */ requires c; /* @formatter:on */ exports d; uses a.B;",
+        ),
+        ("uses a.B;§0020 requires c;", "requires c; uses a.B;§0020"),
+    ] {
+        let [before, after] = [before, after].map(|body| format!("module m {{ {body} }}"));
+        let settings = FormatterSettings::default();
+        assert!(
+            !check_at(VERSION, &before, &after, &settings),
+            "{before} and {after}"
+        );
+    }
+}
+
+#[test]
 fn imports_in_another_order_are_taken_while_the_option_is_on() {
     let is_off = FormatterSettings {
         sort_imports: false,

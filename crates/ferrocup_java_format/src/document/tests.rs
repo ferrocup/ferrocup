@@ -1133,3 +1133,36 @@ fn the_work_grows_with_the_file_and_no_faster() {
     let (small, large) = (steps(100), steps(1000));
     assert!(large < small * 11, "{small} steps, and then {large}");
 }
+
+#[test]
+fn directives_go_in_any_order_as_a_whole() {
+    let is_allowed = |kinds: [SyntaxKind; 2], order: &[usize]| {
+        let tokens = Lexed::new("uses a; requires b; }");
+        let text: Vec<u32> = (0..tokens.count())
+            .filter(|&token| role(&tokens, token) == Role::Text)
+            .collect();
+        let tokens = tokens
+            .with_kind(&[text[0]], kinds[0])
+            .with_kind(&[text[3]], kinds[1]);
+        let mut builder = DocumentBuilder::new(&tokens);
+        builder.start_rewrite(RewriteKind::Directives, text[0]..text[5] + 1);
+        for &index in order {
+            builder.token(text[index]);
+        }
+        builder.end();
+        builder.token(text[6]);
+        builder.finish().is_ok()
+    };
+    let kinds = [SyntaxKind::UsesKw, SyntaxKind::RequiresKw];
+    assert!(is_allowed(kinds, &[3, 4, 5, 0, 1, 2]));
+    assert!(is_allowed(kinds, &[0, 1, 2, 3, 4, 5]));
+    for order in [
+        &[3, 4, 5][..],
+        &[3, 4, 2, 0, 1, 5],
+        &[0, 1, 2, 0, 1, 2, 3, 4, 5],
+    ] {
+        assert!(!is_allowed(kinds, order), "{order:?}");
+    }
+    let is_import = [SyntaxKind::UsesKw, SyntaxKind::ImportKw];
+    assert!(!is_allowed(is_import, &[0, 1, 2, 3, 4, 5]));
+}

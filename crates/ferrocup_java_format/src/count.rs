@@ -142,7 +142,9 @@ impl<'t, T: Tokens + ?Sized> Count<'t, T> {
                     count: 0,
                     last: None,
                 },
-                RewriteKind::Imports => Added::Parts(Parts::new(tokens.clone())),
+                RewriteKind::Imports | RewriteKind::Directives => {
+                    Added::Parts(Parts::new(tokens.clone()))
+                }
                 _ => Added::InOrder { next: tokens.start },
             },
             tokens,

@@ -98,9 +98,11 @@ pub(crate) struct Formatter<'t> {
     of_type: Vec<&'static str>,
     /// The group that decides about the empty lines around the field that ended last.
     field_group: Option<GroupId>,
-    /// The end of the tokens that are added by themselves, while some are. A comment after it is not
-    /// added with them, and an empty line among them goes.
-    part_end: Option<u32>,
+    /// The tokens that are added by themselves, while some are. A comment after them is not added
+    /// with them, and an empty line before them is none.
+    part: Option<Range<u32>>,
+    /// What counts of the line breaks at a place, which is less where an empty line goes.
+    most_breaks: Breaks,
     /// The end of the import that is left out, while only a part of it is passed.
     removal_end: Option<u32>,
 }
@@ -124,7 +126,8 @@ impl<'t> Formatter<'t> {
             follows_opening: false,
             of_type: rules::imported_of_type(tree),
             field_group: None,
-            part_end: None,
+            part: None,
+            most_breaks: Breaks::Blank,
             removal_end: None,
         }
     }
@@ -286,7 +289,10 @@ impl<'t> Formatter<'t> {
         while self.owed == Breaks::None
             && let Some(comment) = self.peek_comment()
             && !self.starts_a_list(comment)
-            && self.part_end.is_none_or(|end| comment.token.get() < end)
+            && self
+                .part
+                .as_ref()
+                .is_none_or(|part| comment.token.get() < part.end)
         {
             let is_trailing = comment.placement == Placement::Trailing
                 && self.ends_with(comment.element, token)
@@ -820,12 +826,13 @@ impl<'t> Formatter<'t> {
             }
             most = most.max(count);
         }
-        let most = Breaks::of(most);
-        if self.part_end.is_some() {
-            most.min(Breaks::Line)
+        let is_first = self.part.as_ref().is_some_and(|part| part.start == index);
+        let most_breaks = if is_first {
+            Breaks::Line
         } else {
-            most
-        }
+            self.most_breaks
+        };
+        Breaks::of(most).min(most_breaks)
     }
 }
 

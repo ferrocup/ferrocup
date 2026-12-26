@@ -179,8 +179,8 @@ impl<'e, 't> Section<'e, 't> {
     }
 }
 
-/// What is right in the file: each node with all that is in it, and each token.
-fn top_level<'e, 't>(entries: &'e [Entry<'t>]) -> Vec<&'e [Entry<'t>]> {
+/// What is right in the node that the entries are of: each node with all that is in it, and each token.
+pub(crate) fn top_level<'e, 't>(entries: &'e [Entry<'t>]) -> Vec<&'e [Entry<'t>]> {
     let mut items = Vec::new();
     let mut rest = entries.get(1..).unwrap_or_default();
     while let Some(first) = rest.first() {
@@ -201,12 +201,12 @@ fn is_import(item: &[Entry<'_>]) -> bool {
     is_kind(item, SyntaxKind::ImportDecl)
 }
 
-fn is_comment(item: &[Entry<'_>]) -> bool {
+pub(crate) fn is_comment(item: &[Entry<'_>]) -> bool {
     item.first().is_some_and(|entry| entry.kind.is_comment())
 }
 
 /// Whether an item is whitespace, which is listed only when it is an escape.
-fn is_space(item: &[Entry<'_>]) -> bool {
+pub(crate) fn is_space(item: &[Entry<'_>]) -> bool {
     is_kind(item, SyntaxKind::Whitespace) || is_kind(item, SyntaxKind::LineTerminator)
 }
 
@@ -217,7 +217,7 @@ fn is_documentation(item: &[Entry<'_>]) -> bool {
 
 /// Whether an item is a documentation comment that is laid out on lines of its own. One that starts
 /// with a further `*`, or with `///`, can be on the line of what is before it.
-fn is_doc_block(item: &[Entry<'_>]) -> bool {
+pub(crate) fn is_doc_block(item: &[Entry<'_>]) -> bool {
     is_kind(item, SyntaxKind::DocComment)
         && item
             .first()
@@ -266,7 +266,7 @@ fn goes_with_first(tree: &SyntaxTree, comments: &[&[Entry<'_>]], import: &[Entry
 }
 
 /// The line breaks that are written out between two items that are next to each other.
-fn line_breaks(tree: &SyntaxTree, before: &[Entry<'_>], after: &[Entry<'_>]) -> usize {
+pub(crate) fn line_breaks(tree: &SyntaxTree, before: &[Entry<'_>], after: &[Entry<'_>]) -> usize {
     let (Some(before), Some(after)) = (before.first(), after.first()) else {
         return 0;
     };

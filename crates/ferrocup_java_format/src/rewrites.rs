@@ -63,6 +63,8 @@ pub enum RewriteKind {
     Imports,
     /// An import that is removed. The comments in it stay.
     UnusedImport,
+    /// The directives of a module in the guide's order, each with the comments that go with it.
+    Directives,
     /// A run of keyword modifiers in the style's order. A comment among them keeps its place.
     Modifiers,
     /// A redundant semicolon that is removed.
@@ -93,6 +95,16 @@ impl RewriteKind {
         };
         match self {
             Self::Imports => are_declarations(tokens, range, |kind| kind == SyntaxKind::ImportKw),
+            Self::Directives => are_declarations(tokens, range, |kind| {
+                matches!(
+                    kind,
+                    SyntaxKind::RequiresKw
+                        | SyntaxKind::ExportsKw
+                        | SyntaxKind::OpensKw
+                        | SyntaxKind::UsesKw
+                        | SyntaxKind::ProvidesKw
+                )
+            }),
             Self::UnusedImport => {
                 let mut code = range.clone().filter_map(|token| code(tokens, token));
                 tokens.kind(range.start) == Some(SyntaxKind::ImportKw)
@@ -137,7 +149,7 @@ impl RewriteKind {
     /// Whether this rewrite is there to leave out the tokens of a kind.
     pub(crate) fn removes(self, kind: SyntaxKind) -> bool {
         match self {
-            Self::Imports | Self::Modifiers | Self::Braces => false,
+            Self::Imports | Self::Directives | Self::Modifiers | Self::Braces => false,
             Self::UnusedImport => !is_comment(kind),
             Self::Semicolon => kind == SyntaxKind::Semi,
             Self::AnnotationParentheses | Self::LambdaParentheses => {
@@ -154,6 +166,7 @@ impl RewriteKind {
             Self::Braces => 2,
             Self::LongSuffix | Self::LineCommentSpace => 1,
             Self::Imports
+            | Self::Directives
             | Self::UnusedImport
             | Self::Modifiers
             | Self::Semicolon

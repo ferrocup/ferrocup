@@ -14,6 +14,7 @@
 //! The design document is `docs/design/formatter.md`.
 
 mod count;
+mod directives;
 mod document;
 mod edits;
 mod error;

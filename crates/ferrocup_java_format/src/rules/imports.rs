@@ -29,7 +29,7 @@ pub(super) fn section<'t>(
                 Some(_) => f.blank_line(),
                 None => {}
             }
-            f.part(import.tokens.clone(), |f| f.node(import.node));
+            f.part(import.tokens.clone(), false, |f| f.node(import.node));
             previous = Some(import.group);
         }
     };

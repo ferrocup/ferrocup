@@ -6,8 +6,10 @@ use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 use super::names;
 use super::type_declarations::end_body;
 use super::{add, children, first_token};
+use crate::directives::{DirectiveSection, PlacedDirective};
 use crate::document::IndentKind;
 use crate::formatter::{EmptyLine, Formatter};
+use crate::rewrites::RewriteKind;
 
 /// Lays out a module declaration: each annotation on a line of its own, then the header and the body.
 pub(super) fn module<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
@@ -36,6 +38,10 @@ pub(super) fn body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         add(f, open);
     }
     f.start_indent(IndentKind::Block);
+    if let Some(section) = f.directive_section(node) {
+        reordered(f, node, &section);
+        return end_body(f, close, false, [EmptyLine::Never; 2]);
+    }
     let mut previous = None;
     for directive in children.filter(|child| first_token(*child) != close) {
         let kind = directive.kind();
@@ -57,6 +63,44 @@ pub(super) fn body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         previous = Some(kind);
     }
     end_body(f, close, previous.is_none(), [EmptyLine::Never; 2]);
+}
+
+/// Lays out the directives of a module in another order than the file has them in.
+fn reordered<'t>(f: &mut Formatter<'t>, body: SyntaxNode<'t>, section: &DirectiveSection<'t>) {
+    let Some(first) = body.first_child().map(SyntaxNode::first_token) else {
+        return;
+    };
+    // The comments that go with no directive stay in front.
+    let has_comment = section
+        .directives
+        .first()
+        .is_some_and(PlacedDirective::has_comment_before);
+    f.comments_on_line(first);
+    let has_head = f.has_comments_up_to(section.tokens.start);
+    let empty = if has_head {
+        EmptyLine::AsInFile
+    } else {
+        EmptyLine::Never
+    };
+    f.line_break_before(first, empty);
+    f.comments_up_to(section.tokens.start, has_comment);
+    f.reordered(RewriteKind::Directives, section.tokens.clone(), |f| {
+        let mut previous = None;
+        for directive in &section.directives {
+            let kind = directive.node.kind();
+            let start = directive.tokens.start;
+            match previous {
+                None => {}
+                Some(previous) if previous != kind => f.blank_line(),
+                Some(_) if directive.has_comment_before() && f.is_after_empty_line(start) => {
+                    f.blank_line();
+                }
+                Some(_) => f.hard_line(),
+            }
+            f.part(directive.tokens.clone(), true, |f| f.node(directive.node));
+            previous = Some(kind);
+        }
+    });
 }
 
 /// Lays out a directive. Its later lines are at a continuation.

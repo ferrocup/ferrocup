@@ -6,6 +6,7 @@
 //!
 //! The design document is `docs/design/formatter.md`.
 
+mod directives;
 mod entries;
 mod imports;
 mod regions;
@@ -62,8 +63,9 @@ impl std::error::Error for Difference {}
 /// one.
 ///
 /// While their options are on, the imports may be in another order, each with its comments, and one
-/// that adds nothing may be gone, and the suffix of a `long` literal may have become `L`. Everything
-/// else has to be the same too, in the same order.
+/// that adds nothing may be gone. The directives of a module may be in the guide's order, each with
+/// its comments. The suffix of a `long` literal may have become `L`. Everything else has to be the
+/// same too, in the same order.
 ///
 /// A tree does not show every error of its file. The caller has the list that the parser gives with
 /// each tree. It never formats a file with an error, and takes a result with one for a difference
@@ -87,6 +89,7 @@ pub fn kept(
     let (before_tree, after_tree) = (before, after);
     let (mut before, after) = (entries(before, settings), entries(after, settings));
     imports::allow((before_tree, &mut before), (after_tree, &after), settings);
+    directives::allow(before_tree, &mut before, &after, settings);
     let pairs = || before.iter().zip(&after);
     // Both lists end in the end of the file, which is nowhere else, so when one is longer, a pair
     // before that differs. A node around a difference has another number of entries too, and says

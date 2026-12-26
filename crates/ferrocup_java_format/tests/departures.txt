@@ -17,6 +17,7 @@ import-comment-refused  imports/block-comment
 switch-label            switch-and-try/switch-label
 guide-rewrites          guide-rewrites/long-suffix
 guide-rewrites          guide-rewrites/long-in-expression
+guide-rewrites          guide-rewrites/module-directives
 text-block-whitespace   not-built
 java-lang-import        imports/java-lang
 doc-comment-owner       imports/doc-comment-owner
@@ -33,6 +34,7 @@ markdown-line-break     rewrites-off/markdown-line-break
 annotation-after-keyword       annotations/type-use-after-a-keyword
 annotation-argument-comment    annotations/comment-after-an-argument
 module-comment-indent          modules/end-comment
+module-comment-indent          guide-rewrites/module-directives-with-region
 blank-line-between-fields      members/lines-between-fields
 array-brackets                 types/array-brackets
 bound-after-a-long-one         types/bound-after-a-long-one

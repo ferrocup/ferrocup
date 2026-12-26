@@ -589,7 +589,11 @@ fn after_comments_on_line(tree: &SyntaxTree, index: u32) -> u32 {
 
 /// The index after the comments that follow the token before `index` on its line, up to one that
 /// `ends` them. It is `index` when there is none.
-fn comments_on_line(tree: &SyntaxTree, index: u32, ends: impl Fn(SyntaxToken<'_>) -> bool) -> u32 {
+pub(crate) fn comments_on_line(
+    tree: &SyntaxTree,
+    index: u32,
+    ends: impl Fn(SyntaxToken<'_>) -> bool,
+) -> u32 {
     let mut end = index;
     for index in index..tree.token_count() {
         let Some(token) = tree.token(TokenId::new(index)) else {
