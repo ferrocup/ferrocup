@@ -50,8 +50,11 @@ mod system {
 
     use super::{NotCaught, interrupted};
 
-    // SAFETY: these are the declarations that POSIX gives. A pointer to a function is as large as a
-    // `usize` on each of Ferrocup's targets, and `signal` gives one, or -1 when it fails.
+    // SAFETY: these are the functions that POSIX declares. `signal` gives a pointer to a function, or -1
+    // when it fails. That is written as a `usize`, which is as large on each of Ferrocup's targets.
+    //
+    // POSIX leaves open whether a handler stays after its first signal. It does with the C libraries of
+    // Ferrocup's targets, glibc, musl and macOS's own, which also start an interrupted call again.
     unsafe extern "C" {
         fn signal(number: c_int, handler: extern "C" fn(c_int)) -> usize;
         fn _exit(code: c_int) -> !;
@@ -84,7 +87,9 @@ mod system {
     reason = "the standard library can't catch a console event"
 )]
 mod system {
-    use super::{NotCaught, interrupted};
+    use std::thread;
+
+    use super::{NotCaught, STOP, interrupted};
 
     // SAFETY: this is the declaration that Microsoft's documentation gives. `BOOL` is an `i32`.
     #[link(name = "kernel32")]
@@ -92,10 +97,24 @@ mod system {
         fn SetConsoleCtrlHandler(handler: extern "system" fn(u32) -> i32, add: i32) -> i32;
     }
 
+    /// The events of Ctrl-C and of Ctrl-Break are 0 and this. After any other, such as the closing of the
+    /// window, Windows ends the process.
+    const CTRL_BREAK_EVENT: u32 = 1;
+
     /// Windows calls it on a thread of its own.
-    extern "system" fn handler(_: u32) -> i32 {
-        interrupted();
-        1
+    pub(super) extern "system" fn handler(event: u32) -> i32 {
+        if event <= CTRL_BREAK_EVENT {
+            interrupted();
+            return 1;
+        }
+        // Windows ends the process when this returns, or after a few seconds. So it never returns, and
+        // the write in hand has that time to finish. The run then ends the process itself.
+        if let Some(stop) = STOP.get() {
+            stop.set();
+        }
+        loop {
+            thread::park();
+        }
     }
 
     pub(super) fn catch() -> Result<(), NotCaught> {
@@ -120,11 +139,32 @@ mod system {
 mod tests {
     use super::*;
 
+    // The flag can be set only once in a process, so each system has one test of it.
+
+    #[cfg(unix)]
     #[test]
     fn the_first_interrupt_sets_the_flag_and_does_nothing_else() {
         let stop = StopFlag::default();
         STOP.set(stop.clone()).unwrap();
         interrupted();
         assert!(stop.is_set());
+    }
+
+    /// Windows ends the process when the handler returns from this event, so it must not return. The
+    /// second one would end this test if it counted as a second interrupt.
+    #[cfg(windows)]
+    #[test]
+    fn closing_the_window_sets_the_flag_and_never_returns() {
+        use std::{thread, time::Duration};
+
+        const CTRL_CLOSE_EVENT: u32 = 2;
+        let stop = StopFlag::default();
+        STOP.set(stop.clone()).unwrap();
+        for _ in 0..2 {
+            let handler = thread::spawn(|| system::handler(CTRL_CLOSE_EVENT));
+            thread::sleep(Duration::from_millis(500));
+            assert!(stop.is_set());
+            assert!(!handler.is_finished());
+        }
     }
 }

@@ -392,7 +392,11 @@ command that writes no file registers nothing, and an interrupt ends it as it en
   atomic values, and for the second interrupt calls `_exit`. It allocates nothing, takes no lock and
   can't panic.
 - **On Windows** it is registered with `SetConsoleCtrlHandler`, and Windows calls it on a thread of
-  its own.
+  its own. Ctrl-C and Ctrl-Break each count as an interrupt. When the window is closed, Windows ends
+  the process as soon as the handler returns, or after a few seconds. So the handler sets the flag
+  and does not return, which gives the write in hand that time to finish. It never counts as the
+  second interrupt. A person who logs off, or a system that shuts down, ends `ferr` as a kill does:
+  Microsoft's documentation says that only services are told.
 - **The code is in one private module,** `interrupt`, and is the one place in what ships where
   `unsafe` code is allowed.
 
@@ -446,24 +450,24 @@ Every check below is a default test.
   its standard error, with `NO_COLOR` not set, empty and `0`. It makes the terminal with the
   system's own functions, declared in the test and called in `unsafe` code.
 - **The interrupt, from milestone 4.** The handler's work is a function of the library, and a test
-  calls it once: it sets the stop flag and does nothing else. What a command then does is checked by
-  the design documents for the engine and for the workspace. The second call ends the process, so it
-  is checked only with a real interrupt. On Linux and macOS a test of the built `ferr` sends one. It
-  starts `ferr fmt` on a project in a temporary folder, declares the C library's `kill` in the test,
-  and calls it in `unsafe` code with the child's process id: once for the stop, and a second time
-  for exit code 5. No shell is run and no dependency is added. The maintainer approved `unsafe` code
-  in a test where the test needs it, on Linux, macOS and Windows. It never ships, and the lint
-  settings allow it in the test files that need it and nowhere else. The test knows that `ferr` has
-  registered its handler when the first file is written. The files after that one have so many
-  syntax errors that their reports fill the pipe of standard error, which the test does not read
-  until later. So the run is still going on when each interrupt is sent. On Windows the same test is
-  tried on a runner in CI when it is built: it starts `ferr` in a process group of its own, and
-  calls the system's function that sends a console control event, declared in the test as `kill` is.
-  If Windows cannot send a child what Ctrl-C sends, there is no such test there, and this document
-  then says so. The maintainer decided this. It was not tried yet, so nothing shows what an
-  interrupt does on Windows. The handler takes every event of the console there as an interrupt,
-  such as Ctrl-Break and the closing of the window. Whether Ctrl-C reaches a process in a group of
-  its own is the first thing to find out.
+  calls it once: it sets the stop flag and does nothing else. On Windows the test hands the handler
+  the closing of the window instead, twice: it sets the flag, does not return and does not end the
+  process. No test closes a real window. What a command then does is checked by the design documents
+  for the engine and for the workspace. The second call ends the process, so it is checked only with
+  a real interrupt. On Linux and macOS a test of the built `ferr` sends one. It starts `ferr fmt` on
+  a project in a temporary folder, declares the C library's `kill` in the test, and calls it in
+  `unsafe` code with the child's process id: once for the stop, and a second time for exit code 5.
+  No shell is run and no dependency is added. The maintainer approved `unsafe` code in a test where
+  the test needs it, on Linux, macOS and Windows. It never ships, and the lint settings allow it in
+  the test files that need it and nowhere else. The test knows that `ferr` has registered its
+  handler when the first file is written. The files after that one have so many syntax errors that
+  their reports fill the pipe of standard error, which the test does not read until later. So the
+  run is still going on when each interrupt is sent. On Windows the same test is tried on a runner
+  in CI when it is built: it starts `ferr` in a process group of its own, and calls the system's
+  function that sends a console control event, declared in the test as `kill` is. If Windows cannot
+  send a child what Ctrl-C sends, there is no such test there, and this document then says so. The
+  maintainer decided this. It was not tried yet, so nothing shows what an interrupt does on Windows.
+  Whether Ctrl-C reaches a process in a group of its own is the first thing to find out.
 - **A property test,** with `proptest`, that hands the library any list of arguments, valid Unicode
   or not: it never panics, and when the arguments name no command it ends with 0, 1 or 2.
 - **The test of the exit code enums** described above.
