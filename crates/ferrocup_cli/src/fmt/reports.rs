@@ -14,7 +14,7 @@ use super::Mode;
 use super::file::{Done, End};
 use crate::exit::FmtExit;
 use crate::output::not_written as not_written_output;
-use crate::{Exit, Failures, Output, report};
+use crate::{Exit, Failures, Output, report, report_first};
 
 /// The reports of a run, which are written as they are added, and what is counted for its end.
 pub(super) struct Reports<'r, 'o> {
@@ -126,11 +126,13 @@ impl<'r, 'o> Reports<'r, 'o> {
                     self.report_shared(subject, reported.diagnostics());
                     return ControlFlow::Continue(());
                 }
-                report(subject, reported.diagnostics(), self.output, self.failures);
-                if let Some(diagnostic) = left_out(reported.left_out()) {
-                    let subject = Subject::File { path: &path };
-                    report(subject, &[diagnostic], self.output, self.failures);
-                }
+                report_first(
+                    subject,
+                    reported.diagnostics(),
+                    reported.left_out(),
+                    self.output,
+                    self.failures,
+                );
             }
         }
         ControlFlow::Continue(())
@@ -289,17 +291,6 @@ impl Totals {
             );
         }
         words
-    }
-}
-
-/// The words for the syntax errors of a file that are not shown, or `None` when all are.
-fn left_out(count: u32) -> Option<Diagnostic> {
-    match count {
-        0 => None,
-        1 => Some(Diagnostic::error("1 more syntax error is not shown")),
-        _ => Some(Diagnostic::error(format!(
-            "{count} more syntax errors are not shown"
-        ))),
     }
 }
 

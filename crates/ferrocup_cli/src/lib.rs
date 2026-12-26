@@ -85,7 +85,18 @@ fn report(
     output: &mut Output<'_>,
     failures: &Failures,
 ) {
-    match to_text(subject, diagnostics, 0) {
+    report_first(subject, diagnostics, 0, output, failures);
+}
+
+/// The same for a file that has `left_out` more syntax errors than `diagnostics` holds.
+fn report_first(
+    subject: Subject<'_>,
+    diagnostics: &[Diagnostic],
+    left_out: u32,
+    output: &mut Output<'_>,
+    failures: &Failures,
+) {
+    match to_text(subject, diagnostics, left_out) {
         Ok(shown) => output.diagnostics(&shown),
         Err(error) => failures.hand_over(error.to_string()),
     }
