@@ -336,10 +336,9 @@ the version is read again when a document opens.
   the selection is formatted, and the file keeps the line ending it had.
 - _(When the server starts, and how long it has to end, is proposed; not yet approved by the
   maintainer.)_
-- **The edits are changed in the client library's hook** on the answer to a formatting request,
-  which is to be confirmed by running it. That VS Code applies an edit unchanged when its new text
-  already has the document's line ending is an open question below, with what it does with a lone
-  carriage return.
+- **The edits are changed in the client library's hook** on the answer to a formatting request. That
+  VS Code applies an edit unchanged when its new text already has the document's line ending is an
+  open question below, with what it does with a lone carriage return.
 - **The server's version and its protocol version,** from its answer to the opening exchange, are
   written to the log.
 
@@ -438,6 +437,8 @@ Code's own interface and not the client library, so what the library adds is sti
 - **An edit's line endings are rewritten to the document's own.** New text with LF, with CRLF or
   with CR was applied with the document's line ending every time, for an edit of the whole text and
   for one inserted line. A lone CR at the very end of the new text was dropped.
+- **A change of the line ending is told as a change of the whole text,** so the server's copy of the
+  document stays the editor's. That was seen in VS Code 1.150.0, with the client library.
 - **An edit that sets the line ending works.** VS Code's interface has an edit that sets a
   document's line ending. Returned with the formatting edits, it turned a CRLF document into an LF
   one and an LF document into a CRLF one, and the save wrote that. The protocol has no such edit, so

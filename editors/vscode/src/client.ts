@@ -11,8 +11,9 @@ import {
   ResponseError,
   State,
 } from "vscode-languageclient/node";
-import type { LogOutputChannel } from "vscode";
+import { EndOfLine, type LogOutputChannel, type TextDocument, TextEdit } from "vscode";
 
+import { fitEndings } from "./endings.ts";
 import type { Client, Steps } from "./server.ts";
 
 /** Connects a server. `isUsed` says whether it may be sent a document or a request. */
@@ -50,6 +51,10 @@ export function connect(steps: Steps, isUsed: () => boolean, log: LogOutputChann
       didOpen: (document, next) => whenUsed(() => next(document)),
       didChange: (change, next) => whenUsed(() => next(change)),
       didClose: (document, next) => whenUsed(() => next(document)),
+      provideDocumentFormattingEdits: async (document, options, token, next) =>
+        fit(document, await next(document, options, token), true),
+      provideDocumentRangeFormattingEdits: async (document, range, options, token, next) =>
+        fit(document, await next(document, range, options, token), false),
       // With this error the client gives VS Code no result, and says nothing.
       sendRequest: async (type, param, token, next) => {
         if (!isUsed()) {
@@ -78,4 +83,24 @@ export function connect(steps: Steps, isUsed: () => boolean, log: LogOutputChann
       }
     },
   };
+}
+
+/** Fits the server's edits to the document's line ending, and sets that one when it is to change. */
+function fit(
+  document: TextDocument,
+  edits: TextEdit[] | null | undefined,
+  isWhole: boolean,
+): TextEdit[] {
+  const own = document.eol === EndOfLine.LF ? "\n" : "\r\n";
+  const described = (edits ?? []).map(({ range, newText }) => ({
+    range,
+    newText,
+    oldText: document.getText(range),
+  }));
+  const { edits: fitted, ending } = fitEndings(described, own, isWhole);
+  const result = fitted.map(({ range, newText }) => TextEdit.replace(range, newText));
+  if (ending !== undefined) {
+    result.push(TextEdit.setEndOfLine(ending === "\n" ? EndOfLine.LF : EndOfLine.CRLF));
+  }
+  return result;
 }
