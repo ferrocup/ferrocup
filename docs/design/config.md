@@ -93,9 +93,8 @@ a doubled `/` means.
 
 The crate depends on `ferrocup_text`, `ferrocup_java_version` and `ferrocup_diagnostics`, and on the
 `toml`, `globset` and `regex` crates. It also depends on `ferrocup_java_lexer`, for one thing: the
-reading of Unicode escapes in the text of a marker, so that the rule for them is written once.
-Proposed; not yet approved by the maintainer: that dependency. Its tests use `expect-test` and
-`proptest`. No other crate is needed.
+reading of Unicode escapes in the text of a marker, so that the rule for them is written once. Its
+tests use `expect-test` and `proptest`. No other crate is needed.
 
 ### Reading takes two steps: the TOML, then the keys
 
@@ -172,8 +171,7 @@ in a list of strings it does nothing, so it is a mistake.
 
 A marker with several mistakes is reported once for each. Two markers are compared only when each is
 right by itself. When the file sets one of them, to the default of the other, the place is the one
-it sets, and the message says that the other is a default. Proposed; not yet approved by the
-maintainer.
+it sets, and the message says that the other is a default.
 
 The patterns that are reported as ones that can never match are those that the reading of a line
 finds, as "How a line becomes a pattern that `globset` can match" says. The message gives the

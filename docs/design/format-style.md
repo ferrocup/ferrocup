@@ -739,7 +739,7 @@ int[][] grid = {
   `*/` that is written with Java Unicode escapes is refused too, because Java reads it the same. A
   comment is compared as it is written, so a marker with an escape matches only a comment with the
   same escape. A malformed escape is not refused, though no comment in a file without an error can
-  hold one. Proposed; not yet approved by the maintainer: these six details.
+  hold one.
 
 **Why:** the two markers are the ones that the formatters of Eclipse and of IntelliJ IDEA read, so
 code that already carries them keeps its meaning. Eclipse's published documentation of its

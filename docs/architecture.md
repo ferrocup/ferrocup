@@ -44,7 +44,8 @@ Three boundaries in this table carry most of the design:
 - **A reader of the tree depends on `ferrocup_java_syntax` alone,** never on the parser. The
   formatter and every rule read a tree; none of them cares how it was made. A crate's tests may
   depend on any crate above it in the table, the parser included, to make a tree from Java text.
-  Nothing of that is built into the crate.
+  Nothing of that is built into the crate. A reader that has to translate Unicode escapes may also
+  depend on `ferrocup_java_lexer`, for that alone, so that the rule for them is written once.
 - **`ferrocup_workspace` is the only crate that touches the file system.** Every other crate takes
   text and returns values, so it gives the same answer in a test, on the command line and in an
   editor that holds unsaved text.
