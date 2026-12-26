@@ -124,7 +124,11 @@ impl<'t> Import<'t> {
 
 impl<'t> Imports<'t> {
     /// Plans what to do with the imports of a file.
-    pub(crate) fn plan(tree: &'t SyntaxTree, settings: &FormatterSettings) -> Self {
+    pub(crate) fn plan(
+        tree: &'t SyntaxTree,
+        settings: &FormatterSettings,
+        regions: &Regions,
+    ) -> Self {
         if !settings.sort_imports && !settings.remove_unused_imports {
             return Self::default();
         }
@@ -139,7 +143,7 @@ impl<'t> Imports<'t> {
         };
         let start = section_start(tree, first.tokens().start);
         let end = after_comments_on_line(tree, last.tokens().end);
-        if !can_change(tree, settings, start..end) {
+        if !can_change(tree, settings, regions, start..end) {
             return Self::default();
         }
         let members = (tree.version().number() == 8).then(|| MemberImports::of(file));
@@ -213,7 +217,12 @@ impl<'t> ImportSection<'t> {
 /// them. They are as well when a `;` that is a declaration of its own is among them, or whitespace
 /// that is written as a Unicode escape is there or after them, because each is kept and goes with no
 /// import.
-fn can_change(tree: &SyntaxTree, settings: &FormatterSettings, section: Range<u32>) -> bool {
+fn can_change(
+    tree: &SyntaxTree,
+    settings: &FormatterSettings,
+    regions: &Regions,
+    section: Range<u32>,
+) -> bool {
     let mut tokens = section
         .clone()
         .filter_map(|index| tree.token(TokenId::new(index)));
@@ -223,7 +232,7 @@ fn can_change(tree: &SyntaxTree, settings: &FormatterSettings, section: Range<u3
     if tokens.any(|token| is_marker(token, settings) || is_declaration(token)) {
         return false;
     }
-    if Regions::of(tree, settings).touch(&section) {
+    if regions.touch(&section) {
         return false;
     }
     let after =

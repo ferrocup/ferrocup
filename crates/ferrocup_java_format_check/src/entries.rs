@@ -7,21 +7,27 @@ use ferrocup_java_lexer::units;
 use ferrocup_java_syntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 use ferrocup_text::TextRange;
 
+use crate::regions::Regions;
+
 /// A node, or a token that is no layout. A comment is a token.
 #[derive(Clone, Debug)]
 pub(crate) struct Entry<'t> {
     pub(crate) kind: SyntaxKind,
     /// The text of a token, in the form that is compared. It is empty for a node.
     pub(crate) text: Cow<'t, str>,
+    /// What a rewrite can make of the token.
+    pub(crate) rewritten: Option<String>,
     /// How many of the entries after this one are inside the node.
     pub(crate) beneath: usize,
     pub(crate) range: TextRange,
 }
 
 impl Entry<'_> {
-    /// Whether two entries are the same, whatever is inside them.
-    pub(crate) fn is_like(&self, other: &Self) -> bool {
-        self.kind == other.kind && self.text == other.text
+    /// Whether an entry of the result is the same as this one of the file, or what a rewrite makes of
+    /// it, whatever is inside them.
+    pub(crate) fn is_like(&self, after: &Self) -> bool {
+        self.kind == after.kind
+            && (self.text == after.text || self.rewritten.as_deref() == Some(&after.text))
     }
 }
 
@@ -31,12 +37,15 @@ pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) ->
     let mut nodes = tree.nodes().peekable();
     // The nodes that the token is in, each with the index of its entry and its last token.
     let mut open = Vec::new();
+    let mut regions = Regions::new(settings);
     for token in tree.tokens() {
+        let is_off = regions.pass(token);
         while let Some(node) = nodes.next_if(|node| node.first_token() == token) {
             open.push((entries.len(), node.last_token()));
             entries.push(Entry {
                 kind: node.kind(),
                 text: Cow::Borrowed(""),
+                rewritten: None,
                 beneath: 0,
                 range: node.range(),
             });
@@ -45,6 +54,7 @@ pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) ->
             entries.push(Entry {
                 kind: token.kind(),
                 text: text(token, settings),
+                rewritten: (!is_off).then(|| uppercase_long(token, settings)).flatten(),
                 beneath: 0,
                 range: token.range(),
             });
@@ -99,6 +109,21 @@ fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str
         }
         _ => Cow::Borrowed(token.text()),
     }
+}
+
+/// A `long` literal with the suffix `L`, while the option that writes it is on.
+fn uppercase_long(token: SyntaxToken<'_>, settings: &FormatterSettings) -> Option<String> {
+    if token.kind() != SyntaxKind::LongLiteral || !settings.uppercase_long_suffix {
+        return None;
+    }
+    let literal = token.text();
+    // Without an escape, the suffix is the last character. Else it is the last escape.
+    let digits = if literal.ends_with(['l', 'L']) {
+        literal.get(..literal.len() - 1)
+    } else {
+        literal.rfind('\\').and_then(|escape| literal.get(..escape))
+    };
+    digits.map(|digits| format!("{digits}L"))
 }
 
 /// The characters of whitespace, but for those of a line terminator (JLS 3.6).

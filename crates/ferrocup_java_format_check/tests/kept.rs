@@ -110,9 +110,9 @@ fn one_thing_that_changed_is_a_difference() {
         ("import a.b;;", "import a.b;", ";", ""),
         (
             "class A { long a = 1l; }",
-            "class A { long a = 1L; }",
+            "class A { long a = 2L; }",
             "1l",
-            "1L",
+            "2L",
         ),
         (
             "class A { String a = \"b\"; }",
@@ -452,6 +452,51 @@ fn check_at(version: JavaVersion, before: &str, after: &str, settings: &Formatte
         parsed.tree
     });
     kept(&trees[0], &trees[1], settings).is_ok()
+}
+
+#[test]
+fn the_suffix_of_a_long_may_be_uppercase_while_the_option_is_on() {
+    let is_off = FormatterSettings {
+        uppercase_long_suffix: false,
+        ..FormatterSettings::default()
+    };
+    for (before, after) in [
+        ("1l", "1L"),
+        ("0xF_1l", "0xF_1L"),
+        ("1§006c", "1L"),
+        ("§0031§uu006C", "§0031L"),
+        (
+            "/* @formatter:off */ 2 /* @formatter:on */ + 1l",
+            "/* @formatter:off */ 2 /* @formatter:on */ + 1L",
+        ),
+    ] {
+        let [before, after] =
+            [before, after].map(|value| format!("class A {{ long a = {value}; }}"));
+        let is_taken = |settings: &FormatterSettings| check_at(VERSION, &before, &after, settings);
+        assert!(is_taken(&FormatterSettings::default()), "{before}");
+        assert!(!is_taken(&is_off), "{before}");
+    }
+    for (before, after) in [
+        ("1L", "1l"),
+        ("1L", "1§006c"),
+        ("1l", "1§004c"),
+        ("1l", "1"),
+        ("1", "1L"),
+        ("1l", "11L"),
+        ("0x1l", "1L"),
+        ("0x1l", "0X1L"),
+        ("1_1l", "11L"),
+        ("§0031l", "1L"),
+        ("\"1l\"", "\"1L\""),
+        ("1.0f", "1.0F"),
+        ("/* @formatter:off */ 1l", "/* @formatter:off */ 1L"),
+        ("/* 1l */ 1", "/* 1L */ 1"),
+    ] {
+        let [before, after] =
+            [before, after].map(|value| format!("class A {{ Object a = {value}; }}"));
+        let is_taken = check_at(VERSION, &before, &after, &FormatterSettings::default());
+        assert!(!is_taken, "{before} and {after}");
+    }
 }
 
 #[test]

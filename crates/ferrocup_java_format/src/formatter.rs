@@ -17,7 +17,8 @@ use ferrocup_java_syntax::{
 use crate::document::{Document, DocumentBuilder, EmptyLineId, GroupId, IndentKind};
 use crate::error::InternalError;
 use crate::imports::Imports;
-use crate::rewrites::{RewriteKind, spaced_comment};
+use crate::regions::Regions;
+use crate::rewrites::{MadeText, RewriteKind, spaced_comment, uppercase_long};
 use crate::rules;
 use crate::tokens::{
     Role, is_comment, is_doc_block, is_later_part, is_line_comment, line_comment_text, role,
@@ -75,6 +76,8 @@ pub(crate) struct Formatter<'t> {
     settings: &'t FormatterSettings,
     comments: CommentMap,
     imports: Imports<'t>,
+    /// Where formatting is turned off.
+    regions: Regions,
     document: DocumentBuilder<'t, SyntaxTree>,
     /// The first token of any kind that is not passed yet.
     next: u32,
@@ -104,11 +107,13 @@ pub(crate) struct Formatter<'t> {
 
 impl<'t> Formatter<'t> {
     pub(crate) fn new(tree: &'t SyntaxTree, settings: &'t FormatterSettings) -> Self {
+        let regions = Regions::of(tree, settings);
         Self {
             tree,
             settings,
             comments: CommentMap::new(tree),
-            imports: Imports::plan(tree, settings),
+            imports: Imports::plan(tree, settings, &regions),
+            regions,
             document: DocumentBuilder::new(tree),
             next: 0,
             next_comment: 0,
@@ -158,7 +163,11 @@ impl<'t> Formatter<'t> {
         let index = token.id().get();
         self.pass_to(index);
         if token.kind() != SyntaxKind::Eof {
-            self.document().token(index);
+            self.document();
+            match self.uppercase_long(token) {
+                Some(text) => self.made(index, RewriteKind::LongSuffix, text),
+                None => self.document.token(index),
+            }
         }
         self.line = Line::Code;
         self.is_spaced = false;
@@ -432,18 +441,28 @@ impl<'t> Formatter<'t> {
             }
             _ => None,
         };
-        let document = self.document();
+        self.document();
         match made {
-            Some(text) => {
-                document.start_rewrite(
-                    RewriteKind::LineCommentSpace,
-                    index..index.saturating_add(1),
-                );
-                document.made(text);
-                document.end();
-            }
-            None => document.token(index),
+            Some(text) => self.made(index, RewriteKind::LineCommentSpace, text),
+            None => self.document.token(index),
         }
+    }
+
+    /// Adds other text for the token at `index`.
+    fn made(&mut self, index: u32, kind: RewriteKind, text: MadeText) {
+        self.document
+            .start_rewrite(kind, index..index.saturating_add(1));
+        self.document.made(text);
+        self.document.end();
+    }
+
+    /// What a token is written as when it is a `long` literal whose suffix has to change.
+    fn uppercase_long(&self, token: SyntaxToken<'t>) -> Option<MadeText> {
+        let index = token.id().get();
+        let is_changed = token.kind() == SyntaxKind::LongLiteral
+            && self.settings.uppercase_long_suffix
+            && !self.regions.touch(&(index..index.saturating_add(1)));
+        is_changed.then(|| uppercase_long(token.text())).flatten()
     }
 
     /// The token before a comment that is text, another comment included.

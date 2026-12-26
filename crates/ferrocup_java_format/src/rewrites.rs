@@ -38,6 +38,17 @@ pub(crate) fn spaced_comment(comment: &str, settings: &FormatterSettings) -> Opt
     (!starts_apart && !is_mark && !is_marker).then(|| MadeText::new(format!("// {text}")))
 }
 
+/// A `long` literal with the suffix `L`, or `None` when it has it. The suffix can be written as a
+/// Unicode escape (JLS 3.3 and 3.10.1).
+pub(crate) fn uppercase_long(literal: &str) -> Option<MadeText> {
+    let digits = literal.strip_suffix('l').or_else(|| {
+        let (digits, escape) = literal.rsplit_once('\\')?;
+        let code = escape.trim_start_matches('u');
+        code.eq_ignore_ascii_case("006c").then_some(digits)
+    })?;
+    Some(MadeText::new(format!("{digits}L")))
+}
+
 /// Text for the tests of other modules.
 #[cfg(test)]
 pub(crate) fn made(text: &str) -> MadeText {
@@ -218,6 +229,32 @@ pub(crate) fn is_modifier(kind: SyntaxKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_gets_the_uppercase_suffix() {
+        for (literal, uppercase) in [
+            ("1l", Some("1L")),
+            ("0xF_Fl", Some("0xF_FL")),
+            ("0b1l", Some("0b1L")),
+            ("017l", Some("017L")),
+            ("1§006c", Some("1L")),
+            ("1§uu006C", Some("1L")),
+            ("§0031l", Some("§0031L")),
+            ("§0031§006c", Some("§0031L")),
+            ("1L", None),
+            ("0xCL", None),
+            ("1§004c", None),
+        ] {
+            // An escape is built here, so that no tool translates it.
+            let text = |text: &str| text.replace('§', "\\u");
+            let made = uppercase_long(&text(literal));
+            assert_eq!(
+                made.as_ref().map(MadeText::as_str),
+                uppercase.map(text).as_deref(),
+                "{literal}"
+            );
+        }
+    }
 
     #[test]
     fn a_comment_gets_a_space_unless_another_tool_reads_it() {

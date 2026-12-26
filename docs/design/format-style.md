@@ -720,7 +720,7 @@ rewrites leave alone.
   from that one comment, and after a split marked the first alone. And one with a comment among its
   variables, or an annotation on a dimension.
 - **The uppercase `L` (§4.8.8).** The suffix `l` of a `long` literal is written `L` (section
-  3.10.1).
+  3.10.1), also where it is written as a Unicode escape. The digits stay as they are written.
 - **The order of block tags (§7.1.3).** The tags `@param`, `@return`, `@throws` and `@deprecated` of
   a documentation comment are put in that order, among the places those four kinds held. Tags of one
   kind keep their order, and any other tag keeps its place. `@exception` is sorted as `@throws`,

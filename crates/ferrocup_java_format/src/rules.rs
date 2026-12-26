@@ -9,6 +9,7 @@ mod declarations;
 mod file;
 mod imports;
 mod lists;
+mod literals;
 mod members;
 mod operators;
 mod statements;
@@ -113,6 +114,7 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::CastExpr => operators::cast,
         Kind::PrefixExpr => operators::prefix,
         Kind::ParenExpr => operators::parentheses,
+        Kind::LiteralExpr => literals::literal,
         // The kinds that no layout is described for.
         Kind::ModuleDecl
         | Kind::ModuleBody
@@ -131,7 +133,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::UnnamedPattern
         | Kind::ElementArray
         | Kind::NameExpr
-        | Kind::LiteralExpr
         | Kind::ThisExpr
         | Kind::SuperExpr
         | Kind::ClassLiteralExpr

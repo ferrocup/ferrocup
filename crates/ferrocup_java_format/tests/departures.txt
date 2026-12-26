@@ -15,7 +15,8 @@ import-comment-below    imports/comment-below
 import-comment-below    imports/head
 import-comment-refused  imports/block-comment
 switch-label            switch-and-try/switch-label
-guide-rewrites          not-built
+guide-rewrites          guide-rewrites/long-suffix
+guide-rewrites          guide-rewrites/long-in-expression
 text-block-whitespace   not-built
 java-lang-import        imports/java-lang
 doc-comment-owner       imports/doc-comment-owner
