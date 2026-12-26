@@ -229,13 +229,18 @@ The directory is where each system keeps a person's caches:
 | macOS   | `~/Library/Caches/ferrocup`                                                      |
 | Windows | `%LOCALAPPDATA%\ferrocup`                                                        |
 
-No setting or variable of Ferrocup's own moves it, at first. That each path is the one the system
-means for caches is confirmed against the system's documentation when the code is written.
+No setting or variable of Ferrocup's own moves it, at first. Each path is in the folder that the
+system's own documentation gives for caches. On macOS that page also says that the system may empty
+the folder to free space, and a copy that is gone is offered again.
 
 There is one addition for Linux: a value of `XDG_CACHE_HOME` that is empty, or is not an absolute
 path, is treated as not set, and `~/.cache/ferrocup` is used. The XDG Base Directory Specification
 asks for both. A relative value would also make the directory depend on the folder the editor was
 started in.
+
+Proposed; not yet approved by the maintainer: when the system gives no absolute path at all, such as
+Windows without `LOCALAPPDATA`, there is no cache directory. Nothing is then downloaded, and the
+message names the setting for the path. A guess at the folder would be a second public place.
 
 Nothing installed is deleted by the extension, an older version included. The user guide says where
 the directory is.
@@ -373,9 +378,8 @@ The default tests run with the extension's other tests, in the one command that 
 check. They use no network: the server is on the machine itself.
 
 Still to be confirmed by running, each named where it is used above: that the runtime's report holds
-the same inside an editor on Linux; the loader the glibc build names; that each path of the cache
-directory is the one its system means for caches; and whether Windows marks a file that the
-extension writes, which the design document for a release also asks.
+the same inside an editor on Linux; the loader the glibc build names; and whether Windows marks a
+file that the extension writes, which the design document for a release also asks.
 
 ## What was consulted
 
@@ -390,7 +394,10 @@ extension writes, which the design document for a release also asks.
 - Node 26, run in the containers `node:26` and `node:26-alpine` for x86-64 and ARM64: what its
   report holds on Linux.
 - The XDG Base Directory Specification, for when `XDG_CACHE_HOME` counts as not set. No copy was
-  open while this document was written, so the rule is checked against it when the code is written.
+  open while this document was written, and the rule was checked against it when the code was. It
+  also asks that a missing folder is made for its owner alone.
+- Microsoft's page on `KNOWNFOLDERID`, for `%LOCALAPPDATA%`, and Apple's File System Programming
+  Guide, for `~/Library/Caches`.
 
 ## Open questions
 
