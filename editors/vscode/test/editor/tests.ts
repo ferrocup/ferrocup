@@ -1,0 +1,529 @@
+// The tests that run inside a real VS Code. `run.ts` starts it, and says there what each session is for.
+// What `ferr fmt` gives is what VS Code must save, and no test has that written down, so these stay
+// right when the layout changes.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { globSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import * as path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import * as vscode from "vscode";
+
+import { notifications, press } from "./page.ts";
+import { fakeServer } from "./fake-server.ts";
+
+/** What `run.ts` hands to the tests. */
+export interface Task {
+  readonly session: string;
+  readonly ferr: string;
+  readonly node: string;
+  /** The folder of the user data of this VS Code. */
+  readonly user: string;
+  /** The folder that is open. */
+  readonly project: string;
+  /** The cases of the formatter. */
+  readonly cases: string;
+  /** The version for `ferrocup-version`. */
+  readonly version: string;
+  /** The file for the result. */
+  readonly result: string;
+}
+
+export interface Result {
+  /** The process ids of VS Code, and of the server that runs at the end. */
+  readonly editor: number;
+  readonly server?: number;
+  readonly tests: { name: string; error?: string }[];
+}
+
+const task: Task = JSON.parse(readFileSync(process.env["FERROCUP_EDITOR_TASK"] ?? "", "utf8"));
+const tests: { name: string; error?: string }[] = [];
+
+async function test(name: string, body: () => Promise<void>): Promise<void> {
+  try {
+    await vscode.commands.executeCommand("notifications.clearAll");
+    await body();
+    tests.push({ name });
+  } catch (error) {
+    tests.push({
+      name,
+      error: error instanceof Error ? (error.stack ?? error.message) : `${error}`,
+    });
+  }
+}
+
+/** Waits until `get` gives something, and fails after 20 seconds. */
+async function until<T>(
+  what: string,
+  get: () => T | undefined | Promise<T | undefined>,
+): Promise<T> {
+  for (const end = Date.now() + 20_000; ; await sleep(50)) {
+    const value = await get();
+    if (value !== undefined && value !== false) {
+      return value;
+    }
+    assert.ok(Date.now() < end, `waited too long: ${what}\n${log()}`);
+  }
+}
+
+/** The log of the extension. */
+function log(): string {
+  const files = globSync("logs/**/*Ferrocup.log", { cwd: task.user });
+  const text = files.map((file) => readFileSync(path.join(task.user, file), "utf8")).join("");
+  // VS Code ends the lines of a log as the system does.
+  return text.replaceAll("\r\n", "\n");
+}
+
+/** The process id of each server that was started. */
+const started = (): number[] =>
+  [...log().matchAll(/Started ".*" lsp, process (\d+)/g)].map(([, pid]) => Number(pid));
+
+/** Waits for a server that is not `before`, and that formats. */
+async function newServer(before?: number): Promise<number> {
+  return until("a new server", () => {
+    const pid = started().at(-1);
+    const isReady = log().split(`lsp, process ${pid}\n`)[1]?.includes("speaks protocol version");
+    return pid !== undefined && pid !== before && isReady ? pid : undefined;
+  });
+}
+
+/** What is shown, but for what VS Code says of the way it was started. */
+async function shown(): Promise<string[]> {
+  const all = await notifications(task.user);
+  return all.filter((text) => !/extensions are temporarily disabled|as root user/.test(text));
+}
+
+const setPath = (value: string | undefined): Thenable<void> =>
+  vscode.workspace
+    .getConfiguration("ferrocup")
+    .update("path", value, vscode.ConfigurationTarget.Global);
+
+function write(name: string, text: string): string {
+  const file = path.join(task.project, name);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  return file;
+}
+
+const settings = (lines = ""): string =>
+  `ferrocup-version = "${task.version}"\njava-version = 27\n\n[formatter]\n${lines}`;
+
+async function open(file: string): Promise<vscode.TextEditor> {
+  return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
+}
+
+const format = (): Thenable<unknown> =>
+  vscode.commands.executeCommand("editor.action.formatDocument");
+const close = (): Thenable<unknown> =>
+  vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+
+/** Formats a file in the editor, saves it, and gives the bytes on disk. */
+async function formatAndSave(file: string): Promise<string> {
+  const { document } = await open(file);
+  await format();
+  // As a person saves. It writes the file even when the document did not change, which it may not have
+  // when the file has more than one line ending: VS Code gave the document just one as it opened it.
+  await vscode.commands.executeCommand("workbench.action.files.save");
+  assert.ok(!document.isDirty, file);
+  await close();
+  return readFileSync(file, "utf8");
+}
+
+/** Formats copies with `ferr fmt`, and gives the text of each. */
+function formatWithFerr(files: readonly string[], folder: string): string[] {
+  const copies = files.map((file) => path.join(folder, path.relative(task.project, file)));
+  for (const [index, file] of files.entries()) {
+    const copy = copies[index] ?? "";
+    mkdirSync(path.dirname(copy), { recursive: true });
+    writeFileSync(copy, readFileSync(file));
+    writeFileSync(
+      path.join(path.dirname(copy), "ferrocup.toml"),
+      readFileSync(path.join(path.dirname(file), "ferrocup.toml")),
+    );
+  }
+  for (const copy of copies) {
+    // 3 is for a file that is reported, such as one with a mistake, which is left as it is.
+    const { status, stderr } = spawnSync(task.ferr, ["fmt", copy], { encoding: "utf8" });
+    assert.ok(status === 0 || status === 3, `${copy}: ${status} ${stderr}`);
+  }
+  return copies.map((copy) => readFileSync(copy, "utf8"));
+}
+
+/** A folder for copies, outside the one that is open. */
+const withFerr = (name: string): string => path.join(path.dirname(task.project), "with-ferr", name);
+
+const ENDINGS = { lf: "\n", crlf: "\r\n", cr: "\r" } as const;
+const withEnding = (text: string, ending: string): string => text.replace(/\r\n|\r|\n/g, ending);
+
+/** Formats each file in the editor and with `ferr fmt`, and compares the bytes. */
+async function compare(files: readonly string[], name: string): Promise<{ changed: number }> {
+  assert.ok(files.length > 0, "there are files");
+  const before = files.map((file) => readFileSync(file, "utf8"));
+  const expected = formatWithFerr(files, withFerr(name));
+  let changed = 0;
+  for (const [index, file] of files.entries()) {
+    assert.equal(await formatAndSave(file), expected[index], file);
+    changed += before[index] === expected[index] ? 0 : 1;
+  }
+  return { changed };
+}
+
+async function main(): Promise<number> {
+  const first = write("First.java", "class First {}\n");
+  write("ferrocup.toml", settings());
+  await test("without a path a person is told once, and no server starts", async () => {
+    await open(first);
+    await until("the message", async () => (await shown()).length > 0);
+    await open(write("Second.java", "class Second {}\n"));
+    await sleep(1000);
+    const texts = await shown();
+    assert.equal(texts.length, 1, texts.join("\n"));
+    assert.match(texts[0] ?? "", /^Ferrocup needs the path of ferr/);
+    // The workspace has a value of its own, which must not count.
+    assert.deepEqual(started(), []);
+  });
+
+  await setPath(task.ferr);
+  let server = await newServer();
+
+  await test("every case of the formatter is saved as `ferr fmt` gives it", async () => {
+    const files: string[] = [];
+    for (const source of globSync("*/*.java", { cwd: task.cases })) {
+      if (path.basename(source).split(".").length !== 2) {
+        continue;
+      }
+      const text = readFileSync(path.join(task.cases, source), "utf8");
+      const toml = readFileSync(
+        path.join(task.cases, path.dirname(source), "ferrocup.toml"),
+        "utf8",
+      );
+      for (const configured of ["lf", "crlf"] as const) {
+        for (const own of ["lf", "crlf"] as const) {
+          const folder = `${path.dirname(source)}/${path.basename(source, ".java")}-${own}-to-${configured}`;
+          const lines = toml.split("\n").filter((line) => !line.startsWith("line-ending"));
+          const table = lines.findIndex((line) => line === "[formatter]");
+          const rest = table === -1 ? [...lines, "[formatter]"] : lines.slice(0, table + 1);
+          const after = table === -1 ? [] : lines.slice(table + 1);
+          const own_toml = [
+            `ferrocup-version = "${task.version}"`,
+            ...rest,
+            `line-ending = "${configured}"`,
+            ...after,
+          ].join("\n");
+          write(`cases/${folder}/ferrocup.toml`, own_toml);
+          files.push(write(`cases/${folder}/Case.java`, withEnding(text, ENDINGS[own])));
+        }
+      }
+    }
+    assert.ok(files.length > 50, `${files.length} files`);
+    const { changed } = await compare(files, "cases");
+    assert.ok(changed > 30, `only ${changed} of ${files.length} files change`);
+    assert.deepEqual(await shown(), []);
+  });
+
+  await test("mixed line endings, and lone carriage returns, are saved as `ferr fmt` gives them", async () => {
+    const files: string[] = [];
+    for (const configured of ["lf", "crlf"]) {
+      for (const [name, text] of Object.entries({
+        mixed: "class A {\n  int a;\r\n  int b;\r\n}\n",
+        cr: "class A {\r  int a;\r}\r",
+        all: "class A {\r  int a;\n  int b;\r\n}\n",
+      })) {
+        write(
+          `mixed/${name}-${configured}/ferrocup.toml`,
+          settings(`line-ending = "${configured}"\n`),
+        );
+        files.push(write(`mixed/${name}-${configured}/A.java`, text));
+      }
+    }
+    await compare(files, "mixed");
+  });
+
+  await test("with `cr` a document keeps the line ending it has", async () => {
+    for (const own of [ENDINGS.lf, ENDINGS.crlf]) {
+      const name = own === ENDINGS.lf ? "lf" : "crlf";
+      write(`cr-${name}/ferrocup.toml`, settings('line-ending = "cr"\n'));
+      const text = "\n\nclass A {  \n  // a comment   \n}\n\n\n";
+      const file = write(`cr-${name}/A.java`, withEnding(text, own));
+      const [expected = ""] = formatWithFerr([file], withFerr("cr"));
+      assert.equal(await formatAndSave(file), withEnding(expected, own));
+    }
+  });
+
+  await test("a file is formatted on save", async () => {
+    write("on-save/ferrocup.toml", settings('line-ending = "crlf"\n'));
+    const file = write("on-save/A.java", "class A {\n}\n");
+    const [expected] = formatWithFerr([file], withFerr("s"));
+    const editor = vscode.workspace.getConfiguration("editor");
+    await editor.update("formatOnSave", true, vscode.ConfigurationTarget.Global);
+    try {
+      const { document } = await open(file);
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(document.uri, new vscode.Position(0, 0), " ");
+      edit.delete(document.uri, new vscode.Range(0, 0, 0, 0));
+      await vscode.workspace.applyEdit(edit);
+      const back = new vscode.WorkspaceEdit();
+      back.delete(document.uri, new vscode.Range(0, 0, 0, 1));
+      await vscode.workspace.applyEdit(back);
+      assert.ok(document.isDirty);
+      await document.save();
+      assert.equal(readFileSync(file, "utf8"), expected);
+    } finally {
+      await editor.update("formatOnSave", undefined, vscode.ConfigurationTarget.Global);
+      await close();
+    }
+  });
+
+  await test("a line ending that was changed by hand is set right again", async () => {
+    write("by-hand/ferrocup.toml", settings('line-ending = "lf"\n'));
+    const file = write("by-hand/A.java", "class A {\n}\n");
+    const [expected] = formatWithFerr([file], withFerr("by-hand"));
+    const editor = await open(file);
+    await editor.edit((builder) => builder.setEndOfLine(vscode.EndOfLine.CRLF));
+    assert.equal(editor.document.eol, vscode.EndOfLine.CRLF);
+    await format();
+    assert.equal(editor.document.eol, vscode.EndOfLine.LF);
+    await editor.document.save();
+    assert.equal(readFileSync(file, "utf8"), expected);
+    await close();
+  });
+
+  await test("a file with a mistake is left as it is, and nothing is marked or shown", async () => {
+    const text = "class A {\n  int = ;\n";
+    const file = write("Mistake.java", text);
+    assert.equal(await formatAndSave(file), text);
+    const { document } = await open(file);
+    // A mark would come some time after the file opened.
+    await sleep(1000);
+    assert.deepEqual(vscode.languages.getDiagnostics(document.uri), []);
+    assert.deepEqual(await shown(), []);
+    await until("the reason in the log", () => /Mistake\.java/.test(log()));
+    await close();
+  });
+
+  await test("a mistake in `ferrocup.toml` shows as it is typed, and goes with it", async () => {
+    const editor = await open(write("typed/ferrocup.toml", settings()));
+    const { uri } = editor.document;
+    const problems = (): vscode.Diagnostic[] => vscode.languages.getDiagnostics(uri);
+    await editor.edit((builder) => builder.insert(new vscode.Position(0, 0), "jva = 1\n"));
+    await until("the problem", () => problems().length > 0);
+    assert.equal(problems()[0]?.source, "ferrocup");
+    assert.ok(problems()[0]?.code);
+    assert.equal(problems()[0]?.range.start.line, 0);
+    await editor.edit((builder) => builder.delete(new vscode.Range(0, 0, 1, 0)));
+    await until("no problem", () => problems().length === 0);
+    await editor.edit((builder) => builder.insert(new vscode.Position(0, 0), "jva = 1\n"));
+    await until("the problem again", () => problems().length > 0);
+    await close();
+    await until("no problem once it is closed", () => problems().length === 0);
+  });
+
+  await test("Restart Server gives a new process, once the old one has ended", async () => {
+    const old = server;
+    await open(first);
+    await vscode.commands.executeCommand("ferrocup.restartServer");
+    server = await newServer(old);
+    assert.match(log(), new RegExp(`process ${old}, ended with exit code 0[^]*process ${server}`));
+    assert.deepEqual(await shown(), []);
+  });
+
+  await test("a server that stops is started again, and formats, until it stopped five times", async () => {
+    write("again/ferrocup.toml", settings('line-ending = "crlf"\n'));
+    for (let stop = 1; stop < 5; stop += 1) {
+      const old = server;
+      process.kill(old, "SIGKILL");
+      server = await newServer(old);
+      const file = write(`again/A${stop}.java`, "class A {\n}\n");
+      const [expected] = formatWithFerr([file], withFerr("again"));
+      assert.equal(await formatAndSave(file), expected);
+    }
+    assert.deepEqual(await shown(), []);
+    process.kill(server, "SIGKILL");
+    await until("the message", async () => (await shown()).length > 0);
+    await sleep(1000);
+    assert.match((await shown()).join("\n"), /^The Ferrocup server at ".*" keeps stopping.*$/);
+    assert.equal(started().at(-1), server);
+    assert.ok(await press(task.user, "Restart Server"));
+    server = await newServer(server);
+  });
+
+  await test("Show Log opens the log", async () => {
+    await vscode.commands.executeCommand("ferrocup.showLog");
+    await until("the log", () =>
+      vscode.window.visibleTextEditors.some(({ document }) => document.uri.scheme === "output"),
+    );
+    await vscode.commands.executeCommand("workbench.action.closePanel");
+  });
+
+  // The server in these is a script, and Windows runs no script as a program.
+  if (process.platform === "win32") {
+    tests.push({ name: "left out on Windows: what VS Code does when a server fails" });
+  } else {
+    server = await withFakeServer(server);
+  }
+  return server;
+}
+
+/** What VS Code does when a server fails in ways that `ferr` can't be made to. Gives the last server. */
+async function withFakeServer(before: number): Promise<number> {
+  let server = before;
+  const folder = path.join(path.dirname(task.project), "fake");
+  mkdirSync(folder);
+  const fake = path.join(folder, "ferr");
+  const plan = (value: object): void =>
+    writeFileSync(path.join(folder, "plan.json"), JSON.stringify(value));
+  writeFileSync(fake, fakeServer(task.node), { mode: 0o755 });
+
+  await test("a server that ends while the client sets up is started again", async () => {
+    await open(path.join(task.project, "First.java"));
+    for (let round = 0; round < 3; round += 1) {
+      writeFileSync(path.join(folder, "starts"), "");
+      plan({ crashes: 1 });
+      const old = server;
+      await (round === 0
+        ? setPath(fake)
+        : vscode.commands.executeCommand("ferrocup.restartServer"));
+      server = await until("the second start", async () => {
+        const starts = readFileSync(path.join(folder, "starts"), "utf8").trim().split("\n");
+        return starts.length === 2 ? Number(starts[1]) : undefined;
+      });
+      assert.equal(await newServer(old), server);
+      assert.deepEqual(await shown(), []);
+    }
+  });
+
+  await test("a request that failed changes nothing, and shows nothing", async () => {
+    const file = write("Failing.java", "class A {\n}\n");
+    const { document } = await open(file);
+    for (const code of [-32801, -32800, -32803, -32603]) {
+      plan({ error: code });
+      const outcome = await Promise.resolve(format()).then(
+        () => "done",
+        (error: unknown) => `threw ${error}`,
+      );
+      await sleep(500);
+      assert.equal(outcome, "done", `${code}`);
+      assert.equal(document.getText(), "class A {\n}\n");
+      assert.deepEqual(await shown(), [], `${code}`);
+    }
+    await until("the reason in the log", () => log().includes("the fake error -32603"));
+    assert.ok(log().includes("the fake error -32803"));
+    assert.doesNotMatch(log(), /the fake error -3280[01]/);
+    await close();
+  });
+
+  await test("an error in the server's log shows nothing, and a message it asks for is shown", async () => {
+    const { document } = await open(write("Failing.java", "class A {\n}\n"));
+    plan({ log: "a fake log message", show: "a fake message" });
+    await format();
+    assert.ok(!document.isDirty);
+    await until("the message", async () => (await shown()).length > 0);
+    await until("the log message", () => log().includes("a fake log message"));
+    assert.deepEqual(await shown(), ["a fake message"]);
+    await close();
+  });
+
+  await test("a server of another protocol version hears nothing of a document", async () => {
+    plan({ version: 1000 });
+    const old = server;
+    await vscode.commands.executeCommand("ferrocup.restartServer");
+    server = await until("the start", () => {
+      const pid = started().at(-1);
+      return pid !== old ? pid : undefined;
+    });
+    await until("its end", () => log().includes(`process ${server}, ended with exit code 0`));
+    assert.deepEqual(readFileSync(path.join(folder, `heard-${server}`), "utf8").split("\n"), [
+      "initialize",
+      "initialized",
+      "shutdown",
+      "exit",
+      "",
+    ]);
+  });
+
+  await test("the number of workers is sent, and is left out when it is not set", async () => {
+    await open(path.join(task.project, "First.java"));
+    const setWorkers = (value: unknown): Thenable<void> =>
+      vscode.workspace
+        .getConfiguration("ferrocup")
+        .update("workers", value, vscode.ConfigurationTarget.Global);
+    const sent = (): string => readFileSync(path.join(folder, "options"), "utf8");
+    plan({});
+    for (const [value, options] of [
+      [3, '{"workers":3}'],
+      [undefined, "none"],
+      [0, '{"workers":0}'],
+    ] as const) {
+      const old = server;
+      await setWorkers(value);
+      server = await newServer(old);
+      assert.equal(sent(), options);
+    }
+    await setWorkers(1.5);
+    await until("the message", async () => (await shown()).length > 0);
+    assert.match((await shown()).join("\n"), /^ferrocup\.workers must be a whole number.* 1\.5\.$/);
+    await until("its end", () => log().includes(`process ${server}, ended`));
+    assert.equal(started().at(-1), server);
+    await setWorkers(undefined);
+    server = await newServer(server);
+  });
+
+  await setPath(task.ferr);
+  await open(path.join(task.project, "First.java"));
+  return newServer(server);
+}
+
+async function other(): Promise<undefined> {
+  await test("a server of another protocol version is told of once, and formats nothing", async () => {
+    write("ferrocup.toml", settings('line-ending = "crlf"\n'));
+    const file = write("A.java", "class A {\n}\n");
+    await open(file);
+    await until("the message", async () => (await shown()).length > 0);
+    await until("its end", () => /ended with exit code 0/.test(log()));
+    assert.equal(await formatAndSave(file), "class A {\n}\n");
+    await open(write("B.java", "class B {\n}\n"));
+    await sleep(1000);
+    // VS Code itself says that no formatter is there for the file.
+    const texts = (await shown()).filter(
+      (text) => /ferr/i.test(text) && !/no formatter/i.test(text),
+    );
+    assert.equal(texts.length, 1, texts.join("\n"));
+    assert.match(texts[0] ?? "", /speaks version 1 of .* works with version 1000/);
+    assert.equal(started().length, 1);
+  });
+}
+
+async function killed(): Promise<number> {
+  let server = 0;
+  await test("a server starts for an open file", async () => {
+    write("ferrocup.toml", settings());
+    await open(write("A.java", "class A {\n}\n"));
+    server = await newServer();
+  });
+  return server;
+}
+
+/** VS Code calls this. */
+export async function run(): Promise<void> {
+  let server: number | undefined;
+  try {
+    const session = { main, other, killed }[task.session];
+    assert.ok(session);
+    server = await session();
+  } catch (error) {
+    tests.push({
+      name: "the session",
+      error: error instanceof Error ? `${error.stack}` : `${error}`,
+    });
+  }
+  const editor = Number(process.env["VSCODE_PID"]);
+  const result: Result = { editor, ...(server !== undefined && { server }), tests };
+  // `run.ts` reads it as soon as it is there.
+  writeFileSync(`${task.result}.new`, JSON.stringify(result));
+  renameSync(`${task.result}.new`, task.result);
+  if (task.session === "killed") {
+    // VS Code closes the window when this is done, and here it must not get that far.
+    await sleep(60_000);
+  }
+}

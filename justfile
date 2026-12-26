@@ -145,6 +145,15 @@ check-extension:
     cd editors/vscode && pnpm run test
     cd editors/vscode && pnpm run build
 
+# It fetches VS Code into target/vscode the first time. On macOS its window comes to the front. On
+# Linux without a display, run it with `xvfb-run -a just test-in-editor`.
+
+# Test the VS Code extension in a real VS Code, with the ferr of this checkout
+test-in-editor:
+    cargo build --locked --package ferrocup_cli
+    cd editors/vscode && pnpm run build
+    node editors/vscode/test/editor/run.ts "${CARGO_TARGET_DIR:-target}/debug/ferr{{ if os_family() == "windows" { ".exe" } else { "" } }}"
+
 # Check the dependencies for security advisories, which needs the network
 advisories:
     cargo deny --locked check advisories

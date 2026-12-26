@@ -533,8 +533,9 @@ Each piece of work has a number of its own and a flag. The rules for its answer:
 The specification advises against `ContentModified` when a server only finds a newer change among
 the messages it has not handled yet, because a result for older text may still be of use. That is
 not the case here: the server sends the error only once it has handled the change, and edits for the
-older text would be applied to other text. What VS Code does with the error is to be confirmed by
-the test in a real editor.
+older text would be applied to other text. In VS Code the error changes nothing and shows nothing,
+as the test in a real editor showed. The same holds for `RequestCancelled`, `RequestFailed` and
+`InternalError`. The last two leave a line in the log.
 
 **A worker that panics does not end the server.** Library crates never panic, so a panic is a bug in
 Ferrocup. The worker catches it at the edge of the piece of work. The request is answered with

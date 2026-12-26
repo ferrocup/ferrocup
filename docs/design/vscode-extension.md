@@ -61,8 +61,9 @@ the person types.
 ## Decisions
 
 One throwaway extension was run for this document, and "What VS Code does with a document's text"
-has what it showed. Any other point below that rests on what VS Code or its client library does is
-to be confirmed, and the test in a real VS Code is where it is confirmed.
+has what it showed. The test in a real VS Code confirms the other points of milestone 5 that rest on
+what VS Code or its client library does. A point of a later milestone that is still to be confirmed
+says so.
 
 ### What the extension does, and what it never does
 
@@ -336,9 +337,12 @@ the version is read again when a document opens.
   the selection is formatted, and the file keeps the line ending it had.
 - _(When the server starts, and how long it has to end, is proposed; not yet approved by the
   maintainer.)_
-- **The edits are changed in the client library's hook** on the answer to a formatting request. That
-  VS Code applies an edit unchanged when its new text already has the document's line ending is an
-  open question below, with what it does with a lone carriage return.
+- **The edits are changed in the client library's hook** on the answer to a formatting request. VS
+  Code applies an edit unchanged when its new text already has the document's line ending: the test
+  in a real VS Code saves the bytes of `ferr fmt` for every pair of line endings.
+- **A file with both line endings** is given to the extension with one, so a file that is formatted
+  but for that has no edits, and VS Code does not take it for changed. VS Code's own Save command
+  writes the one line ending even then.
 - **The server's version and its protocol version,** from its answer to the opening exchange, are
   written to the log.
 
@@ -440,14 +444,15 @@ accounts to make and keep. How the release job signs in to them is in
 
 A throwaway extension, written for this document and run in VS Code Insiders 1.152.0 on macOS,
 showed what VS Code does between a file's bytes and the text an extension is given. It used VS
-Code's own interface and not the client library, so what the library adds is still to be confirmed.
+Code's own interface and not the client library. The test in a real VS Code runs both.
 
 - **A document has one line ending, LF or CRLF.** A file with both arrives with the one it has more
   of. A file whose lines end with a lone CR arrives with CRLF. A save writes the document's one line
   ending.
 - **An edit's line endings are rewritten to the document's own.** New text with LF, with CRLF or
   with CR was applied with the document's line ending every time, for an edit of the whole text and
-  for one inserted line. A lone CR at the very end of the new text was dropped.
+  for one inserted line. A lone CR at the very end of the new text was dropped. That is why the
+  extension hands VS Code no line ending but the document's own.
 - **A change of the line ending is told as a change of the whole text,** so the server's copy of the
   document stays the editor's. That was seen in VS Code 1.150.0, with the client library.
 - **An edit that sets the line ending works.** VS Code's interface has an edit that sets a
@@ -477,11 +482,12 @@ One test program runs the extension inside a real VS Code and compares what is s
 
 - **`ferr` is built locally first,** with Cargo, from the same commit. The test sets the path
   setting to that binary, so nothing is downloaded and no signature is checked.
-- **VS Code is fetched, at a pinned version,** the first time the test runs, and is never committed.
-  That is why the test is a check that is asked for and not a default test.
+- **VS Code is fetched, at the oldest version the manifest allows,** the first time the test runs,
+  and is never committed. That is why the test is a check that is asked for and not a default test.
 - **It touches nothing of the developer's own.** VS Code runs with a folder for its user data, a
   folder for its extensions and a workspace that the test makes in a temporary folder, with every
-  other extension off. The developer's settings and their own VS Code are not read or changed.
+  other extension off. VS Code keeps some files in the home folder too, whatever it is told, so it
+  also gets a home folder and a folder for temporary files that the test makes.
 - **It formats as a person does.** For each input it opens the file, runs VS Code's own Format
   Document command, saves, and reads the bytes from disk. It then runs the same `ferr` as `ferr fmt`
   on a copy of the input and compares the two files byte for byte.
@@ -497,21 +503,23 @@ One test program runs the extension inside a real VS Code and compares what is s
 
 Beyond the comparison, the same program checks, in the real editor:
 
-| What                                                                                                                                                                                                                         | Why it needs the real editor                                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Format on save gives the bytes of `ferr fmt` for the same file. Format Selection gives them for the same file and range, on a file that is already in the configured line ending                                             | They are other paths through VS Code to the same server                                                           |
-| A file with a syntax error is unchanged after Format Document, and nothing is marked on its text                                                                                                                             | The product document's promise, as the editor shows it                                                            |
-| A mistake typed into `ferrocup.toml`, not saved, appears in VS Code's list of problems, and goes when it is undone or the file is closed                                                                                     | The milestone's second promise                                                                                    |
-| With the setting not set, no server starts and the message is shown once                                                                                                                                                     | The message and its button are VS Code's                                                                          |
-| A value of the setting in the workspace's settings is not used                                                                                                                                                               | It rests on what VS Code does with the setting's scope                                                            |
-| Restart Server gives a new server process                                                                                                                                                                                    | The command is registered with VS Code                                                                            |
-| From milestone 6: with two projects of different versions in one window, each Java file is formatted by the server of its own version. When one project's saved version changes, its open files are formatted by the new one | It rests on how VS Code picks a formatter, and on the client library                                              |
-| A server that is killed is started again                                                                                                                                                                                     | It rests on the client library                                                                                    |
-| With a build of the extension that holds another protocol version, the server is stopped, nothing is formatted, and the message is shown once                                                                                | It rests on the client library handing the extension the server's answer to the opening exchange                  |
-| VS Code is killed, and the `ferr lsp` it started ends by itself. Run on each platform                                                                                                                                        | It rests on the system closing the server's input when the editor goes, which is the server's only signal to stop |
+| What                                                                                                                                                                                                                                                                                                                       | Why it needs the real editor                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Format on save gives the bytes of `ferr fmt` for the same file. Once the server formats a range, Format Selection gives them for the same file and range, on a file that is already in the configured line ending                                                                                                          | They are other paths through VS Code to the same server                                                           |
+| A file with a syntax error is unchanged after Format Document, and nothing is marked on its text                                                                                                                                                                                                                           | The product document's promise, as the editor shows it                                                            |
+| A mistake typed into `ferrocup.toml`, not saved, appears in VS Code's list of problems, and goes when it is undone or the file is closed                                                                                                                                                                                   | The milestone's second promise                                                                                    |
+| With the setting not set, no server starts and the message is shown once                                                                                                                                                                                                                                                   | The message and its button are VS Code's                                                                          |
+| A value of the setting in the workspace's settings is not used                                                                                                                                                                                                                                                             | It rests on what VS Code does with the setting's scope                                                            |
+| Restart Server gives a new server process                                                                                                                                                                                                                                                                                  | The command is registered with VS Code                                                                            |
+| From milestone 6: with two projects of different versions in one window, each Java file is formatted by the server of its own version. When one project's saved version changes, its open files are formatted by the new one                                                                                               | It rests on how VS Code picks a formatter, and on the client library                                              |
+| A server that is killed is started again, and after the fifth stop the message is shown once                                                                                                                                                                                                                               | It rests on the client library                                                                                    |
+| With a build of the extension that holds another protocol version, the server is stopped, nothing is formatted, and the message is shown once                                                                                                                                                                              | It rests on the client library handing the extension the server's answer to the opening exchange                  |
+| The number of workers that is set arrives at the server, and nothing does when it is not set                                                                                                                                                                                                                               | The client library sends it                                                                                       |
+| With a script in the place of `ferr`, a request that fails with `ContentModified`, `RequestCancelled`, `RequestFailed` or `InternalError` changes nothing and shows nothing, an error in the server's log shows nothing, and a message the server asks to show is shown. Not on Windows, which runs no script as a program | What VS Code and the client library show is theirs                                                                |
+| VS Code is killed, and the `ferr lsp` it started ends by itself. Run on each platform                                                                                                                                                                                                                                      | It rests on the system closing the server's input when the editor goes, which is the server's only signal to stop |
 
 **In CI** the test is a job of its own, on Linux, macOS and Windows, and runs the same command a
-developer runs. Whether the Linux job needs a virtual display is to be confirmed by running it.
+developer runs. On Linux it needs a virtual display, as a run in a container showed.
 
 **Why a real editor and not a stand-in:** the done condition of milestone 5 is about what VS Code
 writes to disk. Between the server's edits and the saved bytes are the client library, VS Code's way
@@ -541,22 +549,22 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
 
 - Ferrocup's product document, architecture document and roadmap.
 - VS Code's documentation of an extension's manifest and of the scopes of a setting, from memory. No
-  copy was open while this document was written. Every point that rests on what VS Code or its
-  client library does is marked above as to be confirmed, apart from what the run below showed.
+  copy was open while this document was written.
 - VS Code Insiders 1.152.0 on macOS, on ARM64, run with a folder of its own for its user data and
   for its extensions, and a throwaway extension written for this document with no dependency. It
   formatted files through VS Code's own Format Document command, saved them and read the bytes from
   disk. The client library was not part of it, and neither Windows nor Linux was run.
+- VS Code 1.150.0 on Linux, on ARM64, in a container, with the test in a real VS Code. Neither macOS
+  nor Windows ran the whole of it.
 - The source of the client library, `vscode-languageclient` 12.0.0, under the MIT license, for the
   order of its steps when it starts and stops, and for what it does when a server ends.
 
 ## Open questions
 
-| Question                                                                                                                                                    | Decided in                                                                         | Recommendation                                                                                                                                                                                                       |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which tool runs the test in a real VS Code, and which makes the package file? Each is a dependency. The options are below                                   | Milestone 5, Editor, for the test, and milestone 6, First release, for the package | None: each is the maintainer's choice, and the maintainer has put both off                                                                                                                                           |
-| How does the extension show the state of the file in front, such as why it was not formatted?                                                               | Milestone 7, Linter                                                                | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone                                                                                       |
-| Does VS Code apply an edit unchanged when its new text already has the document's line ending, and what does it do with a lone carriage return in new text? | Milestone 5, Editor                                                                | Confirm both in the test in a real VS Code, on each platform. The run for this document saw a lone CR at the end of new text dropped, which is why the extension hands VS Code no line ending but the document's own |
+| Question                                                                                      | Decided in                 | Recommendation                                                                                                                 |
+| --------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Which tool makes the package file? It is a dependency. The options are below                  | Milestone 6, First release | None: it is the maintainer's choice                                                                                            |
+| How does the extension show the state of the file in front, such as why it was not formatted? | Milestone 7, Linter        | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone |
 
 ### The tools the package needs
 
@@ -565,8 +573,8 @@ Rolldown as the bundler. Rolldown 1.6.0 is under the MIT license, and so are the
 brings with it, `@oxc-project/types` and `@rolldown/pluginutils`. It also installs its own compiled
 code for the machine, under the same license. The TypeScript compiler is under the Apache License
 2.0, and the type packages, with `undici-types`, under the MIT license. None has a build script. The
-last two rows are not chosen, and each is a dependency that needs the maintainer's yes when it is.
-None ships to a person except the client library and what it depends on.
+maintainer also chose the tool of the fourth row. The last row is for milestone 6. None ships to a
+person except the client library and what it depends on.
 
 The client library is `vscode-languageclient` 12.0.0, under the MIT license. It brings nine
 packages. `minimatch` and `@isaacs/nonrecursive-glob-match` are under the Blue Oak Model License
@@ -579,5 +587,5 @@ the library among the development dependencies and a person installs nothing bes
 | The TypeScript compiler, for the type check      | The compiler its makers publish                                                                                                                | One development dependency. Writing in TypeScript is decided, so this follows from it                                                                                                                                                                        |
 | The types of VS Code's interface and the runtime | The type packages for each                                                                                                                     | Two development dependencies, each pinned to the VS Code the extension supports                                                                                                                                                                              |
 | One file for VS Code to load                     | Rolldown, which the maintainer chose. The other choice was no bundler: the compiler's output shipped with the client library's files beside it | One more development dependency, which gives one file and a small package. Without a bundler, the package would have to carry the installed files of the client library, and whether the packaging tool can do that from a `pnpm` install is to be confirmed |
-| Running the test in a real VS Code               | The test tools that VS Code's makers publish, which fetch VS Code and start it, or a script of Ferrocup's own                                  | The tools are development dependencies and bring a test framework with them. A script of Ferrocup's own must learn where VS Code is fetched from and how it is started on each platform                                                                      |
+| Running the test in a real VS Code               | `@vscode/test-electron` 4.0.0, which VS Code's makers publish, fetches VS Code. A script of the test's own starts it                           | One development dependency, under the MIT license. It brings 31 packages, all under licenses that fit both of Ferrocup's. None ships                                                                                                                         |
 | Making the package file                          | The packaging tool that VS Code's makers publish                                                                                               | One development dependency. It may wait for milestone 6, which is the first to need the file                                                                                                                                                                 |
