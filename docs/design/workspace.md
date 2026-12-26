@@ -115,10 +115,11 @@ A path that a person gives is made absolute by its text:
   gives it. A test gives its own. The language server gives none: every path it works with is
   absolute, and each is shown in full.
 - A `.` is dropped. A `..` drops the name before it, and at the top of the file system it is dropped
-  alone. Doubled separators become one. After a link to a folder, the system would take a `..` to
-  the folder above what the link leads to, so the text can name another file than the system would.
-  The maintainer decided that this is accepted: the text decides, and a `..` after a link is not
-  refused. The user guide says so.
+  alone. Doubled separators become one, and one at the end is dropped, so `A.java/` names the file
+  `A.java` where the system would refuse it. Here too the text decides. After a link to a folder,
+  the system would take a `..` to the folder above what the link leads to, so the text can name
+  another file than the system would. The maintainer decided that this is accepted: the text
+  decides, and a `..` after a link is not refused. The user guide says so.
 - Nothing is asked of the file system. A link in the path is never replaced by where it leads, so a
   link's own place decides which `ferrocup.toml` and which root it has.
 - An empty text is an error, and not the current folder. A script that passes an empty variable
