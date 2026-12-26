@@ -457,7 +457,9 @@ impl Inlines<'_, '_> {
         let Some(name) = html::normalized(label) else {
             return false;
         };
-        self.text.labels.contains(&name) || (!bracket.holds_reference && self.reference(range))
+        // A link to a program element has no other in it. An image may.
+        let can_refer = bracket.is_image || !bracket.holds_reference;
+        self.text.labels.contains(&name) || (can_refer && self.reference(range))
     }
 
     fn reference(&mut self, range: Range<usize>) -> bool {

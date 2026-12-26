@@ -406,6 +406,26 @@ fn a_tag_is_one_symbol_to_markdown() {
     ));
 }
 
+#[test]
+fn an_image_with_a_reference_may_hold_a_link_with_one() {
+    expect![[r#"
+        Paragraph "![a [B] c][D]"
+          Image "![a [B] c][D]"
+            Link "[B]"
+              Reference "B"
+            Reference "D"
+    "#]]
+    .assert_eq(&markdown("![a [B] c][D]"));
+    expect![[r#"
+        Paragraph "[a [B] c][D]"
+          Link "[B]"
+            Reference "B"
+          Link "[D]"
+            Reference "D"
+    "#]]
+    .assert_eq(&markdown("[a [B] c][D]"));
+}
+
 /// The JDK's parser reads these otherwise, so no hand-written comment for the comparison has them.
 #[test]
 fn a_line_after_a_definition_that_only_starts_like_a_title() {
@@ -422,6 +442,12 @@ fn a_line_after_a_definition_that_only_starts_like_a_title() {
             TableCell "y"
     "#]]
     .assert_eq(&markdown("[a]: b\n\"x|y\n-|-"));
+    // The line above the last one is no header, as the paragraph has another line.
+    expect![[r#"
+        LinkDefinition "[a]: b"
+        Paragraph "\"x\nc|d\n-|-"
+    "#]]
+    .assert_eq(&markdown("[a]: b\n\"x\nc|d\n-|-"));
 }
 
 #[test]
