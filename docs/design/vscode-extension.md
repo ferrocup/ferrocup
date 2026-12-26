@@ -287,7 +287,7 @@ and each that no download would change names the setting for the path as the oth
 **The folder in the message** for a file to which no `ferrocup.toml` applies is the open folder that
 the file is in, and the file's own folder when no open one holds it. A project of Java has a folder
 for each package, and a message for each of them would be the same one many times. The log has every
-folder. (Proposed; not yet approved by the maintainer.)
+folder. The maintainer approved this.
 
 **When the version changes while documents are open,** the maintainer decided what happens. The
 saved `ferrocup.toml` counts, and not the text in the editor, as it does for every setting. When a
@@ -317,7 +317,7 @@ another program made counts from the next document that is opened.
   the moment its last document closes. They are looked for when a document opens and when a
   `ferrocup.toml` changes. A file that takes another's place in a tab closes that one first, so
   stopping at once would stop and start the server for each file that a person looks at. With the
-  setting for the path set, the one server stays. (Proposed; not yet approved by the maintainer.)
+  setting for the path set, the one server stays. The maintainer approved this.
 - **A server has 2 seconds to answer the shutdown and 2 more to end,** and is killed after that. One
   that has not answered the opening exchange yet is ended at once: it holds no document.
 - **The server needs no folder.** It does not use its current folder, so a window with several
