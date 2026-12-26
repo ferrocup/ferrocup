@@ -99,7 +99,8 @@ needed.
 
 1. **The text is parsed as TOML.** When the parser reports a mistake, each mistake it reports
    becomes a problem at the place it gives, with the parser's own words after Ferrocup's: "this is
-   not valid TOML". No key is checked.
+   not valid TOML". No key is checked. The same holds for a mistake of the TOML that the parser lets
+   through and this crate finds, which the end of this section lists.
 2. **Otherwise every key is checked,** table by table, and every mistake found becomes a problem.
 
 **No key is checked after a syntax mistake, as the roadmap decides:** a mistake in the TOML itself
@@ -123,6 +124,12 @@ other with no mistake. This crate reads one level of them, and lets go of what t
 value at a time and not by recursion, so such a file is read on a small stack too. One such file is
 not: where a key is set twice, the parser itself lets go of the second value, by recursion, and this
 crate can do nothing about it. [An open question](#open-questions) asks what to do.
+
+The parser takes two kinds of text for a whole number that TOML has no number for, and reports no
+mistake: `0x`, `0o` and `0b` with no digit after them, and digits with a `_` among them that other
+characters follow, such as `1_7x`. This crate reports each as a mistake of the TOML, in words of its
+own: "`0x` is not a number". It looks for them when the parser has reported no mistake, so they are
+reported alone as the parser's mistakes are, and not beside those.
 
 ### A problem is a kind, a place and a severity
 
@@ -153,9 +160,9 @@ The problems of milestone 3:
 
 Each is an error, and no warning exists yet. A message says what is wrong and names the key. The
 help after it shows a line that would be right, or says what to do with a key that is not known. A
-mistake in the TOML has the parser's words and no help. A blank pattern or a comment is an error
-here, though a `.gitignore` file allows both: in a list of strings it does nothing, so it is a
-mistake.
+mistake in the TOML has the parser's words, or this crate's for one that the parser lets through,
+and no help. A blank pattern or a comment is an error here, though a `.gitignore` file allows both:
+in a list of strings it does nothing, so it is a mistake.
 
 The patterns that are reported as ones that can never match are those that the reading of a line
 finds, as "How a line becomes a pattern that `globset` can match" says. The message gives the

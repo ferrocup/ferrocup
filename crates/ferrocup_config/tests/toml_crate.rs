@@ -98,6 +98,33 @@ fn the_parser_reads_toml_1_1() {
     }
 }
 
+/// TOML has no number that is a radix and no digit, and none where letters follow the digits. The
+/// parser gives each of these as a whole number, with no mistake, and the crate reports it in the
+/// parser's place.
+#[test]
+fn what_is_no_number_is_given_as_one() {
+    for (text, expected) in [
+        ("a = 0x\n", ""),
+        ("a = 0o\n", ""),
+        ("a = 0b\n", ""),
+        ("a = 1_7x\n", "17x"),
+        ("a = -9_b\n", "-9b"),
+        ("a = 1_0+1\n", "10+1"),
+    ] {
+        let (table, mistakes) = DeTable::parse_recoverable(text);
+        assert_eq!(mistakes, [], "{text:?}");
+        let digits: Vec<_> = table
+            .get_ref()
+            .values()
+            .map(|value| match value.get_ref() {
+                DeValue::Integer(integer) => integer.as_str().to_owned(),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(digits, [expected], "{text:?}");
+    }
+}
+
 #[test]
 fn deep_nesting_is_a_mistake_and_not_a_crash() {
     for text in [

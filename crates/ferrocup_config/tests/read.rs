@@ -107,6 +107,18 @@ fn every_known_java_version_is_read() {
 }
 
 #[test]
+fn a_whole_number_is_read_in_every_form_that_toml_has() {
+    for number in [
+        "17", "+17", "1_7", "0x11", "0x1_1", "0x1B", "0x1b", "0o21", "0b1_0001",
+    ] {
+        let read = settings(&format!(
+            "ferrocup-version = \"VERSION\"\njava-version = {number}\n"
+        ));
+        assert!(read.is_some(), "{number}");
+    }
+}
+
+#[test]
 fn a_file_with_a_mistake_sets_nothing() {
     for text in [
         "",

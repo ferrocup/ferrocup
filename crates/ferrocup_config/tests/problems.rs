@@ -91,6 +91,42 @@ fn a_mistake_at_the_end_of_a_line_that_ends_in_a_carriage_return() {
 }
 
 #[test]
+fn what_the_parser_takes_for_a_number_and_is_none() {
+    check(
+        "ferrocup-version = \"VERSION\"\njava-version = 0x\nexclude = [0o, { a = 0b }]\n\
+         include = [1_7x, -9_b]\n",
+        &expect![[r#"
+            invalid-toml, invalid-toml, invalid-toml, invalid-toml, invalid-toml
+
+            ferrocup.toml:2:16: error: this is not valid TOML: `0x` is not a number
+              |
+            2 | java-version = 0x
+              |                ^^
+
+            ferrocup.toml:3:12: error: this is not valid TOML: `0o` is not a number
+              |
+            3 | exclude = [0o, { a = 0b }]
+              |            ^^
+
+            ferrocup.toml:3:22: error: this is not valid TOML: `0b` is not a number
+              |
+            3 | exclude = [0o, { a = 0b }]
+              |                      ^^
+
+            ferrocup.toml:4:12: error: this is not valid TOML: `1_7x` is not a number
+              |
+            4 | include = [1_7x, -9_b]
+              |            ^^^^
+
+            ferrocup.toml:4:18: error: this is not valid TOML: `-9_b` is not a number
+              |
+            4 | include = [1_7x, -9_b]
+              |                  ^^^^
+        "#]],
+    );
+}
+
+#[test]
 fn a_key_that_is_set_twice() {
     check_with_required(
         "java-version = 21\n",

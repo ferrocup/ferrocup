@@ -20,7 +20,7 @@ pub struct Problem {
 pub enum ProblemKind {
     /// The text is not valid TOML.
     InvalidToml {
-        /// What the parser says.
+        /// What the parser says, or what Ferrocup says of a mistake that the parser lets through.
         message: String,
     },
     /// A required key is not set.

@@ -140,6 +140,15 @@ impl Reader<'_> {
             }
             return None;
         }
+        let not_numbers = not_numbers(top_level);
+        if !not_numbers.is_empty() {
+            for span in not_numbers {
+                let written = self.source.as_str().get(span.clone()).unwrap_or_default();
+                let message = format!("`{written}` is not a number");
+                self.problem(ProblemKind::InvalidToml { message }, span);
+            }
+            return None;
+        }
         if let Some((version, span)) = other_version(top_level) {
             let named = version.to_owned();
             self.problem(ProblemKind::OtherFerrocupVersion { named }, span);
@@ -350,6 +359,34 @@ impl Reader<'_> {
         // A `SourceText` has no more bytes than a `u32` counts.
         Offset::from_usize(at).unwrap_or(Offset::new(u32::MAX))
     }
+}
+
+/// The place of each whole number that the parser gives and that TOML does not have.
+///
+/// The parser gives two kinds with no mistake: a radix and no digit, such as `0x`, and digits with
+/// a `_` among them that other characters follow, such as `1_7x`. Read as a number, one of them
+/// would be taken for a number that is too large.
+fn not_numbers(top_level: &DeTable<'_>) -> Vec<Range<usize>> {
+    let mut places = Vec::new();
+    // The tables may be thousands deep, as `let_go` says, so this does not call itself either.
+    let mut left: Vec<&Value<'_>> = top_level.values().collect();
+    while let Some(value) = left.pop() {
+        match value.get_ref() {
+            DeValue::Integer(integer) if !has_digits_alone(integer) => places.push(value.span()),
+            DeValue::Table(table) => left.extend(table.values()),
+            DeValue::Array(array) => left.extend(array.iter()),
+            _ => {}
+        }
+    }
+    places
+}
+
+/// Whether what the parser gives for a whole number is a sign at most, and then digits of its
+/// radix and nothing else. The parser has taken out each `_`.
+fn has_digits_alone(integer: &DeInteger<'_>) -> bool {
+    let written = integer.as_str();
+    let digits = written.strip_prefix(['+', '-']).unwrap_or(written);
+    !digits.is_empty() && digits.chars().all(|digit| digit.is_digit(integer.radix()))
 }
 
 /// Lets go of what the parser gave, one value at a time.
