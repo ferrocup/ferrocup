@@ -12,10 +12,17 @@ minimumReleaseAge: 1440
 trustPolicy: no-downgrade
 # Only a package named in a package.json here may come from outside the registry.
 blockExoticSubdeps: true
-# A package's own build scripts never run. An install fails when a package has one that is not
-# listed here.
+# A package's own build scripts never run, except for the packages allowed here. An install fails when
+# another package has one.
 strictDepBuilds: true
-allowBuilds: {}
+allowBuilds:
+  # It comes with `@vscode/vsce`, for the signatures of packages that are published to the Visual Studio
+  # Marketplace. Its script puts its program in place. Another version of it is not allowed.
+  "@vscode/vsce-sign@2.1.1": true
+# The version of `minimatch` that `@vscode/vsce` 4.1.1 asks for has two advisories. This is the one that
+# the client library has, with both fixed.
+overrides:
+  "@vscode/vsce>minimatch": 11.0.23
 # An install fails on a version of Node that package.json does not allow.
 engineStrict: true
 # A command fails when what is installed is not what pnpm-lock.yaml says. Without this it would install

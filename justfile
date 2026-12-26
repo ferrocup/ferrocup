@@ -140,11 +140,15 @@ dependencies:
 test-title:
     bash .github/actions/check-title/test.sh
 
-# Check the types of the VS Code extension, run its tests, and build it
-check-extension:
+# Check the types of the VS Code extension, run its tests, build it, and make its package file
+check-extension: && package-extension
     cd editors/vscode && pnpm run check-types
     cd editors/vscode && pnpm run test
+
+# Build the VS Code extension and make its package file, in target/extension
+package-extension:
     cd editors/vscode && pnpm run build
+    LC_ALL=C node editors/vscode/scripts/package.ts "$(git show -s --no-show-signature --format=%ct)" "${CARGO_TARGET_DIR:-target}/extension"
 
 # It fetches VS Code into target/vscode the first time. On macOS its window comes to the front. On
 # Linux without a display, run it with `xvfb-run -a just test-in-editor`.

@@ -471,15 +471,18 @@ should get a file that keeps its permission to run and has the licenses beside i
   form with no owner's name, through `gzip`, and `zip` leaves out its extra fields.
 - The binary in an archive is the same bytes as the bare binary, and the tool checks that before it
   packs.
-- The extension's package is made by a packaging tool, which is not chosen yet, from the same
-  commit. `ferrocup_tool_release` then opens it and checks that it holds exactly the files that
-  ship, that its manifest has the version, and that its code holds the two public keys.
+- The extension's package is made by `@vscode/vsce` from the same commit, with the commit's time on
+  every file, so the same input gives the same package on the Linux runner. It is given a folder
+  with the files that ship and no other: the bundled code, the manifest, the README, `NOTICES.txt`
+  and the two licenses. The source map stays out. `ferrocup_tool_release` then opens it and checks
+  that it holds exactly the files that ship, that its manifest has the version, and that its code
+  holds the two public keys.
 
 The packaging tool and the tools that publish to the two registries are dependencies of the
-extension's package. The maintainer chose the publishing tools: each registry's own, `@vscode/vsce`
-and `ovsx`, each pinned to one version. Their licenses and versions are confirmed when the stage is
-written. The packaging tool is not chosen, and is an open question in the design document for the VS
-Code extension. Choosing `@vscode/vsce` to publish does not choose it to make the package.
+extension's package. The maintainer chose each registry's own tool to publish, `@vscode/vsce` and
+`ovsx`, each pinned to one version, and `@vscode/vsce` to make the package too. The design document
+for the VS Code extension has its version and its licenses. Those of `ovsx` are confirmed when the
+stage is written.
 
 ### The signing tool
 
