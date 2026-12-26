@@ -133,8 +133,12 @@ impl Git {
     ) -> Result<HashMap<String, String>, String> {
         // Given `a/`, Git also asks `a/.gitignore` and patterns such as `a/**`, which are about what is
         // in the folder. Given `a`, it looks at the disk and sees a folder.
+        //
+        // Git takes a `:` at the start of what it is given for a sign of its own, and then asks
+        // about another name or refuses. Behind `./` a name is only a name.
         let mut input = String::new();
         for path in paths {
+            input.push_str("./");
             input.push_str(name(path));
             input.push('\0');
         }
@@ -147,9 +151,14 @@ impl Git {
             let [file, line, pattern, path] = answer else {
                 return Err("`git check-ignore` gives answers in another form".to_owned());
             };
+            let Some(path) = path.strip_prefix("./") else {
+                return Err(format!(
+                    "`git check-ignore` answers for `{path}`, which was not asked"
+                ));
+            };
             // A line that takes a path back is given too.
             if !pattern.starts_with('!') {
-                ignored.insert(path.clone(), format!("{file}:{line}"));
+                ignored.insert(path.to_owned(), format!("{file}:{line}"));
             }
         }
         Ok(ignored)

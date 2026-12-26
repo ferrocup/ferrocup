@@ -223,6 +223,18 @@ kept :x
 kept ]x
 kept x
 
+=== a name that starts with a colon
+--- .gitignore
+:*
+!:keep
++++
+ignored .gitignore:1 :d/
+ignored .gitignore:1 :d/a
+ignored .gitignore:1 :f
+kept :keep
+ignored .gitignore:1 :!x
+kept a:b
+
 === a bracket that is not closed
 --- .gitignore
 [ab
