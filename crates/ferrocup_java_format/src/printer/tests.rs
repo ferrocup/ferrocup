@@ -108,6 +108,8 @@ impl<T: ?Sized> Printer<'_, T> {
                 }
                 Element::SoftLine
                 | Element::Separator { soft: true, .. }
+                // A line break is right before it.
+                | Element::EmptyLineIfBroken { .. }
                 | Element::Escaped { .. } => {
                     continue;
                 }
@@ -279,6 +281,47 @@ fn what_depends_on_a_group_follows_it() {
         printed(long, rule),
         "aaaaaaaaaaaa\nbbbbbbbbbbbb\nc\n    d\n"
     );
+}
+
+#[test]
+fn a_group_decides_about_the_empty_lines_around_it() {
+    let rule = |b: &mut Builder<'_>, t: &[u32]| {
+        b.token(t[0]);
+        let before = b.empty_line_if_next_broken();
+        b.token(t[1]);
+        b.space();
+        let group = b.start_group();
+        b.set_group(before, group);
+        b.token(t[2]);
+        b.line();
+        b.token(t[3]);
+        b.end();
+        b.empty_line_if_broken(group);
+        b.token(t[4]);
+    };
+    let fits = "a\n/*b*/ cccccccccc ddd\ne\n";
+    assert_eq!(printed(fits, rule), fits);
+    // The comment before the group counts.
+    assert_eq!(
+        printed("a /*b*/ cccccccccc dddd e", rule),
+        "a\n\n/*b*/ cccccccccc\ndddd\n\ne\n"
+    );
+    // What counts of a comment of several lines is where its last line is written.
+    for (comment, moved, fits) in [
+        ("/*b\n* c */", "/*b\n * c */", "ccccc dddddd"),
+        ("/*b\n     c\n      d */", "/*b\nc\n d */", "ccccccc dddddd"),
+    ] {
+        for (last, is_broken) in [(fits.to_owned(), false), (format!("{fits}d"), true)] {
+            let result = printed(&format!("a {comment} {last} e"), rule);
+            let empty = if is_broken { "\n" } else { "" };
+            let last = if is_broken {
+                last.replace(' ', "\n")
+            } else {
+                last.clone()
+            };
+            assert_eq!(result, format!("a\n{empty}{moved} {last}\n{empty}e\n"));
+        }
+    }
 }
 
 #[test]
@@ -809,6 +852,9 @@ pub(crate) enum Call {
     GroupWith(usize),
     Indent(IndentKind),
     IndentIfBroken(usize),
+    EmptyLineIfBroken(usize),
+    /// An empty line that the next group decides about.
+    EmptyLineIfNextBroken,
     Fill,
     End,
 }
@@ -823,6 +869,8 @@ pub(crate) fn any_call() -> impl Strategy<Value = Call> {
         Just(Call::Group),
         (0..4_usize).prop_map(Call::GroupWith),
         (0..4_usize).prop_map(Call::IndentIfBroken),
+        (0..4_usize).prop_map(Call::EmptyLineIfBroken),
+        Just(Call::EmptyLineIfNextBroken),
         Just(Call::Indent(IndentKind::Block)),
         Just(Call::Indent(IndentKind::Continuation)),
         Just(Call::Fill),
@@ -923,6 +971,7 @@ pub(crate) fn run(
     let mut b = DocumentBuilder::new(tokens);
     let mut open = 0;
     let mut groups = Vec::new();
+    let mut lines = Vec::new();
     for (token, calls) in tokens.written().into_iter().zip(calls.iter().cycle()) {
         for call in calls {
             match call {
@@ -932,7 +981,15 @@ pub(crate) fn run(
                 Call::HardLine => b.hard_line(),
                 Call::BlankLine => b.blank_line(),
                 Call::Group => groups.push(b.start_group()),
-                Call::GroupWith(_) | Call::IndentIfBroken(_) if groups.is_empty() => continue,
+                Call::GroupWith(_) | Call::IndentIfBroken(_) | Call::EmptyLineIfBroken(_)
+                    if groups.is_empty() =>
+                {
+                    continue;
+                }
+                Call::EmptyLineIfBroken(group) => {
+                    b.empty_line_if_broken(groups[group % groups.len()]);
+                }
+                Call::EmptyLineIfNextBroken => lines.push(b.empty_line_if_next_broken()),
                 Call::GroupWith(group) => {
                     groups.push(b.start_group_breaking_with(groups[group % groups.len()]));
                 }
@@ -945,11 +1002,13 @@ pub(crate) fn run(
                 Call::End => b.end(),
             }
             match call {
-                Call::Group
-                | Call::GroupWith(_)
-                | Call::Indent(_)
-                | Call::IndentIfBroken(_)
-                | Call::Fill => open += 1,
+                Call::Group | Call::GroupWith(_) => {
+                    open += 1;
+                    for line in lines.drain(..) {
+                        b.set_group(line, groups[groups.len() - 1]);
+                    }
+                }
+                Call::Indent(_) | Call::IndentIfBroken(_) | Call::Fill => open += 1,
                 Call::End => open -= 1,
                 _ => {}
             }

@@ -3,6 +3,7 @@
 
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
+use super::annotations::Modifiers;
 use super::declarations::Lines;
 use super::lists::parameters;
 use super::{add, children, comments_continued, first_token, separated};
@@ -19,8 +20,15 @@ pub(super) fn type_declaration<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) 
     let mut type_parameters = None;
     // The last clause, or the components of a record, once there is one.
     let mut clause = None;
-    for child in children(node) {
+    let mut children = children(node).peekable();
+    while let Some(child) = children.next() {
         match child.kind() {
+            SyntaxKind::Modifiers => {
+                if let Some(next) = children.peek() {
+                    Modifiers::before_name(child).on_lines(f, first_token(*next));
+                }
+                continue;
+            }
             // They break inside the first clause's indent, so they are added with it.
             SyntaxKind::TypeParameters if node.kind() != SyntaxKind::RecordDecl => {
                 type_parameters = Some(child);
@@ -112,6 +120,7 @@ pub(super) fn class_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         lines.start(f, child);
         add(f, child);
     }
+    lines.finish(f);
     end_body(f, close, lines.is_empty());
 }
 
@@ -161,17 +170,25 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         }
         previous = Some(kind);
     }
+    if let Some(mut members) = members {
+        members.finish(f);
+    }
     end_body(f, close, previous.is_none());
 }
 
 /// Lays out an enum constant.
 pub(super) fn enum_constant<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
-    let mut previous = None;
-    for child in children(node) {
-        if previous == Some(SyntaxKind::Modifiers) || child.kind() == SyntaxKind::ClassBody {
+    let mut children = children(node).peekable();
+    while let Some(child) = children.next() {
+        if child.kind() == SyntaxKind::Modifiers
+            && let Some(next) = children.peek()
+        {
+            Modifiers::before_name(child).on_lines(f, first_token(*next));
+            continue;
+        }
+        if child.kind() == SyntaxKind::ClassBody {
             f.space();
         }
         add(f, child);
-        previous = Some(child.kind());
     }
 }

@@ -17,6 +17,7 @@ pub(super) fn compilation_unit<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) 
         }
         add(f, child);
     }
+    lines.finish(f);
 }
 
 /// Lays out a package declaration: each annotation on a line of its own, and the rest on one line.

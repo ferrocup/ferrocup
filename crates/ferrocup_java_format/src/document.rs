@@ -30,6 +30,10 @@ pub enum IndentKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupId(u32);
 
+/// An empty line of a document that a later group decides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmptyLineId(usize);
+
 /// How the later lines of text that is copied are written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CopyKind {
@@ -71,6 +75,10 @@ pub(crate) enum Element {
     HardLine,
     /// A line break and an empty line.
     BlankLine,
+    /// An empty line at the line break before it, when the group whose element has the index `group`
+    /// is broken. That group is before it, or starts the code after it, with nothing but comments
+    /// between.
+    EmptyLineIfBroken { group: Option<u32> },
     /// A `Line` or a `SoftLine` between two items of a fill. It breaks when the item after it, which
     /// is `next` wide, does not fit.
     Separator { soft: bool, next: u32 },
@@ -442,6 +450,29 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         self.break_line(Element::BlankLine);
     }
 
+    /// Adds a line break, and an empty line when `group` is broken. The groups around it are broken.
+    pub fn empty_line_if_broken(&mut self, GroupId(group): GroupId) {
+        self.hard_line();
+        self.elements
+            .push(Element::EmptyLineIfBroken { group: Some(group) });
+    }
+
+    /// Does the same for a group that is not started yet, which
+    /// [`set_group`](Self::set_group) gives.
+    pub fn empty_line_if_next_broken(&mut self) -> EmptyLineId {
+        self.hard_line();
+        self.elements
+            .push(Element::EmptyLineIfBroken { group: None });
+        EmptyLineId(self.elements.len() - 1)
+    }
+
+    /// Says which group an empty line goes with.
+    pub fn set_group(&mut self, EmptyLineId(line): EmptyLineId, GroupId(index): GroupId) {
+        if let Some(Element::EmptyLineIfBroken { group }) = self.elements.get_mut(line) {
+            *group = Some(index);
+        }
+    }
+
     fn break_line(&mut self, element: Element) {
         self.force_break();
         self.owes_break = false;
@@ -648,6 +679,7 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
             | Element::SoftLine
             | Element::HardLine
             | Element::BlankLine
+            | Element::EmptyLineIfBroken { .. }
             | Element::Separator { .. } => {
                 follows = 0;
                 is_space_next = false;

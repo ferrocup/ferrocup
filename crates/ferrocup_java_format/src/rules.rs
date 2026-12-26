@@ -3,6 +3,7 @@
 //! A rule is given a node and adds it to the layout: its tokens, its children and the whitespace
 //! between them. It keeps no state.
 
+mod annotations;
 mod declarations;
 mod file;
 mod lists;
@@ -11,6 +12,8 @@ mod type_declarations;
 mod variables;
 
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
+
+pub(crate) use annotations::imported_of_type;
 
 use crate::document::IndentKind;
 use crate::formatter::Formatter;
@@ -48,6 +51,10 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::ClassBody => type_declarations::class_body,
         Kind::EnumBody => type_declarations::enum_body,
         Kind::EnumConstant => type_declarations::enum_constant,
+        Kind::Modifiers => annotations::modifiers,
+        Kind::Annotation => annotations::annotation,
+        Kind::AnnotationArguments => annotations::arguments,
+        Kind::ElementPair => annotations::pair,
         Kind::FieldDecl => members::field,
         Kind::VariableDeclarator => variables::declarator,
         Kind::MethodDecl | Kind::ConstructorDecl => members::method,
@@ -66,7 +73,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::UsesDirective
         | Kind::ProvidesDirective
         | Kind::WithClause
-        | Kind::Modifiers
         | Kind::TypeParameters
         | Kind::TypeParameter
         | Kind::TypeBound
@@ -117,9 +123,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::Dimension
         | Kind::TypeArguments
         | Kind::Wildcard
-        | Kind::Annotation
-        | Kind::AnnotationArguments
-        | Kind::ElementPair
         | Kind::ElementArray
         | Kind::Arguments
         | Kind::NameExpr

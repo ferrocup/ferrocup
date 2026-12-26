@@ -3,6 +3,8 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use super::first_token;
+use super::members::is_apart;
+use crate::document::{EmptyLineId, GroupId};
 use crate::formatter::{EmptyLine, Formatter};
 
 /// What stands in a list of declarations, as far as the lines around it go.
@@ -10,6 +12,8 @@ use crate::formatter::{EmptyLine, Formatter};
 enum Item {
     Import,
     Field,
+    /// A field with an annotation on a line of its own.
+    AnnotatedField,
     /// A `;`, which declares nothing.
     Semicolon,
     /// Anything else, which has an empty line on both sides.
@@ -17,10 +21,12 @@ enum Item {
 }
 
 impl Item {
-    fn of(child: SyntaxElement<'_>) -> Self {
+    fn of(f: &Formatter<'_>, child: SyntaxElement<'_>) -> Self {
         match child.kind() {
             SyntaxKind::ImportDecl => Self::Import,
-            SyntaxKind::FieldDecl if !has_documentation(child) => Self::Field,
+            SyntaxKind::FieldDecl if has_documentation(child) => Self::Other,
+            SyntaxKind::FieldDecl if is_apart(f, child) => Self::AnnotatedField,
+            SyntaxKind::FieldDecl => Self::Field,
             SyntaxKind::Semi => Self::Semicolon,
             _ => Self::Other,
         }
@@ -36,6 +42,8 @@ pub(super) struct Lines<'t> {
     declared: Option<Item>,
     /// Whether the list is in braces.
     is_body: bool,
+    /// The empty line before the last child, if a group of that child decides about it.
+    before: Option<EmptyLineId>,
 }
 
 impl<'t> Lines<'t> {
@@ -49,6 +57,7 @@ impl<'t> Lines<'t> {
             previous: None,
             declared: (!is_class).then_some(Item::Other),
             is_body: false,
+            before: None,
         }
     }
 
@@ -58,6 +67,7 @@ impl<'t> Lines<'t> {
             previous: None,
             declared: None,
             is_body: true,
+            before: None,
         }
     }
 
@@ -67,6 +77,7 @@ impl<'t> Lines<'t> {
             previous: Some(semicolon),
             declared: Some(Item::Field),
             is_body: true,
+            before: None,
         }
     }
 
@@ -78,12 +89,20 @@ impl<'t> Lines<'t> {
     /// Ends the line before the next child of the list, and leaves a line empty where the style has
     /// one. Before the first child of a file it does nothing.
     pub(super) fn start(&mut self, f: &mut Formatter<'t>, child: SyntaxElement<'t>) {
-        let item = Item::of(child);
+        let item = Item::of(f, child);
+        let after = self.finish(f);
         let previous = self.previous.replace(child);
         let first = first_token(child);
         match previous {
             Some(previous) if item == Item::Semicolon && holds_semicolon(previous.kind()) => {}
-            Some(previous) => f.line_break_before(first, self.empty(previous, item)),
+            Some(previous) => {
+                f.line_break_before(first, self.empty(f, previous, item));
+                if let Some(group) = after {
+                    f.empty_line_if_broken(group);
+                }
+                let has_line = item == Item::Field && self.declared.is_some();
+                self.before = has_line.then(|| f.empty_line_if_next_broken());
+            }
             None if self.is_body && item == Item::Semicolon => {
                 f.first_line_before(first, EmptyLine::Never);
             }
@@ -92,19 +111,42 @@ impl<'t> Lines<'t> {
         }
         if item != Item::Semicolon {
             self.declared = Some(item);
+        } else if self.declared == Some(Item::AnnotatedField) {
+            // The empty line after the field is before the `;`.
+            self.declared = Some(Item::Field);
         }
     }
 
+    /// Ends the last child. Gives the group that decides whether a line is empty after it, if one
+    /// does.
+    pub(super) fn finish(&mut self, f: &mut Formatter<'t>) -> Option<GroupId> {
+        let before = self.before.take();
+        let is_field = |previous: SyntaxElement<'t>| previous.kind() == SyntaxKind::FieldDecl;
+        let group = f
+            .field_group()
+            .filter(|_| self.previous.is_some_and(is_field))?;
+        if let Some(before) = before {
+            f.set_group(before, group);
+        }
+        Some(group)
+    }
+
     /// Whether a line is empty between the child `previous` and an item.
-    fn empty(&self, previous: SyntaxElement<'t>, item: Item) -> EmptyLine {
+    fn empty(&self, f: &Formatter<'t>, previous: SyntaxElement<'t>, item: Item) -> EmptyLine {
         if item == Item::Semicolon {
-            return match Item::of(previous) {
-                Item::Field => EmptyLine::AsInFile,
+            return match previous.kind() {
+                SyntaxKind::FieldDecl if is_apart(f, previous) => EmptyLine::Always,
+                SyntaxKind::FieldDecl => EmptyLine::AsInFile,
+                _ if Item::of(f, previous) == Item::Field => EmptyLine::AsInFile,
                 _ => EmptyLine::Never,
             };
         }
         match self.declared {
-            Some(declared) if declared != item || item == Item::Other => EmptyLine::Always,
+            Some(declared)
+                if declared != item || matches!(item, Item::Other | Item::AnnotatedField) =>
+            {
+                EmptyLine::Always
+            }
             _ => EmptyLine::AsInFile,
         }
     }

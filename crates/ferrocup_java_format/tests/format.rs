@@ -84,6 +84,18 @@ fn a_comment_stays_between_the_tokens_it_is_between() {
 }
 
 #[test]
+fn a_comment_that_starts_a_line_after_one_of_several_lines_stays_on_its_own() {
+    // On the line of the value, it would count for the width of the name the next time.
+    let name = "a".repeat(72);
+    let text = format!("class A {{\n  int {name} = /* b\n c */ /* d */\n/* e */ 1;\n}}\n");
+    let first = formatted(&text, LineEnding::Lf);
+    let expected =
+        format!("class A {{\n  int {name} = /* b\n c */ /* d */\n      /* e */ 1;\n}}\n");
+    assert_eq!(first, expected);
+    assert_eq!(formatted(&first, LineEnding::Lf), first);
+}
+
+#[test]
 fn every_line_ends_as_the_option_says() {
     let text = "/*a\nb*/ class A {\r  String b = \"\"\"\r\n    c\n    \"\"\"; //d\n\r}";
     let result = "/*a\nb*/ class A {\n  String b =\n      \"\"\"\n    c\n    \"\"\"; // d\n}\n";

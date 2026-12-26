@@ -3,6 +3,7 @@
 
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
+use super::annotations::Modifiers;
 use super::lists::parameters;
 use super::variables::{part_of_name, value_after, variables};
 use super::{add, add_continued, children, comments_continued, first_token};
@@ -19,21 +20,49 @@ fn take<'t>(parts: &mut &[SyntaxElement<'t>], kind: SyntaxKind) -> Option<Syntax
     Some(*first)
 }
 
-/// Adds the modifiers of a declaration, if it has any, and the space after them.
-fn modifiers<'t>(f: &mut Formatter<'t>, parts: &mut &[SyntaxElement<'t>]) {
-    if let Some(modifiers) = take(parts, SyntaxKind::Modifiers) {
-        add(f, modifiers);
-        f.space();
-    }
-}
-
-/// Lays out a field.
+/// Lays out a field. Its annotations are on its line if it fits there and none has an argument.
 pub(super) fn field<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let parts: Vec<_> = children(node).collect();
     let mut rest = parts.as_slice();
-    modifiers(f, &mut rest);
-    if let [declared_type, declarators @ .., semicolon] = rest {
+    let modifiers = take(&mut rest, SyntaxKind::Modifiers);
+    let [declared_type, declarators @ .., semicolon] = rest else {
+        return;
+    };
+    let rest = |f: &mut Formatter<'t>| {
         variables(f, *declared_type, declarators, Some(*semicolon));
+    };
+    let modifiers = modifiers.map(|modifiers| Modifiers::before_type(f, modifiers));
+    let mut deciding = None;
+    if let Some(modifiers) = &modifiers
+        && modifiers.are_placed()
+        && !modifiers.have_arguments()
+    {
+        f.comments_before(node.first_token());
+        let (group, ends_in_comment) = f.group(|f| {
+            let ends_in_comment = modifiers.on_one_line(f);
+            rest(f);
+            ends_in_comment
+        });
+        deciding = (declarators.len() == 1 && !ends_in_comment).then_some(group);
+    } else {
+        if let Some(modifiers) = &modifiers {
+            modifiers.on_lines(f, first_token(*declared_type));
+        }
+        rest(f);
+    }
+    f.set_field_group(deciding);
+}
+
+/// Whether an empty line is always around a field, because it has one name and an annotation with an
+/// argument, which is on a line of its own.
+pub(super) fn is_apart(f: &Formatter<'_>, field: SyntaxElement<'_>) -> bool {
+    let children: Vec<_> = field.node().into_iter().flat_map(children).collect();
+    match children.as_slice() {
+        [modifiers, _, _, _] if modifiers.kind() == SyntaxKind::Modifiers => {
+            let modifiers = Modifiers::before_type(f, *modifiers);
+            modifiers.are_placed() && modifiers.have_arguments()
+        }
+        _ => false,
     }
 }
 
@@ -45,7 +74,16 @@ pub(super) fn field<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 pub(super) fn method<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let parts: Vec<_> = children(node).collect();
     let mut rest = parts.as_slice();
-    modifiers(f, &mut rest);
+    if let Some(modifiers) = take(&mut rest, SyntaxKind::Modifiers)
+        && let Some(next) = rest.first()
+    {
+        let modifiers = if node.kind() == SyntaxKind::MethodDecl {
+            Modifiers::before_type(f, modifiers)
+        } else {
+            Modifiers::before_name(modifiers)
+        };
+        modifiers.on_lines(f, first_token(*next));
+    }
     let type_parameters = take(&mut rest, SyntaxKind::TypeParameters);
     let is_list = |part: &SyntaxElement<'_>| part.kind() == SyntaxKind::Parameters;
     let (named, rest) = rest.split_at(rest.iter().position(is_list).unwrap_or(0));
@@ -147,11 +185,18 @@ fn after_name<'t>(f: &mut Formatter<'t>, header: &[SyntaxElement<'t>]) {
 
 /// Lays out a compact constructor or an initializer, with a space between its parts.
 pub(super) fn spaced<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
-    for (index, part) in children(node).enumerate() {
+    let parts: Vec<_> = children(node).collect();
+    let mut rest = parts.as_slice();
+    if let Some(modifiers) = take(&mut rest, SyntaxKind::Modifiers)
+        && let Some(next) = rest.first()
+    {
+        Modifiers::before_name(modifiers).on_lines(f, first_token(*next));
+    }
+    for (index, part) in rest.iter().enumerate() {
         if index > 0 {
             f.space();
         }
-        add(f, part);
+        add(f, *part);
     }
 }
 
@@ -161,12 +206,30 @@ pub(super) fn parameter_list<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 }
 
 /// Lays out a parameter or a component of a record. Its name goes to the next line when it does not
-/// fit.
+/// fit. Its annotations go to a line before it first.
 pub(super) fn parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let parts: Vec<_> = children(node).collect();
     let mut rest = parts.as_slice();
-    modifiers(f, &mut rest);
-    let Some((declared_type, mut name)) = rest.split_first() else {
+    let Some(modifiers) = take(&mut rest, SyntaxKind::Modifiers) else {
+        return type_and_variable(f, rest);
+    };
+    f.comments_before(node.first_token());
+    let modifiers = Modifiers::before_type(f, modifiers);
+    if modifiers.are_placed() {
+        f.group(|f| {
+            modifiers.before_parameter(f);
+            type_and_variable(f, rest);
+            f.end();
+        });
+    } else {
+        modifiers.on_the_line(f);
+        type_and_variable(f, rest);
+    }
+}
+
+/// Adds the type and the name of a parameter.
+fn type_and_variable<'t>(f: &mut Formatter<'t>, parts: &[SyntaxElement<'t>]) {
+    let Some((declared_type, mut name)) = parts.split_first() else {
         return;
     };
     let arity = take(&mut name, SyntaxKind::VariableArity);

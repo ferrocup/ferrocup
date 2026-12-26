@@ -37,6 +37,35 @@ pub(super) fn parameters<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) -> Opt
     (!is_alone).then_some(group)
 }
 
+/// Lays out the arguments of an annotation, which go one to a line when they do not fit, and always
+/// when `is_broken`. The `)` is in their group, so that a line comment before it breaks them.
+pub(super) fn annotation_arguments<'t>(
+    f: &mut Formatter<'t>,
+    list: SyntaxNode<'t>,
+    is_broken: bool,
+) {
+    let (open, close) = (list.first_token(), list.last_token());
+    let is_item = |child: &SyntaxElement<'t>| !matches!(child, SyntaxElement::Token(token) if [open, close].contains(token));
+    f.token(open);
+    let mut items = children(list).filter(is_item).peekable();
+    let Some(first) = items.peek() else {
+        return end_empty(f, close);
+    };
+    let first = first_token(*first);
+    f.indent(IndentKind::Continuation, |f| {
+        f.group(|f| {
+            if is_broken {
+                f.hard_line();
+            } else {
+                f.soft_line();
+            }
+            f.comments_before(first);
+            separated(f, items);
+            f.token(close);
+        });
+    });
+}
+
 /// Adds the bracket that ends a list without an item. A comment in the list stays there, with a space
 /// after it.
 fn end_empty<'t>(f: &mut Formatter<'t>, close: SyntaxToken<'t>) {

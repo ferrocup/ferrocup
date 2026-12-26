@@ -163,6 +163,13 @@ struct Printer<'t, T: ?Sized> {
     pieces: Vec<Piece>,
 }
 
+/// Whether the group whose element has the index `group` is broken, by what is known of each element.
+fn is_broken(broken: &[bool], group: u32) -> bool {
+    let group = usize::try_from(group).ok();
+    let is_broken = group.and_then(|group| broken.get(group));
+    is_broken.is_some_and(|&is_broken| is_broken)
+}
+
 impl<T: Tokens + ?Sized> Printer<'_, T> {
     fn document(&mut self, document: &Document) -> Result<(), TooLarge> {
         let elements = &document.elements;
@@ -174,12 +181,6 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         let mut around = Vec::new();
         // For each element, whether it is a group that is broken.
         let mut broken = vec![false; elements.len()];
-        let is_broken = |broken: &[bool], group: u32| {
-            let group = usize::try_from(group).ok();
-            group
-                .and_then(|group| broken.get(group))
-                .is_some_and(|&is_broken| is_broken)
-        };
         for (index, element) in elements.iter().enumerate() {
             #[cfg(test)]
             crate::work::add(1);
@@ -199,6 +200,14 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     self.break_line(1, top.indent);
                 }
                 Element::BlankLine => self.break_line(2, top.indent),
+                Element::EmptyLineIfBroken { group } => {
+                    let breaks = group.is_some_and(|group| {
+                        is_broken(&broken, group) || self.breaks_later(elements, index, group, top)
+                    });
+                    if breaks {
+                        self.break_line(2, top.indent);
+                    }
+                }
                 // The line breaks here already, or has just started.
                 Element::Separator { .. } if self.breaks > 0 || self.place != Place::Text => {}
                 Element::Separator { soft, next } => {
@@ -286,6 +295,55 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             self.column + self.ahead + u64::from(self.space && width > 0)
         };
         column + width <= u64::from(self.options.line_width)
+    }
+
+    /// Whether the group whose element has the index `group` is broken, when it is after the element
+    /// at `index` with nothing but comments between the two. They are on lines with the indent of
+    /// `top`.
+    ///
+    /// The comments between are read once more here, which is once for each such group.
+    fn breaks_later(&self, elements: &[Element], index: usize, group: u32, top: Frame) -> bool {
+        let Ok(group) = usize::try_from(group) else {
+            return false;
+        };
+        let indent = u64::from(top.indent);
+        let mut column = indent;
+        let mut starts_line = true;
+        for element in elements.get(index..group).unwrap_or_default() {
+            #[cfg(test)]
+            crate::work::add(1);
+            match element {
+                Element::Token { width, .. } | Element::Made { width, .. } => {
+                    column += u64::from(*width);
+                }
+                Element::Copied { tokens, .. } => {
+                    // A comment of several lines, which is one token.
+                    let source = self.tokens.text();
+                    let text_of = |range: &TextRange| source.as_str().get(range.to_usize());
+                    let range = self.tokens.range(tokens.start);
+                    let lines = range.map_or_default(|range| lines(source, range));
+                    let lines: Vec<_> = lines.iter().filter_map(text_of).collect();
+                    let moved = self.moved(tokens.start, &lines, column, starts_line);
+                    let first = lines.first().map_or("", |line| trim_end(line));
+                    column += text_width(first) as u64;
+                    if let Some((indent, text)) = moved.last() {
+                        column = column.max(indent + text_width(text) as u64);
+                    }
+                }
+                Element::Space => column += u64::from(column > indent),
+                Element::Line | Element::SoftLine | Element::HardLine | Element::BlankLine => {
+                    column = indent;
+                }
+                _ => {}
+            }
+            starts_line = column == indent;
+        }
+        match elements.get(group) {
+            Some(Element::Group { width, forced, .. }) => {
+                *forced || column + u64::from(*width) > u64::from(self.options.line_width)
+            }
+            _ => false,
+        }
     }
 
     /// Asks for line breaks before the next text. Those that meet are merged into the most of them,
@@ -396,8 +454,23 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                 }
             }
             CopyKind::Comment => {
-                let column = self.column_in_file(start);
-                self.comment(first, &lines.collect::<Vec<_>>(), column, starts_line)?;
+                let mut all = vec![first];
+                all.extend(lines);
+                let later = self.moved(start, &all, self.column, starts_line);
+                let first = trim_end(first);
+                self.write_piece(first)?;
+                self.column += text_width(first) as u64;
+                let on_one_line = self.column + self.ahead;
+                for (indent, text) in later {
+                    self.write(self.options.line_ending)?;
+                    self.column = 0;
+                    if !text.is_empty() {
+                        self.spaces(indent)?;
+                        self.write(text)?;
+                        self.column = indent + text_width(text) as u64;
+                    }
+                }
+                self.ahead = on_one_line.saturating_sub(self.column);
             }
         }
         self.end_piece(Some(range));
@@ -429,7 +502,9 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         Some(column)
     }
 
-    /// Writes the lines of a block comment that is at `column` in the file, with the later ones moved.
+    /// The later lines of a block comment, moved to where its first line is written, which is at
+    /// `start` when the comment starts a line. `lines` are all of its lines in the file, and `token` is
+    /// the comment. Each line has the columns before its text.
     ///
     /// When each of them starts with `*`, the stars are under the first one. In a documentation
     /// comment, lines with nothing on them do not count for that. Otherwise the lines move together:
@@ -437,41 +512,39 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
     /// - After code on its line, not at all: the body of a native method is written there for some
     ///   compilers.
     /// - In a documentation comment, by as much as its first line does, but no further left than the
-    ///   least indented can go. When `column` is not known, they stay.
+    ///   least indented can go. When the column of that in the file is not known, they stay.
     /// - Else so far that the least indented is at the comment's column.
     ///
     /// Whitespace that ends a line is left off. The cases `comments/block-*` show each rule.
-    fn comment(
-        &mut self,
-        first: &str,
-        later: &[&str],
-        column: Option<u64>,
+    fn moved<'a>(
+        &self,
+        token: u32,
+        lines: &[&'a str],
+        mut start: u64,
         starts_line: bool,
-    ) -> Result<(), TooLarge> {
-        let mut start = self.column;
-        let first = trim_end(first);
-        self.write_piece(first)?;
-        self.column += text_width(first) as u64;
-        let on_one_line = self.column + self.ahead;
+    ) -> Vec<(u64, &'a str)> {
+        let Some((first, later)) = lines.split_first() else {
+            return Vec::new();
+        };
         // Each character of this is one byte.
         let leading = |line: &str| line.len() - trim_start(line).len();
         let is_documentation = first.starts_with("/**") && !first.starts_with("/***");
-        let has_stars = later
-            .iter()
-            .map(|line| trim_start(line))
-            .all(|line| line.starts_with('*') || (is_documentation && line.is_empty()));
+        let mut texts = later.iter().map(|line| trim_start(line));
+        if texts.all(|line| line.starts_with('*') || (is_documentation && line.is_empty())) {
+            let line = |line: &&'a str| (start + 1, trim_end(trim_start(line)));
+            return later.iter().map(line).collect();
+        }
         let mut least = later
             .iter()
             .filter(|line| !trim_start(line).is_empty())
             .map(|line| leading(line))
             .min()
             .unwrap_or_default();
-        let stays = !starts_line || (is_documentation && column.is_none_or(|from| from == start));
-        if stays && !has_stars {
+        let column = self.column_in_file(token);
+        if !starts_line || (is_documentation && column.is_none_or(|column| column == start)) {
             (start, least) = (0, 0);
         } else if let Some(column) = column
             && is_documentation
-            && !has_stars
         {
             start = (start + least as u64).saturating_sub(column);
         }
@@ -481,24 +554,8 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         if start == 0 && self.options.line_ending == "\r" && !later.iter().all(is_apart) {
             start = 1;
         }
-        for line in later {
-            self.write(self.options.line_ending)?;
-            let (indent, text) = if has_stars {
-                (start + 1, trim_start(line))
-            } else {
-                (start, skip(line, least))
-            };
-            let text = trim_end(text);
-            if text.is_empty() {
-                self.column = 0;
-                continue;
-            }
-            self.spaces(indent)?;
-            self.write(text)?;
-            self.column = indent + text_width(text) as u64;
-        }
-        self.ahead = on_one_line.saturating_sub(self.column);
-        Ok(())
+        let line = |line: &&'a str| (start, trim_end(skip(line, least)));
+        later.iter().map(line).collect()
     }
 
     /// Writes what is to be before a text, which starts at `start` in the file if it is from there.

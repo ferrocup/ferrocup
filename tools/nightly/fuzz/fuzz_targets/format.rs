@@ -31,7 +31,7 @@ fuzz_target!(|data: &[u8]| {
     let Some((&[first, widths, endings, switches, more], rest)) = data.split_first_chunk() else {
         return;
     };
-    if let Some(text) = source(more >> 4, rest) {
+    if let Some(text) = source(more >> 4, endings / 12, rest) {
         let text = Arc::new(text);
         let settings = options(widths, endings, switches, more);
         // As in the target `parse`.
@@ -47,7 +47,7 @@ fuzz_target!(|data: &[u8]| {
 });
 
 /// What the pieces of a file are put into, so that most files are valid.
-const FRAMES: [(&str, &str); 14] = [
+const FRAMES: [(&str, &str); 17] = [
     ("", ""),
     ("/*", "*/"),
     ("/**", "*/ class A { }"),
@@ -62,16 +62,20 @@ const FRAMES: [(&str, &str); 14] = [
     ("class A { ", " }"),
     ("class A { int a", "; }"),
     ("class A { void a", "{} }"),
+    ("@A(", ") class A { }"),
+    ("class A { @A ", " int a = 1; int b; }"),
+    ("class A { void a(@A ", " a) {} }"),
 ];
 
-/// The file that four bits and the rest of the input say: the bytes of a file, words of Java, or
+/// The file that two numbers and the rest of the input say: the bytes of a file, words of Java, or
 /// pieces of its text in a frame. It is `None` when no Java file can hold the bytes.
-fn source(how: u8, rest: &[u8]) -> Option<SourceText> {
+fn source(how: u8, more: u8, rest: &[u8]) -> Option<SourceText> {
     let text = match how {
         0 => return SourceText::from_bytes(rest.to_vec()).ok(),
         1 => java_words(rest),
         _ => {
-            let (start, end) = FRAMES[usize::from(how) % FRAMES.len()];
+            let frame = usize::from(how - 2) + 14 * usize::from(more);
+            let (start, end) = FRAMES[frame % FRAMES.len()];
             [start, &java_text(rest), end].concat()
         }
     };

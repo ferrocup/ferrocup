@@ -12,11 +12,13 @@ use ferrocup_java_syntax::{
     TokenId,
 };
 
-use crate::document::{Document, DocumentBuilder, GroupId, IndentKind};
+use crate::document::{Document, DocumentBuilder, EmptyLineId, GroupId, IndentKind};
 use crate::error::InternalError;
 use crate::rewrites::{RewriteKind, spaced_comment};
 use crate::rules;
-use crate::tokens::{Role, is_comment, is_doc_block, is_line_comment, line_comment_text, role};
+use crate::tokens::{
+    Role, is_comment, is_doc_block, is_later_part, is_line_comment, line_comment_text, role,
+};
 
 /// The line breaks that the file has at a place, of which the layout can keep some.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -81,6 +83,12 @@ pub(crate) struct Formatter<'t> {
     /// Whether a rule asked for whitespace since the last token. What is on both sides of a comment
     /// then has a space between.
     is_spaced: bool,
+    /// Whether a block comment of several lines is after the last token on its line.
+    has_long_comment: bool,
+    /// The annotations that are taken for a part of the type after them, by their simple names.
+    of_type: Vec<&'static str>,
+    /// The group that decides about the empty lines around the field that ended last.
+    field_group: Option<GroupId>,
 }
 
 impl<'t> Formatter<'t> {
@@ -95,7 +103,20 @@ impl<'t> Formatter<'t> {
             owed: Breaks::None,
             line: Line::Empty,
             is_spaced: false,
+            has_long_comment: false,
+            of_type: rules::imported_of_type(tree),
+            field_group: None,
         }
+    }
+
+    /// Whether an annotation with this simple name is taken for a part of the type after it.
+    pub(crate) fn is_of_type(&self, name: &str) -> bool {
+        self.of_type.contains(&name)
+    }
+
+    /// Whether a token is written right after the one before it, as a part of one word.
+    pub(crate) fn is_later_part(&self, token: SyntaxToken<'t>) -> bool {
+        is_later_part(self.tree, token.id().get())
     }
 
     /// The first token of any kind that is not passed yet.
@@ -126,6 +147,7 @@ impl<'t> Formatter<'t> {
         }
         self.line = Line::Code;
         self.is_spaced = false;
+        self.has_long_comment = false;
         self.next = index.saturating_add(1);
         self.pass_escapes();
         self.trailing_comments(token.id());
@@ -137,6 +159,7 @@ impl<'t> Formatter<'t> {
         self.document().copy(tokens.clone());
         self.line = Line::Code;
         self.is_spaced = false;
+        self.has_long_comment = false;
         self.next = tokens.end;
         while let Some(comment) = self.peek_comment()
             && comment.token.get() < tokens.end
@@ -254,8 +277,13 @@ impl<'t> Formatter<'t> {
         if self.line != Line::Code {
             return None;
         }
-        let is_after_comma =
-            self.tree.token(token).map(SyntaxToken::kind) == Some(SyntaxKind::Comma);
+        // What comes after one of these is on a line of its own, or can be.
+        let ends_something = self.tree.token(token).is_some_and(|token| {
+            matches!(
+                token.kind(),
+                SyntaxKind::Comma | SyntaxKind::Semi | SyntaxKind::LBrace | SyntaxKind::RBrace
+            )
+        });
         let mut start = self.next;
         for comment in self.comments.comments().get(self.next_comment..)? {
             let index = comment.token.get();
@@ -263,7 +291,7 @@ impl<'t> Formatter<'t> {
             let is_block =
                 text.kind() == SyntaxKind::BlockComment && !is_doc_block(text.kind(), text.text());
             let is_on_line = self.breaks_at(index) == Breaks::None
-                || (!is_after_comma && self.goes_with_what_follows(text));
+                || (!ends_something && !self.has_long_comment && self.goes_with_what_follows(text));
             let is_next = (start..index).all(|index| role(self.tree, index) == Role::Layout);
             if !is_block || !is_on_line || !is_next {
                 return None;
@@ -303,8 +331,16 @@ impl<'t> Formatter<'t> {
         let is_inside =
             self.owed == Breaks::None && !matches!(self.line, Line::Empty | Line::Comments);
         let before = match self.breaks_at(comment.token.get()) {
-            // One that only starts a line of the file goes where the code after it goes.
-            _ if is_block && is_inside && self.goes_with_what_follows(token) => Breaks::None,
+            // One that only starts a line of the file goes where the code after it goes. After a
+            // comment of several lines it does not: the width up to the comment would be another one
+            // the next time.
+            _ if is_block
+                && is_inside
+                && !self.has_long_comment
+                && self.goes_with_what_follows(token) =>
+            {
+                Breaks::None
+            }
             breaks => breaks,
         };
         match before {
@@ -317,10 +353,11 @@ impl<'t> Formatter<'t> {
             Breaks::Line => self.break_line(),
             Breaks::Blank => {
                 self.document().blank_line();
-                self.line = Line::Empty;
+                self.start_line();
             }
         }
         self.comment_text(token);
+        self.has_long_comment |= is_inside && is_block && token.text().contains(['\n', '\r']);
         let starts_line = matches!(self.line, Line::Empty | Line::Comments);
         self.line = match self.line {
             Line::Empty | Line::Comments => Line::Comments,
@@ -432,17 +469,23 @@ impl<'t> Formatter<'t> {
             Breaks::None => {}
             Breaks::Line => self.break_line(),
             Breaks::Blank => {
-                self.line = Line::Empty;
+                self.start_line();
                 self.document.blank_line();
             }
         }
         &mut self.document
     }
 
+    /// Keeps that nothing is on the line.
+    fn start_line(&mut self) {
+        self.line = Line::Empty;
+        self.has_long_comment = false;
+    }
+
     /// Adds a line break that no rule asked for.
     fn break_line(&mut self) {
         self.document().hard_line();
-        self.line = Line::Empty;
+        self.start_line();
     }
 
     /// Adds one space.
@@ -463,7 +506,7 @@ impl<'t> Formatter<'t> {
     /// Adds a line break and an empty line.
     pub(crate) fn blank_line(&mut self) {
         self.document().blank_line();
-        self.line = Line::Empty;
+        self.start_line();
         self.is_spaced = true;
     }
 
@@ -600,6 +643,37 @@ impl<'t> Formatter<'t> {
                 self.hard_line();
             }
         }
+    }
+
+    /// Leaves a line empty at the line break before this when `group` is broken.
+    pub(crate) fn empty_line_if_broken(&mut self, group: GroupId) {
+        self.document.empty_line_if_broken(group);
+    }
+
+    /// Leaves a line empty at the line break before this when a later group is broken, which
+    /// [`set_group`](Self::set_group) gives.
+    pub(crate) fn empty_line_if_next_broken(&mut self) -> EmptyLineId {
+        self.document.empty_line_if_next_broken()
+    }
+
+    /// Says which group an empty line goes with.
+    pub(crate) fn set_group(&mut self, line: EmptyLineId, group: GroupId) {
+        self.document.set_group(line, group);
+    }
+
+    /// Whether a line comment, or another comment that ends its line, is the last thing added.
+    pub(crate) fn ends_in_comment(&self) -> bool {
+        self.owed != Breaks::None
+    }
+
+    /// Keeps the group that decides about the empty lines around the field that ends here.
+    pub(crate) fn set_field_group(&mut self, group: Option<GroupId>) {
+        self.field_group = group;
+    }
+
+    /// The group that decides about the empty lines around the last field.
+    pub(crate) fn field_group(&self) -> Option<GroupId> {
+        self.field_group
     }
 
     /// Starts the first line inside a `{`.

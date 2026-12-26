@@ -191,6 +191,7 @@ building a document, printing it and dropping it never recurse.
 | Soft line                                  | Nothing when flat, a line break when broken                                                                       |
 | Hard line                                  | A line break. The groups around it cannot be flat                                                                 |
 | Blank line                                 | A line break and an empty line. The groups around it cannot be flat                                               |
+| Empty line if a group is broken            | A line break. An empty line as well when a group beside it is broken, before it or after it                       |
 | Group, to its end                          | Its contents, flat if they fit on the rest of the line, otherwise broken                                          |
 | Indent, to its end                         | Its contents, with the lines that start inside it indented by one step of its kind                                |
 | Group that breaks with another, to its end | The same as a group, and broken when a group that started before it is. Inside a flat group it is flat            |
@@ -213,7 +214,9 @@ always made. What follows the fill counts toward its last item, because it is on
 Further elements are added only when a rule of the style cannot be said with these, and each is
 written into this table with the rule that needs it. The group that breaks with another is there for
 a clause of a header, which breaks when the clause before it took more than one line. The indent
-that depends on a group is there for what follows a name that went to a line of its own. One more is
+that depends on a group is there for what follows a name that went to a line of its own. The empty
+line that depends on a group is there for a field that does not fit on the line of its annotations.
+The printer looks ahead for one whose group comes later, over nothing but comments. One more is
 expected: a container that keeps the forced breaks inside it from breaking the groups around it, for
 a block that hangs from the end of a line.
 
