@@ -3,12 +3,15 @@
 use std::fmt::Write as _;
 
 /// The signs that stand for a character that is hard to see or that an editor may drop.
-const SIGNS: [(char, &str); 7] = [
+const SIGNS: [(char, &str); 10] = [
     ('\u{2426}', "\u{80}"),
     ('\u{2400}', "\0"),
     ('\u{2420}', " "),
     ('\u{2409}', "\t"),
     ('\u{240D}', "\r"),
+    ('\u{240B}', "\u{B}"),
+    ('\u{240C}', "\u{C}"),
+    ('\u{2421}', "\u{7F}"),
     ('\u{2417}', "\u{FEFF}"),
     // It ends the text of a `.gitignore` file that has no line feed at its end.
     ('\u{2403}', ""),

@@ -423,7 +423,9 @@ fn class(name: &str) -> Option<&'static [(char, char)]> {
         "lower" => &[('a', 'z')],
         "print" => &[(' ', '~')],
         "punct" => &[('!', '/'), (':', '@'), ('[', '`'), ('{', '~')],
-        "space" => &[(' ', ' '), ('\t', '\r')],
+        // Not a vertical tab and not a form feed, which are between the line feed and the carriage
+        // return. Git takes neither for a space.
+        "space" => &[(' ', ' '), ('\t', '\n'), ('\r', '\r')],
         "upper" => &[('A', 'Z')],
         "xdigit" => &[('0', '9'), ('A', 'F'), ('a', 'f')],
         _ => return None,

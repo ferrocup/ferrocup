@@ -14,6 +14,9 @@ fn without_signs(text: &str) -> String {
         .replace('\u{2420}', " ")
         .replace('\u{2409}', "\t")
         .replace('\u{240D}', "\r")
+        .replace('\u{240B}', "\u{B}")
+        .replace('\u{240C}', "\u{C}")
+        .replace('\u{2421}', "\u{7F}")
         .replace('\u{2417}', "\u{FEFF}")
 }
 

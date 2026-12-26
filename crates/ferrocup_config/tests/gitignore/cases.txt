@@ -11,8 +11,9 @@
 # the line that ignore the path, counted from 1.
 #
 # These signs stand for what is hard to see: `␠` for a space, `␉` for a tab, `␍` for a carriage
-# return, `␗` for a byte-order mark, `␀` for a zero byte and `␦` for U+0080. A `␃` at the end of a
-# text says that it has no line feed there.
+# return, `␋` for a vertical tab, `␌` for a form feed, `␡` for U+007F, `␗` for a byte-order mark,
+# `␀` for a zero byte and `␦` for U+0080. A `␃` at the end of a text says that it has no line feed
+# there.
 #
 # Two paths of one case never differ in case alone, so a file system that ignores case can hold them.
 # Windows cannot hold some of them, so the tool runs on macOS or Linux.
@@ -234,6 +235,20 @@ ignored .gitignore:1 :f
 kept :keep
 ignored .gitignore:1 :!x
 kept a:b
+
+=== a space class and a control class
+--- .gitignore
+a[[:space:]]
+b[[:cntrl:]]
++++
+kept a␋
+kept a␌
+ignored .gitignore:1 a␍
+ignored .gitignore:1 a␠
+kept ax
+ignored .gitignore:2 b␡
+ignored .gitignore:2 b␋
+kept bx
 
 === a bracket that is not closed
 --- .gitignore
