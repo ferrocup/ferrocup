@@ -27,6 +27,9 @@ lints can't say.
 - **An exception to a lint is `#[expect(<lint>, reason = "...")]`,** never `#[allow]`, on the
   smallest item that needs it. The reason says why the code is right. A lint is turned off for the
   whole workspace only in the root `Cargo.toml`, with the reason beside it.
+- **A function is `const` when a constant uses it, or when it belongs to a small value type,** such
+  as an offset or a version. Otherwise leave it off: it makes no ordinary call faster, and it has to
+  go again when the body needs something that a `const fn` can't do.
 - **`unsafe` code needs a yes first,** and each block has a `// SAFETY:` comment.
 
 ## Tests
