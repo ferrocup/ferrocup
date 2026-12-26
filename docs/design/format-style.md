@@ -1261,6 +1261,7 @@ rule here covers, the tool is run, and the rule is written here in the change th
   - The first row has two values that are no arrays, those in an array included.
   - The values that start the rows are all of one kind, such as a name, a call, a string or a sum,
     and in each other column more than half of the rows have one kind. A sign does not count.
+  - No whitespace that is written as a Unicode escape is before the first value or between two.
 - The arguments of a call or an object creation keep their rows too, if each has exactly two (tool).
 - An item that does not fit in its row starts a line, and so does one after an item that takes
   several lines. Such lines are at a continuation, those of the first item included (tool). A first

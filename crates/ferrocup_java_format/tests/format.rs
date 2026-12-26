@@ -195,6 +195,23 @@ fn a_token_that_adds_nothing_stays_where_the_style_says() {
     }
 }
 
+/// The layout can put an escape on another side of a line break, and its width is not known. So values with
+/// one between them are in no rows.
+#[test]
+fn an_escape_between_values_leaves_no_rows() {
+    let array = |values: &str| format!("class A {{\n  int[] a = {{{values}}};\n}}\n");
+    for (values, result) in [
+        ("\n1, 2,\n3, §0009\n 4", "1, 2, 3,§0009 4"),
+        ("\n1, 2,\n3, §0009 4", "1, 2, 3,§0009 4"),
+        ("\n1, 2,\n§0009 3, 4", "1, 2,§0009 3, 4"),
+        ("\n1, 2,§0009\n§0009\n3, 4", "1, 2,§0009\n    §00093, 4"),
+        ("§0009\n§0009\n1, 2,\n3, 4", "§0009\n  §00091, 2, 3, 4"),
+    ] {
+        let text = formatted(&array(values), LineEnding::Lf);
+        assert_eq!(text, array(result), "{values:?}");
+    }
+}
+
 #[test]
 fn the_empty_lines_around_a_body_are_those_around_its_braces() {
     for (text, result) in [

@@ -31,6 +31,9 @@ pub(super) fn rows_of(list: SyntaxNode<'_>) -> Option<Rows> {
     let is_call = list.kind() == SyntaxKind::Arguments;
     let mut items = list.children();
     let first = items.next()?.first_token();
+    if matches!(line_start(first), LineStart::Unknown) {
+        return None;
+    }
     // The column of the first item, which is only needed once a line starts with another.
     let mut start = None;
     let mut count = None;
@@ -129,7 +132,8 @@ pub(super) fn add_rows<'t>(
 enum LineStart {
     /// Something other than whitespace and comments.
     Code,
-    /// Whitespace that is an escape, whose width is not known.
+    /// Whitespace that is an escape, also on a line before. Its width is not known, and the layout can put
+    /// it on another side of a line break.
     Unknown,
     /// Nothing else. This is the column after the whitespace that the line starts with.
     At(usize),
@@ -137,18 +141,24 @@ enum LineStart {
 
 fn line_start(token: SyntaxToken<'_>) -> LineStart {
     let mut column = 0;
+    let mut starts_line = false;
     let mut before = token.previous();
     while let Some(token) = before {
         match token.kind() {
             _ if is_escape(token) => return LineStart::Unknown,
-            SyntaxKind::LineTerminator => break,
+            SyntaxKind::LineTerminator => starts_line = true,
+            _ if !token.is_skipped() => break,
+            _ if starts_line => {}
             SyntaxKind::Whitespace => column += text_width(token.text()),
-            kind if kind.is_comment() => column = 0,
-            _ => return LineStart::Code,
+            _ => column = 0,
         }
         before = token.previous();
     }
-    LineStart::At(column)
+    if starts_line {
+        LineStart::At(column)
+    } else {
+        LineStart::Code
+    }
 }
 
 /// The column of a token in the file, or that of the first comment before it on its line. It is none
