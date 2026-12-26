@@ -22,4 +22,5 @@ java-8-static-import    not-built
 switch-empty-statement  not-built
 comment-mark            comments/marks
 doc-comment-stars       rewrites-off/doc-comment-stars
+comment-before-brace    type-declarations/comment-before-brace
 markdown-line-break     rewrites-off/markdown-line-break

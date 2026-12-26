@@ -172,6 +172,14 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             is_rewrite: false,
         };
         let mut around = Vec::new();
+        // For each element, whether it is a group that is broken.
+        let mut broken = vec![false; elements.len()];
+        let is_broken = |broken: &[bool], group: u32| {
+            let group = usize::try_from(group).ok();
+            group
+                .and_then(|group| broken.get(group))
+                .is_some_and(|&is_broken| is_broken)
+        };
         for (index, element) in elements.iter().enumerate() {
             #[cfg(test)]
             crate::work::add(1);
@@ -208,6 +216,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     width,
                     forced,
                     starts_with_space,
+                    with,
                 } => {
                     // A space at the start of a line prints nothing.
                     let is_at_start = self.breaks > 0 || self.place != Place::Text;
@@ -215,8 +224,11 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     let fits = !forced && self.fits(u64::from(*width).saturating_sub(space));
                     self.check(fits, elements, index);
                     around.push(top);
-                    top.flat |= fits;
+                    top.flat |= fits && !with.is_some_and(|group| is_broken(&broken, group));
                     top.is_rewrite = false;
+                    if let Some(broken) = broken.get_mut(index) {
+                        *broken = !top.flat;
+                    }
                 }
                 Element::Indent(kind) => {
                     let steps = match kind {
@@ -276,14 +288,12 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
     }
 
     /// Asks for line breaks before the next text. Those that meet are merged into the most of them,
-    /// and the line after them has the indent of the last. That includes the breaks before a line
-    /// that has only an escape so far, which keeps the indent it was written with.
+    /// and the line after them has the indent of the last. On a line that has only an escape so far,
+    /// which keeps the indent it was written with, one break is there already. An empty line is
+    /// written whole after it.
     fn break_line(&mut self, breaks: u8, indent: u32) {
-        let written = match self.place {
-            Place::LineStart => self.line_breaks,
-            Place::FileStart | Place::Text => 0,
-        };
-        self.breaks = self.breaks.max(breaks.saturating_sub(written));
+        let is_there = self.place == Place::LineStart && breaks <= self.line_breaks;
+        self.breaks = self.breaks.max(if is_there { 0 } else { breaks });
         self.break_indent = indent;
     }
 

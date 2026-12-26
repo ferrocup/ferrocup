@@ -12,7 +12,7 @@ use ferrocup_java_syntax::{
     TokenId,
 };
 
-use crate::document::{Document, DocumentBuilder, IndentKind};
+use crate::document::{Document, DocumentBuilder, GroupId, IndentKind};
 use crate::error::InternalError;
 use crate::rewrites::{RewriteKind, spaced_comment};
 use crate::rules;
@@ -44,7 +44,7 @@ pub(crate) enum EmptyLine {
     Always,
     /// Where the file has one, or more than one.
     AsInFile,
-    /// Only beside a comment that has one there.
+    /// Only after a comment on a line of its own that has one there.
     Never,
 }
 
@@ -123,6 +123,7 @@ impl<'t> Formatter<'t> {
         self.line = Line::Code;
         self.is_spaced = false;
         self.next = index.saturating_add(1);
+        self.pass_escapes();
         self.trailing_comments(token.id());
     }
 
@@ -138,6 +139,7 @@ impl<'t> Formatter<'t> {
         {
             self.next_comment += 1;
         }
+        self.pass_escapes();
         self.trailing_comments(TokenId::new(tokens.end.saturating_sub(1)));
     }
 
@@ -145,6 +147,13 @@ impl<'t> Formatter<'t> {
     /// container that it starts at the token.
     pub(crate) fn comments_before(&mut self, token: SyntaxToken<'t>) {
         self.pass_to(token.id().get());
+        self.document();
+    }
+
+    /// Whether a comment is before a token that is not added yet.
+    pub(crate) fn has_comments_before(&self, token: SyntaxToken<'t>) -> bool {
+        self.peek_comment()
+            .is_some_and(|comment| comment.token < token.id())
     }
 
     /// Adds the comments and the escapes from the next token up to the token at `end`.
@@ -159,6 +168,28 @@ impl<'t> Formatter<'t> {
             }
             self.next = index.saturating_add(1);
         }
+        self.pass_escapes();
+    }
+
+    /// Adds the escapes between the last text and the next. They are right after the text before
+    /// them, so that the line breaks that the layout then adds are always on the same side of them.
+    fn pass_escapes(&mut self) {
+        while self.is_space(self.next) {
+            if role(self.tree, self.next) == Role::Escaped {
+                self.document.token(self.next);
+            }
+            self.next = self.next.saturating_add(1);
+        }
+    }
+
+    fn is_space(&self, index: u32) -> bool {
+        let token = self.tree.token(TokenId::new(index));
+        token.is_some_and(|token| {
+            matches!(
+                token.kind(),
+                SyntaxKind::Whitespace | SyntaxKind::LineTerminator
+            )
+        })
     }
 
     fn is_comment(&self, index: u32) -> bool {
@@ -179,10 +210,20 @@ impl<'t> Formatter<'t> {
         while let Some(comment) = self.peek_comment()
             && comment.placement == Placement::Trailing
             && self.ends_with(comment.element, token)
-            && (self.owed == Breaks::None || comment.line_breaks_before > 0)
+            && !self.starts_a_block(comment)
+            && (self.owed == Breaks::None || self.breaks_at(comment.token.get()) > Breaks::None)
         {
             self.pass_to(comment.token.get().saturating_add(1));
         }
+    }
+
+    /// Whether a comment is right after a `{` that something follows on lines of its own, and is no
+    /// line comment. It is on a line of its own as well.
+    fn starts_a_block(&self, comment: Comment) -> bool {
+        self.tree.token(comment.token).is_some_and(|token| {
+            !is_line_comment(Some(token.kind()))
+                && self.text_before(token) == Some(SyntaxKind::LBrace)
+        })
     }
 
     fn ends_with(&self, element: Element, token: TokenId) -> bool {
@@ -208,7 +249,7 @@ impl<'t> Formatter<'t> {
         let is_documentation = is_doc_block(token.kind(), token.text());
         let is_block = !is_documentation && !is_line_comment(Some(token.kind()));
         let is_opening = is_block && self.is_after_opening(token);
-        match Breaks::of(comment.line_breaks_before) {
+        match self.breaks_at(comment.token.get()) {
             // A documentation comment is on lines of its own, and so is the second of two comments
             // that start a line.
             Breaks::None if is_documentation || self.line == Line::Comments => self.break_line(),
@@ -225,7 +266,7 @@ impl<'t> Formatter<'t> {
         if starts_line {
             self.line = Line::Comments;
         }
-        self.owed = match Breaks::of(comment.line_breaks_after) {
+        self.owed = match self.breaks_at(comment.token.get().saturating_add(1)) {
             // An escaped line terminator can end a line comment, with no line break in the file.
             Breaks::None if is_documentation || is_line_comment(Some(token.kind())) => Breaks::Line,
             // The break that a rule asks for or does not ask for after the code stands.
@@ -300,9 +341,14 @@ impl<'t> Formatter<'t> {
 
     /// Whether a comment is before the `;` that ends something.
     fn is_before_end(&self, comment: SyntaxToken<'t>) -> bool {
-        // One that is a declaration of its own is no end.
+        // One that is a declaration or a member of its own is no end.
+        let lists = [
+            SyntaxKind::CompilationUnit,
+            SyntaxKind::ClassBody,
+            SyntaxKind::EnumBody,
+        ];
         self.text_after(comment).is_some_and(|token| {
-            token.kind() == SyntaxKind::Semi && token.parent().kind() != SyntaxKind::CompilationUnit
+            token.kind() == SyntaxKind::Semi && !lists.contains(&token.parent().kind())
         })
     }
 
@@ -327,7 +373,10 @@ impl<'t> Formatter<'t> {
 
     /// Adds one space.
     pub(crate) fn space(&mut self) {
-        self.document().space();
+        // One before a line break is nothing, and the break is made where the next text is.
+        if self.owed == Breaks::None {
+            self.document.space();
+        }
         self.is_spaced = true;
     }
 
@@ -344,9 +393,78 @@ impl<'t> Formatter<'t> {
         self.is_spaced = true;
     }
 
+    /// Adds a space that becomes a line break when the innermost group is broken.
+    ///
+    /// A comment after the code before it stays on that line, unless it belongs to what follows.
+    pub(crate) fn line(&mut self) {
+        self.is_spaced = true;
+        while self.owed == Breaks::None
+            && let Some(comment) = self.peek_comment()
+            && self.breaks_at(comment.token.get()) == Breaks::None
+            && self.stays_on_line(comment)
+        {
+            self.pass_to(comment.token.get().saturating_add(1));
+        }
+        if self.owed == Breaks::None {
+            self.document.line();
+        } else {
+            self.document();
+        }
+    }
+
+    /// Whether a comment after code on its line stays there when the line breaks after that code.
+    fn stays_on_line(&self, comment: Comment) -> bool {
+        self.line == Line::Code
+            && self.has_only_layout_to(comment.token)
+            && self.tree.token(comment.token).is_some_and(|token| {
+                !self.is_documentation(comment.token)
+                    && !self.is_after_bracket(token)
+                    && !names_argument(token.text())
+            })
+    }
+
+    /// Whether nothing that is written stands between the last token and `token`.
+    fn has_only_layout_to(&self, token: TokenId) -> bool {
+        (self.next..token.get()).all(|index| role(self.tree, index) == Role::Layout)
+    }
+
+    /// Adds a group around what `contents` adds. Gives the group, and what `contents` gives.
+    pub(crate) fn group<R>(&mut self, contents: impl FnOnce(&mut Self) -> R) -> (GroupId, R) {
+        let group = self.document.start_group();
+        let result = contents(self);
+        self.document.end();
+        (group, result)
+    }
+
+    /// Adds a group that is broken when `group` is, around what `contents` adds.
+    pub(crate) fn group_breaking_with<R>(
+        &mut self,
+        group: GroupId,
+        contents: impl FnOnce(&mut Self) -> R,
+    ) -> (GroupId, R) {
+        let group = self.document.start_group_breaking_with(group);
+        let result = contents(self);
+        self.document.end();
+        (group, result)
+    }
+
+    /// Adds an indent around what `contents` adds.
+    pub(crate) fn indent(&mut self, kind: IndentKind, contents: impl FnOnce(&mut Self)) {
+        self.document.start_indent(kind);
+        contents(self);
+        self.document.end();
+    }
+
+    /// Adds a fill around what `contents` adds, whose line elements separate the items.
+    pub(crate) fn fill(&mut self, contents: impl FnOnce(&mut Self)) {
+        self.document.start_fill();
+        contents(self);
+        self.document.end();
+    }
+
     /// Starts an indent, which [`end`](Self::end) ends.
     pub(crate) fn start_indent(&mut self, kind: IndentKind) {
-        self.document().start_indent(kind);
+        self.document.start_indent(kind);
     }
 
     /// Ends the innermost container.
@@ -360,7 +478,7 @@ impl<'t> Formatter<'t> {
     ///
     /// A comment after the code before it stays on that line, but for a documentation comment.
     pub(crate) fn line_break_before(&mut self, token: SyntaxToken<'t>, empty: EmptyLine) {
-        let mut breaks = self.owed.max(self.breaks_from(self.next));
+        let mut breaks = self.owed.max(self.breaks_at(self.next));
         while breaks == Breaks::None
             && let Some(comment) = self.peek_comment()
             && comment.token < token.id()
@@ -368,16 +486,53 @@ impl<'t> Formatter<'t> {
         {
             self.pass_to(comment.token.get().saturating_add(1));
             // A line comment ends its line, also when an escaped line terminator ends the comment.
-            breaks = self.owed.max(Breaks::of(comment.line_breaks_after));
+            breaks = self
+                .owed
+                .max(self.breaks_at(comment.token.get().saturating_add(1)));
         }
         match empty {
             EmptyLine::Always => self.blank_line(),
             EmptyLine::AsInFile if breaks == Breaks::Blank => self.blank_line(),
             EmptyLine::AsInFile => self.hard_line(),
             EmptyLine::Never => {
-                self.owed = self.owed.min(Breaks::Line);
+                if self.line != Line::Comments {
+                    self.owed = self.owed.min(Breaks::Line);
+                }
                 self.hard_line();
             }
+        }
+    }
+
+    /// Starts the first line inside a `{`.
+    ///
+    /// A line comment after the `{` stays on its line, and any other goes to a line of its own.
+    pub(crate) fn first_line_before(&mut self, token: SyntaxToken<'t>, empty: EmptyLine) {
+        let next = self
+            .peek_comment()
+            .filter(|comment| comment.token < token.id());
+        let is_line_comment = |comment: Comment| {
+            let kind = self.tree.token(comment.token).map(SyntaxToken::kind);
+            is_line_comment(kind)
+        };
+        if let Some(comment) = next
+            && self.breaks_at(comment.token.get()) == Breaks::None
+            && is_line_comment(comment)
+        {
+            self.pass_to(comment.token.get().saturating_add(1));
+        }
+        let breaks = self.owed.max(self.breaks_at(self.next));
+        if empty == EmptyLine::AsInFile && breaks == Breaks::Blank {
+            self.blank_line();
+        } else {
+            self.owed = self.owed.min(Breaks::Line);
+            self.hard_line();
+        }
+        while let Some(comment) = self.peek_comment()
+            && comment.token < token.id()
+            && self.breaks_at(comment.token.get()) == Breaks::None
+        {
+            self.pass_to(comment.token.get().saturating_add(1));
+            self.owed = self.owed.max(Breaks::Line);
         }
     }
 
@@ -387,22 +542,38 @@ impl<'t> Formatter<'t> {
         })
     }
 
-    /// The line breaks in the file from the token at `start` to the next one that is no whitespace.
-    fn breaks_from(&self, start: u32) -> Breaks {
+    /// The line breaks in the file in the whitespace that the token at `index` is in or after.
+    ///
+    /// Those on the two sides of an escape do not add up, because the escape goes to the end of the
+    /// line before.
+    fn breaks_at(&self, index: u32) -> Breaks {
+        let is_space = |index: &u32| self.is_space(*index);
+        let before = (0..index).rev().take_while(is_space).count();
+        let start = index.saturating_sub(u32::try_from(before).unwrap_or(index));
+        let mut most: u32 = 0;
         let mut count: u32 = 0;
-        for index in start.. {
+        for index in (start..).take_while(is_space) {
             let kind = self.tree.token(TokenId::new(index)).map(SyntaxToken::kind);
-            match kind {
-                Some(SyntaxKind::Whitespace) => {}
-                // One that is written as an escape is no line break.
-                Some(SyntaxKind::LineTerminator) => {
-                    count += u32::from(role(self.tree, index) == Role::Layout);
-                }
-                _ => break,
+            match role(self.tree, index) {
+                Role::Layout => count += u32::from(kind == Some(SyntaxKind::LineTerminator)),
+                _ => count = 0,
             }
+            most = most.max(count);
         }
-        Breaks::of(count)
+        Breaks::of(most)
     }
+}
+
+/// Whether a comment is `/* name= */`, which names the argument after it.
+fn names_argument(comment: &str) -> bool {
+    let text = comment
+        .strip_prefix("/*")
+        .and_then(|text| text.strip_suffix("*/"));
+    let name = text.and_then(|text| text.trim().strip_suffix('='));
+    name.is_some_and(|name| {
+        let is_part = |part: char| part.is_alphanumeric() || part == '_' || part == '$';
+        !name.is_empty() && name.chars().all(is_part)
+    })
 }
 
 #[cfg(test)]

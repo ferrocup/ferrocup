@@ -829,9 +829,11 @@ rule here covers, the tool is run, and the rule is written here in the change th
   is a banner, and is laid out as any block comment (tool).
 - In a documentation comment, an empty line does not count as a line without a star. The other lines
   still line up, where they would otherwise stay at the margin that the empty line kept them at.
-- Where a line break comes between two declarations, a comment that follows the first on its line
-  stays on that line, with the second on the next (tool). A documentation comment goes to the
-  second.
+- Where the layout breaks a line, a comment that follows code on its line stays on that line, with
+  what comes after it on the next (tool). Three go with what comes after: a documentation comment,
+  one right after an opening bracket, and one that names an argument, such as `/* name= */`.
+- The lines of a block comment do not count as line breaks for the code around it, which is laid out
+  as if the comment were on one line (tool).
 - A comment can break a package declaration or an import, and nothing else can. The later lines are
   then at a continuation (§4.5.2; tool, for a package declaration).
 
@@ -840,16 +842,26 @@ rule here covers, the tool is run, and the rule is written here in the change th
 - The `{` of a body ends the last line of its header after one space. Each member starts a line at
   +1 indent, and the `}` is on a line of its own (§4.1.2, §4.2). An empty body is `{}` (§4.1.3).
 - A header that does not fit breaks before `extends`, `implements` or `permits`, each clause moving
-  to a line of its own at a continuation only when it does not fit where it is. A clause whose types
-  do not fit puts them one to a line at a further continuation (tool).
+  to a line of its own at a continuation only when it does not fit where it is, or when the clause
+  before it takes more than one line. A clause whose types do not fit puts them one to a line at a
+  further continuation. In an enum, they go to a line of their own together, and fill it (tool).
 - One blank line stands between two members (§4.6.1). Between two fields with nothing else between
   them, a blank line is kept if the input has one and not added if it has none (§4.6.1, exception).
+- A field with a documentation comment has a blank line on both sides (tool).
+- A `;` between members is on a line of its own, laid out as "The file" says for one between
+  declarations (tool).
 - More than one blank line becomes one (tool). The guide permits more and asks for none (§4.6.1).
 - A blank line after the `{` of a class body is kept, and one before its `}` is removed (tool). The
-  guide leaves both open (§4.6.1).
+  guide leaves both open (§4.6.1). One before a `;` that comes first is removed too, and one after a
+  comment on a line of its own that comes before the `}` is kept (tool).
+- A comment after a `{` stays on its line when it is a `//` comment, and any other goes to a line of
+  its own (tool). A `}` has a line of its own also after a comment (§4.1.2), which is a listed
+  departure.
 - Each enum constant is on a line of its own, and blank lines between constants are kept (tool). The
-  guide leaves the line break after a constant's comma open (§4.8.1). An enum is never laid out as
-  an array initializer, which the guide permits and does not require (§4.8.1).
+  `;` that ends them follows the last one, or is on a line of its own after a comma (tool). A blank
+  line after the `{` of an enum's body is removed (tool). The guide leaves the line break after a
+  constant's comma open (§4.8.1). An enum is never laid out as an array initializer, which the guide
+  permits and does not require (§4.8.1).
 - A record's components break as a method's parameters do (tool).
 - The value after `default` in an annotation type breaks as a variable's value does (tool).
 
@@ -1057,6 +1069,7 @@ while the maintainer was away. It is not decided, and goes if the maintainer ref
 | `switch-empty-statement` | An empty statement that is the only statement of a `switch` group                                                                                           | The `;` removed                                                                                       | The `;` kept                                                                    | Without it, code with a pattern label does not compile, and the maintainer decided                                                                                        |
 | `comment-mark`           | A comment that starts with `$NON-NLS-` and a digit, or with `noinspection`, in or after some declarations, such as a field, a local variable or a parameter | A space after the `//`                                                                                | The comment as written                                                          | Proposed; not yet approved by the maintainer. Eclipse and IntelliJ IDEA read the comment, and the tool leaves it as written elsewhere, such as after a call or a `return` |
 | `doc-comment-stars`      | A documentation comment between `/**` and `*/` with a line that has no star, while `format-doc-comments` is off                                             | A star put before the line                                                                            | The line without a star, and an empty line left empty                           | Proposed; not yet approved by the maintainer. A star that is not in the file is more than whitespace, and the option is off                                               |
+| `comment-before-brace`   | A block comment that starts a line and has a `}` after it on that line                                                                                      | The `}` on the line of the comment                                                                    | The `}` on a line of its own                                                    | Proposed; not yet approved by the maintainer. Section 4.1.2 of the guide has a line break before the `}`                                                                  |
 | `markdown-line-break`    | Two spaces that end a line of a `///` comment, from Java 23                                                                                                 | The spaces removed                                                                                    | The spaces kept                                                                 | Proposed; not yet approved by the maintainer. They are a line break in Markdown, so javadoc would write other documentation                                               |
 
 - **A departure has one of five reasons:** following the tool would break property 4; following it
@@ -1188,7 +1201,8 @@ designed in the design document for the formatter. What the style asks of them i
   version reads differently, and a line that could start with `@deprecated`.
 - The same google-java-format, run on the inputs in `crates/ferrocup_java_format/tests/cases/`, with
   each result kept beside its input. They confirm the **(tool)** rules under "The file", but for the
-  order of imports, and those under "Comments". The other **(tool)** rules are not confirmed.
+  order of imports, and those under "Comments" and "Type declarations", but for a record's
+  components and a value after `default`. The other **(tool)** rules are not confirmed.
 
 ## Open questions
 

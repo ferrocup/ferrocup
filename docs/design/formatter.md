@@ -180,21 +180,22 @@ The form a layout is described in is the group-and-line model of Wadler's paper 
 printer". A document is one array of elements. A container is a start element and an end element, so
 building a document, printing it and dropping it never recurse.
 
-| Element             | Prints as                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| Token               | A token's text, taken from the tree by the token's index                             |
-| Copied text         | A span of the tree's text that is placed and not laid out                            |
-| Made text           | Text that is not in the input. It exists only inside a rewrite                       |
-| Filled text         | A documentation comment or a string, filled by the printer at the column it lands on |
-| Space               | One space, or nothing at the start of a line                                         |
-| Line                | A space when its group is flat, a line break when the group is broken                |
-| Soft line           | Nothing when flat, a line break when broken                                          |
-| Hard line           | A line break. The groups around it cannot be flat                                    |
-| Blank line          | A line break and an empty line. The groups around it cannot be flat                  |
-| Group, to its end   | Its contents, flat if they fit on the rest of the line, otherwise broken             |
-| Indent, to its end  | Its contents, with the lines that start inside it indented by one step of its kind   |
-| Fill, to its end    | Items and separators. A separator breaks only when the next item does not fit        |
-| Rewrite, to its end | Its contents. It names its kind and the span of the input it replaces                |
+| Element                                    | Prints as                                                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Token                                      | A token's text, taken from the tree by the token's index                                               |
+| Copied text                                | A span of the tree's text that is placed and not laid out                                              |
+| Made text                                  | Text that is not in the input. It exists only inside a rewrite                                         |
+| Filled text                                | A documentation comment or a string, filled by the printer at the column it lands on                   |
+| Space                                      | One space, or nothing at the start of a line                                                           |
+| Line                                       | A space when its group is flat, a line break when the group is broken                                  |
+| Soft line                                  | Nothing when flat, a line break when broken                                                            |
+| Hard line                                  | A line break. The groups around it cannot be flat                                                      |
+| Blank line                                 | A line break and an empty line. The groups around it cannot be flat                                    |
+| Group, to its end                          | Its contents, flat if they fit on the rest of the line, otherwise broken                               |
+| Indent, to its end                         | Its contents, with the lines that start inside it indented by one step of its kind                     |
+| Group that breaks with another, to its end | The same as a group, and broken when a group that started before it is. Inside a flat group it is flat |
+| Fill, to its end                           | Items and separators. A separator breaks only when the next item does not fit                          |
+| Rewrite, to its end                        | Its contents. It names its kind and the span of the input it replaces                                  |
 
 An indent names a kind, such as the inside of a block or the rest of a broken line, and never a
 number of columns. The printer turns a kind into columns from the width of an indent, as the style
@@ -209,10 +210,10 @@ separators. The item after a separator reaches to the next one, or to the first 
 always made. What follows the fill counts toward its last item, because it is on that line.
 
 Further elements are added only when a rule of the style cannot be said with these, and each is
-written into this table with the rule that needs it. Three are expected: a group that breaks when an
-earlier group broke, an indent that applies only when a named group broke, and a container that
-keeps the forced breaks inside it from breaking the groups around it, for a block that hangs from
-the end of a line.
+written into this table with the rule that needs it. The group that breaks with another is there for
+a clause of a header, which breaks when the clause before it took more than one line. Two more are
+expected: an indent that depends on whether a group is broken, and a container that keeps the forced
+breaks inside it from breaking the groups around it, for a block that hangs from the end of a line.
 
 **Why:** the model gives the choices the style needs from a few parts: the outermost group breaks
 first, a forced break breaks everything around it, and a group is measured with what follows it on
@@ -332,8 +333,10 @@ for the comments before a token to be placed early, inside an indent the rule ha
   brackets, as `ferrocup_java_syntax` classifies it.
 - **Whether a comment has a line of its own** is taken from the input: the line endings before and
   after it there become a space, a line break or a blank line, merged with what the rules ask for.
-  They are counted as `ferrocup_java_syntax` counts them for a comment, in the file's bytes, so only
-  a line terminator token that is written out is among them.
+  They are counted in the file's bytes, so only a line terminator token that is written out is among
+  them. Those on the two sides of an escape do not add up: the most on one side counts. The printer
+  writes the escape at the end of the line before, with the breaks after it, so a file that is
+  formatted has them all on one side and is laid out the same again.
 - **A line comment ends its line.** The line break after it is owed, and is paid before the next
   text, after any containers that end at the comment. So it breaks the groups that hold the comment,
   and not the ones that end before it.
@@ -348,7 +351,8 @@ is written once, and its order among the tokens is the file's.
 
 Some text is placed and not laid out: a block comment that spans lines, a text block, a region where
 formatting is off, and a kind of node with no rule. Its first line counts toward the line it starts
-on, and its last line sets the column after it.
+on, and its last line sets the column after it. The line breaks in it break the groups around it,
+but for those in a comment, which is laid out as if it were on one line.
 
 - **Line terminators inside copied text become the line ending the options name.** This cannot
   change a program. In a text block, section 3.10.6 of the Java Language Specification turns every

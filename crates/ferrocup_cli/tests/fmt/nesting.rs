@@ -46,14 +46,20 @@ fn code_is_formatted_at_the_limit_of_nesting_and_reported_past_it() {
         let levels = deepest(code);
         assert!(levels > 100);
         let (right, wrong) = (nested(code, levels), nested(code, levels + 1));
-        let formatted = right.replace("\r\n", "\n");
+        // How such code is laid out is for the tests of the formatter. Nothing of it may be lost, and
+        // the line endings show that it was formatted.
+        let is_formatted = |result: &str| {
+            let words = |text: &str| text.replace(char::is_whitespace, "");
+            assert_eq!(words(result), words(&right));
+            assert!(result.ends_with('\n') && !result.contains('\r'));
+        };
         let check = |project: &Project, arguments: &[&str]| {
             let ran = project.run(arguments);
             assert_eq!(ran.exit, 3, "{}", ran.stderr);
             assert_eq!(ran.stderr.matches("error: ").count(), 1, "{}", ran.stderr);
             assert!(ran.stderr.starts_with("Wrong.java:1:"), "{}", ran.stderr);
             assert!(ran.stderr.contains("nested too deeply"), "{}", ran.stderr);
-            assert_eq!(project.text("Right.java"), formatted);
+            is_formatted(&project.text("Right.java"));
             assert_eq!(project.text("Wrong.java"), wrong);
         };
         let files = [("Right.java", right.as_str()), ("Wrong.java", &wrong)];
@@ -64,7 +70,7 @@ fn code_is_formatted_at_the_limit_of_nesting_and_reported_past_it() {
         let arguments = ["--stdin-filepath", "A.java"];
         let output = stdin::run(&project, &arguments, right.as_bytes());
         assert_eq!(output.status.code(), Some(0));
-        assert_eq!(String::from_utf8(output.stdout).unwrap(), formatted);
+        is_formatted(&String::from_utf8(output.stdout).unwrap());
         let output = stdin::run(&project, &arguments, wrong.as_bytes());
         assert_eq!((output.status.code(), output.stdout), (Some(3), Vec::new()));
     }

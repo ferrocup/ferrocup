@@ -679,33 +679,31 @@ fn a_break_that_is_always_made_breaks_every_group_around_it_and_no_other() {
 }
 
 #[test]
-fn text_that_spans_lines_breaks_its_groups_and_its_first_line_counts() {
-    let elements = build("a b /* c\n d */ e", |b, t| {
-        b.start_group();
-        b.token(t[0]);
-        b.end();
-        b.start_group();
-        b.token(t[1]);
-        b.space();
-        b.token(t[2]);
-        b.token(t[3]);
-        b.end();
-    });
-    let elements = elements.unwrap();
-    // `a`, and then `b /* c`.
-    assert_eq!(widths(&elements), [Some(7), None]);
-    let copied = elements
-        .iter()
-        .find(|element| matches!(element, Element::Copied { .. }));
-    assert_eq!(
-        copied,
-        Some(&Element::Copied {
-            tokens: 4..5,
-            kind: CopyKind::Comment,
-            width: 4,
-            breaks: true
-        })
-    );
+fn text_that_spans_lines_breaks_its_groups_unless_it_is_a_comment() {
+    // `a`, and then `b` with the first line of what is after it, and with `e` after a comment.
+    for (text, breaks, widths_of_groups) in [
+        ("a b \"\"\"\n d\"\"\" e", true, [Some(6), None]),
+        ("a b /* c\n d */ e", false, [Some(8), Some(7)]),
+    ] {
+        let elements = build(text, |b, t| {
+            b.start_group();
+            b.token(t[0]);
+            b.end();
+            b.start_group();
+            b.token(t[1]);
+            b.space();
+            b.token(t[2]);
+            b.token(t[3]);
+            b.end();
+        });
+        let elements = elements.unwrap();
+        assert_eq!(widths(&elements), widths_of_groups, "{text}");
+        let copied = elements.iter().find_map(|element| match element {
+            Element::Copied { breaks, .. } => Some(*breaks),
+            _ => None,
+        });
+        assert_eq!(copied, Some(breaks), "{text}");
+    }
 }
 
 #[test]

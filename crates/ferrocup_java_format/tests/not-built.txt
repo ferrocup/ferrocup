@@ -2,12 +2,10 @@
 # show is not built. The change that builds it takes them out. A test fails when a case that is here
 # has its right result, and when one that is not here has another.
 
-comments/block-empty-line
 comments/block-no-stars
 comments/block-stars
 comments/ends-the-line
 comments/space-after-slashes
-comments/trailing-spaces
 comments/under-a-comment
 file/blank-lines
 imports/block-comment

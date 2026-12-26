@@ -1,0 +1,170 @@
+//! Declarations of classes, interfaces, enums, records and annotation interfaces.
+//! `docs/design/format-style.md` has the layout, under "Type declarations".
+
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
+
+use super::declarations::Lines;
+use super::{add, children, first_token, separated};
+use crate::document::{GroupId, IndentKind};
+use crate::formatter::{EmptyLine, Formatter};
+
+/// Lays out the declaration of a type.
+///
+/// Each clause of the header goes to a line of its own when it does not fit where it is, or when the
+/// clause before it did not fit on one line.
+pub(super) fn type_declaration<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+    f.comments_before(node.first_token());
+    let mut previous: Option<SyntaxKind> = None;
+    let mut type_parameters = None;
+    // The last clause, or the components of a record, once there is one.
+    let mut clause = None;
+    for child in children(node) {
+        match child.kind() {
+            // They break inside the first clause's indent, so they are added with it.
+            SyntaxKind::TypeParameters if node.kind() != SyntaxKind::RecordDecl => {
+                type_parameters = Some(child);
+                continue;
+            }
+            SyntaxKind::TypeParameters | SyntaxKind::RecordHeader => add(f, child),
+            SyntaxKind::ExtendsClause
+            | SyntaxKind::ImplementsClause
+            | SyntaxKind::PermitsClause => {
+                let type_parameters = type_parameters.take();
+                clause = Some(header_clause(f, clause, type_parameters, child));
+            }
+            _ => {
+                if let Some(type_parameters) = type_parameters.take() {
+                    add(f, type_parameters);
+                }
+                // The `@interface` of an annotation interface is written as one word.
+                if previous.is_some_and(|previous| previous != SyntaxKind::At) {
+                    f.space();
+                }
+                add(f, child);
+            }
+        }
+        previous = Some(child.kind());
+    }
+}
+
+/// Adds a clause of a header after a line break that is made when the clause does not fit, or when
+/// `previous` is broken. Gives the group of the clause.
+fn header_clause<'t>(
+    f: &mut Formatter<'t>,
+    previous: Option<GroupId>,
+    type_parameters: Option<SyntaxElement<'t>>,
+    clause: SyntaxElement<'t>,
+) -> GroupId {
+    let contents = |f: &mut Formatter<'t>| {
+        f.start_indent(IndentKind::Continuation);
+        if let Some(type_parameters) = type_parameters {
+            add(f, type_parameters);
+        }
+        f.line();
+        let (clause, ()) = f.group(|f| add(f, clause));
+        f.end();
+        clause
+    };
+    match previous {
+        Some(previous) => f.group_breaking_with(previous, contents).1,
+        None => f.group(contents).1,
+    }
+}
+
+/// Lays out an `extends`, an `implements` or a `permits` with its types, which go one to a line when
+/// they do not fit. Those of an enum go to a line of their own together, and fill it.
+pub(super) fn clause<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+    let mut children = children(node);
+    if let Some(keyword) = children.next() {
+        add(f, keyword);
+    }
+    let is_of_enum = node
+        .parent()
+        .is_some_and(|parent| parent.kind() == SyntaxKind::EnumDecl);
+    if is_of_enum {
+        f.group(|f| {
+            f.indent(IndentKind::Continuation, |f| {
+                f.line();
+                f.fill(|f| separated(f, children));
+            });
+        });
+    } else {
+        f.space();
+        f.group(|f| f.indent(IndentKind::Continuation, |f| separated(f, children)));
+    }
+}
+
+/// Lays out the body of a class, with each member on lines of its own.
+pub(super) fn class_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+    let mut children = children(node);
+    if let Some(open) = children.next() {
+        add(f, open);
+    }
+    let close = node.last_token();
+    let mut lines = Lines::of_body();
+    f.start_indent(IndentKind::Block);
+    for child in children.filter(|child| first_token(*child) != close) {
+        lines.start(f, child);
+        add(f, child);
+    }
+    end_body(f, close, lines.is_empty());
+}
+
+/// Ends the indent of a body and adds its `}`, on a line of its own unless nothing is in the body.
+fn end_body<'t>(f: &mut Formatter<'t>, close: SyntaxToken<'t>, is_empty: bool) {
+    let has_comments = f.has_comments_before(close);
+    if has_comments {
+        if is_empty {
+            f.first_line_before(close, EmptyLine::Never);
+        }
+        f.comments_before(close);
+    }
+    f.end();
+    if has_comments || !is_empty {
+        f.line_break_before(close, EmptyLine::Never);
+    }
+    f.token(close);
+}
+
+/// Lays out the body of an enum: each constant on lines of its own, and what comes after the `;` that
+/// ends them as in the body of a class.
+pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+    let mut children = children(node);
+    if let Some(open) = children.next() {
+        add(f, open);
+    }
+    let close = node.last_token();
+    f.start_indent(IndentKind::Block);
+    let mut previous = None;
+    let mut members: Option<Lines<'t>> = None;
+    for child in children.filter(|child| first_token(*child) != close) {
+        let kind = child.kind();
+        if let Some(members) = &mut members {
+            members.start(f, child);
+        } else if previous.is_none() {
+            f.first_line_before(first_token(child), EmptyLine::Never);
+        } else if kind == SyntaxKind::EnumConstant {
+            f.line_break_before(first_token(child), EmptyLine::AsInFile);
+        } else if kind == SyntaxKind::Semi && previous == Some(SyntaxKind::Comma) {
+            f.line_break_before(first_token(child), EmptyLine::Never);
+        }
+        add(f, child);
+        if members.is_none() && kind == SyntaxKind::Semi {
+            members = Some(Lines::after(child));
+        }
+        previous = Some(kind);
+    }
+    end_body(f, close, previous.is_none());
+}
+
+/// Lays out an enum constant.
+pub(super) fn enum_constant<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+    let mut previous = None;
+    for child in children(node) {
+        if previous == Some(SyntaxKind::Modifiers) || child.kind() == SyntaxKind::ClassBody {
+            f.space();
+        }
+        add(f, child);
+        previous = Some(child.kind());
+    }
+}

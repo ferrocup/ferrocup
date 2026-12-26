@@ -47,16 +47,16 @@ fn a_file_starts_with_its_first_text_and_ends_after_its_last() {
         (" \n\t\n", "\n"),
         ("\n", "\n"),
         ("\u{1A}", "\n"),
-        ("class  A{ }", "class  A{ }\n"),
-        ("\n\n  class A { }  \n\n", "class A { }\n"),
-        ("class A {\n\n\n  int a ;}\n", "class A {\n\n\n  int a ;}\n"),
+        ("class  A{ }", "class A {}\n"),
+        ("\n\n  class A { }  \n\n", "class A {}\n"),
+        ("class A {\n\n\n  int a ;}\n", "class A {\n\n  int a ;\n}\n"),
         ("//a", "// a\n"),
         (
             " /* a */ package b; /* c\n*/ ",
             "/* a */ package b; /* c\n                    */\n",
         ),
-        ("class A { }\u{1A}", "class A { }\n"),
-        ("class A { }§001a", "class A { }\n"),
+        ("class A { }\u{1A}", "class A {}\n"),
+        ("class A { }§001a", "class A {}\n"),
     ] {
         assert_eq!(formatted(text, LineEnding::Lf), result, "{text:?}");
     }
@@ -75,7 +75,7 @@ fn a_comment_stays_between_the_tokens_it_is_between() {
         ),
         (
             "/* a */ import b.c; /* c */ /** d */ class E { }",
-            "/* a */ import b.c; /* c */\n\n/** d */\nclass E { }\n",
+            "/* a */ import b.c; /* c */\n\n/** d */\nclass E {}\n",
         ),
         ("//a\n\n\n//b\n;//c", "// a\n\n// b\n; // c\n"),
     ] {
@@ -86,7 +86,7 @@ fn a_comment_stays_between_the_tokens_it_is_between() {
 #[test]
 fn every_line_ends_as_the_option_says() {
     let text = "/*a\nb*/ class A {\r  String b = \"\"\"\r\n    c\n    \"\"\"; //d\n\r}";
-    let result = "/*a\nb*/ class A {\n  String b = \"\"\"\n    c\n    \"\"\"; //d\n\n}\n";
+    let result = "/*a\nb*/ class A {\n  String b = \"\"\"\n    c\n    \"\"\"; // d\n}\n";
     for ending in [LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr] {
         let result = result.replace('\n', ending.as_str());
         assert_eq!(formatted(text, ending), result);
@@ -107,6 +107,11 @@ fn an_escape_stays() {
         "//a§000a§0020//b§000d/*c*/§0009\n\n§0020;",
         "/*a*/§0020\n§0020package b;",
         "//a §000apackage b;",
+        "class A /* a\n * b */ extends B {}",
+        "class A extends B /* a\n * b */ implements C {}",
+        "class A implements // h§000a /* x */ B, C {}",
+        "class A { int a; /** d */ // b\n §0009\n }",
+        "class A { int a;\n /* b */\n §0009\n\n }",
         "//§0020a \n/*b\n   §000a c\n§0020d*/ /*e*/§0020/** f */§000apackage g;",
         "/*a*/ §000aclass A { }",
         "/*a*/§000a class A { }",

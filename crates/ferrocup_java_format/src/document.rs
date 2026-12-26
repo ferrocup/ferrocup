@@ -26,6 +26,10 @@ pub enum IndentKind {
     Continuation,
 }
 
+/// A group of a document that is built, for what depends on whether it is broken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GroupId(u32);
+
 /// How the later lines of text that is copied are written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CopyKind {
@@ -47,7 +51,8 @@ pub(crate) enum Element {
     /// A token of whitespace that is written as a Unicode escape. The plain whitespace that is with
     /// it in its token, at either end, is layout.
     Escaped { token: u32 },
-    /// The text from the first of these tokens to the last. `width` is that of its first line.
+    /// The text from the first of these tokens to the last. `width` is that of its first line. With
+    /// `breaks`, the line breaks in it break the groups around it, which those of a comment do not.
     Copied {
         tokens: Range<u32>,
         kind: CopyKind,
@@ -71,11 +76,13 @@ pub(crate) enum Element {
     Separator { soft: bool, next: u32 },
     /// Its contents, flat if they fit. `width` is that of the contents and of what follows them up
     /// to the next place where a line can break. With a `forced` break in it, it is never flat.
-    /// `starts_with_space` says whether the width starts with a space.
+    /// `starts_with_space` says whether the width starts with a space. It is broken as well when the
+    /// group whose element has the index `with` is. In a flat group it is flat.
     Group {
         width: u32,
         forced: bool,
         starts_with_space: bool,
+        with: Option<u32>,
     },
     /// Its contents, with the lines that start inside it indented.
     Indent(IndentKind),
@@ -281,12 +288,14 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         };
         let text = self.tokens.text();
         let lines = lines(text, range);
-        let breaks = lines.len() > 1;
+        // A comment is laid out as if it were on one line, so that nothing around it changes when its
+        // lines move.
+        let breaks = lines.len() > 1 && kind == CopyKind::AsWritten;
         let first = lines
             .first()
             .and_then(|line| text.as_str().get(line.to_usize()));
         let mut first = first.unwrap_or_default();
-        if breaks && kind == CopyKind::Comment {
+        if lines.len() > 1 && kind == CopyKind::Comment {
             first = trim_end(first);
         }
         let width = narrow(text_width(first) as u64);
@@ -466,13 +475,24 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
 
     /// Starts a group. Its contents are on one line if they fit there, with what follows them up to
     /// the next place where a line can break. Otherwise each line element right in it breaks.
-    pub fn start_group(&mut self) {
+    pub fn start_group(&mut self) -> GroupId {
+        self.group_with(None)
+    }
+
+    /// Starts a group that is broken when another, which started before it, is, and also when its
+    /// contents do not fit. In a flat group it is flat.
+    pub fn start_group_breaking_with(&mut self, GroupId(group): GroupId) -> GroupId {
+        self.group_with(Some(group))
+    }
+
+    fn group_with(&mut self, with: Option<u32>) -> GroupId {
         let element = Element::Group {
             width: 0,
             forced: false,
             starts_with_space: false,
+            with,
         };
-        self.start(element, |_, _| None);
+        GroupId(narrow(self.start(element, |_, _| None) as u64))
     }
 
     /// Starts an indent. A line that starts inside it is indented by one more step of its kind.
@@ -505,14 +525,19 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     }
 
     /// Starts a container. `fill` gives the fill for line elements right in it, from the one for
-    /// those around it and the index that the new container has.
+    /// those around it and the index that the new container has. Gives the index of the element.
     ///
     /// A break that is owed is made first, so that it is not in the container.
-    fn start(&mut self, element: Element, fill: fn(Option<usize>, usize) -> Option<usize>) {
+    fn start(
+        &mut self,
+        element: Element,
+        fill: fn(Option<usize>, usize) -> Option<usize>,
+    ) -> usize {
         self.pay_break();
+        let index = self.elements.len();
         let around = self.open.last().and_then(|open| open.fill);
         self.open.push(Open {
-            element: self.elements.len(),
+            element: index,
             start: self.position,
             forced: false,
             starts_with_space: false,
@@ -520,6 +545,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             item: None,
         });
         self.elements.push(element);
+        index
     }
 
     /// Ends the innermost container.
@@ -534,6 +560,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
                 width,
                 forced,
                 starts_with_space,
+                ..
             }) => {
                 *starts_with_space = open.starts_with_space;
                 *width = narrow(self.text_end.saturating_sub(open.start));

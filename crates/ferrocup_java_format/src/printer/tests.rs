@@ -251,6 +251,25 @@ fn a_fill_in_a_flat_group_does_not_break_and_soft_separators_print_nothing() {
 }
 
 #[test]
+fn a_group_breaks_with_another() {
+    // `a b` in a group, then a group that is broken with it.
+    let rule = |b: &mut Builder<'_>, t: &[u32]| {
+        let first = b.start_group();
+        b.token(t[0]);
+        b.line();
+        b.token(t[1]);
+        b.end();
+        b.start_group_breaking_with(first);
+        b.line();
+        b.token(t[2]);
+        b.end();
+    };
+    assert_eq!(printed("a b c", rule), "a b c\n");
+    let long = "aaaaaaaaaaaa bbbbbbbbbbbb c";
+    assert_eq!(printed(long, rule), "aaaaaaaaaaaa\nbbbbbbbbbbbb\nc\n");
+}
+
+#[test]
 fn an_indent_is_steps_of_the_options_width() {
     let rule = |b: &mut Builder<'_>, t: &[u32]| {
         b.token(t[0]);
@@ -619,7 +638,7 @@ fn whitespace_that_is_an_escape_is_right_after_the_text_before_it() {
     assert_eq!(spaced("a §0020"), "a§0020\n");
     // Two that a line ending keeps apart stay two.
     assert_eq!(spaced("a§0020\n§0020 b"), "a§0020\n§0020b\n");
-    // Breaks before it and after it are merged.
+    // A break before it and one after it are merged.
     let broken = |breaks: [fn(&mut Builder<'_>); 2]| {
         printed("//a\n§0020b", |b, t| {
             b.token(t[0]);
@@ -635,7 +654,8 @@ fn whitespace_that_is_an_escape_is_right_after_the_text_before_it() {
     );
     assert_eq!(broken([hard, hard]), "//a\n§0020b\n");
     assert_eq!(broken([blank, hard]), "//a\n\n§0020b\n");
-    assert_eq!(broken([hard, blank]), "//a\n§0020\nb\n");
+    // An empty line is whole after it, so that a formatter that reads the result finds it there.
+    assert_eq!(broken([hard, blank]), "//a\n§0020\n\nb\n");
     // Two that start a file, on lines of their own, leave the first text at the start of its line.
     let text = printed("§0020\n§0020aaaaaaaa bbbbbbbbbbb", |b, t| {
         b.start_indent(IndentKind::Continuation);
@@ -762,6 +782,8 @@ pub(crate) enum Call {
     HardLine,
     BlankLine,
     Group,
+    /// A group that is broken with one before it, by its number.
+    GroupWith(usize),
     Indent(IndentKind),
     Fill,
     End,
@@ -775,6 +797,7 @@ pub(crate) fn any_call() -> impl Strategy<Value = Call> {
         Just(Call::HardLine),
         Just(Call::BlankLine),
         Just(Call::Group),
+        (0..4_usize).prop_map(Call::GroupWith),
         Just(Call::Indent(IndentKind::Block)),
         Just(Call::Indent(IndentKind::Continuation)),
         Just(Call::Fill),
@@ -874,6 +897,7 @@ pub(crate) fn run(
 ) -> Printed {
     let mut b = DocumentBuilder::new(tokens);
     let mut open = 0;
+    let mut groups = Vec::new();
     for (token, calls) in tokens.written().into_iter().zip(calls.iter().cycle()) {
         for call in calls {
             match call {
@@ -882,14 +906,18 @@ pub(crate) fn run(
                 Call::SoftLine => b.soft_line(),
                 Call::HardLine => b.hard_line(),
                 Call::BlankLine => b.blank_line(),
-                Call::Group => b.start_group(),
+                Call::Group => groups.push(b.start_group()),
+                Call::GroupWith(_) if groups.is_empty() => continue,
+                Call::GroupWith(group) => {
+                    groups.push(b.start_group_breaking_with(groups[group % groups.len()]));
+                }
                 Call::Indent(kind) => b.start_indent(*kind),
                 Call::Fill => b.start_fill(),
                 Call::End if open == 0 => continue,
                 Call::End => b.end(),
             }
             match call {
-                Call::Group | Call::Indent(_) | Call::Fill => open += 1,
+                Call::Group | Call::GroupWith(_) | Call::Indent(_) | Call::Fill => open += 1,
                 Call::End => open -= 1,
                 _ => {}
             }

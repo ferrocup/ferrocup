@@ -26,7 +26,7 @@ mod rules;
 mod tokens;
 mod tree;
 
-pub use document::{Document, DocumentBuilder, IndentKind};
+pub use document::{Document, DocumentBuilder, GroupId, IndentKind};
 pub use edits::Printed;
 pub use error::{FormatError, InternalError};
 pub use format::{format, print_tree};

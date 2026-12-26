@@ -5,6 +5,7 @@
 
 mod declarations;
 mod file;
+mod type_declarations;
 
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
@@ -13,10 +14,10 @@ use crate::formatter::Formatter;
 type Rule = for<'f, 't> fn(&'f mut Formatter<'t>, SyntaxNode<'t>);
 
 /// Adds a node to the layout, by the rule of its kind.
-pub(crate) fn node<'t>(formatter: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+pub(crate) fn node<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     // Every kind of node has one. Without it, the tokens of the node are missing in the count.
     if let Some(rule) = rule(node.kind()) {
-        rule(formatter, node);
+        rule(f, node);
     }
 }
 
@@ -32,6 +33,17 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::PackageDecl => file::package,
         Kind::ImportDecl => file::import,
         Kind::Name => file::name,
+        Kind::ClassDecl
+        | Kind::InterfaceDecl
+        | Kind::EnumDecl
+        | Kind::RecordDecl
+        | Kind::AnnotationInterfaceDecl => type_declarations::type_declaration,
+        Kind::ExtendsClause | Kind::ImplementsClause | Kind::PermitsClause => {
+            type_declarations::clause
+        }
+        Kind::ClassBody => type_declarations::class_body,
+        Kind::EnumBody => type_declarations::enum_body,
+        Kind::EnumConstant => type_declarations::enum_constant,
         // The kinds that no layout is described for.
         Kind::ModuleDecl
         | Kind::ModuleBody
@@ -43,18 +55,9 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::ProvidesDirective
         | Kind::WithClause
         | Kind::Modifiers
-        | Kind::ClassDecl
-        | Kind::InterfaceDecl
-        | Kind::EnumDecl
-        | Kind::RecordDecl
-        | Kind::AnnotationInterfaceDecl
         | Kind::TypeParameters
         | Kind::TypeParameter
         | Kind::TypeBound
-        | Kind::ExtendsClause
-        | Kind::ImplementsClause
-        | Kind::PermitsClause
-        | Kind::ClassBody
         | Kind::FieldDecl
         | Kind::VariableDeclarator
         | Kind::ArrayInitializer
@@ -67,8 +70,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::Parameter
         | Kind::ReceiverParameter
         | Kind::ThrowsClause
-        | Kind::EnumBody
-        | Kind::EnumConstant
         | Kind::RecordHeader
         | Kind::RecordComponent
         | Kind::VariableArity
@@ -175,9 +176,9 @@ const _: () = {
 };
 
 /// Adds a node as it stands in the file.
-fn copied<'t>(formatter: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+fn copied<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let (first, last) = (node.first_token().id(), node.last_token().id());
-    formatter.copy(first.get()..last.get().saturating_add(1));
+    f.copy(first.get()..last.get().saturating_add(1));
 }
 
 /// The children of a node: its nodes, and its tokens that the grammar reads.
@@ -187,10 +188,21 @@ fn children(node: SyntaxNode<'_>) -> impl Iterator<Item = SyntaxElement<'_>> {
 }
 
 /// Adds a child: a token, or a node by the rule of its kind.
-fn add<'t>(formatter: &mut Formatter<'t>, child: SyntaxElement<'t>) {
+fn add<'t>(f: &mut Formatter<'t>, child: SyntaxElement<'t>) {
     match child {
-        SyntaxElement::Node(node) => formatter.node(node),
-        SyntaxElement::Token(token) => formatter.token(token),
+        SyntaxElement::Node(node) => f.node(node),
+        SyntaxElement::Token(token) => f.token(token),
+    }
+}
+
+/// Adds the items of a list and the commas between them, with a line element after each comma.
+fn separated<'t>(f: &mut Formatter<'t>, items: impl Iterator<Item = SyntaxElement<'t>>) {
+    let mut items = items.peekable();
+    while let Some(item) = items.next() {
+        add(f, item);
+        if item.kind() == SyntaxKind::Comma && items.peek().is_some() {
+            f.line();
+        }
     }
 }
 
@@ -251,18 +263,18 @@ import static e.F.*;
         for node in parsed.tree.nodes().skip(1) {
             kinds.insert(format!("{:?}", node.kind()));
             // The rest of the file is copied around the node, so that the count comes out.
-            let mut formatter = Formatter::new(&parsed.tree, &settings);
+            let mut f = Formatter::new(&parsed.tree, &settings);
             let first = node.first_token().id().get();
             if let Some(before) = (0..first).rfind(is_text) {
-                formatter.copy(0..before + 1);
-                formatter.hard_line();
+                f.copy(0..before + 1);
+                f.hard_line();
             }
-            formatter.node(node);
-            if let Some(after) = (formatter.next()..end).find(is_text) {
-                formatter.hard_line();
-                formatter.copy(after..(0..end).rfind(is_text).unwrap() + 1);
+            f.node(node);
+            if let Some(after) = (f.next()..end).find(is_text) {
+                f.hard_line();
+                f.copy(after..(0..end).rfind(is_text).unwrap() + 1);
             }
-            let document = formatter.finish().unwrap();
+            let document = f.finish().unwrap();
             let printed = print(&document, &parsed.tree, options).unwrap();
             let words = |text: &str| text.replace(char::is_whitespace, "");
             assert_eq!(words(printed.text()), words(SOURCE), "{:?}", node.kind());
