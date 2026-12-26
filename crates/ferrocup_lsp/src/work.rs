@@ -45,8 +45,8 @@ pub(crate) enum Outcome {
     },
     /// The problems of a `ferrocup.toml`. There may be none.
     Problems(Vec<ProtocolDiagnostic>),
-    /// Ferrocup itself failed on the text.
-    Failed,
+    /// Ferrocup itself failed on the text, and this is what happened.
+    Failed(String),
 }
 
 /// Something for the log.
@@ -56,9 +56,9 @@ pub(crate) struct LogEntry {
     pub(crate) text: String,
 }
 
-/// A mistake in Ferrocup that shows in a value.
+/// A mistake in Ferrocup that shows in a value. It says what happened.
 #[derive(Debug)]
-struct Impossible;
+struct Impossible(String);
 
 /// Does a piece of work. It runs on a thread with the stack that the parser and the formatter need.
 pub(crate) fn run(task: Task) -> Outcome {
@@ -67,7 +67,7 @@ pub(crate) fn run(task: Task) -> Outcome {
             let mut log = Vec::new();
             match format_text(&path, &text, unit, &mut log) {
                 Ok(edits) => Outcome::Formatted { edits, log },
-                Err(Impossible) => Outcome::Failed,
+                Err(Impossible(what)) => Outcome::Failed(what),
             }
         }
         Task::FindProblems { text, unit } => Outcome::Problems(problems(&text, unit)),
@@ -120,8 +120,9 @@ fn format_text(
             log.push(report(&reported, &shown, source.as_deref().ok())?);
             as_it_is
         }
-        FileResult::Formatted { edits } => to_protocol(text, &edits, unit).ok_or(Impossible),
-        FileResult::Failed(_) => Err(Impossible),
+        FileResult::Formatted { edits } => to_protocol(text, &edits, unit)
+            .ok_or_else(|| Impossible("an edit does not fit the text".to_owned())),
+        FileResult::Failed(failure) => Err(Impossible(failure.to_string())),
     }
 }
 
@@ -133,7 +134,7 @@ fn what_leaves_it_out(
 ) -> Result<String, Impossible> {
     // The facts name the folder of a file, in the form that patterns are matched against.
     let shown = |folder: &TextPath, name| {
-        let folder = path.at_or_above(folder).ok_or(Impossible)?;
+        let folder = path.at_or_above(folder).ok_or_else(unexplained)?;
         Ok(workspace.shown(&folder.join(name)))
     };
     if let Some(hit) = &facts.left_out.by_gitignore {
@@ -143,7 +144,11 @@ fn what_leaves_it_out(
             hit.line, hit.pattern
         ));
     }
-    let hit = facts.left_out.by_configuration.as_ref().ok_or(Impossible)?;
+    let hit = facts
+        .left_out
+        .by_configuration
+        .as_ref()
+        .ok_or_else(unexplained)?;
     let settings = facts
         .settings_from
         .map(|folder| shown(folder, FERROCUP_TOML))
@@ -161,8 +166,13 @@ fn what_leaves_it_out(
         (ConfigurationHit::Include, None) => {
             "no entry of the default `include` matches it".to_owned()
         }
-        (ConfigurationHit::Exclude(_), None) => return Err(Impossible),
+        (ConfigurationHit::Exclude(_), None) => return Err(unexplained()),
     })
+}
+
+/// The facts of a path say that it is left out, and do not name what does it.
+fn unexplained() -> Impossible {
+    Impossible("nothing says what leaves a file out".to_owned())
 }
 
 /// The entry for a file that is left as it is, in the words of the command line.
@@ -185,7 +195,8 @@ fn entry(
     diagnostics: &[Diagnostic],
     left_out: u32,
 ) -> Result<LogEntry, Impossible> {
-    let shown = to_text(subject, diagnostics, left_out).map_err(|_| Impossible)?;
+    let shown =
+        to_text(subject, diagnostics, left_out).map_err(|error| Impossible(error.to_string()))?;
     Ok(LogEntry {
         kind: MessageType::Error,
         text: shown.text.trim_end().to_owned(),

@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use std::sync::{Arc, mpsc};
 use std::thread;
 
-use ferrocup_diagnostics::Diagnostic;
+use ferrocup_diagnostics::{Diagnostic, Subject, to_text};
 use ferrocup_text::ColumnUnit;
 use ferrocup_workspace::{FERROCUP_TOML, FilePath, available_threads};
 use gen_lsp_types::{
@@ -24,7 +24,7 @@ use crate::documents::{Change, Document, Documents, Doubt, NotHeld};
 use crate::framing::{FrameError, read_message, write_message};
 use crate::message::{self, Incoming, MessageError, Params, RequestId};
 use crate::work::{self, Outcome, Task};
-use crate::workers::{Dropped, Ended, Finished, NoThread, Workers};
+use crate::workers::{Dropped, Ended, Finished, NoThread, PanicReport, Workers};
 
 /// The version of the server's own protocol, which it reports in its answer to `initialize`.
 ///
@@ -87,6 +87,10 @@ type Next = ControlFlow<()>;
 ///
 /// `log` is handed what cannot go through the protocol, such as why a stream broke.
 ///
+/// A panic of a thread that formats does not end the server. The thread catches it, and then calls
+/// `take_panic`, which gives the report of the last panic on the thread it is called on. The server
+/// reports it to the editor.
+///
 /// The input is read on a thread of its own. That thread is not waited for, because a read cannot
 /// be interrupted: when `exit` stops the server, it may be waiting for more input still. Every other
 /// thread has ended when this returns.
@@ -94,8 +98,10 @@ pub fn serve(
     input: impl Read + Send + 'static,
     output: impl Write,
     log: impl FnMut(Diagnostic),
+    take_panic: impl Fn() -> Option<PanicReport> + Send + Sync + 'static,
 ) -> Stopped {
-    serve_with(input, output, log, available_threads(), work::run)
+    let most = available_threads();
+    serve_with(input, output, log, take_panic, most, work::run)
 }
 
 /// Runs the server with up to `most` workers, and `work` as what each does.
@@ -103,6 +109,7 @@ fn serve_with(
     input: impl Read + Send + 'static,
     output: impl Write,
     mut log: impl FnMut(Diagnostic),
+    take_panic: impl Fn() -> Option<PanicReport> + Send + Sync + 'static,
     most: NonZeroUsize,
     work: impl Fn(Task) -> Outcome + Send + Sync + 'static,
 ) -> Stopped {
@@ -115,13 +122,15 @@ fn serve_with(
         ));
         return Stopped::StreamBroken;
     }
-    let workers = Workers::new(most, work, move |finished| {
+    let workers = Workers::new(most, work, take_panic, move |finished| {
         // When the loop is gone, nobody waits for it.
         let _ = sender.send(Event::Finished(finished));
     });
     let mut server = Server::new(output, workers);
     let stopped = server.run(&events, &mut log);
-    server.end();
+    for failure in server.end(&events) {
+        log(failure);
+    }
     stopped
 }
 
@@ -161,6 +170,10 @@ struct Server<W> {
     last_number: u64,
     /// The work that is not done, each piece by its number.
     in_progress: BTreeMap<u64, InProgress>,
+    /// Whether the editor was asked to show that Ferrocup failed.
+    has_shown_failure: bool,
+    /// The failures of Ferrocup's own that the editor was not told of.
+    unreported: Vec<Diagnostic>,
 }
 
 /// A piece of work about one document.
@@ -196,6 +209,8 @@ impl<W: Write> Server<W> {
             workers,
             last_number: 0,
             in_progress: BTreeMap::new(),
+            has_shown_failure: false,
+            unreported: Vec::new(),
         }
     }
 
@@ -247,10 +262,20 @@ impl<W: Write> Server<W> {
         }
     }
 
-    /// Ends the workers. What they have begun is waited for.
-    fn end(self) {
+    /// Ends the workers. What they have begun is waited for. Gives back the failures of Ferrocup's own
+    /// that the editor was not told of, with those of that work.
+    fn end(self, events: &mpsc::Receiver<Event>) -> Vec<Diagnostic> {
         self.drop_work();
         self.workers.end();
+        let mut unreported = self.unreported;
+        unreported.extend(events.try_iter().filter_map(|event| match event {
+            Event::Finished(Finished {
+                ended: Ended::Done(Outcome::Failed(what)),
+                ..
+            }) => Some(failure(&what)),
+            _ => None,
+        }));
+        unreported
     }
 
     /// How the server was stopped, when it is stopped now and no stream broke.
@@ -520,7 +545,12 @@ impl<W: Write> Server<W> {
     /// Hands on what a worker made.
     fn finished(&mut self, Finished { number, ended }: Finished) -> io::Result<Next> {
         self.workers.one_finished();
-        if let Some(work) = self.in_progress.remove(&number) {
+        let work = self.in_progress.remove(&number);
+        if let Ended::Done(Outcome::Failed(what)) = &ended {
+            // It is a bug in Ferrocup, whether or not somebody still waits for the result.
+            self.report_failure(work.as_ref().map(|work| work.uri.as_str()), what)?;
+        }
+        if let Some(work) = work {
             // The places in the result are those of the text that the work read. Work on a text that
             // changed was dropped then, so this only guards against a mistake.
             let is_current = self.documents.is_still(&work.uri, &work.snapshot);
@@ -565,6 +595,27 @@ impl<W: Write> Server<W> {
             self.log_as(entry.kind, &entry.text)?;
         }
         self.send(&message::answer(id, &edits))
+    }
+
+    /// Reports a failure of Ferrocup's own on a document. The log has each, and the editor is asked to
+    /// show the first, because nothing else tells a person to look there.
+    fn report_failure(&mut self, uri: Option<&str>, what: &str) -> io::Result<()> {
+        let failure = failure(what);
+        self.unreported.push(failure.clone());
+        let subject = uri.map_or(Subject::Nothing, |path| Subject::File { path });
+        // Only a diagnostic with a range can't be shown.
+        if let Ok(shown) = to_text(subject, &[failure], 0) {
+            self.log_as(MessageType::Error, shown.text.trim_end())?;
+            self.unreported.pop();
+        }
+        if std::mem::replace(&mut self.has_shown_failure, true) {
+            return Ok(());
+        }
+        self.send(&message::window(
+            "window/showMessage",
+            MessageType::Error,
+            "Ferrocup failed, and that is a bug in Ferrocup. The log says where to report it.",
+        ))
     }
 
     /// Registers what the server formats, once, if the editor lets it.
@@ -740,6 +791,17 @@ impl<W: Write> Server<W> {
     fn send(&mut self, body: &[u8]) -> io::Result<()> {
         write_message(&mut self.output, body)
     }
+}
+
+/// The report of a failure of Ferrocup's own.
+fn failure(what: &str) -> Diagnostic {
+    Diagnostic::error("Ferrocup failed, and that is a bug in Ferrocup")
+        .with_note(what)
+        .with_help(concat!(
+            "please report it at ",
+            env!("CARGO_PKG_REPOSITORY"),
+            "/issues, with this message"
+        ))
 }
 
 /// The path that an address names, if it names one.

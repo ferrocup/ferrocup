@@ -542,6 +542,10 @@ is a bug in Ferrocup and where to report it, and the first one in a run is also 
 bug would then stop formatting for every file, each time it is saved. A panic on the loop or on the
 reading thread does end the server with 101.
 
+The log has each failure in the words that `ferr` itself uses for one, with the document it was
+about. It is reported even when nobody waits for the result any more, because it is a bug all the
+same. Proposed; not yet approved by the maintainer.
+
 **How the server gets the report of a worker's panic.** The design document for the command-line
 frame has the frame's own panic hook put the place and the message of each panic into a list that
 the frame owns, and print nothing. It also gives a command a way to take out of that list a panic
@@ -562,9 +566,11 @@ protocol when it happened.
 - **`window/logMessage`** carries what a person should be able to read while the server runs: why a
   file was left as it is, a document that was let go.
 - **`window/showMessage`** is used for two things only, each once: a document that was let go, and
-  the first crash of a worker.
+  the first failure of a worker.
 - **Standard error** carries what cannot go through the protocol: anything before `initialize` is
-  answered, the reason a stream broke, and a crash of the server itself.
+  answered, the reason a stream broke, and a crash of the server itself. A failure of a worker that
+  the editor can no longer be told of, because it came after `exit` or because the editor is gone,
+  goes there too. Proposed; not yet approved by the maintainer.
 
 `ferrocup_lsp` writes none of this to the process's streams itself. Its one entry point takes the
 streams, a place to send diagnostics and a way to take the report of a panic, which "Staying

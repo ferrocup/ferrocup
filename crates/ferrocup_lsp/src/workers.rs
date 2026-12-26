@@ -49,10 +49,27 @@ pub(crate) struct Finished {
 pub(crate) enum Ended {
     /// It was dropped before a thread began it.
     NotStarted,
-    /// This is its result.
+    /// This is its result. Work that panicked gives one that says so.
     Done(Outcome),
-    /// It panicked, which is a mistake in Ferrocup.
-    Panicked,
+}
+
+/// Where a panic of a worker happened, and what it said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PanicReport {
+    /// The file, line and column.
+    pub place: String,
+    /// The message, unless the panic had none.
+    pub message: Option<String>,
+}
+
+impl PanicReport {
+    fn words(&self) -> String {
+        let place = &self.place;
+        match &self.message {
+            Some(message) => format!("panicked at {place}: {message}"),
+            None => format!("panicked at {place}"),
+        }
+    }
 }
 
 /// The system starts not even one thread.
@@ -65,6 +82,8 @@ struct Shared {
     jobs: Mutex<mpsc::Receiver<Job>>,
     /// Does a piece of work.
     work: Box<dyn Fn(Task) -> Outcome + Send + Sync>,
+    /// Gives the report of a panic that the thread it is called on has just caught.
+    take_panic: Box<dyn Fn() -> Option<PanicReport> + Send + Sync>,
     /// Hands on what came of it.
     finished: Box<dyn Fn(Finished) + Send + Sync>,
 }
@@ -82,10 +101,12 @@ pub(crate) struct Workers {
 
 impl Workers {
     /// Up to `most` threads that do each piece of work with `work`, and hand what came of it to
-    /// `finished`. None is started yet.
+    /// `finished`. A thread that catches a panic of the work asks `take_panic` for its report. None is
+    /// started yet.
     pub(crate) fn new(
         most: NonZeroUsize,
         work: impl Fn(Task) -> Outcome + Send + Sync + 'static,
+        take_panic: impl Fn() -> Option<PanicReport> + Send + Sync + 'static,
         finished: impl Fn(Finished) + Send + Sync + 'static,
     ) -> Self {
         let (jobs, waiting) = mpsc::channel();
@@ -97,6 +118,7 @@ impl Workers {
             shared: Arc::new(Shared {
                 jobs: Mutex::new(waiting),
                 work: Box::new(work),
+                take_panic: Box::new(take_panic),
                 finished: Box::new(finished),
             }),
         }
@@ -160,14 +182,16 @@ impl Shared {
                 Ended::NotStarted
             } else {
                 // What a panic may leave half done is the task, which is gone.
-                match panic::catch_unwind(AssertUnwindSafe(|| (self.work)(job.task))) {
-                    Ok(outcome) => Ended::Done(outcome),
-                    Err(payload) => {
-                        // A payload can be any value, and dropping one could panic again.
-                        std::mem::forget(payload);
-                        Ended::Panicked
-                    }
-                }
+                let result = panic::catch_unwind(AssertUnwindSafe(|| (self.work)(job.task)));
+                Ended::Done(result.unwrap_or_else(|payload| {
+                    let report = (self.take_panic)();
+                    // A payload can be any value, and dropping one could panic again.
+                    std::mem::forget(payload);
+                    Outcome::Failed(report.map_or_else(
+                        || "panicked at an unknown place".to_owned(),
+                        |report| report.words(),
+                    ))
+                }))
             };
             (self.finished)(Finished {
                 number: job.number,
@@ -200,7 +224,7 @@ mod tests {
     #[test]
     fn a_thread_is_started_only_when_none_is_free_and_never_more_than_the_most() {
         let two = NonZeroUsize::new(2).unwrap();
-        let mut workers = Workers::new(two, |_| Outcome::Failed, drop);
+        let mut workers = Workers::new(two, |_| Outcome::Problems(Vec::new()), || None, drop);
         let folder = ferrocup_workspace::current_folder().unwrap();
         let hand_in = |workers: &mut Workers| {
             let task = Task::Format {

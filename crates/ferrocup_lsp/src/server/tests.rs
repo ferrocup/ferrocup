@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::{Event, Server, Stopped, serve_with};
 use crate::framing::{read_message, write_message};
 use crate::work::{Outcome, Task};
-use crate::workers::{Ended, Finished, Workers};
+use crate::workers::{Ended, Finished, PanicReport, Workers};
 
 const URI: &str = "file:///C:/A.java";
 const CONFIGURATION: &str = "file:///C:/ferrocup.toml";
@@ -98,7 +98,12 @@ impl Editor {
                 said.push(diagnostic.message().to_owned());
             };
             let workers = NonZeroUsize::new(workers).unwrap();
-            let stopped = serve_with(input, output, log, workers, work);
+            let take_panic = || {
+                let place = thread::current().name().unwrap().to_owned();
+                let message = Some("no result".to_owned());
+                Some(PanicReport { place, message })
+            };
+            let stopped = serve_with(input, output, log, take_panic, workers, work);
             (stopped, said)
         });
         let editor = Self {
@@ -326,18 +331,86 @@ fn a_request_that_the_editor_cancels_is_answered_at_once() {
     assert_eq!(editor.end(), (Stopped::WithoutShutdown, vec![], vec![]));
 }
 
+/// A failure as the log has it, without the line that says where to report it.
+#[track_caller]
+fn assert_logged_failure(message: &Value, words: &str) {
+    assert_eq!(message["method"], "window/logMessage");
+    assert_eq!(message["params"]["type"], 1);
+    let text = message["params"]["message"].as_str().unwrap();
+    let (failure, help) = text.rsplit_once('\n').unwrap();
+    assert_eq!(failure, words);
+    assert!(help.contains("/issues"), "{help}");
+}
+
 #[test]
-fn work_that_panics_or_fails_is_an_error_and_the_server_stays_up() {
+fn work_that_panics_or_fails_is_reported_and_the_server_stays_up() {
     let mut editor = Editor::new(1);
     editor.format(1);
-    editor.results.send(Outcome::Failed).unwrap();
+    editor
+        .results
+        .send(Outcome::Failed("it broke".to_owned()))
+        .unwrap();
+    let bug = "error: Ferrocup failed, and that is a bug in Ferrocup\n  = note:";
+    assert_logged_failure(&editor.receive(), &format!("{URI}: {bug} it broke"));
+    // The first is shown too.
+    let shown = editor.receive();
+    assert_eq!(shown["method"], "window/showMessage");
+    assert_eq!(shown["params"]["type"], 1);
     assert_error(&editor.receive(), 1, INTERNAL_ERROR);
-    // Without a result to give, the work of the test panics.
+    // Without a result to give, the work of the test panics. The report is asked for on its thread.
     editor.results = mpsc::channel().0;
+    let panicked = "panicked at ferrocup-lsp-worker-1: no result";
     editor.format(2);
+    assert_logged_failure(&editor.receive(), &format!("{URI}: {bug} {panicked}"));
     assert_error(&editor.receive(), 2, INTERNAL_ERROR);
+    editor.open_at(CONFIGURATION, 1, "a");
+    let logged = editor.receive();
+    assert_logged_failure(&logged, &format!("{CONFIGURATION}: {bug} {panicked}"));
+    assert_problems(&editor.receive(), Some(1), None);
     editor.catch_up();
-    assert_eq!(editor.end().0, Stopped::WithoutShutdown);
+    assert_eq!(editor.end(), (Stopped::WithoutShutdown, vec![], vec![]));
+}
+
+#[test]
+fn a_failure_is_reported_when_nobody_waits_for_the_result() {
+    let editor = Editor::new(1);
+    editor.format(1);
+    editor.begun.recv().unwrap();
+    editor.cancel(&json!(1));
+    assert_error(&editor.receive(), 1, REQUEST_CANCELLED);
+    editor
+        .results
+        .send(Outcome::Failed("it broke".to_owned()))
+        .unwrap();
+    let bug = "error: Ferrocup failed, and that is a bug in Ferrocup\n  = note: it broke";
+    assert_logged_failure(&editor.receive(), bug);
+}
+
+#[test]
+fn a_failure_that_the_editor_cannot_be_told_of_is_said_outside_the_protocol() {
+    // The one comes after `exit`, and the other when the editor reads no more.
+    for (first, takes) in [
+        (json!({ "method": "exit" }), usize::MAX),
+        (json!({ "method": "unknown" }), 1),
+    ] {
+        let (sender, events) = mpsc::channel();
+        let workers = Workers::new(NonZeroUsize::MIN, |_| edits("b"), || None, drop);
+        let mut server = Server::new(Leaves(takes), workers);
+        for event in two_requests() {
+            sender.send(event).unwrap();
+        }
+        sender
+            .send(Event::Message(first.to_string().into_bytes()))
+            .unwrap();
+        let ended = Ended::Done(Outcome::Failed("it broke".to_owned()));
+        sender
+            .send(Event::Finished(Finished { number: 1, ended }))
+            .unwrap();
+        server.run(&events, &mut drop);
+        let failures = server.end(&events);
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].notes()[0].text(), "it broke");
+    }
 }
 
 #[test]
@@ -365,7 +438,7 @@ fn what_was_asked_for_is_answered_when_the_input_ends() {
 fn an_answer_that_is_ready_after_the_end_of_the_input_is_sent() {
     let (sender, events) = mpsc::channel();
     // What the workers give is not used: the test sends the results itself.
-    let workers = Workers::new(NonZeroUsize::MIN, |_| edits("b"), drop);
+    let workers = Workers::new(NonZeroUsize::MIN, |_| edits("b"), || None, drop);
     let mut output = Vec::new();
     let mut server = Server::new(&mut output, workers);
     for event in two_requests() {
@@ -380,7 +453,7 @@ fn an_answer_that_is_ready_after_the_end_of_the_input_is_sent() {
             .unwrap();
     }
     let stopped = server.run(&events, &mut |diagnostic| panic!("{diagnostic:?}"));
-    server.end();
+    assert_eq!(server.end(&events), []);
     assert_eq!(stopped, Stopped::WithoutShutdown);
     let mut output = &output[..];
     let mut answers = Vec::new();
@@ -442,7 +515,12 @@ fn problems_are_shown_for_the_newest_text_alone() {
     assert_problems(&editor.receive(), Some(3), Some("of c"));
     // What was shown is for another text, so it goes when the work on the new one fails.
     editor.change_at(CONFIGURATION, 4, "d");
-    editor.results.send(Outcome::Failed).unwrap();
+    editor
+        .results
+        .send(Outcome::Failed("it broke".to_owned()))
+        .unwrap();
+    assert_eq!(editor.receive()["method"], "window/logMessage");
+    assert_eq!(editor.receive()["method"], "window/showMessage");
     assert_problems(&editor.receive(), Some(4), None);
 }
 
@@ -461,6 +539,23 @@ fn problems_found_after_a_close_or_a_shutdown_are_not_shown() {
     assert_eq!(editor.receive()["id"], 1);
     editor.results.send(problems("of a")).unwrap();
     assert_eq!(editor.end(), (Stopped::AfterShutdown, vec![], vec![]));
+}
+
+/// An editor that takes this many messages, and then is gone.
+struct Leaves(usize);
+
+impl Write for Leaves {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.0 == 0 {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0 -= 1;
+        Ok(())
+    }
 }
 
 /// The bodies of a session that opens a document and asks for its format twice.
@@ -494,7 +589,12 @@ fn exit_waits_for_the_work_that_has_started_and_begins_and_writes_nothing_more()
         edits("a")
     };
     let (finish, finished) = mpsc::channel();
-    let workers = Workers::new(NonZeroUsize::MIN, work, move |it| finish.send(it).unwrap());
+    let workers = Workers::new(
+        NonZeroUsize::MIN,
+        work,
+        || None,
+        move |it| finish.send(it).unwrap(),
+    );
     let (sender, events) = mpsc::channel();
     let mut output = Vec::new();
     let mut server = Server::new(&mut output, workers);
@@ -509,7 +609,7 @@ fn exit_waits_for_the_work_that_has_started_and_begins_and_writes_nothing_more()
     // The first goes on only now, and there is nothing that would let the second go on.
     server.drop_work();
     release.send(()).unwrap();
-    server.end();
+    assert_eq!(server.end(&events), []);
     assert!(begun.recv().is_err());
     let ended: Vec<_> = finished.iter().map(|it| it.ended).collect();
     assert!(matches!(ended[..], [Ended::Done(_), Ended::NotStarted]));
@@ -520,27 +620,10 @@ fn exit_waits_for_the_work_that_has_started_and_begins_and_writes_nothing_more()
 
 #[test]
 fn an_editor_that_is_gone_at_the_end_does_not_change_how_the_server_stopped() {
-    /// Takes the answer to `initialize`, and nothing after it.
-    struct Leaves(usize);
-
-    impl Write for Leaves {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            if self.0 == 0 {
-                return Err(io::ErrorKind::BrokenPipe.into());
-            }
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            self.0 = 0;
-            Ok(())
-        }
-    }
-
     for input_ends_first in [true, false] {
         let (sender, events) = mpsc::channel();
         // What the workers give is not used: the test sends the result itself.
-        let workers = Workers::new(NonZeroUsize::MIN, |_| edits("a"), drop);
+        let workers = Workers::new(NonZeroUsize::MIN, |_| edits("a"), || None, drop);
         let mut server = Server::new(Leaves(1), workers);
         for event in two_requests() {
             sender.send(event).unwrap();
@@ -558,7 +641,7 @@ fn an_editor_that_is_gone_at_the_end_does_not_change_how_the_server_stopped() {
         }
         let mut said = 0;
         let stopped = server.run(&events, &mut |_| said += 1);
-        server.end();
+        assert_eq!(server.end(&events), []);
         let expected = if input_ends_first {
             (Stopped::WithoutShutdown, 0)
         } else {
@@ -582,6 +665,7 @@ fn a_reader_that_panics_ends_the_server() {
         Panics,
         io::sink(),
         |diagnostic| panic!("{diagnostic:?}"),
+        || None,
         NonZeroUsize::MIN,
         |_| edits("a"),
     );

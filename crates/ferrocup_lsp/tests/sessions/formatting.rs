@@ -35,9 +35,8 @@ fn answer(bodies: &[&str], id: u32) -> Value {
 /// finishes what it was asked for.
 pub(crate) fn messages(bodies: &[&str]) -> Vec<Value> {
     let mut output = Vec::new();
-    serve(Cursor::new(frames(bodies)), &mut output, |diagnostic| {
-        panic!("{diagnostic:?}")
-    });
+    let log = |diagnostic| panic!("{diagnostic:?}");
+    serve(Cursor::new(frames(bodies)), &mut output, log, || None);
     let mut output = &output[..];
     let mut messages = Vec::new();
     while let Some(body) = read_message(&mut output).unwrap() {

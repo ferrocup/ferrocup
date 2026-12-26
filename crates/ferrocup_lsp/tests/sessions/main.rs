@@ -20,6 +20,7 @@ use std::fmt::Write as _;
 use std::io::{self, Cursor, Read};
 
 use expect_test::{Expect, expect};
+use ferrocup_diagnostics::Diagnostic;
 use ferrocup_lsp::{Stopped, read_message, serve, write_message};
 use serde_json::Value;
 
@@ -42,9 +43,10 @@ fn frames(bodies: &[&str]) -> Vec<u8> {
 fn run(stream: impl Read + Send + 'static) -> String {
     let mut output = Vec::new();
     let mut said = String::new();
-    let stopped = serve(stream, &mut output, |diagnostic| {
+    let log = |diagnostic: Diagnostic| {
         writeln!(said, "!! {}", diagnostic.message()).unwrap();
-    });
+    };
+    let stopped = serve(stream, &mut output, log, || None);
     let mut story = String::new();
     let mut output = &output[..];
     while let Some(body) = read_message(&mut output).unwrap() {
@@ -130,9 +132,8 @@ fn a_value_that_is_not_used_may_be_anything() {
 #[test]
 fn how_the_server_stops_says_whether_a_shutdown_came() {
     let end = |bodies: &[&str]| {
-        serve(Cursor::new(frames(bodies)), io::sink(), |diagnostic| {
-            panic!("{diagnostic:?}")
-        })
+        let log = |diagnostic| panic!("{diagnostic:?}");
+        serve(Cursor::new(frames(bodies)), io::sink(), log, || None)
     };
     assert_eq!(end(&[]), Stopped::WithoutShutdown);
     assert_eq!(end(&[EXIT]), Stopped::WithoutShutdown);
@@ -148,7 +149,7 @@ fn how_the_server_stops_says_whether_a_shutdown_came() {
 fn nothing_after_exit_is_read() {
     let mut stream = frames(&[INITIALIZE, SHUTDOWN, EXIT]);
     stream.extend_from_slice(b"no frame at all\n");
-    let stopped = serve(Cursor::new(stream), io::sink(), |_| {});
+    let stopped = serve(Cursor::new(stream), io::sink(), drop, || None);
     assert_eq!(stopped, Stopped::AfterShutdown);
 }
 
@@ -180,9 +181,8 @@ impl io::Write for Closed {
 fn a_message_that_cannot_be_written_ends_the_server() {
     let mut said = Vec::new();
     let stream = Cursor::new(frames(&[INITIALIZE, SHUTDOWN, EXIT]));
-    let stopped = serve(stream, Closed, |diagnostic| {
-        said.push(diagnostic.message().to_owned());
-    });
+    let log = |diagnostic: Diagnostic| said.push(diagnostic.message().to_owned());
+    let stopped = serve(stream, Closed, log, || None);
     assert_eq!(stopped, Stopped::StreamBroken);
     assert_eq!(said, ["a message to the editor could not be written"]);
 }

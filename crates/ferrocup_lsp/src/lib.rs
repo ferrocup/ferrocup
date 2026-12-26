@@ -26,3 +26,4 @@ mod workers;
 pub use address::file_path;
 pub use framing::{FrameError, MAX_BODY, MAX_HEADER_LINE, read_message, write_message};
 pub use server::{PROTOCOL_VERSION, Stopped, serve};
+pub use workers::PanicReport;
