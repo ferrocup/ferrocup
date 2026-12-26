@@ -77,8 +77,7 @@ pub enum FormatError {
 ```
 
 `print_tree` gives the formatted text with the printer's record, which `format` makes its edits
-from. The tests compare that text with the edits applied. Proposed; not yet approved by the
-maintainer: that this function is public.
+from. The tests compare that text with the edits applied.
 
 The names of the types of other crates are those crates' to choose. The edits are in order, do not
 overlap, and are offsets into the tree's text. An empty list means the file is formatted already: no
@@ -687,13 +686,13 @@ beside it say what is expected.
 - **A folder of cases is read as a project is.** A `ferrocup.toml` in the folder gives its Java
   version and its options, read by `ferrocup_config` as any other is. It leaves out
   `ferrocup-version`, which the test and the comparison add, because every folder would otherwise
-  change with each release. Proposed; not yet approved by the maintainer.
+  change with each release.
 - **The files of a case are kept byte for byte.** Git changes no line ending in them, so that a case
   can have any.
 - **A case whose layout is not built yet is listed** in `tests/not-built.txt` of the crate. The
   default test checks properties 4 and 5 on what the formatter gives for it all the same, and of its
   right result only that it has no syntax error. It fails when a listed case has its right result,
-  and when one that is not listed has another. Proposed; not yet approved by the maintainer.
+  and when one that is not listed has another.
 - **The default test** formats each input and compares the result with the expected file if there is
   one, and otherwise with the reference file. It also checks properties 4 and 5 on every case, and
   that the edits applied to the input give the same text as the printer wrote. It checks the same at

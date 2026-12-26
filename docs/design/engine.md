@@ -355,9 +355,7 @@ All of it goes through the one output layer of the frame of `ferr`.
 ### The words of `ferr fmt`
 
 The messages of the arguments that every command shares are in the design document for the command
-line. Proposed; not yet approved by the maintainer: the words in this table and of the last line,
-what a number of threads that is too large to count means, and that a check counts and lists each
-path of a file that two paths lead to.
+line.
 
 | When                                                                 | Message                                                                                                         | Note                                                                                                                    |
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
