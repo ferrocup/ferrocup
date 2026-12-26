@@ -33,6 +33,11 @@ impl Project {
         );
         let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
         fs::create_dir_all(folder.join(".git")).unwrap();
+        // `ferr` shows the current folder as the system gives it, and that is another path than
+        // this one where a folder above it is a link. On Windows the form that the system gives is
+        // one that no person writes, and is not asked for.
+        #[cfg(unix)]
+        let folder = fs::canonicalize(folder).unwrap();
         Self { folder }
     }
 
