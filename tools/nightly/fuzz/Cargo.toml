@@ -13,12 +13,20 @@ publish.workspace = true
 cargo-fuzz = true
 
 [dependencies]
+ferrocup_java_doc.workspace = true
 ferrocup_java_lexer.workspace = true
 ferrocup_java_parser.workspace = true
 ferrocup_java_syntax.workspace = true
 ferrocup_java_version.workspace = true
 ferrocup_text.workspace = true
 libfuzzer-sys.workspace = true
+
+[[bin]]
+name = "doc_traditional"
+path = "fuzz_targets/doc_traditional.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "lex"

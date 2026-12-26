@@ -58,15 +58,15 @@ is in it, with the range type of `ferrocup_text`.
 
 ```rust
 pub fn parse_traditional(
-    text: &str,
+    text: &Arc<SourceText>,
     comment: TextRange,
     version: JavaVersion,
-) -> Result<DocComment, RangeError>;
+) -> Result<DocComment, DocError>;
 pub fn parse_markdown(
-    text: &str,
+    text: &Arc<SourceText>,
     lines: &[TextRange],
     version: JavaVersion,
-) -> Result<DocComment, RangeError>;
+) -> Result<DocComment, DocError>;
 ```
 
 - **`comment`** is the range of one comment token, from its `/**` to its `*/`.
@@ -75,10 +75,14 @@ pub fn parse_markdown(
   and the white space between two lines are part of it.
 - **Every offset in the result is an offset into `text`.** A reader can use one in an edit or a
   message without adding anything.
-- **A range the function cannot use is the only error:** one that is outside the text, splits a
-  character, or, for the Markdown form, lines that are out of order or have anything but a line
-  terminator and white space between them. That is a mistake of the caller, and it is returned as a
-  value and never a panic.
+- **`text`** is the text of the file as the other crates hold it, shared, since the tree keeps it.
+  The first form of this document had a `&str`. Proposed; not yet approved by the maintainer.
+- **A range the function cannot use is the only error that a caller can cause:** one that is outside
+  the text, splits a character, is not from a `/**` to its `*/`, or, for the Markdown form, lines
+  that are out of order or have anything but a line terminator and white space between them. It is
+  returned as a value and never a panic. `DocError` has one more value, for a tree that the builder
+  refuses. That is a mistake in Ferrocup, and no text is known to cause it. The second value is
+  proposed; not yet approved by the maintainer.
 - **Any text is parsed.** A comment that is malformed inside gives a tree with pieces marked as
   erroneous, and a list of problems. It never gives an error.
 - **`version`** is the Java version the file is read at. The maintainer decided that each parser
@@ -114,17 +118,17 @@ of bytes with a kind, as a token is in the syntax tree.
 
 The kinds of piece:
 
-| Piece        | What it covers                                                                                                                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Open`       | `/**`, with any asterisks that follow it at once, but for the one that belongs to the closing `*/`                                                                                                |
-| `Close`      | `*/`, with any asterisks before it                                                                                                                                                                |
-| `LineMarker` | The `///` of one line                                                                                                                                                                             |
-| `Margin`     | What the form takes off the start of a line: white space and asterisks in a traditional comment, white space before `///` and the indentation that all lines share after it in a Markdown comment |
-| `LineBreak`  | One line terminator: a line feed, a carriage return, the two together, or one written as a Unicode escape                                                                                         |
-| `Whitespace` | White space inside the content                                                                                                                                                                    |
-| `Text`       | Words of the comment                                                                                                                                                                              |
-| `Name`       | The name of a tag, an HTML element, an attribute or an entity, and an identifier in a reference or after `@param`                                                                                 |
-| `Mark`       | A mark of the comment's own syntax, such as `{@`, `}`, `<`, `</`, `>`, `=`, a quote, `#`, a backtick fence or a list marker. Its text says which                                                  |
+| Piece        | What it covers                                                                                                                                                                                                                           |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Open`       | `/**`, with any asterisks that follow it at once, but for the one that belongs to the closing `*/`                                                                                                                                       |
+| `Close`      | `*/`, with any asterisks before it                                                                                                                                                                                                       |
+| `LineMarker` | The `///` of one line                                                                                                                                                                                                                    |
+| `Margin`     | What the form takes off the start of a line: white space and asterisks in a traditional comment, white space before `///` and the indentation that all lines share after it in a Markdown comment, and from Java 25 in a traditional one |
+| `LineBreak`  | One line terminator: a line feed, a carriage return, the two together, or one written as a Unicode escape                                                                                                                                |
+| `Whitespace` | White space inside the content                                                                                                                                                                                                           |
+| `Text`       | Words of the comment                                                                                                                                                                                                                     |
+| `Name`       | The name of a tag, an HTML element, an attribute or an entity, and an identifier in a reference or after `@param`                                                                                                                        |
+| `Mark`       | A mark of the comment's own syntax, such as `{@`, `}`, `<`, `</`, `>`, `=`, a quote, `#`, a backtick fence or a list marker. Its text says which                                                                                         |
 
 The kinds of node:
 
@@ -159,6 +163,22 @@ a start and an end apart. Whether HTML is balanced is a question for a rule.
 **Why a reference has parts:** a reader must be able to list every type a comment names, with the
 range of each name.
 
+**How the pieces of a traditional comment are held** is proposed; not yet approved by the
+maintainer:
+
+- **What a tag takes that is no node of its own is pieces of the tag:** the text of `{@code}`, of
+  `{@literal}` and of a tag with an unknown name, the term of `{@index}`, the name after
+  `{@systemProperty}`, the format of `{@value}`, the address of `@spec` and the string of `@see`.
+- **A block tag that is wrong is one `Erroneous` node** beside the block tags, to the start of the
+  next one. An inline tag that is wrong is one from its `{@` to the place where it goes wrong, and
+  what follows is read on as content, as the JDK has it.
+- **A tag whose label is not closed is an `InlineTag` with no `}`.** It holds the label as an
+  `Erroneous` node, and the names and references before it stay whole.
+- **White space at the end of a description is after it,** in the block tag or in the comment.
+- **Letters are those of Unicode as Rust has them,** in the Basic Multilingual Plane. The JDK was
+  seen to take none outside it in the name of a tag, an element or an entity. Which characters are
+  letters differs a little between the versions of Java, and nothing here follows that.
+
 The crate holds its tree in storage, a builder and kinds of its own: a small copy of the form of the
 syntax tree, and not the storage and the builder of `ferrocup_java_syntax`. The maintainer decided
 it.
@@ -187,8 +207,10 @@ range that covers the escape as written.
 A `DocComment` carries a list of problems, each a kind and a range: an inline tag that is not
 closed, an `@` with no tag name, a tag with no argument where one is needed, a tag that holds what
 it does not take, a tag in braces that is a block tag or the reverse, malformed HTML, a malformed
-entity, a malformed reference, and nesting deeper than the limit. The two about a tag that holds the
-wrong thing or is in the wrong form are proposed; not yet approved by the maintainer.
+entity, a malformed reference, and nesting deeper than the limit. What the JDK takes is no problem:
+a `{@link}` with nothing in it, and from 16 the name of a block tag in braces, which is that of an
+unknown tag. The two about a tag that holds the wrong thing or is in the wrong form are proposed;
+not yet approved by the maintainer.
 
 A problem in a comment is not a syntax error of the file, and it does not stop the file from being
 formatted. What a reader does with an `Erroneous` node is that reader's decision. The tree lets it
@@ -215,6 +237,12 @@ It reads the content once, left to right:
    read where they are well formed. A `<`, `&` or `{@` that begins nothing well formed is text or an
    `Erroneous` node, as the JDK has it.
 4. **Inline tags nest.** A tag runs to the `}` that matches its `{@`, counting braces.
+
+Where an `@` is the first of its line is not only a question of white space. The JDK of each version
+was also seen to start a block tag at an `@` after an HTML element, an HTML comment or a doctype
+that a line ends in, whatever else is before it on its own line, and after an inline tag whose `}`
+is the first of its line. The parser follows it: what a tag takes, and what is in the value of an
+attribute, decide it as the hand-written comments show.
 
 These were seen on JDK 27, and each becomes a recorded case:
 
@@ -283,18 +311,24 @@ the tag's rules. Emphasis must not pair across a tag's braces.
 
 Inline tags, type arguments in a reference, and Markdown's blocks and inlines nest at most a fixed
 number of levels in one comment. Content nested deeper is kept as text inside an `Erroneous` node,
-with a problem. The limit is 32, as the maintainer decided, unless the measurement says it must
-change.
+with a problem. For an inline tag that node is its `{@`, and what follows is read as the text around
+it. A reference with deeper type arguments is erroneous as a whole. The limit is 32, as the
+maintainer decided, unless the measurement says it must change.
 
-A parser's work grows linearly with the length of the comment. The places where a careless parser
-does more are known: a run of unclosed tags, a search for a closing quote or backtick string that is
-repeated from each opener, a long run of emphasis marks, and brackets nested in brackets. Each has a
-test that doubles the input and counts the parser's steps.
+A parser's work grows linearly with the length of the comment. What is in the value of an attribute
+is not read as it is outside one, so a comment can be written in which every `<` makes the parser
+read to the end and go back. After 64 steps of such work for each character, the `<` of every start
+tag is erroneous at once, also of one that is well formed. The JDK has no such limit, and a comment
+needs many such elements to reach it. This limit is proposed; not yet approved by the maintainer.
+The places where a careless parser does more are known: a run of unclosed tags, a search for a
+closing quote or backtick string that is repeated from each opener, a long run of emphasis marks,
+and brackets nested in brackets. Each has a test that doubles the input and counts the parser's
+steps.
 
 **Why a limit of its own:** a reader calls these parsers from wherever it is, not from the thread
 with a large stack that the Java parser runs on. Bounded nesting is what keeps any recursion in the
 crate safe there. So the test of nesting at the limit runs on a thread started with a small stack.
-Its size is a constant of the test, with a first value of 256 KiB that is not final.
+Its size is a constant of the test, 256 KiB.
 
 ### How the parsers are compared with the JDK
 
@@ -327,20 +361,21 @@ there and counted, and so is one that Ferrocup refuses before it is lexed.
 JDK of every version from 8 to 27, and each change below was seen at the version it names. What the
 last row says of a Markdown comment was seen on JDK 23, 24, 25 and 27 alone:
 
-| From | What the JDK's tree gives from there on, and what it gave before                                                                                                                                                                                                                                                                                |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 9    | A tag of its own kind for `{@index}`, `@hidden`, `@provides` and `@uses`, which were unknown tags. A `-` can be in the name of a tag or of an attribute, and a `:` in that of a tag: a tag's name ended before one, and an element with such an attribute was erroneous                                                                         |
-| 10   | A tag of its own kind for `{@summary}`. A node for `<!doctype>`, which was an erroneous `<` and text                                                                                                                                                                                                                                            |
-| 12   | A tag of its own kind for `{@systemProperty}`                                                                                                                                                                                                                                                                                                   |
-| 15   | Text for a `>` that closes nothing, which was an erroneous node. A module in a reference, such as `a/b.C`, which was erroneous. An `@` at the start of a line inside a tag that holds raw text, such as `{@code}` or an unknown tag, is text there. It ended the tag, which was erroneous                                                       |
-| 16   | A tag for `{@return}`, and an unknown tag for the name of any other block tag in braces, which were erroneous. A text node for the white space between two elements in a tag's label, which was left out. An asterisk right after the name of a tag is text of the tag, and was in no node                                                      |
-| 17   | An inline tag inside the label of a `{@link}`, `{@linkplain}`, `{@index}` or `{@summary}`, which was text. A `{@` that starts no tag is erroneous there and the next `}` closes the label's tag, where it was text and its braces were counted                                                                                                  |
-| 18   | A tag of its own kind for `{@snippet}`                                                                                                                                                                                                                                                                                                          |
-| 20   | A tag of its own kind for `@spec`. A reference with `##` and an anchor, which was erroneous. A format before the reference of `{@value}`, which was erroneous. Text for `<![CDATA[` to `]]>`, and an erroneous node that starts with `<!` rather than with `<` alone. A member in `@throws` is erroneous, where it was a reference              |
-| 21   | Escapes for `{@@`, and for `@@` and `@*` at the start of a line and `@/` after `*`, which were erroneous nodes and text. An `@` at the start of a line inside a label does not end the tag, and one after a `{` in the quoted string of `@see` does not end that. An `@` right after the name of a block tag is text of it, and started another |
-| 22   | A reference in `{@inheritDoc}`, which was erroneous                                                                                                                                                                                                                                                                                             |
-| 23   | The `{` of a `{@@` in the label of a tag counts as a brace. It was an erroneous `{@`                                                                                                                                                                                                                                                            |
-| 24   | An `@` at the start of a line inside the quoted value of an attribute is part of the value. It started a block tag. In a Markdown comment that ends in an indented code block, an inline tag in that block is raw text, where JDK 23 ended the description before the block                                                                     |
+| From | What the JDK's tree gives from there on, and what it gave before                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 9    | A tag of its own kind for `{@index}`, `@hidden`, `@provides` and `@uses`, which were unknown tags. A `-` can be in the name of a tag or of an attribute, and a `:` in that of a tag: a tag's name ended before one, and an element with such an attribute was erroneous. White space before the text of `{@code}` and `{@literal}`, after the first space, is part of the text. JDK 8 left it out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 10   | A tag of its own kind for `{@summary}`. A node for `<!doctype>`, which was an erroneous `<` and text. A reference to a type named `var` is erroneous. The next such names are `yield` from 13, `record` from 14, and `sealed` and `permits` from 15. Each is still a name of a member, of a parameter or in a longer name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 12   | A tag of its own kind for `{@systemProperty}`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 15   | Text for a `>` that closes nothing, which was an erroneous node. A module in a reference, such as `a/b.C`, which was erroneous. An `@` at the start of a line inside a tag that holds raw text, such as `{@code}` or an unknown tag, is text there. It ended the tag, which was erroneous                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 16   | A tag for `{@return}`, and an unknown tag for the name of any other block tag in braces, which were erroneous. A text node for the white space between two elements in a tag's label, which was left out. An asterisk right after the name of a tag is text of the tag, and was in no node                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 17   | An inline tag inside the label of a `{@link}`, `{@linkplain}`, `{@index}` or `{@summary}`, which was text. A `{@` that starts no tag is erroneous there and the next `}` closes the label's tag, where it was text and its braces were counted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 18   | A tag of its own kind for `{@snippet}`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 20   | A tag of its own kind for `@spec`. A reference with `##` and an anchor, which was erroneous. A format before the reference of `{@value}`, which was erroneous. Text for `<![CDATA[` to `]]>`, and an erroneous node that starts with `<!` rather than with `<` alone. A member in `@throws` is erroneous, where it was a reference. So is one in `@exception`, `@provides`, `@uses` and `@serialField`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 21   | Escapes for `{@@`, and for `@@` and `@*` at the start of a line and `@/` after `*`, which were erroneous nodes and text. An `@` at the start of a line inside a label does not end the tag, and one after a `{` in the quoted string of `@see` does not end that. An `@` right after the name of a block tag is text of it, and started another. What a tag took before a line's `@` did the same, as in `@param a @b`. An `@` after other text on a later line of a label ended the tag too, unless an element, an entity, a tag or a brace came between. Braces inside a word that a tag takes are counted, as in `{@index a{b}}`, where the first `}` ended the tag. White space after the last end of a line, before the `*/`, is part of a tag that is not closed. Asterisks and white space alone on the line of the `*/` are margin, as in a last line of `* * */`. All but the first asterisks were text. White space alone on an earlier line with no asterisk is margin too. It was content |
+| 22   | A reference in `{@inheritDoc}`, which was erroneous                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 23   | The `{` of a `{@@` in the label of a tag counts as a brace. It was an erroneous `{@`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 24   | An `@` at the start of a line inside the quoted value of an attribute is part of the value. It started a block tag. In a Markdown comment that ends in an indented code block, an inline tag in that block is raw text, where JDK 23 ended the description before the block                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 25   | The white space that every line starts with, after its margin, is no content when nothing else is on the line of the `/**`. A line of white space alone does not count. It was content. The tree has it in each line's `Margin`. The line of the `/**` takes part when it starts with white space of Unicode, such as an em space, after its blanks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 One reading follows the build and not the version. `{@link A#b(@C int)}`, with an annotation in the
 parameter, is a reference on the pinned JDKs of 8, 9, 10, 12, 14 and 16, and erroneous on those of
@@ -363,7 +398,8 @@ an unknown inline tag as written, which the design document for the formatter's 
   every JDK a `<!doctype>` starts after that word. Before 9 the text of a label that starts with a
   `{` starts after it. Before 16 a node that starts or ends at a Unicode escape does so inside the
   escape, and one that ends before a carriage return and a line feed has the carriage return in it.
-  From 16 the white space between some elements in a description is an empty range.
+  Text that starts with the two starts after the carriage return. From 16 the white space between
+  some elements in a description is an empty range.
 
 A start or an end that the JDK gives is compared, one that it does not give is left out of the
 comparison, and one that it gives wrongly is a listed difference.
@@ -418,6 +454,47 @@ the comparison on the corpus. It needs the pinned JDK of each compared version a
 corpus. The CI job runs on Linux alone. It runs on a pull request that changes `ferrocup_java_doc`,
 the lexer, the code that says which comments are documentation, the comparing code, the program, the
 list of known differences or a pinned JDK, and when it is started by hand.
+
+**These differences from the JDK are listed** for traditional comments. Each entry is proposed; not
+yet approved by the maintainer. In the first five Ferrocup reads something else:
+
+| Difference              | What the JDK does, and why Ferrocup does not                                                                                                                                                                                             |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LostAfterAnInlineTag`  | After an inline tag written as a block tag, such as `@code` at the start of a line, its tree has nothing of the rest of the comment. Ferrocup makes that tag erroneous, with a problem, and reads the tags after it: no byte may be lost |
+| `LostAfterASerialField` | The same after a `}` that follows the type of a `@serialField`                                                                                                                                                                           |
+| `AnnotatedParameter`    | Some builds before 17 take an annotation in a reference's parameters. Ferrocup refuses it at every version, as every build from 17 does                                                                                                  |
+| `MemberOfNoClass`       | It takes a name after a primitive type or an array type, as in `A#b(int.c)`. Neither has member types (Java Language Specification, section 4.3). The comparison with javac has a difference of the same name                            |
+| `CommentInAReference`   | Before 15 it reads `//` and `/*` in a reference as the start of a comment. A comment of Java is not found inside another                                                                                                                 |
+
+The rest are places. The JDK gives a place that is not where the node is written, or leaves bytes
+out of every node, and Ferrocup's tree has each byte where it is: `QuotedAttributeEnd`,
+`DoctypeStart`, `EmptySpace`, `SpaceAfterTheFirstSentence`, `TextAfterAnEscapedTag`,
+`SpaceInALabel`, `AsteriskAtTheStart`, `AsteriskAfterANode`, `BraceAtTheStart`, `BraceAtTheEnd`,
+`SpaceBeforeTheEnd`, `InsideAUnicodeEscape` and `CarriageReturn`. The list in the tests says what
+each is.
+
+**Some readings of the JDK are not followed and not listed.** Each is proposed; not yet approved by
+the maintainer. They were seen when Ferrocup was compared with the JDK on comments made at random
+from the parts of tags. In one run of 15,000 comments, each at six of 16 versions, 22 of the 89,686
+comparisons parted, each time in one of these. The last two were found in other comments. The list
+may not be complete. No hand-written comment has one, and one in the corpus would be found:
+
+- Before 21, when a `<!--`, a `<!doctype` or the quote of an attribute is not closed in the label of
+  a tag, and the search for its end passes the end of a line, the next `@` of the label ends the
+  tag.
+- At 21 and 22, a `@/` in a label is text after an `@` that starts a line of the label.
+- White space and asterisks at the end of a tag that is not closed are sometimes in its last node
+  and sometimes not.
+- After an erroneous tag that ends with an asterisk, a `/` that follows an `@` starts a node of its
+  own.
+- Before 16, an asterisk that starts the text after the first sentence is in no node, and neither is
+  one that starts a line of a `<!doctype`.
+- Before 21, an `{@` in the term of an `{@index}` changes which `}` ends the tag.
+- At 25 and 27, a `<pre>` that is not closed in the label of a tag is left out, and in some cases so
+  is all that the label has, as in `{@return a <pre>}` with text after it.
+- White space of Unicode, such as an em space, is text to Ferrocup, except in the indentation
+  from 25. The JDK leaves it out of the text that starts with it in some tags, and takes it as the
+  end of a name in some.
 
 **Known differences** are listed as they are for javac, and a change to the comparing code, to its
 program or to this list is a high-risk change in the same way, as the maintainer decided: each with
@@ -555,8 +632,11 @@ comparison with javac, which owns the corpus.
 Three texts were not read in full for this document: the JDK's Documentation Comment Specification,
 JEP 467 and the CommonMark specification. The JDK 25 pages of the first, and of the guide to
 Markdown documentation comments, both link to version 0.31.2 of the CommonMark specification, and
-neither names a version in its own words. The parsers are written from those three texts, and each
-rule cites its section.
+neither names a version in its own words. The parser of traditional comments is written from what
+the JDKs were seen to give, and not from the first text: a hand-written comment holds each of its
+rules in place of a citation. That departs from what this document said first, and is proposed; not
+yet approved by the maintainer. The parser of Markdown comments is written from the other two, and
+each rule cites its section.
 
 ## Open questions
 

@@ -1,0 +1,48 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok serial-field-with-a-brace.java
+D
+N 0 22 38 DOC_COMMENT
+N 1 22 38 SERIAL_FIELD
+N 2 35 36 IDENTIFIER
+N 2 37 38 REFERENCE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok serial-field-with-a-brace.java
+D
+N 0 22 38 DOC_COMMENT
+N 1 22 38 SERIAL_FIELD
+N 2 35 36 IDENTIFIER
+N 2 37 38 REFERENCE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok serial-field-with-a-brace.java
+D
+N 0 22 38 DOC_COMMENT
+N 1 22 38 SERIAL_FIELD
+N 2 35 36 IDENTIFIER
+N 2 37 38 REFERENCE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok serial-field-with-a-brace.java
+D
+N 0 22 38 DOC_COMMENT
+N 1 22 38 SERIAL_FIELD
+N 2 35 36 IDENTIFIER
+N 2 37 38 REFERENCE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok serial-field-with-a-brace.java
+D
+N 0 22 38 DOC_COMMENT
+N 1 22 38 SERIAL_FIELD
+N 2 35 36 IDENTIFIER
+N 2 37 38 REFERENCE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok serial-field-with-a-brace.java
+D
+N 0 22 38 DOC_COMMENT
+N 1 22 38 SERIAL_FIELD
+N 2 35 36 IDENTIFIER
+N 2 37 38 REFERENCE

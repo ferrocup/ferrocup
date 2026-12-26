@@ -1,0 +1,84 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok brace-before-a-line-of-asterisks.java
+D
+N 0 22 28 DOC_COMMENT
+N 1 22 28 TEXT
+D
+N 0 57 66 DOC_COMMENT
+N 1 57 66 TEXT
+D
+N 0 95 108 DOC_COMMENT
+N 1 95 108 ERRONEOUS
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok brace-before-a-line-of-asterisks.java
+D
+N 0 22 28 DOC_COMMENT
+N 1 22 28 TEXT
+D
+N 0 57 66 DOC_COMMENT
+N 1 57 66 TEXT
+D
+N 0 95 108 DOC_COMMENT
+N 1 95 108 ERRONEOUS
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok brace-before-a-line-of-asterisks.java
+D
+N 0 22 28 DOC_COMMENT
+N 1 22 28 TEXT
+D
+N 0 57 66 DOC_COMMENT
+N 1 57 66 TEXT
+D
+N 0 95 108 DOC_COMMENT
+N 1 95 108 ERRONEOUS
+J 20.0.2+9 Eclipse Adoptium
+V 20
+F ok brace-before-a-line-of-asterisks.java
+D
+N 0 22 28 DOC_COMMENT
+N 1 22 28 TEXT
+D
+N 0 57 66 DOC_COMMENT
+N 1 57 66 TEXT
+D
+N 0 95 108 DOC_COMMENT
+N 1 95 108 ERRONEOUS
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok brace-before-a-line-of-asterisks.java
+D
+N 0 22 29 DOC_COMMENT
+N 1 22 29 TEXT
+D
+N 0 57 67 DOC_COMMENT
+N 1 57 67 TEXT
+D
+N 0 95 103 DOC_COMMENT
+N 1 95 103 ERRONEOUS
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok brace-before-a-line-of-asterisks.java
+D
+N 0 22 29 DOC_COMMENT
+N 1 22 29 TEXT
+D
+N 0 57 67 DOC_COMMENT
+N 1 57 67 TEXT
+D
+N 0 95 103 DOC_COMMENT
+N 1 95 103 ERRONEOUS
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok brace-before-a-line-of-asterisks.java
+D
+N 0 22 29 DOC_COMMENT
+N 1 22 29 TEXT
+D
+N 0 57 67 DOC_COMMENT
+N 1 57 67 TEXT
+D
+N 0 95 103 DOC_COMMENT
+N 1 95 103 ERRONEOUS

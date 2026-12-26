@@ -1,5 +1,5 @@
-//! The check of a whole tree, for tests. It reads a finished tree from the outside, and shares nothing
-//! with the builder.
+//! The check of a whole tree, for tests and fuzz targets. It reads a finished tree from the outside,
+//! and shares nothing with the builder.
 
 use std::fmt;
 

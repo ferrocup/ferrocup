@@ -1,0 +1,217 @@
+//! Compares Ferrocup's trees of documentation comments with the JDK's, on the hand-written comments in
+//! `tools/doc-comments/comments`.
+//!
+//! Beside each file is what the JDK of each version gave for it, which `just record-doc-comments`
+//! writes. `just doc-comments` checks that it still does. The design document is
+//! `docs/design/doc-comments.md`.
+#![expect(
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::string_slice,
+    reason = "a test stops at an answer that it cannot read"
+)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::print_stdout,
+    reason = "a test reads its inputs, and says how many it compared"
+)]
+
+mod answers;
+mod differences;
+mod records;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use expect_test::expect_file;
+use ferrocup_java_doc::{DocError, check, parse_traditional};
+use ferrocup_java_lexer::lex;
+use ferrocup_text::SourceText;
+
+use answers::Answer;
+use differences::Difference;
+
+/// The versions at which every input is compared.
+const COMPARED_VERSIONS: [u8; 6] = [8, 11, 17, 21, 25, 27];
+
+fn folder() -> PathBuf {
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/doc-comments/comments"
+    ))
+}
+
+/// Every input: its name, its text and its recorded answers.
+fn inputs() -> Vec<(String, Arc<SourceText>, String)> {
+    let mut inputs = Vec::new();
+    for entry in fs::read_dir(folder()).expect("the inputs are there") {
+        let path = entry.expect("an input can be read").path();
+        if path.extension().is_none_or(|extension| extension != "java") {
+            continue;
+        }
+        let name = path.file_stem().and_then(|name| name.to_str());
+        let name = name.expect("an input has a name").to_owned();
+        let text = SourceText::from_bytes(fs::read(&path).expect(&name)).expect(&name);
+        let recorded = fs::read_to_string(path.with_extension("txt")).expect(&name);
+        inputs.push((name, Arc::new(text), recorded));
+    }
+    inputs.sort_by(|a, b| a.0.cmp(&b.0));
+    inputs
+}
+
+/// Compares the comments of one file at one version. Gives how many were compared and the differences
+/// that applied, or says where the two part.
+fn compare(
+    text: &Arc<SourceText>,
+    answer: &Answer<'_>,
+) -> Result<(usize, Vec<Difference>), String> {
+    let mut applied = Vec::new();
+    let mut compared = 0;
+    let mut theirs = answer.comments.iter().peekable();
+    for token in lex(text, answer.version).tokens {
+        let comment = match parse_traditional(text, token.range, answer.version) {
+            Ok(comment) => comment,
+            Err(DocError::NotAComment(_)) => continue,
+            Err(error) => return Err(error.to_string()),
+        };
+        check(&comment).map_err(|error| error.to_string())?;
+        let ours = records::records(&comment, answer.version);
+        // The JDK's tree has the comment that it starts in. One with nothing in it starts nowhere.
+        let (start, end) = records::offsets(token.range);
+        let their = theirs.next_if(
+            |records| match records.first().and_then(|first| first.start) {
+                Some(place) => (start..end).contains(&place),
+                None => ours.is_empty(),
+            },
+        );
+        let Some(their) = their else {
+            return Err(format!(
+                "the JDK has no tree for {:?}",
+                &text.as_str()[start..end]
+            ));
+        };
+        if ours.is_empty() && their.len() == 1 && their[0].kind == "DOC_COMMENT" {
+            continue;
+        }
+        let version = answer.version.number();
+        applied.extend(differences::compare(
+            ours,
+            their.clone(),
+            version,
+            text.as_str(),
+        )?);
+        compared += 1;
+    }
+    if theirs.next().is_some() {
+        return Err("the JDK has a tree for a comment that Ferrocup has not".to_owned());
+    }
+    Ok((compared, applied))
+}
+
+#[test]
+fn every_comment_is_read_as_the_jdk_of_each_version_reads_it() {
+    let mut failures = Vec::new();
+    let mut compared = BTreeMap::new();
+    let mut shown: BTreeMap<_, BTreeMap<String, BTreeMap<u8, usize>>> = BTreeMap::new();
+    for (name, text, recorded) in inputs() {
+        let answers = answers::read(&recorded);
+        let versions: BTreeSet<u8> = answers.iter().map(|it| it.version.number()).collect();
+        assert!(
+            COMPARED_VERSIONS.iter().all(|it| versions.contains(it)),
+            "{name}"
+        );
+        for answer in answers {
+            let version = answer.version.number();
+            match compare(&text, &answer) {
+                Ok((count, applied)) => {
+                    *compared.entry(version).or_insert(0) += count;
+                    for difference in applied {
+                        let shown = shown.entry(difference).or_default();
+                        let versions = shown.entry(name.clone()).or_default();
+                        *versions.entry(version).or_insert(0) += 1;
+                    }
+                }
+                Err(difference) => failures.push(format!("{name}, Java {version}: {difference}")),
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    for (version, count) in &compared {
+        println!("Java {version}: {count} comments agree");
+    }
+
+    // An entry of the list that no comment shows would hide a difference that nobody has seen.
+    assert!(
+        Difference::ALL.iter().eq(shown.keys()),
+        "{:?}",
+        shown.keys()
+    );
+    let mut table = String::new();
+    for (difference, inputs) in &shown {
+        writeln!(table, "{difference:?}").expect("a string can be written to");
+        for (name, versions) in inputs {
+            let versions: Vec<String> = versions
+                .iter()
+                .map(|(v, count)| format!("{v}x{count}"))
+                .collect();
+            writeln!(table, "  {name}: {}", versions.join(" "))
+                .expect("a string can be written to");
+        }
+    }
+    expect_file![concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/snapshots/differences.txt"
+    )]
+    .assert_eq(&table);
+}
+
+/// Without this, a comparison that sees nothing would pass the test above.
+#[test]
+fn an_answer_that_is_changed_is_a_difference() {
+    for (name, text, recorded) in inputs() {
+        let differs = |recorded: &str| {
+            let answers = answers::read(recorded);
+            answers.iter().any(|answer| compare(&text, answer).is_err())
+        };
+        // The newest version alone, as each version is compared by itself.
+        let last = recorded.rfind("J ").expect("an answer has a JDK");
+        let lines: Vec<&str> = recorded[last..].lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            let with = |changed: &[&str]| {
+                [&lines[..index], changed, &lines[index + 1..]]
+                    .concat()
+                    .join("\n")
+            };
+            // That of a comment with nothing in it says nothing.
+            let has_nodes = lines
+                .get(index + 1)
+                .is_some_and(|next| next.starts_with("N 1 "));
+            if !line.starts_with("N ") || (line.starts_with("N 0 ") && !has_nodes) {
+                continue;
+            }
+            let (record, kind) = line.rsplit_once(' ').expect(line);
+            let other = format!("{record} OTHER");
+            assert!(differs(&with(&[&other])), "{name}: {other}");
+            // Text that is missing or given twice may be joined with what is beside it.
+            if kind != "TEXT" {
+                assert!(differs(&with(&[])), "{name}: without {line}");
+                assert!(differs(&with(&[line, line])), "{name}: {line} twice");
+            }
+            let fields: Vec<&str> = line.split(' ').collect();
+            for field in [2, 3] {
+                let Ok(place) = fields[field].parse::<usize>() else {
+                    continue;
+                };
+                let mut fields = fields.clone();
+                let moved = (place + 10_000).to_string();
+                fields[field] = &moved;
+                let moved = fields.join(" ");
+                assert!(differs(&with(&[&moved])), "{name}: {moved}");
+            }
+        }
+    }
+}

@@ -1,0 +1,56 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok carriage-return-after-an-inline-tag-as-a-block-tag.java
+D
+N 0 30 52 DOC_COMMENT
+N 1 30 32 TEXT
+N 1 40 52 ERRONEOUS
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok carriage-return-after-an-inline-tag-as-a-block-tag.java
+D
+N 0 30 52 DOC_COMMENT
+N 1 30 32 TEXT
+N 1 40 52 ERRONEOUS
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F ok carriage-return-after-an-inline-tag-as-a-block-tag.java
+D
+N 0 30 52 DOC_COMMENT
+N 1 30 32 TEXT
+N 1 40 52 ERRONEOUS
+J 16.0.2+7 Eclipse Foundation
+V 16
+F ok carriage-return-after-an-inline-tag-as-a-block-tag.java
+D
+N 0 30 51 DOC_COMMENT
+N 1 30 31 TEXT
+N 1 40 51 ERRONEOUS
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok carriage-return-after-an-inline-tag-as-a-block-tag.java
+D
+N 0 30 51 DOC_COMMENT
+N 1 30 31 TEXT
+N 1 40 51 ERRONEOUS
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok carriage-return-after-an-inline-tag-as-a-block-tag.java
+D
+N 0 30 51 DOC_COMMENT
+N 1 30 31 TEXT
+N 1 40 51 ERRONEOUS
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok carriage-return-after-an-inline-tag-as-a-block-tag.java
+D
+N 0 30 51 DOC_COMMENT
+N 1 30 31 TEXT
+N 1 40 51 ERRONEOUS
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok carriage-return-after-an-inline-tag-as-a-block-tag.java
+D
+N 0 30 51 DOC_COMMENT
+N 1 30 31 TEXT
+N 1 40 51 ERRONEOUS

@@ -1,6 +1,6 @@
 [package]
 name = "ferrocup_java_doc"
-description = "The tree of a documentation comment"
+description = "The parser of documentation comments, and the tree that it gives"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,10 +10,12 @@ publish.workspace = true
 
 [dependencies]
 ferrocup_java_lexer.workspace = true
+ferrocup_java_version.workspace = true
 ferrocup_text.workspace = true
 
 [dev-dependencies]
 expect-test.workspace = true
+proptest.workspace = true
 
 [lints]
 workspace = true

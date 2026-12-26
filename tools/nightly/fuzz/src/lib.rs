@@ -296,9 +296,156 @@ pub fn java_words(bytes: &[u8]) -> String {
     text
 }
 
+/// What a documentation comment is made of, one for each value of the lowest seven bits of a byte. A
+/// `%` is the backslash of a Unicode escape.
+const DOC_PARTS: [&str; 128] = [
+    "{@code ",
+    "{@literal ",
+    "{@link ",
+    "{@link A",
+    "{@linkplain A#b ",
+    "{@value ",
+    "{@value #a",
+    "{@index ",
+    "{@index \"a b\" ",
+    "{@summary ",
+    "{@return ",
+    "{@snippet ",
+    "{@snippet a=b :\n",
+    "{@systemProperty ",
+    "{@inheritDoc ",
+    "{@inheritDoc",
+    "{@docRoot",
+    "{@foo ",
+    "{@",
+    "{@@",
+    "{",
+    "}",
+    "} ",
+    "@",
+    "@@",
+    "@*",
+    "@/",
+    "@param ",
+    "@param <T>",
+    "@see ",
+    "@see A",
+    "@see \"a",
+    "@see <",
+    "@throws ",
+    "@exception A",
+    "@since",
+    "@return",
+    "@serialField ",
+    "@spec ",
+    "@provides ",
+    "@uses ",
+    "@hidden",
+    "@code",
+    "@foo ",
+    "@deprecated",
+    "\n@",
+    "\n * @",
+    "\n",
+    "\r",
+    "\r\n",
+    "\n * ",
+    "\n *",
+    "\n ",
+    " ",
+    "  ",
+    "\t",
+    "\u{C}",
+    "*",
+    "**",
+    "/",
+    "a",
+    "b.",
+    "é",
+    "𝒳",
+    "\0",
+    "0",
+    "_",
+    "-",
+    "$",
+    "int",
+    "class",
+    "record",
+    "var",
+    "A",
+    "A#b(int, C d)",
+    "A<",
+    "<?",
+    "(",
+    ")",
+    "[]",
+    "...",
+    "a/",
+    "##",
+    "\"",
+    "'",
+    "`",
+    "=",
+    ":",
+    ";",
+    ",",
+    ".",
+    "#",
+    "&",
+    "&amp;",
+    "&#1",
+    "&#x1",
+    ";&",
+    "<",
+    ">",
+    "/>",
+    "</",
+    "<b>",
+    "</b>",
+    "<p",
+    "<a b=\"",
+    "<a b='",
+    "<a b=",
+    "<a b=\"{@return ",
+    "<!--",
+    "--",
+    "-->",
+    "<!",
+    "<![CDATA[",
+    "]]>",
+    "<!doctype ",
+    "<!DOCTYPE",
+    "%u007b",
+    "%u007d",
+    "%uu0040",
+    "%u000a",
+    "%u002a",
+    "%u003c",
+    "%ud835%udcb3",
+    "%ud835",
+    "%u00",
+    "%%",
+    "%",
+    "extends ",
+];
+
+/// The inside of a documentation comment that a fuzz target's input makes when each byte of it picks a
+/// part. A byte with its highest bit set picks the part and a line terminator.
+pub fn doc_text(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    for &byte in bytes {
+        let part = DOC_PARTS.get(usize::from(byte & 0x7F)).unwrap_or(&"");
+        text.push_str(&part.replace('%', "\\"));
+        if byte >= 0x80 {
+            text.push_str("\n * ");
+        }
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{DEEP, java_text, java_version, java_words};
+    use super::{DEEP, doc_text, java_text, java_version, java_words};
     use ferrocup_java_version::JavaVersion;
 
     #[test]
@@ -334,5 +481,12 @@ mod tests {
         let [square_end, round_end] = ["]", ")"].map(|bracket| bracket.repeat(DEEP));
         assert_eq!(deep, format!("{round}{square}a{square_end}{round_end} "));
         assert_eq!(java_words(&[0x4C; 8]).matches('(').count(), 4 * DEEP + 4);
+    }
+
+    #[test]
+    fn a_byte_is_a_part_of_a_documentation_comment_and_may_end_its_line() {
+        assert_eq!(doc_text(&[]), "");
+        assert_eq!(doc_text(&[0, 60, 0x95]), "{@code a}\n * ");
+        assert_eq!(doc_text(&[126]), "\\");
     }
 }
