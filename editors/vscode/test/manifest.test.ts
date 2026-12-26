@@ -49,10 +49,21 @@ test("the types are those of the oldest VS Code that is supported", () => {
 
 test("the settings are these, and no workspace can set one", () => {
   const { properties } = manifest.contributes.configuration;
-  assert.deepEqual(Object.keys(properties), ["ferrocup.path", "ferrocup.workers"]);
+  assert.deepEqual(Object.keys(properties), [
+    "ferrocup.path",
+    "ferrocup.download",
+    "ferrocup.workers",
+  ]);
   for (const [name, setting] of Object.entries(properties)) {
     assert.equal(setting.scope, "machine", name);
   }
+});
+
+test("the extension asks before a download, unless a person chose otherwise", () => {
+  const setting = manifest.contributes.configuration.properties["ferrocup.download"];
+  assert.deepEqual(setting.enum, ["ask", "always", "never"]);
+  assert.equal(setting.enumDescriptions.length, setting.enum.length);
+  assert.equal(setting.default, "ask");
 });
 
 test("the commands are these, each under the name of the extension", () => {

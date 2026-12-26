@@ -740,8 +740,10 @@ async function versions(): Promise<number> {
     appendFileSync(path.join(copy, "ferr"), "\n// changed\n");
     const before = started().length;
     process.kill(fake, "SIGKILL");
-    await until("the message", async () => (await shown()).length > 0);
-    assert.match((await shown()).join("\n"), /^The installed copy of .* is not the one that was/);
+    await until("the messages", async () => (await shown()).length === 2);
+    const texts = (await shown()).join("\n");
+    assert.match(texts, /^The installed copy of .* is not the one that was/m);
+    assert.match(texts, /is not installed, and ferrocup\.download says never to download it/);
     assert.ok(!existsSync(copy));
     assert.equal(started().length, before);
     // The other version goes on.

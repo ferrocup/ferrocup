@@ -43,6 +43,13 @@ export class Service<S extends Running, P> {
     this.#options = options;
   }
 
+  /** Whether a file is open that it is for, and no server opens a session or is used. */
+  get isMissing(): boolean {
+    return (
+      this.#program !== undefined && this.#options.isNeeded() && this.#server?.isAlive !== true
+    );
+  }
+
   /** Starts nothing until `use` is called. Called when the settings may have changed. */
   wait(): void {
     this.#program = undefined;

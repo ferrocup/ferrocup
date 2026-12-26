@@ -69,8 +69,9 @@ project runs is the project's choice.
 ### It asks before the first download
 
 A download starts only when the extension needs `ferr`, the setting for the path is not set, and no
-installed copy of the version the project names checks. What happens then follows one setting with
-three values:
+installed copy of the version the project names checks. What happens then follows one setting,
+`ferrocup.download`, with three values. The maintainer approved the names as placeholders, as those
+of the extension's other settings:
 
 | Value    | What the extension does                                                              |
 | -------- | ------------------------------------------------------------------------------------ |
@@ -80,7 +81,26 @@ three values:
 
 The offer has three answers: download, always download, and not now. "Always download" sets the
 setting to `always`. "Not now" holds for the session. A download that fails is not tried again by
-itself: the next need offers it again, whatever the setting.
+itself: the next need offers it again, whatever the setting. A person makes the next need with
+Restart Server, which the message of the failure has as a button.
+
+What follows fills in what the maintainer has not decided. (Proposed; not yet approved by the
+maintainer.)
+
+- **An offer that is closed is one answered with "Not now".** No answer is no permission.
+- **An answer is for one version.** The offer for another version is still made.
+- **A build that was downloaded before in the session is offered, also with `always`.** So a copy
+  that fails its check right after it was installed is not downloaded over and over.
+- **A value that is none of the three counts as `ask`.**
+- **A change of the setting counts at once.** An offer that waits is then answered by it, and each
+  version that failed is tried again. A change to `always` also takes back an earlier "Not now". A
+  download that runs already goes on.
+- **After an answer everything is asked again:** the settings, and whether open files still wait for
+  that build. So nothing is downloaded that the settings forbid by then, or that no file needs.
+- **An offer that waits is shown again when its version is needed again,** such as by Restart
+  Server, because VS Code hides a notification after a while.
+- **When a version is needed again whose offer was turned down,** a message says that it is not
+  installed, and that the offer comes again once the window is reloaded.
 
 Only a person's own value of this setting, and of the setting for the path, is read. A value that a
 workspace's files give is ignored. This document needs that from the design document for the VS Code
@@ -411,7 +431,6 @@ file that the extension writes, which the design document for a release also ask
 
 | Question                                                                                                                                                                                         | Decided in                                                                                                                  | Recommendation                                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What is the setting for downloads called?                                                                                                                                                        | Milestone 6: First release                                                                                                  | `download`, under the prefix the extension's other settings have, with the values `ask`, `always` and `never`. It is a public name, so it needs the maintainer's yes                                                             |
 | Does an updated extension go on running the older `ferr` versions after a key change? As this document stands it refuses them, because it carries only the key in use and the next one           | Not decided: the maintainer has put it off. It is answered before a key is first changed                                    | Yes, when the old key was never exposed: keep it, for the versions it signed. When it was exposed, refuse them, with a message that says why                                                                                     |
 | What happens to a cached copy whose signature no key that the tool carries made? As this document stands it is moved aside, so two tools with different keys can each move the other's good copy | Not decided: the maintainer has put it off. It is answered before a key is first changed, or a second tool shares the cache | Leave it in place, do not run it, and tell the person                                                                                                                                                                            |
 | Is a file that the extension writes marked by Windows as downloaded?                                                                                                                             | Milestone 6: First release                                                                                                  | Find out in a real editor on Windows. If it is, the extension says what to do and the user guide repeats it. On macOS it is not: a file written from an extension in VS Code Insiders 1.152.0 had no mark of a download, and ran |

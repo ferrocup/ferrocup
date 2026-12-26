@@ -147,7 +147,8 @@ build, and the test in a real VS Code. It is `ferrocup.path`.
   drive with no separator after it, and two separators with a host and no share, which Node reads as
   a folder of the current drive.
 - **The path is used as it is.** No link is resolved, and nothing is copied.
-- **When the setting changes,** the server is stopped and started with the new value.
+- **When the setting changes,** the server is stopped and started with the new value. A change of
+  `ferrocup.download` stops no server.
 
 What the extension says when it cannot start the server at that path:
 
@@ -275,14 +276,14 @@ version that is missing, badly written or not its own.
 **What a person is told of a version.** Each is shown once for its version, in words that name it,
 and each that no download would change names the setting for the path as the other way:
 
-| What stops the version                                                  | What the person sees besides                                                        |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| No copy of it is installed                                              | That it is the version the project names                                            |
-| The installed copy fails its check                                      | Where the copy was moved, or why it could not be and what to close                  |
-| The installed copy cannot be read, or cannot be run                     | The system's reason                                                                 |
-| The program does not answer as `ferr lsp` does                          | Its path                                                                            |
-| The extension carries no key, or a release has no build for the machine | Nothing. It is the same for every version, so it is shown once and not for each one |
-| The system names no folder for caches                                   | The same                                                                            |
+| What stops the version                                                  | What the person sees besides                                                                    |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| No copy of it is installed, and none is downloaded                      | Why: the setting for downloads, an offer that was turned down, or what the download failed with |
+| The installed copy fails its check                                      | Where the copy was moved, or why it could not be and what to close                              |
+| The installed copy cannot be read, or cannot be run                     | The system's reason                                                                             |
+| The program does not answer as `ferr lsp` does                          | Its path                                                                                        |
+| The extension carries no key, or a release has no build for the machine | Nothing. It is the same for every version, so it is shown once and not for each one             |
+| The system names no folder for caches                                   | The same                                                                                        |
 
 **The folder in the message** for a file to which no `ferrocup.toml` applies is the open folder that
 the file is in, and the file's own folder when no open one holds it. A project of Java has a folder
@@ -445,9 +446,10 @@ maintainer chose all three.
 - **It is the same in the VS Code Marketplace and in the Open VSX Registry,** where milestone 6
   publishes, so one identifier works in VS Code and in the editors built from its source.
 - **The names of the settings and the commands follow the name.** The settings are `ferrocup.path`,
-  for the path of `ferr`, and `ferrocup.workers`, for the number of workers. The commands are
-  `ferrocup.restartServer` and `ferrocup.showLog`. The maintainer approved these four as
-  placeholders: they can still change until the first release.
+  for the path of `ferr`, `ferrocup.download`, for whether a download is asked for, and
+  `ferrocup.workers`, for the number of workers. The commands are `ferrocup.restartServer` and
+  `ferrocup.showLog`. The maintainer approved these five as placeholders: they can still change
+  until the first release.
 
 **Why the name `ferrocup`:** it is the project's name, and the setting and the commands already read
 as its. `ferr`, the binary's name, is shorter, but it is not what a person searches for. A name that

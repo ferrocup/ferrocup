@@ -1,15 +1,20 @@
 // What VS Code loads. Keep it thin: put a rule that needs no editor in a module that does not import
 // `vscode`, with tests.
 
-import { homedir } from "node:os";
+import assert from "node:assert/strict";
+import { homedir, tmpdir } from "node:os";
 import * as path from "node:path";
 
 import * as vscode from "vscode";
 
+import { RELEASES, isAllowed } from "./address.ts";
+import { ownPath } from "./binary.ts";
 import { cacheDirectory } from "./cache.ts";
 import { type Connection, connect } from "./client.ts";
+import { ANSWERS, Downloads, ownAsking } from "./downloads.ts";
 import { type Failure, pathFailure, versionCause, versionFailure } from "./failures.ts";
 import { Finder, type Program } from "./finder.ts";
+import { Installer } from "./install.ts";
 import { RELEASE_KEYS } from "./keys.ts";
 import { launch } from "./launch.ts";
 import { isHandled, noVersionMessage, stoppedMessage } from "./messages.ts";
@@ -34,7 +39,10 @@ export function activate(context: vscode.ExtensionContext): void {
     work.catch((failure: unknown) => console.error("Ferrocup:", failure));
   };
   const handled = (): vscode.TextDocument[] => vscode.workspace.textDocuments.filter(isHandled);
+  const documentFolders = (): string[] => handled().map(({ uri }) => path.dirname(uri.fsPath));
   const { platform } = process;
+  const settings = (): vscode.WorkspaceConfiguration =>
+    vscode.workspace.getConfiguration("ferrocup");
   const notices = new Notices({
     show: ({ text, buttons, isWarning }) =>
       isWarning
@@ -100,6 +108,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // The versions that the projects name, each of which serves the documents of its projects.
   const { env } = process;
+  const cache = cacheDirectory({ platform, env, home: homedir() });
   const copies: Copies = {
     target: new SessionTarget({
       platform,
@@ -107,9 +116,42 @@ export function activate(context: vscode.ExtensionContext): void {
       report: () => readReport(process.report),
     }),
     keys: RELEASE_KEYS,
-    cache: cacheDirectory({ platform, env, home: homedir() }),
+    cache,
     platform,
   };
+  // Without a cache directory no copy is looked for, so none is needed.
+  const installer =
+    cache === undefined
+      ? undefined
+      : new Installer(
+          { cache, temporary: tmpdir(), platform },
+          { keys: RELEASE_KEYS, source: { releases: RELEASES, isAllowed } },
+        );
+  /** Whether open files wait for a server of a version, by the version. */
+  const waiting = new Map<string, () => boolean>();
+  const downloads = new Downloads({
+    asking: () =>
+      installer === undefined || ownPath(settings().inspect("path")) !== undefined
+        ? undefined
+        : ownAsking(settings().inspect("download")),
+    isNeeded: (version, target) =>
+      waiting.get(version)?.() === true && copies.target.current === target,
+    offer: (text) => vscode.window.showInformationMessage(text, ...ANSWERS),
+    setAlways: () => settings().update("download", "always", vscode.ConfigurationTarget.Global),
+    obtain: async (version, target) => {
+      assert.ok(installer);
+      return vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: `Downloading Ferrocup ${version}`,
+        },
+        () => installer.obtain(version, target),
+      );
+    },
+    tell,
+    info,
+    error,
+  });
   const runVersion = (
     version: string,
     workers: number | undefined,
@@ -117,12 +159,21 @@ export function activate(context: vscode.ExtensionContext): void {
   ): Runner => {
     const starter = new Starter(version, copies);
     const failed = async (problem: Problem): Promise<void> => {
-      const failure = await versionFailure(version, problem, starter);
-      if (failure === "tryOther") {
+      const { failure, next } = await versionFailure(version, problem, starter);
+      if (failure !== undefined) {
+        tell(failure);
+      }
+      const { target } = starter;
+      if (next === "tryOther") {
         info(`The system did not run "${starter.binary}", so another build is used from now on`);
         await service.retry();
-      } else {
-        tell(failure);
+      } else if (next === "get" && target !== undefined) {
+        const isInstalled = await downloads.need(version, target);
+        // While the offer waited, another version may have shown that the system needs the other build.
+        if (isInstalled || copies.target.current !== target) {
+          // Another need may have started it by now, and that server stays.
+          await service.update(true);
+        }
       }
     };
     const service = new Service<Server, string>({
@@ -140,6 +191,11 @@ export function activate(context: vscode.ExtensionContext): void {
           },
         ),
     });
+    // A file that was closed is one of the folders' until the versions are next looked for.
+    waiting.set(
+      version,
+      () => service.isMissing && documentFolders().some((it) => folders().has(it)),
+    );
     run(service.use(version));
     return {
       letGo: () => service.letGo(),
@@ -158,7 +214,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.getWorkspaceFolder(vscode.Uri.file(folder))?.uri.fsPath ?? folder;
   const example = String(context.extension.packageJSON.version);
   const projects = new Projects({
-    folders: () => handled().map(({ uri }) => path.dirname(uri.fsPath)),
+    folders: documentFolders,
     find: versionFor,
     run: runVersion,
     noVersion: (problem: NoVersion) => {
@@ -188,7 +244,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const finder = new Finder(
     {
       platform,
-      settings: () => vscode.workspace.getConfiguration("ferrocup"),
+      settings,
       wait: () => {
         atPath.wait();
         projects.wait();
@@ -241,8 +297,16 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.workspace.onDidChangeConfiguration((change) => {
-      if (change.affectsConfiguration("ferrocup")) {
+      // The setting for downloads concerns no server that runs.
+      if (
+        change.affectsConfiguration("ferrocup.path") ||
+        change.affectsConfiguration("ferrocup.workers")
+      ) {
+        downloads.changed();
         run(finder.look());
+      } else if (change.affectsConfiguration("ferrocup.download")) {
+        downloads.changed();
+        projects.tryAgain();
       }
     }),
   );

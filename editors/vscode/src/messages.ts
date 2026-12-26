@@ -1,6 +1,7 @@
 // The words of every notification, and the files that Ferrocup handles.
 
 import type { PathProblem } from "./binary.ts";
+import type { Obtained } from "./install.ts";
 import { PROTOCOL_VERSIONS, type Reported } from "./protocol.ts";
 import type { CopyProblem } from "./starter.ts";
 import type { NoVersion } from "./version.ts";
@@ -12,7 +13,7 @@ export interface Message {
   readonly text: string;
   readonly buttons: readonly Button[];
   /** The setting that "Open Setting" opens, when it is not the path. */
-  readonly setting?: "ferrocup.workers";
+  readonly setting?: "ferrocup.download" | "ferrocup.workers";
   /** Whether it is a warning. Any other message is an error. */
   readonly isWarning?: boolean;
 }
@@ -131,15 +132,67 @@ export function noVersionMessage(problem: NoVersion, example: string): Message {
   }
 }
 
-/** What a person is told when there is no copy of a version that may be started. */
-export function copyMessage(problem: CopyProblem, version: string): Message {
-  const buttons = ["Open Setting", "Show Log"] as const;
+/** The offer of a download. `isOther` says that another build of the version was downloaded before. */
+export function offerText(version: string, isOther: boolean): string {
+  const why = isOther
+    ? `The build of Ferrocup ${version} that was downloaded does not run on this system. Download the other one from GitHub?`
+    : `Ferrocup ${version}, which the project names, is not installed. Download it from GitHub?`;
+  return `${why} Or set ferrocup.path to use a ferr of your own instead.`;
+}
+
+/** What a person is told when a version is needed whose download was turned down. */
+export function declinedMessage(version: string, asking: "ask" | "always"): Message {
+  // One that failed before is offered with `always` too, so that is no way on then.
+  const way = asking === "ask" ? 'Set ferrocup.download to "always" to have it now. ' : "";
+  return {
+    text: `Ferrocup ${version}, which the project names, is not installed. Its download was turned down, and is offered again once the window is reloaded. ${way}${OWN_FERR}`,
+    buttons: ["Open Setting", "Show Log"],
+    setting: "ferrocup.download",
+  };
+}
+
+/** What a person is told when a version is needed that the settings forbid to download. */
+export function neverMessage(version: string): Message {
+  return {
+    text: `Ferrocup ${version}, which the project names, is not installed, and ferrocup.download says never to download it. ${OWN_FERR}`,
+    buttons: ["Open Setting", "Show Log"],
+    setting: "ferrocup.download",
+  };
+}
+
+/** What a person is told when a download gave no copy. */
+export function notDownloadedMessage(
+  problem: Exclude<Obtained, { readonly kind: "installed" | "noKeys" }>,
+  version: string,
+): Message {
+  // Restart Server needs the version again, so the download is offered again.
+  const buttons = ["Restart Server", "Open Setting", "Show Log"] as const;
   switch (problem.kind) {
-    case "notInstalled":
+    case "failed":
       return {
-        text: `Ferrocup ${version}, which the project names, is not installed. ${OWN_FERR}`,
+        text: `Ferrocup ${version} could not be downloaded: ${problem.reason}. Restart the server to try again. ${OWN_FERR}`,
         buttons,
       };
+    case "notARelease":
+      return {
+        text: `What was downloaded as Ferrocup ${version} is not a release of Ferrocup, so it was deleted and nothing was run. Restart the server to try again. ${OWN_FERR}`,
+        buttons,
+      };
+    case "notInstalled":
+      return {
+        text: `Ferrocup ${version} was downloaded, and could not be installed in "${problem.folder}": ${problem.reason}. Restart the server to try again. ${OWN_FERR}`,
+        buttons,
+      };
+  }
+}
+
+/** What a person is told when there is no copy of a version that may be started. */
+export function copyMessage(
+  problem: Exclude<CopyProblem, { readonly kind: "notInstalled" }>,
+  version: string,
+): Message {
+  const buttons = ["Open Setting", "Show Log"] as const;
+  switch (problem.kind) {
     case "noKeys":
       return {
         text: `This build of the Ferrocup extension carries no key to check a release of Ferrocup with, so it runs none. ${OWN_FERR}`,

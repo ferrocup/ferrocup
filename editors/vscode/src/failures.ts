@@ -43,30 +43,43 @@ export function versionCause(version: string): string {
   return `version ${version} `;
 }
 
-/** For the installed copy of a version. It is `"tryOther"` when another build is to be tried. */
+/** What follows when the installed copy of a version is not used. */
+export interface Outcome {
+  /** What a person is told, if anything. */
+  readonly failure?: Failure;
+  /** Whether another build is to be tried, or this one is to be got, as there is no copy now. */
+  readonly next?: "tryOther" | "get";
+}
+
+/** For the installed copy of a version. */
 export async function versionFailure(
   version: string,
   problem: Problem,
   starter: Starter,
-): Promise<Failure | "tryOther"> {
-  const failure = (kind: string, message: Message): Failure => ({
-    cause: `${versionCause(version)}${kind}`,
-    message,
+): Promise<Outcome> {
+  const failure = (kind: string, message: Message): Outcome => ({
+    failure: { cause: `${versionCause(version)}${kind}`, message },
   });
   if (problem.kind === "protocol") {
     return failure("protocol", copyProtocolMessage(version, problem.reported));
   }
   if (problem.kind === "notLaunched" && problem.error instanceof NoCopy) {
     const { problem: why } = problem.error;
+    if (why.kind === "notInstalled") {
+      return { next: "get" };
+    }
     const message = copyMessage(why, version);
+    if (why.kind === "movedAside") {
+      return { ...failure(why.kind, message), next: "get" };
+    }
     // Without a key, a build or a place it is the same for every version.
     const isForAll = why.kind === "noKeys" || why.kind === "noBuild" || why.kind === "noCache";
-    return isForAll ? { cause: why.kind, message } : failure(why.kind, message);
+    return isForAll ? { failure: { cause: why.kind, message } } : failure(why.kind, message);
   }
   const { binary = "" } = starter;
   // On Linux a build that the system can't load ends before it answers, or does not start at all.
   if ((problem.kind === "notLaunched" || (await problem.endedItself)) && starter.didNotStart()) {
-    return "tryOther";
+    return { next: "tryOther" };
   }
   return problem.kind === "notLaunched"
     ? failure("cannotRun", copyNotRunMessage(version, binary, reasonOf(problem.error)))

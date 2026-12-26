@@ -148,6 +148,20 @@ test("the result of an older look, and one that a stop overtook, is dropped", as
   assert.deepEqual(story, ["stop 2.0.0", "ended 2.0.0"]);
 });
 
+test("every version is tried again when a setting changed that it may rest on", async () => {
+  const { projects, state, story } = session();
+  state.open = ["/a", "/b"];
+  state.versions = { "/a": "1.0.0", "/b": "2.0.0" };
+  await projects.start(undefined);
+  story.length = 0;
+  projects.tryAgain();
+  assert.deepEqual(story, ["try 1.0.0: /a", "try 2.0.0: /b"]);
+  await projects.stop();
+  story.length = 0;
+  projects.tryAgain();
+  assert.deepEqual(story, []);
+});
+
 test("a second stop waits for the servers of the first", async () => {
   const { projects, state, story } = session();
   state.open = ["/a"];

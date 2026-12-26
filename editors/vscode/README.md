@@ -9,9 +9,10 @@ statements and declarations that the selection touches, and the file keeps its l
 problems of an open `ferrocup.toml` show as you type.
 
 Each project names the version of Ferrocup that it uses, in its `ferrocup.toml`. The extension runs
-the installed copy of that version, once it has checked that the copy is a release of Ferrocup. Two
-projects of different versions can be open in one window. The key for that check is not in the
-extension yet, so for now it needs a `ferr` of your own, which the first setting below names.
+the installed copy of that version, once it has checked that the copy is a release of Ferrocup. When
+there is none, it offers to download that version from GitHub, and downloads nothing before you say
+yes. Two projects of different versions can be open in one window. The key for that check is not in
+the extension yet, so for now it needs a `ferr` of your own, which the first setting below names.
 
 ## Settings
 
@@ -19,6 +20,9 @@ extension yet, so for now it needs a `ferr` of your own, which the first setting
   project, in the place of the version that each names. On Windows it includes `.exe`. Only your own
   settings can set it: a value in the settings of a workspace or a folder is ignored. `ferr` is
   never looked for anywhere else.
+- `ferrocup.download`: what to do when the version that a project names is not installed. `ask`, the
+  default, offers the download. `always` downloads without asking, and `never` downloads nothing. It
+  has no effect while `ferrocup.path` is set. Only your own settings can set it.
 - `ferrocup.workers`: the number of workers that `ferr` starts, a whole number. With `0`, or when it
   is not set, it is as many as the system can run at once. Only your own settings can set it.
 

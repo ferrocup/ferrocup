@@ -145,14 +145,37 @@ test("a build that the system can't load is not told of, and another one is trie
   await starter.launch(wanted);
   // It was ended because it took too long, so the system could load it.
   const late = await versionFailure("1.0.0", ended(false), starter);
-  assert.ok(late !== "tryOther" && late.cause === "version 1.0.0 noAnswer");
-  assert.equal(await versionFailure("1.0.0", ended(true), starter), "tryOther");
+  assert.equal(late.failure?.cause, "version 1.0.0 noAnswer");
+  assert.equal(late.next, undefined);
+  assert.deepEqual(await versionFailure("1.0.0", ended(true), starter), { next: "tryOther" });
   assert.equal(copies.target.current, MUSL);
 
-  // The other one is not installed, and that is what a person is told.
+  // The other one is not installed, so that one is to be got.
+  assert.equal(starter.target, MUSL);
   const error = await starter.launch(wanted).catch((reason: unknown) => reason);
-  const failure = await versionFailure("1.0.0", { kind: "notLaunched", error }, starter);
-  assert.ok(failure !== "tryOther" && failure.cause === "version 1.0.0 notInstalled");
+  const outcome = await versionFailure("1.0.0", { kind: "notLaunched", error }, starter);
+  assert.deepEqual(outcome, { next: "get" });
+});
+
+test("a person is told of a copy that was moved aside, and another is to be got", async () => {
+  const { copies, put } = session();
+  put("1.0.0", GLIBC, "another program");
+  const starter = new Starter("1.0.0", copies);
+  const error = await starter.launch(wanted).catch((reason: unknown) => reason);
+  const outcome = await versionFailure("1.0.0", { kind: "notLaunched", error }, starter);
+  assert.equal(outcome.failure?.cause, "version 1.0.0 movedAside");
+  assert.equal(outcome.next, "get");
+});
+
+test("no other copy is to be got in the place of one that can't be moved or read", async () => {
+  const starter = new Starter("1.0.0", session().copies);
+  const folder = "/cache/ferr/1.0.0";
+  for (const kind of ["stuck", "unreadable"] as const) {
+    const error = new NoCopy({ kind, folder, reason: "held" });
+    const outcome = await versionFailure("1.0.0", { kind: "notLaunched", error }, starter);
+    assert.equal(outcome.failure?.cause, `version 1.0.0 ${kind}`);
+    assert.equal(outcome.next, undefined);
+  }
 });
 
 test("what is the same for every version has one cause", async () => {
@@ -161,8 +184,9 @@ test("what is the same for every version has one cause", async () => {
   for (const version of ["1.0.0", "2.0.0"]) {
     const starter = new Starter(version, copies);
     const error = await starter.launch(wanted).catch((reason: unknown) => reason);
-    const failure = await versionFailure(version, { kind: "notLaunched", error }, starter);
-    causes.push(failure !== "tryOther" && failure.cause);
+    const outcome = await versionFailure(version, { kind: "notLaunched", error }, starter);
+    causes.push(outcome.failure?.cause);
+    assert.equal(outcome.next, undefined, "nothing is downloaded that could not be checked");
   }
   assert.deepEqual(causes, ["noKeys", "noKeys"]);
 });

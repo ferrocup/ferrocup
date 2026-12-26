@@ -5,10 +5,14 @@ import type { PathProblem } from "../src/binary.ts";
 import {
   copyMessage,
   copyProtocolMessage,
+  declinedMessage,
   endText,
   isHandled,
+  neverMessage,
   noAnswerMessage,
   noVersionMessage,
+  notDownloadedMessage,
+  offerText,
   pathMessage,
   protocolMessage,
   stoppedMessage,
@@ -98,11 +102,8 @@ test("a file with no version to read is told of with the form of the line", () =
 
 test("each reason for not starting a copy has its words", () => {
   const folder = "/c/ferr/1.2.3/t";
-  const said = (problem: CopyProblem): string => copyMessage(problem, "1.2.3").text;
-  assert.match(
-    said({ kind: "notInstalled" }),
-    /Ferrocup 1\.2\.3, .* is not installed\. Set ferrocup/,
-  );
+  const said = (problem: Exclude<CopyProblem, { kind: "notInstalled" }>): string =>
+    copyMessage(problem, "1.2.3").text;
   assert.match(said({ kind: "noKeys" }), /carries no key .* Set ferrocup\.path/);
   assert.match(said({ kind: "noBuild" }), /not released for this kind .* Set ferrocup\.path/);
   assert.match(said({ kind: "noCache" }), /names no folder .* Set ferrocup\.path/);
@@ -112,6 +113,33 @@ test("each reason for not starting a copy has its words", () => {
   );
   assert.match(said({ kind: "stuck", folder, reason: "EBUSY" }), /not started.*EBUSY.*"\/c\/ferr/);
   assert.match(said({ kind: "unreadable", folder, reason: "EACCES" }), /not started: EACCES$/);
+});
+
+test("the offer, and each reason for no download, names the version and the other way", () => {
+  const texts = [
+    offerText("1.2.3", false),
+    offerText("1.2.3", true),
+    declinedMessage("1.2.3", "ask").text,
+    neverMessage("1.2.3").text,
+    ...(
+      [
+        { kind: "failed", reason: "GitHub answered 404" },
+        { kind: "notARelease" },
+        { kind: "notInstalled", folder: "/c/ferr/1.2.3/t", reason: "ENOSPC" },
+      ] as const
+    ).map((problem) => notDownloadedMessage(problem, "1.2.3").text),
+  ];
+  for (const text of texts) {
+    assert.match(text, /Ferrocup 1\.2\.3\b.* set ferrocup\.path/i);
+  }
+  assert.match(texts[0] ?? "", /Download it from GitHub\?/);
+  assert.match(texts[1] ?? "", /does not run on this system\. Download the other one/);
+  assert.match(texts[2] ?? "", /Set ferrocup\.download to "always"/);
+  assert.doesNotMatch(declinedMessage("1.2.3", "always").text, /ferrocup\.download/);
+  assert.match(texts[3] ?? "", /ferrocup\.download says never/);
+  assert.match(texts[4] ?? "", /could not be downloaded: GitHub answered 404\. Restart/);
+  assert.match(texts[5] ?? "", /not a release of Ferrocup, so it was deleted/);
+  assert.match(texts[6] ?? "", /"\/c\/ferr\/1\.2\.3\/t": ENOSPC\./);
 });
 
 test("the end of a server is put in words", () => {

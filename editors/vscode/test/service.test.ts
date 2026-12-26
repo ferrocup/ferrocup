@@ -189,12 +189,14 @@ test("a server that failed is not started again when its documents come and go",
   state.isOpen = true;
   await service.update();
   assert.deepEqual(story.splice(0), ["start /a", "refresh /a", "refresh /a"]);
+  assert.ok(service.isMissing);
   // It is when a project names the version afresh.
   const change = service.update(true);
   ends[0]?.();
   await change;
   assert.deepEqual(story.splice(0), ["stop /a", "start /a"]);
   state.isAlive = true;
+  assert.ok(!service.isMissing);
   await service.update(true);
   assert.deepEqual(story, ["refresh /a"]);
 });

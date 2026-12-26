@@ -52,6 +52,22 @@
           "scope": "machine",
           "description": "The absolute path of a ferr program of your own, to use in the place of the version that each project names. Only your own settings can set it: a value in the settings of a workspace or a folder is ignored."
         },
+        "ferrocup.download": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "always",
+            "never"
+          ],
+          "enumDescriptions": [
+            "Offer the download, and wait for your answer.",
+            "Download without asking.",
+            "Download nothing. Set ferrocup.path to use a ferr program of your own instead."
+          ],
+          "default": "ask",
+          "scope": "machine",
+          "description": "What to do when the version of Ferrocup that a project names is not installed. It has no effect while ferrocup.path is set. Only your own settings can set it: a value in the settings of a workspace or a folder is ignored."
+        },
         "ferrocup.workers": {
           "type": [
             "integer",

@@ -351,7 +351,9 @@ try {
   await runSession(code, tests, { name: "main", extension, settings: {} });
   await runSession(code, tests, { name: "other", extension: other, settings: withPath });
   const installed = await installCopies();
-  await runSession(code, tests, { name: "versions", ...installed, settings: {} });
+  // Nothing here may use the network, also not when a copy is gone.
+  const never = { "ferrocup.download": "never" };
+  await runSession(code, tests, { name: "versions", ...installed, settings: never });
   await runSession(code, tests, { name: "killed", extension, settings: withPath });
 } finally {
   if (process.env["FERROCUP_EDITOR_KEEP"] === undefined) {

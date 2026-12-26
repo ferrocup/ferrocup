@@ -7,8 +7,8 @@ export interface Runner {
   /** Documents of the version are another's now. */
   letGo(): void;
   /**
-   * The documents of the version may have changed, and may be none now. `isNew` says that a project
-   * names the version that named another one, or none, so one that failed is tried again.
+   * The documents of the version may have changed, and may be none now. `isNew` says that one that
+   * failed is tried again, such as because a project names the version that named another before.
    */
   update(isNew: boolean): void;
   /** Starts nothing from now on. */
@@ -73,6 +73,13 @@ export class Projects {
     this.#workers = workers;
     this.#isActive = true;
     await this.look();
+  }
+
+  /** Tries again each version that failed. Called when a setting changed that it may rest on. */
+  tryAgain(): void {
+    for (const { runner } of this.#entries.values()) {
+      runner.update(true);
+    }
   }
 
   /** Stops every server. Done once each has ended. */

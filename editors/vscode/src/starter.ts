@@ -43,6 +43,11 @@ export class Starter {
   /** What was started last, or was about to be. */
   #last: { readonly target: Target; readonly binary: string } | undefined;
 
+  /** The build that the next start looks for. */
+  get target(): Target | undefined {
+    return this.#copies.target.current;
+  }
+
   constructor(version: string, copies: Copies) {
     this.#version = version;
     this.#copies = copies;
