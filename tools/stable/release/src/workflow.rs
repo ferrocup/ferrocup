@@ -1,0 +1,94 @@
+//! What the workflow that makes a release has to agree on with this tool.
+
+use crate::files::{self, TARGETS};
+
+const WORKFLOW: &str = include_str!("../../../../.github/workflows/release.yml");
+
+/// The lines of one job. A long value is on lines of its own.
+fn job(name: &str) -> Vec<&'static str> {
+    let (_, job) = WORKFLOW.split_once(&format!("\n  {name}:\n")).unwrap();
+    job.lines()
+        .take_while(|line| line.is_empty() || line.starts_with("   "))
+        .collect()
+}
+
+/// The text of a job without its comments, with one space where it has any.
+fn words(job: &[&str]) -> String {
+    let text = code(job.iter().copied()).join(" ").replace(">-", "");
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn code<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    lines.filter(|line| !line.trim().starts_with('#')).collect()
+}
+
+/// The job that builds has every target once, and hands on the hash of each file.
+#[test]
+fn every_target_is_built() {
+    let job = job("build");
+    let mut targets: Vec<&str> = job
+        .iter()
+        .filter_map(|line| line.trim().strip_prefix("- { target: ")?.split(',').next())
+        .collect();
+    targets.sort_unstable();
+    assert_eq!(targets, TARGETS);
+    let words = words(&job);
+    for (output, _) in files::of_builds() {
+        let output = format!("{output}: ${{{{ steps.build.outputs.{output} }}}}");
+        assert!(words.contains(&output), "{output}");
+    }
+}
+
+#[test]
+fn every_target_is_signed() {
+    let targets = format!(" TARGETS: {} steps: ", TARGETS.join(" "));
+    for name in ["sign", "sign-dry-run"] {
+        assert!(words(&job(name)).contains(&targets), "{name}");
+    }
+}
+
+/// Only the job that signs reads the key, once Ready has checked this very start of the run, and it
+/// builds nothing.
+#[test]
+fn one_job_reads_the_key() {
+    let sign = words(&job("sign"));
+    let key = "FERROCUP_SIGNING_KEY: ${{ secrets.FERROCUP_SIGNING_KEY }}";
+    for (part, count) in [
+        (key, 1),
+        ("secrets", 1),
+        ("environment: release-sign ", 1),
+        ("needs.ready.outputs.attempt == github.run_attempt }}", 1),
+        ("!inputs.dry-run && ", 1),
+        ("cargo", 0),
+        ("cache", 0),
+        ("checkout", 0),
+    ] {
+        assert_eq!(sign.matches(part).count(), count, "{part}");
+    }
+    let ready = words(&job("ready"));
+    assert!(ready.contains(" outputs: attempt: ${{ github.run_attempt }} steps: "));
+    // In any form. Ready names the environments to ask GitHub about them.
+    let code = code(WORKFLOW.lines()).join("\n");
+    assert_eq!(code.matches("secrets").count(), 1);
+    assert_eq!(code.matches("release-sign").count(), 2);
+    assert_eq!(ready.matches("release-sign").count(), 1);
+    let dry_run = words(&job("sign-dry-run"));
+    assert!(dry_run.contains(" if: ${{ inputs.dry-run }} "));
+    assert!(!dry_run.contains("secrets") && !dry_run.contains("environment"));
+}
+
+/// What a dry run tries is what a release does: the two jobs differ only in where the key is from.
+#[test]
+fn a_dry_run_signs_as_a_release_does() {
+    let steps = |name| {
+        let words = words(&job(name));
+        let (_, steps) = words.split_once(" steps: ").unwrap();
+        steps.to_owned()
+    };
+    let (sign, dry_run) = (steps("sign"), steps("sign-dry-run"));
+    let (before, after) = sign.split_once("- name: Sign ").unwrap();
+    assert!(dry_run.starts_with(before));
+    let (_, signing) = after.split_once(" run: | ").unwrap();
+    assert!(signing.starts_with("for target in $TARGETS; do "));
+    assert!(dry_run.ends_with(signing));
+}

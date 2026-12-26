@@ -203,28 +203,4 @@ mod tests {
             }
         }
     }
-
-    /// The job that builds has every target once, and hands on the hash of each file.
-    #[test]
-    fn the_workflow_builds_every_target() {
-        let workflow = include_str!("../../../../.github/workflows/release.yml");
-        let (_, job) = workflow.split_once("\n  build:\n").unwrap();
-        let job: Vec<&str> = job
-            .lines()
-            .take_while(|line| line.is_empty() || line.starts_with("   "))
-            .collect();
-        let mut targets: Vec<&str> = job
-            .iter()
-            .filter_map(|line| line.trim().strip_prefix("- { target: ")?.split(',').next())
-            .collect();
-        targets.sort_unstable();
-        assert_eq!(targets, TARGETS);
-        // A long value is on a line of its own.
-        let job = job.join(" ").replace(">-", "");
-        let job = job.split_whitespace().collect::<Vec<_>>().join(" ");
-        for (output, _) in files::of_builds() {
-            let output = format!("{output}: ${{{{ steps.build.outputs.{output} }}}}");
-            assert!(job.contains(&output), "{output}");
-        }
-    }
 }

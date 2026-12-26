@@ -28,6 +28,8 @@ mod ready;
 #[cfg(test)]
 mod testing;
 mod version;
+#[cfg(test)]
+mod workflow;
 
 use std::env;
 use std::ffi::OsString;

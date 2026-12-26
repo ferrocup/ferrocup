@@ -208,6 +208,9 @@ Proposed; not yet approved by the maintainer, on how Ready checks these:
   that was skipped does not. That can cost a version number, and never uses one twice. While another
   real run for the version is not over, no second one starts, because GitHub does not list a job
   before the ones it waits for are done.
+- **The Sign stage is skipped when the run was started again without its Ready stage,** as GitHub's
+  "Re-run failed jobs" does, since that skips the checks above. Starting all of the jobs again
+  checks again.
 - **A real run needs a job for every stage in the table above.** A workflow that lacks one can be
   tried in a dry run, and can't make a release.
 - **An answer of GitHub's that is missing, not whole or of another form is a problem,** and never
@@ -237,7 +240,8 @@ default check.
 ### Only the maintainer starts a release
 
 - The signing key is the one secret of a protected environment, `release-sign`, which only the Sign
-  job names.
+  job names. Proposed; not yet approved by the maintainer: the secret is called
+  `FERROCUP_SIGNING_KEY`, as the variable that the signing tool reads.
 - The Publish stage names a second environment, `release-publish`, which holds no secret. It is
   there for the approval.
 - The two Extension jobs name a third, `release-registries`, which holds no secret either. It is
