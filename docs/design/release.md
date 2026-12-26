@@ -194,7 +194,7 @@ that kind. The maintainer decided that a real release waits for every check that
 fail and has a CI job of its own. A benchmark never fails, and a check made by hand has no CI job,
 so neither is waited for.
 
-Proposed; not yet approved by the maintainer, on how Ready checks these:
+How Ready checks these, and what else holds for a real run:
 
 - **A real run waits for every workflow in `.github/workflows`** but the ones that the tool names
   with a reason, so a new check is waited for until a person decides otherwise. The newest run of
@@ -208,9 +208,9 @@ Proposed; not yet approved by the maintainer, on how Ready checks these:
   that was skipped does not. That can cost a version number, and never uses one twice. While another
   real run for the version is not over, no second one starts, because GitHub does not list a job
   before the ones it waits for are done.
-- **The Sign stage is skipped when the run was started again without its Ready stage,** as GitHub's
-  "Re-run failed jobs" does, since that skips the checks above. Starting all of the jobs again
-  checks again.
+- Proposed; not yet approved by the maintainer: **the Sign stage is skipped when the run was started
+  again without its Ready stage,** as GitHub's "Re-run failed jobs" does, since that skips the
+  checks above. Starting all of the jobs again checks again.
 - **A real run needs a job for every stage in the table above.** A workflow that lacks one can be
   tried in a dry run, and can't make a release.
 - **A real run asks for musl's own `COPYRIGHT` in the notices of the two musl builds,** which the
@@ -219,12 +219,13 @@ Proposed; not yet approved by the maintainer, on how Ready checks these:
   GitHub's documentation of its API for releases says that a token without the permission to change
   workflows can't make a release of a commit whose workflows differ from those of `main`, and the
   job's token can't have it. The version is signed by then, and could be lost.
-- **A file that a job hands on is kept for 35 days,** because GitHub lets an approval wait for 30.
-- **Publish refuses a version that has a release, a draft or a tag already.** When it fails before
-  anything is public, the maintainer deletes the draft, if there is one, and starts that job again.
-  Once the release is public the job can't be started again. The notes of the release are what
-  `CHANGELOG.md` says under the version. After it publishes, it checks that the tag is on the commit
-  that was built.
+- Proposed; not yet approved by the maintainer: **a file that a job hands on is kept for 35 days,**
+  because GitHub lets an approval wait for 30.
+- Proposed; not yet approved by the maintainer: **Publish refuses a version that has a release, a
+  draft or a tag already.** When it fails before anything is public, the maintainer deletes the
+  draft, if there is one, and starts that job again. Once the release is public the job can't be
+  started again. The notes of the release are what `CHANGELOG.md` says under the version. After it
+  publishes, it checks that the tag is on the commit that was built.
 - **Until the extension's package is made, Verify reads the two keys from the extension's source**
   at the same commit, and the list of files that a release must have is without the package. Each
   runner checks all eight signatures.
@@ -255,8 +256,8 @@ default check.
 ### Only the maintainer starts a release
 
 - The signing key is the one secret of a protected environment, `release-sign`, which only the Sign
-  job names. Proposed; not yet approved by the maintainer: the secret is called
-  `FERROCUP_SIGNING_KEY`, as the variable that the signing tool reads.
+  job names. The secret is called `FERROCUP_SIGNING_KEY`, as the variable that the signing tool
+  reads.
 - The Publish stage names a second environment, `release-publish`, which holds no secret. It is
   there for the approval.
 - The two Extension jobs name a third, `release-registries`, which holds no secret either. It is
@@ -288,9 +289,9 @@ repository is set up, and the Ready stage's check of them is the test.
 - **All eight run the same build command,** with the locked dependencies and the release profile.
   The build refuses to start when `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` is set, because either
   would replace the flags the repository's Cargo configuration gives. That holds for an empty one
-  too. Proposed; not yet approved by the maintainer: it also refuses the other variables that are
-  known to change a build, such as `CARGO_PROFILE_RELEASE_DEBUG`, `RUSTC_WRAPPER` and
-  `MACOSX_DEPLOYMENT_TARGET`. The tool has the list, which can't be complete.
+  too. It also refuses the other variables that are known to change a build, such as
+  `CARGO_PROFILE_RELEASE_DEBUG`, `RUSTC_WRAPPER` and `MACOSX_DEPLOYMENT_TARGET`. The tool has the
+  list, which can't be complete.
 - **The glibc builds are made inside a container whose glibc is 2.28,** on each architecture's own
   runner. The image is AlmaLinux 8 itself, with the pinned toolchain installed in it. A Rust build
   also needs a linker, which it starts through a C compiler. The image for AlmaLinux 8.10 holds `ld`
