@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use ferrocup_config::ReadFailure;
+use ferrocup_config::{ReadFailure, Settings};
 use ferrocup_engine::{Admission, FileResult, Reported, admit};
-use ferrocup_text::{SourceText, apply_edits};
+use ferrocup_text::{SourceText, TextError, apply_edits};
 use ferrocup_workspace::{
     FilePath, Found, ReadError, WalkError, WalkErrorKind, Workspace, WriteError, Written,
 };
@@ -69,21 +69,10 @@ fn end(workspace: &Workspace, mode: Mode, found: &Found<'_>) -> End {
         Err(ReadError::Refused(error)) => Err(error),
         Err(ReadError::Failed(failure)) => return End::NotRead(failure),
     };
-    let edits = match ferrocup_engine::format(text.as_ref(), settings) {
-        FileResult::Skipped(_) => return End::Skipped,
-        FileResult::Reported(reported) => return End::Reported(reported, text.ok()),
-        FileResult::Failed(failure) => return End::Failed(failure.to_string()),
-        FileResult::Formatted { edits } => edits,
-    };
-    let Ok(before) = text else {
-        return End::Failed("a text that was refused has edits".to_owned());
-    };
-    if edits.is_empty() {
-        return End::Formatted;
-    }
-    let after = match apply_edits(before.as_str(), &edits) {
-        Ok(after) => after,
-        Err(error) => return End::Failed(error.to_string()),
+    let (before, after) = match new_text(text, settings) {
+        Ok((before, Some(after))) => (before, after),
+        Ok((_, None)) => return End::Formatted,
+        Err(end) => return end,
     };
     let written = match mode {
         Mode::Write => workspace.write(&found.path, &before, &after),
@@ -93,9 +82,33 @@ fn end(workspace: &Workspace, mode: Mode, found: &Found<'_>) -> End {
     after_write(written, before.as_str(), &after)
 }
 
+/// A text, and what it is once formatted, which is `None` when it is formatted already. The error is
+/// what becomes of a file that can't be formatted.
+pub(super) fn new_text(
+    text: Result<Arc<SourceText>, TextError>,
+    settings: &Settings,
+) -> Result<(Arc<SourceText>, Option<String>), End> {
+    let edits = match ferrocup_engine::format(text.as_ref(), settings) {
+        FileResult::Skipped(_) => return Err(End::Skipped),
+        FileResult::Reported(reported) => return Err(End::Reported(reported, text.ok())),
+        FileResult::Failed(failure) => return Err(End::Failed(failure.to_string())),
+        FileResult::Formatted { edits } => edits,
+    };
+    let Ok(before) = text else {
+        return Err(End::Failed("a text that was refused has edits".to_owned()));
+    };
+    if edits.is_empty() {
+        return Ok((before, None));
+    }
+    match apply_edits(before.as_str(), &edits) {
+        Ok(after) => Ok((before, Some(after))),
+        Err(error) => Err(End::Failed(error.to_string())),
+    }
+}
+
 /// What became of a file that `after` was to be written into in the place of `before`. A check
 /// passes on that it would have been.
-fn after_write(written: Result<Written, WriteError>, before: &str, after: &str) -> End {
+pub(super) fn after_write(written: Result<Written, WriteError>, before: &str, after: &str) -> End {
     match written {
         Ok(Written::Changed) => End::Changed {
             only_line_endings: differ_only_in_line_endings(before, after),

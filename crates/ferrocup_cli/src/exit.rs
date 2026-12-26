@@ -87,9 +87,10 @@ exit_codes! {
         ArgumentsRefused = 1,
         /// A check found a file that would change.
         WouldChange = 2,
-        /// A file or a folder was reported, or the run could not start.
+        /// A file or a folder was reported, standard input could not be read, or the run could not
+        /// start.
         Reported = 3,
-        /// The help or the list of a check could not be written.
+        /// The help, the list of a check or the text of standard input could not be written.
         OutputNotWritten = 4,
     }
 }

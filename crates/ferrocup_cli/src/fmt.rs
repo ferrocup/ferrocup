@@ -5,8 +5,10 @@
 
 mod file;
 mod reports;
+mod stdin;
 
 use std::ffi::{OsStr, OsString};
+use std::io::Read;
 use std::num::NonZeroUsize;
 use std::path::Path;
 
@@ -24,6 +26,7 @@ use reports::Reports;
 
 const CHECK: &str = "--check";
 const NO_GITIGNORE: &str = "--no-gitignore";
+const STDIN_FILEPATH: &str = "--stdin-filepath";
 const THREADS: &str = "--threads";
 
 /// What the command is asked for.
@@ -42,12 +45,15 @@ struct Options {
     threads: Option<Threads>,
     /// The files and folders, as they were typed.
     paths: Vec<OsString>,
+    /// The path that the text of standard input belongs to, as it was typed. There are no other paths
+    /// then.
+    stdin_filepath: Option<OsString>,
 }
 
 /// What is done with a file whose text would change.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Mode {
-    /// The new text is written into it.
+    /// The new text is written into it, or to standard output when the text is that of standard input.
     #[default]
     Write,
     /// It is listed, and no file is written.
@@ -58,7 +64,12 @@ enum Mode {
 type Threads = Option<NonZeroUsize>;
 
 /// Runs the command.
-pub(crate) fn run(mut arguments: Arguments, output: &mut Output<'_>, failures: &Failures) -> Exit {
+pub(crate) fn run(
+    mut arguments: Arguments,
+    input: &mut dyn Read,
+    output: &mut Output<'_>,
+    failures: &Failures,
+) -> Exit {
     let mut options = match read(&mut arguments) {
         Ok(Request::Help) => {
             return print(help::FMT, FmtExit::OutputNotWritten, output, failures);
@@ -69,7 +80,7 @@ pub(crate) fn run(mut arguments: Arguments, output: &mut Output<'_>, failures: &
             return FmtExit::ArgumentsRefused.into();
         }
     };
-    if options.paths.is_empty() {
+    if options.paths.is_empty() && options.stdin_filepath.is_none() {
         options.paths.push(".".into());
     }
 
@@ -80,7 +91,7 @@ pub(crate) fn run(mut arguments: Arguments, output: &mut Output<'_>, failures: &
     }
     // Each argument is looked at before the first file is, so that a mistake in one changes nothing.
     let mut paths = Vec::new();
-    for given in &options.paths {
+    for given in options.stdin_filepath.iter().chain(&options.paths) {
         match workspace.path(Path::new(given)) {
             Ok(path) => paths.push(path),
             Err(error) => {
@@ -93,6 +104,11 @@ pub(crate) fn run(mut arguments: Arguments, output: &mut Output<'_>, failures: &
                 .into();
             }
         }
+    }
+    if options.stdin_filepath.is_some()
+        && let Some(path) = paths.pop()
+    {
+        return stdin::format(&workspace, path, options.mode, input, output, failures);
     }
     let threads = options.threads.flatten().unwrap_or_else(available_threads);
     format_files(
@@ -142,18 +158,51 @@ fn read(arguments: &mut Arguments) -> Result<Request, Diagnostic> {
                 }
                 options.threads = Some(threads(&arguments.value_of(&option)?)?);
             }
+            Argument::Option(option) if option == STDIN_FILEPATH => {
+                if options.stdin_filepath.is_some() {
+                    return Err(arguments.repeated(&option));
+                }
+                options.stdin_filepath = Some(stdin_filepath(arguments.value_of(&option)?)?);
+            }
             Argument::Option(option) => return Err(arguments.unknown_option(&option)),
-            // It often means standard input, which a path does not.
-            Argument::Value(value) if value == "-" => {
-                return Err(mistake(
-                    "`-` is not a path",
-                    "write `./-` for a file of that name",
-                ));
+            // `-` stands for standard input in other tools, which was asked for already.
+            Argument::Value(value) if value == "-" && options.stdin_filepath.is_none() => {
+                return Err(not_a_path());
             }
             Argument::Value(value) => options.paths.push(value),
         }
+        // The path of standard input is the only one, wherever it is placed.
+        if options.stdin_filepath.is_some()
+            && let Some(path) = options.paths.first()
+        {
+            return Err(arguments.unexpected(&Argument::Value(path.clone())));
+        }
     }
     Ok(Request::Format(options))
+}
+
+/// The path that a value of `--stdin-filepath` gives, as it was typed.
+fn stdin_filepath(value: OsString) -> Result<OsString, Diagnostic> {
+    if value.is_empty() {
+        return Err(mistake(
+            "the path is empty",
+            "write the path of the file that the text belongs to",
+        ));
+    }
+    if value == "-" {
+        return Err(not_a_path());
+    }
+    Ok(value)
+}
+
+/// The mistake of a `-` where a path belongs.
+fn not_a_path() -> Diagnostic {
+    mistake(
+        "`-` is not a path",
+        format!(
+            "use `{STDIN_FILEPATH} <PATH>` for standard input, or write `./-` for a file of that name"
+        ),
+    )
 }
 
 /// The number of threads that a value of `--threads` asks for.
@@ -188,12 +237,16 @@ fn format_files<'a>(
         || failures.caught(),
         |outcome| reports.add(outcome),
     );
-    if let Err(SpawnError) = result {
-        let diagnostic = Diagnostic::error("the system starts no thread, so nothing was done");
-        report(Subject::Nothing, &[diagnostic], output, failures);
-        return FmtExit::Reported.into();
+    match result {
+        Ok(()) => reports.finish(),
+        Err(SpawnError) => no_thread(output, failures),
     }
-    reports.finish()
+}
+
+fn no_thread(output: &mut Output<'_>, failures: &Failures) -> Exit {
+    let diagnostic = Diagnostic::error("the system starts no thread, so nothing was done");
+    report(Subject::Nothing, &[diagnostic], output, failures);
+    FmtExit::Reported.into()
 }
 
 #[cfg(test)]

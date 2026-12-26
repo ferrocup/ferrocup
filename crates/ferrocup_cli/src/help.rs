@@ -46,6 +46,7 @@ pub(crate) const FMT: &str = "\
 Formats Java files in place.
 
 Usage: ferr fmt [--check] [--no-gitignore] [--threads <N>] [PATH]...
+       ferr fmt [--check] [--no-gitignore] [--threads <N>] --stdin-filepath <PATH>
 
 Arguments:
   [PATH]...  Files, and folders to look for Java files in [default: the current folder]
@@ -55,5 +56,8 @@ Options:
       --no-gitignore  Also format files that a `.gitignore` file ignores
       --threads <N>   Use this many threads, or as many as the system can run at once with `0`
                       [default: 0]
+      --stdin-filepath <PATH>
+                      Format the text of standard input, and write it to standard output. The path
+                      says which settings apply, and nothing needs to be there
   -h, --help          Print this help
 ";

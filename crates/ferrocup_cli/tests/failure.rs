@@ -180,7 +180,12 @@ fn fail_with_a_stream_made_here(case: &str) -> Option<ExitCode> {
     let exit = guard(&mut output, io::stderr(), |output, failures| match case {
         // `ferr --help` flushes its result itself, and reports a flush that fails.
         "flushed by the run" | "flushed by the run, then panics" => {
-            let exit = ferrocup_cli::run([OsString::from("--help")], output, failures);
+            let exit = ferrocup_cli::run(
+                [OsString::from("--help")],
+                &mut io::empty(),
+                output,
+                failures,
+            );
             assert_ne!(case, "flushed by the run, then panics", "after the flush");
             exit
         }

@@ -6,10 +6,9 @@
 )]
 
 use std::ffi::OsString;
-use std::fs;
-use std::iter;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::{fs, io, iter};
 
 use expect_test::{Expect, expect};
 use ferrocup_cli::{Failures, Output, run};
@@ -21,6 +20,7 @@ fn ferr(arguments: impl IntoIterator<Item = OsString>) -> (u8, String, String) {
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     let exit = run(
         arguments,
+        &mut io::empty(),
         &mut Output::new(&mut stdout, &mut stderr),
         &Failures::default(),
     );

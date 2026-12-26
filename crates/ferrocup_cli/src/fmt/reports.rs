@@ -132,8 +132,7 @@ impl<'r, 'o> Reports<'r, 'o> {
         ControlFlow::Continue(())
     }
 
-    /// Writes a path to the list of a check. The run ends when that fails, because the list is what
-    /// was asked for, and nothing would come of the rest.
+    /// Writes a path to the list of a check.
     fn list(&mut self, path: &str) -> ControlFlow<()> {
         if self.exit == Some(FmtExit::OutputNotWritten) {
             // The files that were begun before the run ended still arrive.
@@ -144,8 +143,25 @@ impl<'r, 'o> Reports<'r, 'o> {
             .map(|character| character.text)
             .collect();
         line.push('\n');
-        // Each line is handed on at once, so that nobody waits for the slowest file to see it.
-        let written = self.output.result(line.as_bytes());
+        self.write(line.as_bytes())
+    }
+
+    /// Writes the formatted text of standard input to standard output.
+    pub(super) fn text(&mut self, text: &[u8]) -> ControlFlow<()> {
+        self.totals.formatted += 1;
+        self.write(text)
+    }
+
+    /// Writes the text of standard input back, whose path is left out.
+    pub(super) fn left_out(&mut self, text: &[u8]) -> ControlFlow<()> {
+        self.write(text)
+    }
+
+    /// Writes to standard output, and hands it on at once, so that nobody waits for the slowest file
+    /// to see it. The run ends when that fails, because this is what was asked for, and nothing would
+    /// come of the rest.
+    fn write(&mut self, bytes: &[u8]) -> ControlFlow<()> {
+        let written = self.output.result(bytes);
         let Err(error) = written.and_then(|()| self.output.flush()) else {
             return ControlFlow::Continue(());
         };
@@ -188,23 +204,40 @@ impl<'r, 'o> Reports<'r, 'o> {
         }
     }
 
-    /// Writes what is said once for a run, and gives its exit code.
-    pub(super) fn finish(self) -> Exit {
+    /// Writes what is said once for a run, with its last line, and gives its exit code.
+    pub(super) fn finish(mut self) -> Exit {
+        if self.say_what_is_left() {
+            self.output.summary(&self.totals.words(self.mode));
+        }
+        self.exit()
+    }
+
+    /// The same for a run on standard input, which has no last line.
+    pub(super) fn finish_text(mut self) -> Exit {
+        self.say_what_is_left();
+        self.exit()
+    }
+
+    /// Writes the warnings of the run. Says whether there is something to count for its last line.
+    fn say_what_is_left(&mut self) -> bool {
         for warning in self.workspace.take_warnings() {
             let diagnostic = warning.to_diagnostic();
             report(warning.subject(), &[diagnostic], self.output, self.failures);
         }
         // The run then ended early, so the counts are not those of the project.
         if self.exit == Some(FmtExit::OutputNotWritten) {
-            return FmtExit::OutputNotWritten.into();
+            return false;
         }
-        if self.totals == Totals::default() {
+        let is_nothing = self.totals == Totals::default();
+        if is_nothing {
             let diagnostic = Diagnostic::warning("there was nothing to format")
                 .with_help("run `ferr config <PATH>` to see what leaves a path out");
             report(Subject::Nothing, &[diagnostic], self.output, self.failures);
-        } else {
-            self.output.summary(&self.totals.words(self.mode));
         }
+        !is_nothing
+    }
+
+    fn exit(&self) -> Exit {
         self.exit.map_or(Exit::SUCCESS, Exit::from)
     }
 }

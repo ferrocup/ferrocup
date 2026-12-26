@@ -21,6 +21,7 @@ mod output;
 mod path;
 
 use std::ffi::OsString;
+use std::io::Read;
 
 use ferrocup_diagnostics::{Diagnostic, Subject, to_text};
 
@@ -35,9 +36,11 @@ pub use output::Output;
 const VERSION: &str = concat!("ferr ", env!("CARGO_PKG_VERSION"), "\n");
 
 /// Runs `ferr` with `arguments`, which leave out the program's own name. A failure of Ferrocup's own
-/// that is no panic goes into `failures`.
+/// that is no panic goes into `failures`. `input` is standard input, which is read only when the
+/// arguments ask for it.
 pub fn run(
     arguments: impl IntoIterator<Item = OsString>,
+    input: &mut dyn Read,
     output: &mut Output<'_>,
     failures: &Failures,
 ) -> Exit {
@@ -45,7 +48,7 @@ pub fn run(
     let result = match arguments::read(&mut arguments) {
         Ok(Request::Help) => help::ferr(),
         Ok(Request::Version) => VERSION.to_owned(),
-        Ok(Request::Command(command)) => return command.run(arguments, output, failures),
+        Ok(Request::Command(command)) => return command.run(arguments, input, output, failures),
         Err(mistake) => {
             report(Subject::Nothing, &[mistake], output, failures);
             return FrameExit::ArgumentsRefused.into();

@@ -8,8 +8,9 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{self, ErrorKind, Write};
-use std::path::Path;
+use std::io::{self, ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use expect_test::{Expect, expect};
 use ferrocup_cli::{Failures, Output, run};
@@ -53,10 +54,29 @@ impl Write for Failing {
     }
 }
 
+/// Makes a project with these files, and gives its folder, which the test removes.
+fn project(files: &[(&str, &str)]) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    let name = format!("streams-{}-{number}", std::process::id());
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::create_dir_all(folder.join(".git")).unwrap();
+    let toml = format!(
+        "java-version = 17\nferrocup-version = \"{}\"\n",
+        env!("CARGO_PKG_VERSION")
+    );
+    fs::write(folder.join("ferrocup.toml"), toml).unwrap();
+    for (name, text) in files {
+        fs::write(folder.join(name), text).unwrap();
+    }
+    folder
+}
+
 /// Runs `ferr` with one argument, and gives its exit code.
 fn ferr(argument: &str, stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
     run(
         [OsString::from(argument)],
+        &mut io::empty(),
         &mut Output::new(stdout, stderr),
         &Failures::default(),
     )
@@ -144,6 +164,7 @@ fn the_help_of_a_command_that_cannot_be_written_has_the_code_of_the_command() {
         let mut stderr = Vec::new();
         let exit = run(
             [command.into(), "--help".into()],
+            &mut io::empty(),
             &mut Output::new(&mut stdout, &mut stderr),
             &Failures::default(),
         );
@@ -162,7 +183,13 @@ fn only_a_terminal_gets_color_and_only_when_no_color_does_not_turn_it_off() {
         let mut output = Output::new(&mut stdout, &mut stderr)
             .with_color(on_a_terminal, no_color.map(OsStr::new));
         assert_eq!(
-            run(["--fast".into()], &mut output, &Failures::default()).number(),
+            run(
+                ["--fast".into()],
+                &mut io::empty(),
+                &mut output,
+                &Failures::default()
+            )
+            .number(),
             1
         );
         assert_eq!(stdout, b"");
@@ -189,7 +216,13 @@ fn a_result_has_no_color_on_a_terminal_either() {
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     let mut output = Output::new(&mut stdout, &mut stderr).with_color(true, None);
     assert_eq!(
-        run(["--help".into()], &mut output, &Failures::default()).number(),
+        run(
+            ["--help".into()],
+            &mut io::empty(),
+            &mut output,
+            &Failures::default()
+        )
+        .number(),
         0
     );
     assert!(!stdout.contains(&0x1B));
@@ -197,21 +230,13 @@ fn a_result_has_no_color_on_a_terminal_either() {
 
 #[test]
 fn a_check_whose_list_cannot_be_written_stops_and_says_so_once() {
-    let name = format!("streams-{}", std::process::id());
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    fs::create_dir_all(folder.join(".git")).unwrap();
-    let toml = format!(
-        "java-version = 17\nferrocup-version = \"{}\"\n",
-        env!("CARGO_PKG_VERSION")
-    );
-    fs::write(folder.join("ferrocup.toml"), toml).unwrap();
-    for name in ["A.java", "B.java", "C.java"] {
-        fs::write(folder.join(name), "class A {}\r\n").unwrap();
-    }
+    let text = "class A {}\r\n";
+    let folder = project(&[("A.java", text), ("B.java", text), ("C.java", text)]);
     let mut stdout = Failing::each_write(ErrorKind::BrokenPipe);
     let mut stderr = Vec::new();
     let exit = run(
         ["fmt".into(), "--check".into(), folder.clone().into()],
+        &mut io::empty(),
         &mut Output::new(&mut stdout, &mut stderr),
         &Failures::default(),
     );
@@ -222,4 +247,48 @@ fn a_check_whose_list_cannot_be_written_stops_and_says_so_once() {
           = note: the program reading it stopped before the end
     "#]]
     .assert_eq(&String::from_utf8(stderr).unwrap());
+}
+
+/// Runs `ferr fmt --stdin-filepath` for `name` in a project, and gives the exit code and the reports.
+fn fmt_stdin(name: &str, stdin: &mut dyn Read, stdout: &mut dyn Write) -> (u8, String) {
+    let folder = project(&[]);
+    let mut stderr = Vec::new();
+    let path = folder.join(name).into_os_string();
+    let exit = run(
+        ["fmt".into(), "--stdin-filepath".into(), path],
+        stdin,
+        &mut Output::new(stdout, &mut stderr),
+        &Failures::default(),
+    );
+    fs::remove_dir_all(&folder).unwrap();
+    (exit.number(), String::from_utf8(stderr).unwrap())
+}
+
+#[test]
+fn a_formatted_text_that_cannot_be_written_gives_the_code_of_output() {
+    // The second is left out, and its text would come back as it is.
+    for name in ["A.java", "notes.txt"] {
+        let mut stdout = Failing::each_write(ErrorKind::StorageFull);
+        let (exit, stderr) = fmt_stdin(name, &mut &b"class A {}"[..], &mut stdout);
+        assert_eq!((exit, stdout.writes), (4, 1), "{name}");
+        assert_eq!(
+            stderr,
+            "error: Ferrocup could not write its output to standard output\n"
+        );
+    }
+}
+
+#[test]
+fn standard_input_that_fails_after_a_part_of_the_text_gives_no_output() {
+    struct Fails;
+    impl Read for Fails {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(ErrorKind::Other.into())
+        }
+    }
+    let mut stdout = Vec::new();
+    let mut stdin = b"class A {}".chain(Fails);
+    let (exit, stderr) = fmt_stdin("A.java", &mut stdin, &mut stdout);
+    assert_eq!((exit, stdout.as_slice()), (3, &b""[..]));
+    assert_eq!(stderr, "error: Ferrocup could not read standard input\n");
 }

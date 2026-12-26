@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use expect_test::expect;
+use expect_test::{Expect, expect};
 
 use crate::project::{FORMATTED, NOT_FORMATTED, Project};
 
@@ -15,6 +15,7 @@ fn the_help() {
         Formats Java files in place.
 
         Usage: ferr fmt [--check] [--no-gitignore] [--threads <N>] [PATH]...
+               ferr fmt [--check] [--no-gitignore] [--threads <N>] --stdin-filepath <PATH>
 
         Arguments:
           [PATH]...  Files, and folders to look for Java files in [default: the current folder]
@@ -24,6 +25,9 @@ fn the_help() {
               --no-gitignore  Also format files that a `.gitignore` file ignores
               --threads <N>   Use this many threads, or as many as the system can run at once with `0`
                               [default: 0]
+              --stdin-filepath <PATH>
+                              Format the text of standard input, and write it to standard output. The path
+                              says which settings apply, and nothing needs to be there
           -h, --help          Print this help
         --- standard error
         --- files
@@ -32,10 +36,22 @@ fn the_help() {
     assert_eq!(project.run(&["-h"]), project.run(&["--help"]));
 }
 
-/// What each mistake is told. No file is touched.
+/// Checks what each mistake is told, and that no file is touched.
+#[track_caller]
+fn check_mistakes(cases: &[&[&str]], expected: &Expect) {
+    let project = Project::new(&[("A.java", NOT_FORMATTED)]);
+    let mut shown = String::new();
+    for arguments in cases {
+        let ran = project.run(arguments);
+        assert_eq!((ran.exit, ran.stdout.as_str()), (1, ""), "{arguments:?}");
+        writeln!(shown, "{arguments:?}\n{}", ran.stderr.trim_end()).unwrap();
+    }
+    expected.assert_eq(&shown);
+    assert_eq!(project.text("A.java"), NOT_FORMATTED);
+}
+
 #[test]
 fn mistakes() {
-    let project = Project::new(&[("A.java", NOT_FORMATTED)]);
     let cases: &[&[&str]] = &[
         &["--fast", "A.java"],
         &["A.java", "--fast"],
@@ -57,13 +73,9 @@ fn mistakes() {
         &["--threads=1.5"],
         &["--threads", "1", "--threads", "1"],
     ];
-    let mut shown = String::new();
-    for arguments in cases {
-        let ran = project.run(arguments);
-        assert_eq!((ran.exit, ran.stdout.as_str()), (1, ""), "{arguments:?}");
-        writeln!(shown, "{arguments:?}\n{}", ran.stderr.trim_end()).unwrap();
-    }
-    expect![[r#"
+    check_mistakes(
+        cases,
+        &expect![[r#"
         ["--fast", "A.java"]
         error: unknown option `--fast`
           = help: run `ferr fmt --help` to see the options
@@ -72,7 +84,7 @@ fn mistakes() {
           = help: run `ferr fmt --help` to see the options
         ["A.java", "-"]
         error: `-` is not a path
-          = help: write `./-` for a file of that name
+          = help: use `--stdin-filepath <PATH>` for standard input, or write `./-` for a file of that name
         ["A.java", ""]
         error: the path is empty
           = help: write `.` for the current folder
@@ -121,9 +133,47 @@ fn mistakes() {
         ["--threads", "1", "--threads", "1"]
         error: option `--threads` is given more than once
           = help: run `ferr fmt --help` to see the options
-    "#]]
-    .assert_eq(&shown);
-    assert_eq!(project.text("A.java"), NOT_FORMATTED);
+    "#]],
+    );
+}
+
+#[test]
+fn mistakes_with_the_path_of_standard_input() {
+    let cases: &[&[&str]] = &[
+        &["--stdin-filepath"],
+        &["--stdin-filepath", ""],
+        &["--stdin-filepath", "-"],
+        &["--stdin-filepath", "A.java", "B.java"],
+        &["B.java", "C.java", "--stdin-filepath", "A.java"],
+        &["--stdin-filepath", "A.java", "-"],
+        &["--stdin-filepath", "A.java", "--stdin-filepath", "A.java"],
+    ];
+    check_mistakes(
+        cases,
+        &expect![[r#"
+            ["--stdin-filepath"]
+            error: option `--stdin-filepath` needs a value
+              = help: run `ferr fmt --help` to see the options
+            ["--stdin-filepath", ""]
+            error: the path is empty
+              = help: write the path of the file that the text belongs to
+            ["--stdin-filepath", "-"]
+            error: `-` is not a path
+              = help: use `--stdin-filepath <PATH>` for standard input, or write `./-` for a file of that name
+            ["--stdin-filepath", "A.java", "B.java"]
+            error: unexpected argument `B.java`
+              = help: run `ferr fmt --help` to see the options
+            ["B.java", "C.java", "--stdin-filepath", "A.java"]
+            error: unexpected argument `B.java`
+              = help: run `ferr fmt --help` to see the options
+            ["--stdin-filepath", "A.java", "-"]
+            error: unexpected argument `-`
+              = help: run `ferr fmt --help` to see the options
+            ["--stdin-filepath", "A.java", "--stdin-filepath", "A.java"]
+            error: option `--stdin-filepath` is given more than once
+              = help: run `ferr fmt --help` to see the options
+        "#]],
+    );
 }
 
 #[test]

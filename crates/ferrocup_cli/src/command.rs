@@ -1,6 +1,7 @@
 //! The commands of `ferr`.
 
 use std::ffi::OsStr;
+use std::io::Read;
 
 use crate::arguments::Arguments;
 use crate::{Exit, Failures, Output, config, fmt};
@@ -41,12 +42,13 @@ impl Command {
     pub(crate) fn run(
         self,
         arguments: Arguments,
+        input: &mut dyn Read,
         output: &mut Output<'_>,
         failures: &Failures,
     ) -> Exit {
         match self {
             Self::Config => config::run(arguments, output, failures),
-            Self::Fmt => fmt::run(arguments, output, failures),
+            Self::Fmt => fmt::run(arguments, input, output, failures),
         }
     }
 }
