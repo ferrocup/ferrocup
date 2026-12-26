@@ -98,7 +98,8 @@ maintainer.)
 - **After an answer everything is asked again:** the settings, and whether open files still wait for
   that build. So nothing is downloaded that the settings forbid by then, or that no file needs.
 - **An offer that waits is shown again when its version is needed again,** such as by Restart
-  Server, because VS Code hides a notification after a while.
+  Server, because VS Code hides a notification after a while. VS Code closes the older of two equal
+  notifications, and that is not taken for an answer.
 - **When a version is needed again whose offer was turned down,** a message says that it is not
   installed, and that the offer comes again once the window is reloaded.
 
@@ -406,8 +407,9 @@ The default tests run with the extension's other tests, in the one command that 
 check. They use no network: the server is on the machine itself.
 
 Still to be confirmed by running, each named where it is used above: that the runtime's report holds
-the same inside an editor on Linux; the loader the glibc build names; and whether Windows marks a
-file that the extension writes, which the design document for a release also asks.
+the same inside an editor on Linux, which the test in a real VS Code checks when it runs there; the
+loader the glibc build names; and whether Windows marks a file that the extension writes, which the
+design document for a release also asks.
 
 ## What was consulted
 
@@ -421,6 +423,9 @@ file that the extension writes, which the design document for a release also ask
   and, on macOS, that its diagnostic report has a header and a list of shared objects.
 - Node 26, run in the containers `node:26` and `node:26-alpine` for x86-64 and ARM64: what its
   report holds on Linux.
+- VS Code 1.150.0, run on macOS with the test in a real VS Code: a download goes through the proxy
+  that the editor's settings name, and what becomes of two equal notifications. It also did not show
+  a notification that came right after some others.
 - The XDG Base Directory Specification, for when `XDG_CACHE_HOME` counts as not set. No copy was
   open while this document was written, and the rule was checked against it when the code was. It
   also asks that a missing folder is made for its owner alone.

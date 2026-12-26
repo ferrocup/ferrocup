@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import {
+  appendFileSync,
   closeSync,
   cpSync,
   existsSync,
@@ -17,6 +18,8 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -26,10 +29,13 @@ import { type Plugin, rolldown } from "rolldown";
 
 import manifest from "../../package.json" with { type: "json" };
 import config from "../../rolldown.config.ts";
+import { binaryName, signatureName } from "../../src/download.ts";
 import { copyFolder, fileNames } from "../../src/install.ts";
+import type { Target } from "../../src/signature.ts";
 import { readReport, targetFor } from "../../src/target.ts";
 import { keyPair, signed } from "../release.ts";
 import { FAKE_VERSION, fakeServer } from "./fake-server.ts";
+import { RELEASED } from "./releases.ts";
 import type { Result, Task } from "./tests.ts";
 
 /** How long one VS Code may take, in milliseconds. */
@@ -88,6 +94,14 @@ interface Installed {
   readonly cache: string;
 }
 
+/** The build for this machine. The extension has to find the same one inside VS Code. */
+function ownTarget(): Target {
+  const { platform, arch } = process;
+  const target = targetFor({ platform, arch, report: () => readReport(process.report) });
+  assert.ok(target, "this machine has a target");
+  return target;
+}
+
 /** Installs the `ferr` that is tested, and a fake one as another version. */
 async function installCopies(): Promise<Installed> {
   const pair = keyPair();
@@ -96,13 +110,14 @@ async function installCopies(): Promise<Installed> {
   await buildWith(folder, {
     "keys.ts": `export const RELEASE_KEYS = ${JSON.stringify([pair.pem])};`,
     "cache.ts": `export const cacheDirectory = () => ${JSON.stringify(cache)};`,
+    // Nothing here is downloaded, and it could not be.
+    "address.ts": `export const RELEASES = "http://releases.ferrocup.test";
+      export const isAllowed = () => false;`,
   });
-  const { platform, arch } = process;
-  const target = targetFor({ platform, arch, report: () => readReport(process.report) });
-  assert.ok(target, "this machine has a target");
+  const target = ownTarget();
   // Windows runs no script as a program.
   const copies = { [manifest.version]: readFileSync(ferr) };
-  if (platform !== "win32") {
+  if (process.platform !== "win32") {
     copies[FAKE_VERSION] = Buffer.from(fakeServer(process.execPath));
   }
   for (const [version, binary] of Object.entries(copies)) {
@@ -113,6 +128,60 @@ async function installCopies(): Promise<Installed> {
     writeFileSync(path.join(at, names.signature), signed(pair, version, target, binary));
   }
   return { extension: folder, cache };
+}
+
+/** What the session that downloads starts with. */
+interface Downloading extends Installed {
+  /** The file that has a line for each request. */
+  readonly requests: string;
+  /** The proxy that its VS Code uses. */
+  readonly proxy: string;
+  close(): void;
+}
+
+/**
+ * Makes a build of the extension that downloads from a host that does not exist, and starts a proxy on
+ * this machine that answers for that host. So a download works only through the editor's proxy.
+ */
+async function serveReleases(): Promise<Downloading> {
+  const pair = keyPair();
+  const folder = path.join(root, "downloading");
+  // Its folder is made with the first copy.
+  const cache = path.join(folder, "cache");
+  const requests = path.join(folder, "requests.txt");
+  const origin = "http://releases.ferrocup.test";
+  await buildWith(folder, {
+    "keys.ts": `export const RELEASE_KEYS = ${JSON.stringify([pair.pem])};`,
+    "cache.ts": `export const cacheDirectory = () => ${JSON.stringify(cache)};`,
+    "address.ts": `export const RELEASES = "${origin}/releases";
+      export const isAllowed = (address: URL) => address.origin === "${origin}";`,
+  });
+  writeFileSync(requests, "");
+  const target = ownTarget();
+  const real = readFileSync(ferr);
+  const files = new Map<string, Buffer>();
+  const put = (version: string, binary: Buffer, name = version): void => {
+    files.set(`/releases/v${version}/${binaryName(target)}`, binary);
+    files.set(`/releases/v${version}/${signatureName(target)}`, signed(pair, name, target, binary));
+  };
+  put(manifest.version, real);
+  put(RELEASED.other, real);
+  // A release under another one's number.
+  put(RELEASED.swapped, real, manifest.version);
+  const server = createServer(({ url = "" }, response) => {
+    // A proxy is asked for a whole address.
+    appendFileSync(requests, `${url}\n`);
+    const { origin: asked, pathname } = new URL(url, "http://not-a-proxy.test");
+    const file = asked === origin ? files.get(pathname) : undefined;
+    response.writeHead(file === undefined ? 404 : 200).end(file);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const proxy = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const close = (): void => {
+    server.closeAllConnections();
+    server.close();
+  };
+  return { extension: folder, cache, requests, proxy, close };
 }
 
 /** Makes a build of the extension that works with another protocol version than the server's. */
@@ -130,6 +199,8 @@ interface Session {
   readonly settings: object;
   /** The cache directory of a session with installed copies. */
   readonly cache?: string;
+  /** The file with the requests of a session that downloads. */
+  readonly requests?: string;
 }
 
 interface Running {
@@ -165,8 +236,12 @@ function start(code: string, tests: string, session: Session): Running {
     ...session.settings,
   };
   writeFileSync(path.join(user, "User", "settings.json"), JSON.stringify(settings));
-  // A workspace's value, which must never be used.
-  const own = JSON.stringify({ "ferrocup.path": ferr });
+  // A workspace's values, which must never be used. The one for downloads is only for a build that does
+  // not have the real address.
+  const own = JSON.stringify({
+    "ferrocup.path": ferr,
+    ...(session.cache !== undefined && { "ferrocup.download": "always" }),
+  });
   writeFileSync(path.join(project, ".vscode", "settings.json"), own);
   const task: Task = {
     session: session.name,
@@ -177,6 +252,8 @@ function start(code: string, tests: string, session: Session): Running {
     cases: path.join(repository, "crates", "ferrocup_java_format", "tests", "cases"),
     version: manifest.version,
     cache: session.cache ?? "",
+    requests: session.requests ?? "",
+    target: ownTarget(),
     result: path.join(home, "result.json"),
   };
   const taskFile = path.join(home, "task.json");
@@ -354,6 +431,15 @@ try {
   // Nothing here may use the network, also not when a copy is gone.
   const never = { "ferrocup.download": "never" };
   await runSession(code, tests, { name: "versions", ...installed, settings: never });
+  const { proxy, close, ...downloading } = await serveReleases();
+  // The extension has to ask for this one, also when it runs in the editor on Linux.
+  console.log(`\nThe build for this machine is ${ownTarget()}`);
+  try {
+    const settings = { ...withPath, "http.proxy": proxy };
+    await runSession(code, tests, { name: "downloads", ...downloading, settings });
+  } finally {
+    close();
+  }
   await runSession(code, tests, { name: "killed", extension, settings: withPath });
 } finally {
   if (process.env["FERROCUP_EDITOR_KEEP"] === undefined) {

@@ -506,6 +506,9 @@ One test program runs the extension inside a real VS Code and compares what is s
   path. It runs a build of the extension with another key and another cache directory, where the
   test installed two versions, each signed with that key: this `ferr`, and a script that answers as
   a server does. Windows runs no script as a program, so what needs two versions is left out there.
+  Another session downloads. Its build of the extension has the address of a host that does not
+  exist, and the editor's settings name a proxy of the test's own on this machine, which answers for
+  that host. So a download works only when it goes through the editor's proxy.
 - **VS Code is fetched, at the oldest version the manifest allows,** the first time the test runs,
   and is never committed. That is why the test is a check that is asked for and not a default test.
 - **It touches nothing of the developer's own, but for one file on macOS.** VS Code runs with a

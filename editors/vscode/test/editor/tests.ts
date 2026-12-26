@@ -12,6 +12,7 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import * as path from "node:path";
@@ -21,6 +22,7 @@ import * as vscode from "vscode";
 
 import { notifications, press } from "./page.ts";
 import { FAKE_VERSION, fakeServer } from "./fake-server.ts";
+import { RELEASED } from "./releases.ts";
 
 /** What `run.ts` hands to the tests. */
 export interface Task {
@@ -37,6 +39,10 @@ export interface Task {
   readonly version: string;
   /** The cache directory, in a session with installed copies. */
   readonly cache: string;
+  /** The build of `ferr` for this machine. */
+  readonly target: string;
+  /** The file that has a line for each request, in the session that downloads. */
+  readonly requests: string;
   /** The file for the result. */
   readonly result: string;
 }
@@ -763,6 +769,174 @@ async function versions(): Promise<number> {
   return newServer(started().at(-1));
 }
 
+async function downloads(): Promise<number> {
+  const text = "class A {\n}\n\n\n";
+  // VS Code itself may use the proxy too.
+  const requests = (): string[] =>
+    readFileSync(task.requests, "utf8")
+      .split("\n")
+      .filter((url) => url.includes("/releases/"));
+  const copy = (version: string): string => path.join(task.cache, "ferr", version, task.target);
+  const setting = (): vscode.WorkspaceConfiguration =>
+    vscode.workspace.getConfiguration("ferrocup");
+  const setDownload = (value: string | undefined): Thenable<void> =>
+    setting().update("download", value, vscode.ConfigurationTarget.Global);
+  /** VS Code does not show a notification that comes right after some others. */
+  const calm = (): Promise<void> => sleep(1000);
+  const restart = async (): Promise<void> => {
+    await calm();
+    await vscode.commands.executeCommand("ferrocup.restartServer");
+  };
+  /** Waits for a notification. */
+  const told = (what: RegExp): Promise<string> =>
+    until(`${what}`, async () => (await shown()).find((message) => what.test(message)));
+  const answer = async (button: string): Promise<void> => {
+    await calm();
+    await until(`the button ${button}`, () => press(task.user, button));
+  };
+  const offer = (version: string): RegExp =>
+    new RegExp(`^Ferrocup ${version}, which the project names, is not installed\\. Download it`);
+  /**
+   * Makes the project name a version, and opens a file of it. There is one project, because VS Code
+   * holds a file for a while after its tab was closed, and each version would still be needed.
+   */
+  const project = async (version: string): Promise<string> => {
+    await calm();
+    write("one/ferrocup.toml", settings("", version));
+    const file = write(`one/For${version}.java`, text);
+    await open(file);
+    return file;
+  };
+  const own = task.version;
+  const file = await project(own);
+
+  await test("with a path nothing is asked for, and no installed copy is looked at", async () => {
+    // A copy that is looked at is moved aside, because it has no signature.
+    mkdirSync(copy(own), { recursive: true });
+    writeFileSync(path.join(copy(own), "ferr"), "not a program");
+    await openServed(file);
+    await restart();
+    await newServer(started().at(-1));
+    assert.deepEqual(readdirSync(path.join(task.cache, "ferr")), [own]);
+    assert.deepEqual(await shown(), []);
+    assert.deepEqual(requests(), []);
+    rmSync(task.cache, { recursive: true });
+  });
+
+  await test("the download is offered, again by Restart Server, and `Download` gets it", async () => {
+    const before = started().length;
+    await setPath(undefined);
+    await told(offer(own));
+    await vscode.commands.executeCommand("notifications.hideToasts");
+    await until("no notification", async () => (await shown()).length === 0);
+    await restart();
+    await told(offer(own));
+    // The older one gave way to it, which is no answer.
+    assert.equal((await shown()).length, 1);
+    assert.doesNotMatch(log(), /turned down/);
+    // The settings of the workspace say `always`, and count for nothing.
+    assert.equal(setting().inspect("download")?.globalValue, undefined);
+    assert.deepEqual(requests(), []);
+    assert.equal(started().length, before);
+
+    await answer("Download");
+    await until("a server", () => started().length > before);
+    await openServed(file);
+    assert.equal(
+      await formatAndSave(file),
+      formatWithFerr([write("one/Own.java", text)], withFerr("own"))[0],
+    );
+    const address = `http://releases.ferrocup.test/releases/v${own}/ferr-${task.target}`;
+    const exe = process.platform === "win32" ? ".exe" : "";
+    assert.deepEqual(requests().sort(), [`${address}${exe}`, `${address}.sig`].sort());
+    assert.deepEqual(readdirSync(copy(own)).sort(), [`ferr${exe}`, "ferr.sig"]);
+    assert.ok(log().includes(`Started "${path.join(copy(own), `ferr${exe}`)}" lsp`));
+    assert.equal(setting().inspect("download")?.globalValue, undefined);
+  });
+
+  await test("a version that is installed is not asked for again", async () => {
+    const [before, asked] = [started().at(-1), requests().length];
+    await open(file);
+    await restart();
+    await newServer(before);
+    assert.equal(requests().length, asked);
+    // What said that it was downloading is gone.
+    await until("no notification", async () => (await shown()).length === 0);
+  });
+
+  await test("`Not Now` downloads nothing, and holds", async () => {
+    const asked = requests().length;
+    await project("2.0.0");
+    await told(offer("2.0.0"));
+    await answer("Not Now");
+    await until("no notification", async () => (await shown()).length === 0);
+    await open(write("one/B.java", text));
+    await restart();
+    await told(/^Ferrocup 2\.0\.0, .* Its download was turned down/);
+    assert.equal(requests().length, asked);
+  });
+
+  await test("a release that does not exist is told of, and is offered again", async () => {
+    await project("3.0.0");
+    await told(offer("3.0.0"));
+    await answer("Download");
+    await told(/^Ferrocup 3\.0\.0 could not be downloaded: .*404/);
+    assert.ok(!existsSync(copy("3.0.0")));
+    await answer("Restart Server");
+    await told(offer("3.0.0"));
+    await answer("Not Now");
+  });
+
+  await test("what is not the release is never installed or started", async () => {
+    const before = started().length;
+    await project(RELEASED.swapped);
+    await told(offer(RELEASED.swapped));
+    await answer("Download");
+    await told(new RegExp(`^What was downloaded as Ferrocup ${RELEASED.swapped} is not a release`));
+    assert.ok(!existsSync(path.dirname(copy(RELEASED.swapped))));
+    assert.equal(started().length, before);
+  });
+
+  await test("with `never` nothing is downloaded, and the other way is named", async () => {
+    const asked = requests().length;
+    await setDownload("never");
+    await project(RELEASED.other);
+    const never = "ferrocup\\.download says never to download it\\. Set ferrocup\\.path";
+    await told(new RegExp(`^Ferrocup ${RELEASED.other}, .*${never}`));
+    await sleep(1000);
+    assert.equal(requests().length, asked);
+  });
+
+  await test("`Always Download` sets the setting, and gets the version", async () => {
+    const before = started().length;
+    await setDownload(undefined);
+    await told(offer(RELEASED.other));
+    await answer("Always Download");
+    await until("a server", () => started().length > before);
+    assert.equal(setting().inspect("download")?.globalValue, "always");
+    assert.ok(existsSync(copy(RELEASED.other)));
+  });
+
+  await test("with `always` nothing is asked", async () => {
+    const asked = requests().length;
+    await project("4.0.0");
+    await told(/^Ferrocup 4\.0\.0 could not be downloaded: .*404/);
+    assert.ok(requests().length > asked);
+    const offered = "Version 4.0.0 is not installed, and its download is offered";
+    assert.ok(!log().includes(offered));
+    // One that failed is offered all the same, and is not tried again by itself.
+    const count = (): number => requests().filter((url) => url.includes("/v4.0.0/")).length;
+    const tried = count();
+    await restart();
+    await told(offer("4.0.0"));
+    assert.equal(count(), tried);
+  });
+
+  const last = started().at(-1);
+  await project(own);
+  return newServer(last);
+}
+
 async function killed(): Promise<number> {
   let server = 0;
   await test("a server starts for an open file", async () => {
@@ -777,7 +951,7 @@ async function killed(): Promise<number> {
 export async function run(): Promise<void> {
   let server: number | undefined;
   try {
-    const session = { main, other, versions, killed }[task.session];
+    const session = { main, other, versions, downloads, killed }[task.session];
     assert.ok(session);
     server = await session();
   } catch (error) {
