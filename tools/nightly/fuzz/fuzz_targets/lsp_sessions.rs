@@ -8,6 +8,8 @@
 //!   at no other time;
 //! - the edits that format a document, made in the text of that model, give what the engine makes of
 //!   that text, so the text that the server holds is the editor's;
+//! - the problems it shows last of a `ferrocup.toml` are those of that text, and none when the file is
+//!   closed or let go;
 //! - it stops as the messages say it must.
 //!
 //! The first byte of an input says how the rest is read. An odd one makes it the stream itself. An
@@ -340,6 +342,20 @@ impl Session {
         Some(())
     }
 
+    /// The version and the number of the problems of the `ferrocup.toml` when the session ends.
+    fn problems(&self) -> (Option<i32>, usize) {
+        let uri = DOCUMENTS.last().map(String::as_str);
+        match uri.and_then(|uri| self.documents.get(uri)) {
+            Some(Held::Open { version, model }) => {
+                let text = SourceText::from_string(model.text());
+                // A text that is refused has one problem.
+                let count = text.map_or(1, |text| ferrocup_config::read(&text).problems().len());
+                (Some(*version), count)
+            }
+            _ => (None, 0),
+        }
+    }
+
     fn stopped(&self) -> Stopped {
         if self.is_shut_down {
             Stopped::AfterShutdown
@@ -406,6 +422,17 @@ fn written(messages: &[Value]) -> Vec<Written> {
         written.push(Written::LetGo(uri));
     }
     written
+}
+
+/// The version and the number of the problems in a notice, which is about the `ferrocup.toml`.
+fn problems_shown(message: &Value) -> (Option<i32>, usize) {
+    let uri = message.pointer("/params/uri").and_then(Value::as_str);
+    assert_eq!(uri, DOCUMENTS.last().map(String::as_str));
+    let version = message.pointer("/params/version").and_then(Value::as_i64);
+    let version = version.map(|version| i32::try_from(version).expect("a version is small"));
+    let problems = message.pointer("/params/diagnostics");
+    let problems = problems.and_then(Value::as_array);
+    (version, problems.expect("the notice has a list").len())
 }
 
 /// Whether a message says in the log why a document was left as it is.
@@ -497,7 +524,13 @@ fuzz_target!(|data: &[u8]| {
     let (messages, stopped) = run(session.stream.clone());
     // They come in any order, between the others.
     let mut others = Vec::new();
+    // The version and the number of the problems that are shown.
+    let mut shown = (None, 0);
     for message in messages {
+        if message.get("method") == Some(&json!("textDocument/publishDiagnostics")) {
+            shown = problems_shown(&message);
+            continue;
+        }
         let id = message.get("id").and_then(Value::as_u64);
         match id.and_then(|id| session.asked.remove(&id)) {
             Some(asked) => check_answer(&message, asked, written(&others).len()),
@@ -512,4 +545,7 @@ fuzz_target!(|data: &[u8]| {
     );
     assert_eq!(stopped, session.stopped());
     assert_eq!(written(&others), session.written);
+    if session.is_heard() {
+        assert_eq!(shown, session.problems());
+    }
 });

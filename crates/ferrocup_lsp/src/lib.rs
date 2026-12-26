@@ -18,6 +18,7 @@ mod editor_model;
 mod edits;
 mod framing;
 mod message;
+mod problems;
 mod server;
 mod work;
 mod workers;

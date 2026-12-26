@@ -10,7 +10,7 @@
 
 use std::fmt;
 
-use gen_lsp_types::{ErrorCodes, MessageType};
+use gen_lsp_types::{Diagnostic, ErrorCodes, MessageType, PublishDiagnosticsParams};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -192,13 +192,22 @@ pub(crate) fn request(id: &str, method: &str, params: &Value) -> Vec<u8> {
     body(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
 }
 
+/// The body of the notice that gives the problems of a document, which take the place of those that it
+/// had. `version` is that of the text they are for.
+pub(crate) fn problems(uri: &str, version: Option<i32>, problems: Vec<Diagnostic>) -> Vec<u8> {
+    let params = PublishDiagnosticsParams::new(uri.into(), version, problems);
+    notice("textDocument/publishDiagnostics", &json!(params))
+}
+
 /// The body of a notice that carries `text`, which a person should be able to read or must see:
 /// `window/logMessage` or `window/showMessage`.
 pub(crate) fn window(method: &str, kind: MessageType, text: &str) -> Vec<u8> {
     let kind = u32::from(kind);
-    body(
-        &json!({ "jsonrpc": "2.0", "method": method, "params": { "type": kind, "message": text } }),
-    )
+    notice(method, &json!({ "type": kind, "message": text }))
+}
+
+fn notice(method: &str, params: &Value) -> Vec<u8> {
+    body(&json!({ "jsonrpc": "2.0", "method": method, "params": params }))
 }
 
 fn body(message: &Value) -> Vec<u8> {

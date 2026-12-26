@@ -7,10 +7,11 @@ use ferrocup_diagnostics::{Diagnostic, Subject, to_text};
 use ferrocup_engine::{Admission, FileResult, Part, Reported, admit, format};
 use ferrocup_text::{ColumnUnit, PrintedKind, SourceText, printed_form};
 use ferrocup_workspace::{FERROCUP_TOML, FilePath, GITIGNORE, Workspace};
-use gen_lsp_types::{MessageType, TextEdit};
+use gen_lsp_types::{Diagnostic as ProtocolDiagnostic, MessageType, TextEdit};
 
 use crate::documents::Text;
 use crate::edits::to_protocol;
+use crate::problems::problems;
 
 /// A piece of work.
 #[derive(Debug)]
@@ -22,6 +23,12 @@ pub(crate) enum Task {
         path: FilePath,
         text: Arc<Text>,
         /// What the positions of the edits count.
+        unit: ColumnUnit,
+    },
+    /// Looks for the problems of a document that is a `ferrocup.toml`.
+    FindProblems {
+        text: Arc<Text>,
+        /// What the positions of the problems count.
         unit: ColumnUnit,
     },
 }
@@ -36,6 +43,8 @@ pub(crate) enum Outcome {
         /// What a person can read in the log about it, in order.
         log: Vec<LogEntry>,
     },
+    /// The problems of a `ferrocup.toml`. There may be none.
+    Problems(Vec<ProtocolDiagnostic>),
     /// Ferrocup itself failed on the text.
     Failed,
 }
@@ -61,6 +70,7 @@ pub(crate) fn run(task: Task) -> Outcome {
                 Err(Impossible) => Outcome::Failed,
             }
         }
+        Task::FindProblems { text, unit } => Outcome::Problems(problems(&text, unit)),
     }
 }
 
@@ -183,7 +193,7 @@ fn entry(
 }
 
 /// `text` as `ferr` prints it: a path or a pattern may hold a character that hides what is around it.
-fn printed(text: &str) -> String {
+pub(crate) fn printed(text: &str) -> String {
     printed_form(text, PrintedKind::OtherText)
         .map(|character| character.text)
         .collect()

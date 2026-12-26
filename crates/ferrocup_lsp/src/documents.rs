@@ -86,6 +86,11 @@ pub(crate) struct Document {
 }
 
 impl Document {
+    /// The editor's number for the text.
+    pub(crate) fn version(&self) -> i32 {
+        self.version
+    }
+
     /// The text. It is shared with the work that reads it, and a change makes another one.
     pub(crate) fn text(&self) -> &Arc<Text> {
         &self.text
@@ -251,6 +256,11 @@ impl Documents {
     pub(crate) fn let_go(&mut self, uri: String) -> bool {
         self.open.remove(&uri);
         self.let_go.insert(uri)
+    }
+
+    /// The addresses of the open documents, in no order.
+    pub(crate) fn addresses(&self) -> impl Iterator<Item = &str> {
+        self.open.keys().map(String::as_str)
     }
 
     /// Forgets every document, open or let go.

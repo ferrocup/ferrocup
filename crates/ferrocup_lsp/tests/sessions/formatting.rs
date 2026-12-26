@@ -10,7 +10,7 @@ use crate::editor_model::{EditorModel, Position, Unit};
 use crate::project::{Project, toml};
 use crate::{EXIT, INITIALIZE, SHUTDOWN, check, frames, run};
 
-const IN_BYTES: &str = r#"{"id":1,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-8"]}}}}"#;
+pub(crate) const IN_BYTES: &str = r#"{"id":1,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-8"]}}}}"#;
 
 pub(crate) fn open(uri: &str, text: &str) -> String {
     let document = json!({ "uri": uri, "languageId": "java", "version": 1, "text": text });

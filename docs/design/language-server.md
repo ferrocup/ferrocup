@@ -461,7 +461,13 @@ not exist before milestone 7.
   configuration gives, the source `ferrocup`, and the message the command line prints with its help
   on the lines after. A problem with no place in the text is put at the start of the file. The
   notice carries the document's version.
+- **By whom.** A worker looks for the problems, as "Staying responsive" says of everything that
+  parses. When the text changes before it is done, its result is dropped, so a person who types
+  quickly sees the problems of the text they stop at. When Ferrocup itself fails on the text, an
+  empty list is sent, because what is shown is for a text that is gone. Proposed; not yet approved
+  by the maintainer.
 - **Clearing.** When the file closes, an empty list is sent.
+- **After `shutdown`** none is sent.
 
 The server keeps nothing for this beyond the open documents themselves, and asks the editor to watch
 no file. A change on disk to a file that is open reaches the server as a change to the document,

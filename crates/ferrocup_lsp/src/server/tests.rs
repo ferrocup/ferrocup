@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
-use gen_lsp_types::{Position, Range, TextEdit};
+use gen_lsp_types::{Diagnostic, Position, Range, TextEdit};
 use serde_json::{Value, json};
 
 use super::{Event, Server, Stopped, serve_with};
@@ -16,6 +16,7 @@ use crate::work::{Outcome, Task};
 use crate::workers::{Ended, Finished, Workers};
 
 const URI: &str = "file:///C:/A.java";
+const CONFIGURATION: &str = "file:///C:/ferrocup.toml";
 
 /// The bytes that the test sends, as they come. They end when the test drops the other end.
 struct Input {
@@ -79,7 +80,7 @@ impl Editor {
         let (results, wanted) = mpsc::channel();
         let wanted = Arc::new(Mutex::new(wanted));
         let work = move |task: Task| {
-            let Task::Format { text, .. } = task;
+            let (Task::Format { text, .. } | Task::FindProblems { text, .. }) = task;
             to_begun.send(text.as_str().to_owned()).unwrap();
             wanted.lock().unwrap().recv().unwrap()
         };
@@ -124,24 +125,36 @@ impl Editor {
     }
 
     fn open(&self, version: i32, text: &str) {
-        let document = json!({ "uri": URI, "version": version, "text": text });
+        self.open_at(URI, version, text);
+    }
+
+    fn open_at(&self, uri: &str, version: i32, text: &str) {
+        let document = json!({ "uri": uri, "version": version, "text": text });
         self.send(
             &json!({ "method": "textDocument/didOpen", "params": { "textDocument": document } }),
         );
     }
 
     fn change(&self, version: i32, text: &str) {
+        self.change_at(URI, version, text);
+    }
+
+    fn change_at(&self, uri: &str, version: i32, text: &str) {
         self.send(&json!({
             "method": "textDocument/didChange",
             "params": {
-                "textDocument": { "uri": URI, "version": version },
+                "textDocument": { "uri": uri, "version": version },
                 "contentChanges": [{ "text": text }],
             },
         }));
     }
 
     fn close(&self) {
-        let document = json!({ "uri": URI });
+        self.close_at(URI);
+    }
+
+    fn close_at(&self, uri: &str) {
+        let document = json!({ "uri": uri });
         self.send(
             &json!({ "method": "textDocument/didClose", "params": { "textDocument": document } }),
         );
@@ -341,6 +354,63 @@ fn a_document_that_changes_after_a_shutdown_gets_no_edits() {
     let (stopped, answers, _) = editor.end();
     assert_eq!((stopped, answers.len()), (Stopped::AfterShutdown, 1));
     assert_error(&answers[0], 1, CONTENT_MODIFIED);
+}
+
+/// A result that is told from others by its message.
+fn problems(message: &str) -> Outcome {
+    let start = Range::default();
+    let message = message.to_owned().into();
+    Outcome::Problems(vec![Diagnostic::new(
+        start, None, None, None, None, message, None, None, None,
+    )])
+}
+
+/// Checks that a message gives the problems of the `ferrocup.toml`: the one with these words, or none.
+#[track_caller]
+fn assert_problems(message: &Value, version: Option<i32>, words: Option<&str>) {
+    assert_eq!(message["method"], "textDocument/publishDiagnostics");
+    let params = &message["params"];
+    assert_eq!(params["uri"], CONFIGURATION);
+    assert_eq!(params.get("version"), version.map(Value::from).as_ref());
+    let shown = params["diagnostics"].as_array().unwrap();
+    let shown: Vec<_> = shown.iter().map(|problem| &problem["message"]).collect();
+    assert_eq!(shown, words.as_slice());
+}
+
+#[test]
+fn problems_are_shown_for_the_newest_text_alone() {
+    let editor = Editor::new(1);
+    editor.open_at(CONFIGURATION, 1, "a");
+    assert_eq!(editor.begun.recv().unwrap(), "a");
+    // A worker is busy with the first, so nobody begins the second before the third is there.
+    editor.change_at(CONFIGURATION, 2, "b");
+    editor.change_at(CONFIGURATION, 3, "c");
+    editor.catch_up();
+    editor.results.send(problems("of a")).unwrap();
+    assert_eq!(editor.begun.recv().unwrap(), "c");
+    editor.results.send(problems("of c")).unwrap();
+    assert_problems(&editor.receive(), Some(3), Some("of c"));
+    // What was shown is for another text, so it goes when the work on the new one fails.
+    editor.change_at(CONFIGURATION, 4, "d");
+    editor.results.send(Outcome::Failed).unwrap();
+    assert_problems(&editor.receive(), Some(4), None);
+}
+
+#[test]
+fn problems_found_after_a_close_or_a_shutdown_are_not_shown() {
+    let editor = Editor::new(1);
+    editor.open_at(CONFIGURATION, 1, "a");
+    editor.begun.recv().unwrap();
+    editor.close_at(CONFIGURATION);
+    assert_problems(&editor.receive(), None, None);
+    editor.open_at(CONFIGURATION, 1, "a");
+    editor.catch_up();
+    editor.results.send(problems("of a")).unwrap();
+    editor.begun.recv().unwrap();
+    editor.send(&json!({ "id": 1, "method": "shutdown" }));
+    assert_eq!(editor.receive()["id"], 1);
+    editor.results.send(problems("of a")).unwrap();
+    assert_eq!(editor.end(), (Stopped::AfterShutdown, vec![], vec![]));
 }
 
 /// The bodies of a session that opens a document and asks for its format twice.

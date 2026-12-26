@@ -13,8 +13,8 @@ use ferrocup_diagnostics::Diagnostic;
 use ferrocup_text::ColumnUnit;
 use ferrocup_workspace::{FERROCUP_TOML, FilePath, available_threads};
 use gen_lsp_types::{
-    ErrorCodes, InitializeResult, LspErrorCodes, MessageType, PositionEncodingKind,
-    ServerCapabilities, ServerInfo, TextDocumentSync, TextDocumentSyncKind,
+    Diagnostic as ProtocolDiagnostic, ErrorCodes, InitializeResult, LspErrorCodes, MessageType,
+    PositionEncodingKind, ServerCapabilities, ServerInfo, TextDocumentSync, TextDocumentSyncKind,
     TextDocumentSyncOptions,
 };
 use serde_json::{Value, json};
@@ -158,17 +158,31 @@ struct Server<W> {
     workers: Workers,
     /// The number of the last piece of work.
     last_number: u64,
-    /// The requests that a worker has, each by the number of its work.
+    /// The work that is not done, each piece by its number.
     in_progress: BTreeMap<u64, InProgress>,
 }
 
-/// A request that a worker has.
+/// A piece of work about one document.
 struct InProgress {
-    id: RequestId,
+    purpose: Purpose,
     uri: String,
     /// The document that the work reads.
     snapshot: Document,
     dropped: Dropped,
+}
+
+/// What the result of a piece of work is for.
+enum Purpose {
+    /// The answer to a request to format the document.
+    Answer(RequestId),
+    /// The problems of the document, which is a `ferrocup.toml`.
+    Problems,
+}
+
+impl InProgress {
+    fn is_for(&self, id: &RequestId) -> bool {
+        matches!(&self.purpose, Purpose::Answer(request) if request == id)
+    }
 }
 
 impl<W: Write> Server<W> {
@@ -227,8 +241,8 @@ impl<W: Write> Server<W> {
 
     /// Drops all the work in progress. What no worker has begun is not begun.
     fn drop_work(&self) {
-        for request in self.in_progress.values() {
-            request.dropped.set();
+        for work in self.in_progress.values() {
+            work.dropped.set();
         }
     }
 
@@ -293,7 +307,7 @@ impl<W: Write> Server<W> {
     }
 
     fn request(&mut self, id: &RequestId, method: &str, mut params: Params) -> io::Result<()> {
-        if self.in_progress.values().any(|request| request.id == *id) {
+        if self.in_progress.values().any(|work| work.is_for(id)) {
             return self.refuse(
                 Some(id),
                 ErrorCodes::InvalidRequest,
@@ -365,14 +379,14 @@ impl<W: Write> Server<W> {
                 return self.refuse(Some(id), LspErrorCodes::RequestFailed, &why);
             }
         };
-        let Some(path) = file_path(&uri).and_then(|path| FilePath::new(&path, None).ok()) else {
+        let Some(path) = path_of(&uri) else {
             return self.refuse(
                 Some(id),
                 LspErrorCodes::RequestFailed,
                 &format!("`{uri}` is no file on this machine, so no settings apply to it"),
             );
         };
-        if path.as_path().ends_with(FERROCUP_TOML) {
+        if is_configuration(&path) {
             return self.send(&message::answer(id, &Value::Array(Vec::new())));
         }
         let task = Task::Format {
@@ -380,55 +394,131 @@ impl<W: Write> Server<W> {
             text: Arc::clone(snapshot.text()),
             unit: self.documents.unit(),
         };
-        self.last_number += 1;
-        let dropped = Dropped::default();
-        let handed_in = self
-            .workers
-            .hand_in(self.last_number, dropped.clone(), task);
-        if handed_in == Err(NoThread) {
-            return self.refuse(
+        match self.hand_in(Purpose::Answer(id.clone()), &uri, snapshot, task) {
+            Ok(()) => Ok(()),
+            Err(NoThread) => self.refuse(
                 Some(id),
                 LspErrorCodes::RequestFailed,
                 "the system starts no thread, so nothing was formatted",
-            );
+            ),
         }
-        let request = InProgress {
-            id: id.clone(),
-            uri,
+    }
+
+    /// Hands a piece of work about a document to the workers.
+    fn hand_in(
+        &mut self,
+        purpose: Purpose,
+        uri: &str,
+        snapshot: Document,
+        task: Task,
+    ) -> Result<(), NoThread> {
+        self.last_number += 1;
+        let dropped = Dropped::default();
+        self.workers
+            .hand_in(self.last_number, dropped.clone(), task)?;
+        let work = InProgress {
+            purpose,
+            uri: uri.to_owned(),
             snapshot,
             dropped,
         };
-        self.in_progress.insert(self.last_number, request);
+        self.in_progress.insert(self.last_number, work);
         Ok(())
     }
 
-    /// Answers a request whose work a worker is done with.
+    /// Has a worker look for the problems of a document that was opened or changed, when it is a
+    /// `ferrocup.toml`. A look at an earlier text of it is no longer wanted.
+    fn find_problems(&mut self, uri: &str) -> io::Result<()> {
+        if !names_configuration(uri) {
+            return Ok(());
+        }
+        for work in self.in_progress.values() {
+            if work.uri == uri && matches!(work.purpose, Purpose::Problems) {
+                work.dropped.set();
+            }
+        }
+        let Ok(document) = self.documents.get(uri) else {
+            return Ok(());
+        };
+        let snapshot = document.clone();
+        let task = Task::FindProblems {
+            text: Arc::clone(snapshot.text()),
+            unit: self.documents.unit(),
+        };
+        if self.hand_in(Purpose::Problems, uri, snapshot, task) == Err(NoThread) {
+            self.log(&format!(
+                "the system starts no thread, so the problems of `{uri}` are not shown"
+            ))?;
+            self.clear_problems(uri)?;
+        }
+        Ok(())
+    }
+
+    /// Takes back the problems of a document whose text the server no longer has.
+    fn clear_problems(&mut self, uri: &str) -> io::Result<()> {
+        if !names_configuration(uri) {
+            return Ok(());
+        }
+        self.publish(uri, None, Vec::new())
+    }
+
+    /// Has the editor show these problems of a document, and none that it showed before.
+    fn publish(
+        &mut self,
+        uri: &str,
+        version: Option<i32>,
+        problems: Vec<ProtocolDiagnostic>,
+    ) -> io::Result<()> {
+        self.send(&message::problems(uri, version, problems))
+    }
+
+    /// Hands on what a worker made.
     fn finished(&mut self, Finished { number, ended }: Finished) -> io::Result<Next> {
         self.workers.one_finished();
-        let Some(request) = self.in_progress.remove(&number) else {
-            return Ok(Next::Continue(()));
-        };
-        let id = &request.id;
-        match ended {
-            // The edits are places in a text that the editor no longer has.
-            _ if !self.documents.is_still(&request.uri, &request.snapshot) => self.refuse(
+        if let Some(work) = self.in_progress.remove(&number) {
+            // The places in the result are those of the text that the work read.
+            let is_current = self.documents.is_still(&work.uri, &work.snapshot);
+            match &work.purpose {
+                Purpose::Answer(id) => self.answer_formatting(id, is_current, ended)?,
+                Purpose::Problems if is_current && self.stage == Stage::Running => {
+                    let problems = match ended {
+                        Ended::Done(Outcome::Problems(problems)) => problems,
+                        // What was shown is for a text that is gone.
+                        _ => Vec::new(),
+                    };
+                    self.publish(&work.uri, Some(work.snapshot.version()), problems)?;
+                }
+                Purpose::Problems => {}
+            }
+        }
+        Ok(Next::Continue(()))
+    }
+
+    /// Answers a request to format with what a worker made of it.
+    fn answer_formatting(
+        &mut self,
+        id: &RequestId,
+        is_current: bool,
+        ended: Ended,
+    ) -> io::Result<()> {
+        if !is_current {
+            return self.refuse(
                 Some(id),
                 LspErrorCodes::ContentModified,
                 "the document was changed before it was formatted",
-            )?,
-            Ended::Done(Outcome::Formatted { edits, log }) => {
-                for entry in log {
-                    self.log_as(entry.kind, &entry.text)?;
-                }
-                self.send(&message::answer(id, &edits))?;
-            }
-            Ended::Done(Outcome::Failed) | Ended::Panicked | Ended::NotStarted => self.refuse(
+            );
+        }
+        let Ended::Done(Outcome::Formatted { edits, log }) = ended else {
+            return self.refuse(
                 Some(id),
                 ErrorCodes::InternalError,
                 "Ferrocup failed, and that is a bug in Ferrocup",
-            )?,
+            );
+        };
+        for entry in log {
+            self.log_as(entry.kind, &entry.text)?;
         }
-        Ok(Next::Continue(()))
+        self.send(&message::answer(id, &edits))
     }
 
     /// Registers what the server formats, once, if the editor lets it.
@@ -493,12 +583,14 @@ impl<W: Write> Server<W> {
             }
             DID_CHANGE => self.did_change(&uri, params),
             _ => {
-                self.documents.close(&uri);
-                Ok(())
+                if self.documents.close(&uri) {
+                    self.clear_problems(&uri)?;
+                }
+                return Ok(());
             }
         };
         match result {
-            Ok(()) => Ok(()),
+            Ok(()) => self.find_problems(&uri),
             Err(doubt) => self.let_go(&uri, &doubt),
         }
     }
@@ -537,7 +629,8 @@ impl<W: Write> Server<W> {
         self.log(&format!("the text of `{uri}` is no longer known: {doubt}"))?;
         self.warn(&format!(
             "Ferrocup can no longer follow the changes to `{uri}`. Close it and open it again."
-        ))
+        ))?;
+        self.clear_problems(uri)
     }
 
     /// Lets every open document go, and says so once for all of them. Gives back whether there was
@@ -547,6 +640,9 @@ impl<W: Write> Server<W> {
             // No later message is about a document, so there is nothing to say.
             self.documents.forget_all();
         }
+        let addresses = self.documents.addresses().map(str::to_owned);
+        let mut addresses: Vec<_> = addresses.collect();
+        addresses.sort_unstable();
         if !self.documents.let_go_of_all() {
             return Ok(false);
         }
@@ -557,6 +653,9 @@ impl<W: Write> Server<W> {
             "Ferrocup can no longer follow the changes to any open document. Close every open \
              document and open it again.",
         )?;
+        for uri in &addresses {
+            self.clear_problems(uri)?;
+        }
         Ok(true)
     }
 
@@ -592,6 +691,20 @@ impl<W: Write> Server<W> {
     fn send(&mut self, body: &[u8]) -> io::Result<()> {
         write_message(&mut self.output, body)
     }
+}
+
+/// The path that an address names, if it names one.
+fn path_of(uri: &str) -> Option<FilePath> {
+    FilePath::new(&file_path(uri)?, None).ok()
+}
+
+/// Whether a path is that of a `ferrocup.toml`. Every other document is taken for a Java file.
+fn is_configuration(path: &FilePath) -> bool {
+    path.as_path().ends_with(FERROCUP_TOML)
+}
+
+fn names_configuration(uri: &str) -> bool {
+    path_of(uri).is_some_and(|path| is_configuration(&path))
 }
 
 /// The answer to `initialize`, for an editor whose positions count in `unit`. That the server formats

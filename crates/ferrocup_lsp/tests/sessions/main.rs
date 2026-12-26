@@ -13,6 +13,7 @@
 mod editor_model;
 mod formatting;
 mod log;
+mod problems;
 mod project;
 
 use std::fmt::Write as _;
