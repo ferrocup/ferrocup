@@ -35,7 +35,7 @@ macro_rules! exit_codes {
         }
     ) => {
         $(#[$about_enum])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
         pub(crate) enum $name {
             $($(#[$about_code])* $code = $number,)+
         }
@@ -79,14 +79,28 @@ exit_codes! {
     }
 }
 
+exit_codes! {
+    /// The exit codes of `ferr fmt`, besides success. The same table gives the number of each, and
+    /// `docs/design/engine.md` says what each covers. The highest that applies to a run is given.
+    FmtExit, tested by the_exit_codes_of_fmt_are_in_order {
+        /// The arguments can't be used, so nothing was read.
+        ArgumentsRefused = 1,
+        /// A file or a folder was reported, or the run could not start.
+        Reported = 3,
+        /// The help could not be written.
+        OutputNotWritten = 4,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The numbers go from 1 up, so none is 0, which means success, and none is used twice. None is
-    /// 101 or more: 101 means that Ferrocup itself failed, from every command.
+    /// The numbers go up from 1 or more, so none is 0, which means success, and none is used twice.
+    /// None is 101 or more: 101 means that Ferrocup itself failed, from every command.
     pub(super) fn check_numbers(numbers: &[u8]) {
-        assert!(numbers.iter().copied().eq((1..101).take(numbers.len())));
+        assert!(numbers.is_sorted_by(|before, after| before < after));
+        assert!(numbers.iter().all(|number| (1..101).contains(number)));
     }
 
     #[test]

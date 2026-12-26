@@ -18,7 +18,7 @@ use ferrocup_workspace::{
 
 use crate::arguments::{Argument, Arguments, mistake};
 use crate::exit::ConfigExit;
-use crate::{Exit, Failures, Output, help, print, report};
+use crate::{Exit, Failures, Output, help, path, print, report};
 
 /// What the command is asked for.
 enum Request {
@@ -45,9 +45,13 @@ pub(crate) fn run(mut arguments: Arguments, output: &mut Output<'_>, failures: &
     let path = match workspace.path(Path::new(&given)) {
         Ok(path) => path,
         Err(error) => {
-            let (diagnostic, exit) = refused(error, &given, current.err());
+            let diagnostic = path::refused(error, &given, current.err());
             report(Subject::Nothing, &[diagnostic], output, failures);
-            return exit.into();
+            return match error {
+                PathError::Empty | PathError::DriveWithoutRoot => ConfigExit::ArgumentsRefused,
+                PathError::Relative => ConfigExit::NoAnswer,
+            }
+            .into();
         }
     };
 
@@ -107,41 +111,6 @@ fn read(arguments: &mut Arguments) -> Result<Request, Diagnostic> {
         }
     }
     Ok(Request::Path(path))
-}
-
-/// The diagnostic for an argument that is no path, and the exit code. `current` says why there is no
-/// current folder, when there is none.
-fn refused(
-    error: PathError,
-    given: &OsStr,
-    current: Option<ReadFailure>,
-) -> (Diagnostic, ConfigExit) {
-    match error {
-        PathError::Empty => (
-            mistake("the path is empty", "write `.` for the current folder"),
-            ConfigExit::ArgumentsRefused,
-        ),
-        PathError::DriveWithoutRoot => (
-            mistake(
-                format!(
-                    "the path `{}` names a drive and no root",
-                    given.to_string_lossy()
-                ),
-                "write the path in full, with a `/` after the drive",
-            ),
-            ConfigExit::ArgumentsRefused,
-        ),
-        PathError::Relative => {
-            let why = current.unwrap_or(ReadFailure::Other).words("folder");
-            (
-                mistake(
-                    format!("cannot use the current folder: {why}"),
-                    "write the path in full, or run `ferr` in another folder",
-                ),
-                ConfigExit::NoAnswer,
-            )
-        }
-    }
 }
 
 /// Why there is no answer for a path.
@@ -337,20 +306,5 @@ impl NoAnswer {
                 failures.hand_over("the facts of a path name a folder that is not above it");
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_path_that_names_a_drive_and_no_root_is_a_mistake() {
-        let (diagnostic, exit) = refused(PathError::DriveWithoutRoot, "C:src".as_ref(), None);
-        assert_eq!(
-            diagnostic.message(),
-            "the path `C:src` names a drive and no root"
-        );
-        assert_eq!(exit, ConfigExit::ArgumentsRefused);
     }
 }

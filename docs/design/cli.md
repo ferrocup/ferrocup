@@ -128,6 +128,7 @@ Usage: ferr [COMMAND]
 
 Commands:
   config  Show the settings for a path, and what leaves it out
+  fmt     Format Java files
 
 Options:
   -h, --help     Print this help
@@ -340,8 +341,8 @@ Two rules follow from the one list:
 
 - **Its arguments,** not yet read, with `lexopt` placed after the command's name.
 - **The shared mistakes,** already worded: an unknown option, an option given a value it does not
-  take, an option without the value it needs, an argument too many, and `--help` in the wrong place.
-  Each is a diagnostic about no file.
+  take, an option without the value it needs, an option given twice, an argument too many, and
+  `--help` in the wrong place. Each is a diagnostic about no file.
 - **The output layer,** and standard input for the command that reads it.
 - **A type for its exit codes,** as above.
 - **The guard,** a way to hand over an error that should not be possible, and a way to take out of
@@ -363,15 +364,17 @@ document for diagnostics.
 | An argument after one that stands alone | ``unexpected argument `x` after `--help` ``              | ``help: `--help` and `--version` are each used alone``                  |
 | A value given to an option without one  | ``option `--help` takes no value``                       | ``help: run `ferr --help` to see the options``                          |
 | An option without the value it needs    | ``option `--lines` needs a value``                       | ``help: run `ferr fmt --help` to see the options``                      |
+| An option that is given twice           | ``option `--threads` is given more than once``           | ``help: run `ferr fmt --help` to see the options``                      |
 | An argument too many for a command      | ``unexpected argument `x` ``                             | ``help: run `ferr fmt --help` to see the options``                      |
 | `--help` in the wrong place             | ``unexpected argument `--help` ``                        | ``help: run `ferr fmt --help` to see the options``                      |
 | A `--` with nothing after it            | ``nothing follows `--` ``                                | ``help: remove the `--` ``                                              |
 | Standard output could not be written    | `Ferrocup could not write its output to standard output` | `note: the program reading it stopped before the end`, when that is why |
 | Ferrocup failed                         | `Ferrocup failed, and that is a bug in Ferrocup`         | As shown above                                                          |
 
-Three of the shared mistakes cannot be made with the frame's own options: an option without the
-value it needs, an argument too many for a command, and `--help` in the wrong place. Their rows show
-them with the options of `ferr fmt`, and the help line of each names the command's own `--help`.
+Four of the shared mistakes cannot be made with the frame's own options: an option without the value
+it needs, an option that is given twice, an argument too many for a command, and `--help` in the
+wrong place. Their rows show them with the options of `ferr fmt`, and the help line of each names
+the command's own `--help`.
 
 ### Dependencies
 

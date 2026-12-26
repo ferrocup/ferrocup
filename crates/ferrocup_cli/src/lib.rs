@@ -15,8 +15,10 @@ mod command;
 mod config;
 mod exit;
 mod failure;
+mod fmt;
 mod help;
 mod output;
+mod path;
 
 use std::ffi::OsString;
 

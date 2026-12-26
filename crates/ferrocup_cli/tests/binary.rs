@@ -49,6 +49,7 @@ fn help_is_printed_when_it_is_asked_for_and_when_nothing_is() {
 
             Commands:
               config  Show the settings for a path, and what leaves it out
+              fmt     Format Java files
 
             Options:
               -h, --help     Print this help

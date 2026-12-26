@@ -88,6 +88,8 @@ dependencies = [
  "expect-test",
  "ferrocup_config",
  "ferrocup_diagnostics",
+ "ferrocup_engine",
+ "ferrocup_java_syntax",
  "ferrocup_text",
  "ferrocup_workspace",
  "lexopt",
@@ -131,6 +133,7 @@ dependencies = [
  "ferrocup_java_syntax",
  "ferrocup_text",
  "proptest",
+ "toml",
 ]
 
 [[package]]

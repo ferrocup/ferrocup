@@ -38,7 +38,8 @@ The change that designs or builds a part of Ferrocup adds its area here.
   prints, the words and the shape of every message, the help, and which stream each thing is written
   to. The code is `ferrocup_cli` and the text form in `ferrocup_diagnostics`.
   [The product document](../product.md#exit-codes) has the exit codes,
-  [the design document for the command-line frame](../design/cli.md) the rest, and
+  [the design document for the command-line frame](../design/cli.md) what every command shares,
+  [the one for the engine and `ferr fmt`](../design/engine.md) what `ferr fmt` takes and prints, and
   [the one for diagnostics](../design/diagnostics.md) the text form.
 - **Why:** once Ferrocup is released, a change to any of these can break a script that nobody here
   can see. Something refused now can be allowed later, and the reverse is not true.

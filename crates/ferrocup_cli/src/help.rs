@@ -40,3 +40,19 @@ Arguments:
 Options:
   -h, --help  Print this help
 ";
+
+/// What `ferr fmt --help` prints.
+pub(crate) const FMT: &str = "\
+Formats Java files in place.
+
+Usage: ferr fmt [--no-gitignore] [--threads <N>] [PATH]...
+
+Arguments:
+  [PATH]...  Files, and folders to look for Java files in [default: the current folder]
+
+Options:
+      --no-gitignore  Also format files that a `.gitignore` file ignores
+      --threads <N>   Use this many threads, or as many as the system can run at once with `0`
+                      [default: 0]
+  -h, --help          Print this help
+";

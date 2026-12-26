@@ -352,6 +352,47 @@ All of it goes through the one output layer of the frame of `ferr`.
   gets the frame's report that Ferrocup itself failed, and the run ends with exit code 101, as it
   does after a panic. The file is not written. The other files of the run are finished first.
 
+### The words of `ferr fmt`
+
+Proposed; not yet approved by the maintainer. The messages of the arguments that every command
+shares are in the design document for the command line.
+
+| When                                                               | Message                                                                                                         | Note                                                                                                                    |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `-` as a path                                                      | `` `-` is not a path ``                                                                                         | ``help: write `./-` for a file of that name``                                                                           |
+| A value of `--threads` that is not digits alone                    | ``option `--threads` takes a whole number, and this is `x` ``                                                   | ``help: write `0`, or leave the option out, for as many as the system can run at once``                                 |
+| Nothing is at a named path                                         | `nothing is at this path`                                                                                       |                                                                                                                         |
+| A named path that is something else, or that the system won't show | `cannot use this path: `, and why                                                                               |                                                                                                                         |
+| A folder that cannot be listed                                     | `cannot list this folder: `, and why                                                                            |                                                                                                                         |
+| A file that cannot be read                                         | `cannot read this file: `, and why                                                                              |                                                                                                                         |
+| A file that was saved since it was read                            | `this file was changed while Ferrocup formatted it, so it was not written`                                      | ``help: run `ferr fmt` again``                                                                                          |
+| A file that cannot be written                                      | `cannot write this file: `, and why                                                                             | `note: the file is as it was`, unless it is gone or is no file                                                          |
+| A write that stopped part way and could not be undone              | `this file may be damaged: it could be written only in part, and its old text could not be put back: `, and why | `note: it may hold a part of the new text and a part of the old one`, and `help: restore the file from version control` |
+| A formatted text that is too large                                 | `once formatted, this file would have more than 4294967295 bytes, which is the most that Ferrocup reads`        |                                                                                                                         |
+| A write that a stop kept from starting                             | `the run was stopped before this file was written`                                                              |                                                                                                                         |
+| No file reached the formatter, and nothing was reported            | `there was nothing to format`, a warning                                                                        | ``help: run `ferr config <PATH>` to see what leaves a path out``                                                        |
+| The system starts no thread                                        | `the system starts no thread, so no file was formatted`                                                         |                                                                                                                         |
+
+The last line of a run is such as
+`2 files written (1 only for line endings), 5 already formatted, 1 reported`. When Ferrocup itself
+failed on a file, `1 not formatted because Ferrocup failed` follows. It is not written beside the
+warning that there was nothing to format.
+
+- **An option is given at most once,** `--no-gitignore` and `--threads` included. A repeat can be
+  given a meaning later.
+- **A number of threads that is too large to count** means as many as the system will start.
+- **A file that already held its new text when it was to be written** is counted as formatted
+  already. Two paths can lead to one file, and the counts are then the same whichever comes first.
+  That holds when one `ferrocup.toml` applies to both. When two that differ do, each path has a
+  result of its own, and the file ends up with one of them. It may be reported as changed while
+  Ferrocup formatted it too. Which result it is, the counts and the exit code can then differ from
+  one run to the next.
+- **A report that is word for word the same as an earlier one is written once,** when it is about a
+  `ferrocup.toml`, a `.gitignore` file or a folder that other paths depend on.
+- **Facts that cannot be given count as one reported for each such file or folder,** and not for
+  each path below it. A walk meets the error for every entry there, whether it is a Java file or
+  not, so a count of them would say nothing.
+
 ### Reports when files are processed in parallel
 
 - **A worker does everything for one file:** it asks the engine, reads the file through the
@@ -415,7 +456,7 @@ The engine and the command carry property 6 of
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------- |
 | Each row of the two orders of decisions: path facts and text in, a result out. They include an ignored path under a `ferrocup.toml` with an error, a path that is not a Java file under no `ferrocup.toml`, a refused text, a syntax error, a construct newer than the Java version, and text with each of the three line endings against each configured one. No file is made                                                                                                     | Expected results written in the test                               | Default test                  |
 | The same call of `format` made twice, and from several threads at once, gives equal results                                                                                                                                                                                                                                                                                                                                                                                        | Itself                                                             | Default test, with `proptest` |
-| The manifests: `ferrocup_cli` and `ferrocup_lsp` name neither the parser nor the formatter, and `ferrocup_engine` does not name `ferrocup_workspace`. So nothing but the engine can format, and the engine cannot read a file                                                                                                                                                                                                                                                      | The manifests                                                      | Default check                 |
+| The manifests: `ferrocup_cli` and `ferrocup_lsp` name neither the parser nor the formatter, and no crate that ships does but `ferrocup_engine`, and `ferrocup_engine` does not name `ferrocup_workspace`. So nothing but the engine can format, and the engine cannot read a file                                                                                                                                                                                                  | The manifests                                                      | Default check                 |
 | A fuzz target gives `format` any bytes, through the check of `ferrocup_text`, with a part and fixed settings. It must not crash or hang, and must never give `Failed`. A result with edits must apply, and formatting the new text must give no edits                                                                                                                                                                                                                              | Its own invariants                                                 | Fuzzing                       |
 | The built `ferr fmt` on projects that a test writes into a temporary folder from bytes in the test: each option, each exit code but 5, standard input for each row of its table, a range, all three line endings, a file reached by a walk and by name, and a path that a `.gitignore` file ignores given all three ways: walked, named and as `--stdin-filepath`                                                                                                                  | Snapshots of the output, the exit code and the bytes of every file | Default test                  |
 | The interrupt: the command's function, run through the library on a project in a temporary folder, with the stop flag set by the test in place of the handler, once before the first file and once after the first file is done. No file is written after the flag is set, each file not written holds its old bytes, and the exit code is 5                                                                                                                                       | Expected bytes of every file and the exit code                     | Default test                  |

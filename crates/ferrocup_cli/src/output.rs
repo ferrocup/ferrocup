@@ -27,8 +27,9 @@ pub struct Output<'a> {
     stderr: &'a mut dyn Write,
     /// Whether the colored parts of a diagnostic are colored.
     color: bool,
-    /// Whether diagnostics were written already. An empty line comes before the next ones then.
-    has_diagnostics: bool,
+    /// Whether something was written to standard error already. An empty line comes before the next
+    /// text then.
+    has_error_text: bool,
 }
 
 impl<'a> Output<'a> {
@@ -42,7 +43,7 @@ impl<'a> Output<'a> {
             not_flushed: false,
             stderr,
             color: false,
-            has_diagnostics: false,
+            has_error_text: false,
         }
     }
 
@@ -102,15 +103,26 @@ impl<'a> Output<'a> {
     /// them from those of the subject before. A failure is ignored,
     /// because there is nowhere left to report it.
     pub(crate) fn diagnostics(&mut self, shown: &Shown) {
-        let mut text = if self.color {
+        let text = if self.color {
             add_color(shown)
         } else {
             shown.text.clone()
         };
-        if self.has_diagnostics {
+        self.error_text(text);
+    }
+
+    /// Writes the last line of a run to standard error, which says for a person what was done. An
+    /// empty line separates it from the diagnostics before it, and from the report of a failure of
+    /// Ferrocup's own after it.
+    pub(crate) fn summary(&mut self, line: &str) {
+        self.error_text(format!("{line}\n"));
+    }
+
+    fn error_text(&mut self, mut text: String) {
+        if self.has_error_text {
             text.insert(0, '\n');
         }
-        self.has_diagnostics = true;
+        self.has_error_text = true;
         if self.stderr.write_all(text.as_bytes()).is_ok() {
             let _ = self.stderr.flush();
         }

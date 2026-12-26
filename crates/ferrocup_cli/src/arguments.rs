@@ -139,7 +139,7 @@ impl Arguments {
                     self.see_the_options(),
                 ));
             }
-            // Its other errors are about values, which nothing here asks it for.
+            // Its other errors are about values, which only `value_of` asks it for.
             Err(_) => {
                 return Err(mistake(
                     "the arguments can't be read",
@@ -148,6 +148,25 @@ impl Arguments {
             }
         };
         Ok(Some(Argument::Option(option)))
+    }
+
+    /// The value of the option that [`next`](Self::next) gave last. The argument after it is taken
+    /// whatever it looks like, so `--help` can be a value.
+    pub(crate) fn value_of(&mut self, option: &str) -> Result<OsString, Diagnostic> {
+        self.parser.value().map_err(|_| {
+            mistake(
+                format!("option `{option}` needs a value"),
+                self.see_the_options(),
+            )
+        })
+    }
+
+    /// The mistake of an option that is given again, where one of the two would have to be ignored.
+    pub(crate) fn repeated(&self, option: &str) -> Diagnostic {
+        mistake(
+            format!("option `{option}` is given more than once"),
+            self.see_the_options(),
+        )
     }
 
     /// The mistake of an option that `ferr`, or the command, does not have.

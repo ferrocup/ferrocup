@@ -136,18 +136,20 @@ fn a_standard_output_that_keeps_nothing_is_success() {
 
 #[test]
 fn the_help_of_a_command_that_cannot_be_written_has_the_code_of_the_command() {
-    let mut stdout = Failing::each_write(ErrorKind::StorageFull);
-    let mut stderr = Vec::new();
-    let exit = run(
-        ["config".into(), "--help".into()],
-        &mut Output::new(&mut stdout, &mut stderr),
-        &Failures::default(),
-    );
-    assert_eq!(exit.number(), 3);
-    expect![[r#"
-        error: Ferrocup could not write its output to standard output
-    "#]]
-    .assert_eq(&String::from_utf8(stderr).unwrap());
+    for (command, code) in [("config", 3), ("fmt", 4)] {
+        let mut stdout = Failing::each_write(ErrorKind::StorageFull);
+        let mut stderr = Vec::new();
+        let exit = run(
+            [command.into(), "--help".into()],
+            &mut Output::new(&mut stdout, &mut stderr),
+            &Failures::default(),
+        );
+        assert_eq!(exit.number(), code);
+        assert_eq!(
+            String::from_utf8(stderr).unwrap(),
+            "error: Ferrocup could not write its output to standard output\n"
+        );
+    }
 }
 
 #[test]
