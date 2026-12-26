@@ -109,7 +109,9 @@ impl<'t, T: Tokens + ?Sized> Count<'t, T> {
     pub(crate) fn add_made(&mut self, text: &MadeText) -> Option<u32> {
         let frame = self.rewrites.last_mut();
         let place = frame.and_then(|frame| Some((frame.kind?, frame)));
-        let Some((kind, frame)) = place.filter(|(kind, frame)| frame.made < kind.makes()) else {
+        let Some((kind, frame)) = place
+            .filter(|(kind, frame)| frame.made < kind.makes() && *kind != RewriteKind::DocComment)
+        else {
             self.mistake(InternalError::MadeTextOutOfPlace);
             return None;
         };
@@ -122,12 +124,23 @@ impl<'t, T: Tokens + ?Sized> Count<'t, T> {
         last
     }
 
+    /// Adds a comment that is filled. Returns whether it may be there.
+    pub(crate) fn add_filled(&mut self) -> bool {
+        let frame = self.rewrites.last_mut();
+        let frame = frame.filter(|frame| frame.kind == Some(RewriteKind::DocComment));
+        let Some(frame) = frame.filter(|frame| frame.made == 0) else {
+            self.mistake(InternalError::MadeTextOutOfPlace);
+            return false;
+        };
+        frame.made = 1;
+        true
+    }
+
     /// Starts a rewrite of the tokens of a range. To what is around it, they are all added.
     pub(crate) fn start_rewrite(&mut self, kind: RewriteKind, range: Range<u32>) {
         // Modifiers hold no rewrite but that of a comment, so each token is marked by one run at most.
         let around = self.rewrites.last().and_then(|frame| frame.kind);
-        let is_right_there =
-            around != Some(RewriteKind::Modifiers) || kind == RewriteKind::LineCommentSpace;
+        let is_right_there = around != Some(RewriteKind::Modifiers) || kind.is_of_comment();
         let mut tokens = range.start..range.start;
         if self.add_range(range.clone()) {
             if is_right_there && kind.is_of(self.tokens, &range) {

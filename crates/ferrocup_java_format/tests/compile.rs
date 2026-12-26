@@ -36,8 +36,9 @@ use ferrocup_text::{SourceText, apply_edits};
 
 /// The rewrites that are built, by the options that turn them off. A folder of each has to be there.
 /// The change that builds a rewrite moves its option here from [`NOT_BUILT`].
-const BUILT: [&str; 9] = [
+const BUILT: [&str; 10] = [
     "add-braces",
+    "format-doc-comments",
     "remove-empty-annotation-parentheses",
     "remove-lambda-parameter-parentheses",
     "remove-redundant-semicolons",
@@ -49,11 +50,7 @@ const BUILT: [&str; 9] = [
 ];
 
 /// The options of the rewrites that are not built. A folder of one is a mistake until it is built.
-const NOT_BUILT: [&str; 3] = [
-    "format-doc-comments",
-    "reflow-long-strings",
-    "sort-doc-tags",
-];
+const NOT_BUILT: [&str; 2] = ["reflow-long-strings", "sort-doc-tags"];
 
 /// Files by their paths in a folder, with a `/` between the parts.
 type Files<T> = BTreeMap<String, T>;

@@ -10,14 +10,15 @@ publish.workspace = true
 
 [dependencies]
 ferrocup_config.workspace = true
+ferrocup_java_doc.workspace = true
 ferrocup_java_lexer.workspace = true
 ferrocup_java_syntax.workspace = true
+ferrocup_java_version.workspace = true
 ferrocup_text.workspace = true
 
 [dev-dependencies]
 ferrocup_java_format_check.workspace = true
 ferrocup_java_parser.workspace = true
-ferrocup_java_version.workspace = true
 proptest.workspace = true
 
 [lints]

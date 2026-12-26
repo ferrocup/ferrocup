@@ -8,6 +8,7 @@
 
 mod braces;
 mod directives;
+mod doc_comments;
 mod entries;
 mod imports;
 mod items;
@@ -77,6 +78,8 @@ impl std::error::Error for Difference {}
 /// its comments. Keyword modifiers with no annotation between them may be in the style's order, with
 /// the comments among them where they were. The suffix of a `long` literal may have become `L`.
 /// Semicolons that declare and do nothing may be gone, and the empty parentheses of an annotation.
+/// The words of a documentation comment may be on other lines, with the markers of its paragraphs,
+/// lists and line breaks as the style has them, when it says the same.
 /// The statement that an `if`, an `else` or a loop is for may be in braces, with the comments before it
 /// and those after it on its line. Everything else has to be the same too, in the same order.
 ///
@@ -105,7 +108,9 @@ pub fn kept(
         });
     }
     let (before_tree, after_tree) = (before, after);
-    let (mut before, after) = (entries(before, settings), entries(after, settings));
+    let (mut before, mut after) = (entries(before, settings), entries(after, settings));
+    // The others compare the text of comments.
+    doc_comments::allow(&mut before, &mut after);
     removals::allow(&mut before, &after, settings);
     braces::allow(before_tree, &mut before, &after, settings);
     imports::allow((before_tree, &mut before), (after_tree, &after), settings);

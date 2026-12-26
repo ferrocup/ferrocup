@@ -9,6 +9,7 @@ line-ending             file/crlf
 line-ending             file/mixed-line-endings
 region                  not-built
 line-unit               calls-and-chains/wide-characters
+line-unit               documentation/line-unit
 long-line-comment       comments/long-line
 requires-modifiers      modules/requires-modifiers
 final-sealed            modifiers/final-sealed
@@ -62,3 +63,11 @@ rows-of-arrays                 arrays/rows-of-arrays
 comment-after-an-arrow         lambdas/comment-after-an-arrow
 comment-among-arguments        arrays/comment-before-a-comma
 moved-empty-line               removals/line-breaks-beside-parentheses
+doc-comment-code               documentation/code
+doc-comment-code               documentation/code-in-preformatted-text
+doc-comment-code               documentation-java-17/preformatted-text
+doc-comment-spaces             documentation/spaces
+doc-comment-margin             documentation/stars
+doc-comment-end-tag            documentation/text-after-an-end-tag
+doc-comment-moved              documentation/moved
+doc-comment-type-parameter     documentation/type-parameter

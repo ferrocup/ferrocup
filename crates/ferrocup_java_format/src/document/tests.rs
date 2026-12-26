@@ -1,6 +1,10 @@
-use ferrocup_text::Offset;
+use std::sync::Arc;
+
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::{Offset, SourceText};
 
 use super::*;
+use crate::doc_comments::plan;
 use crate::rewrites::made;
 use crate::tokens::Lexed;
 
@@ -403,6 +407,39 @@ fn a_rewrite_holds_what_its_kind_asks_for_and_nothing_else() {
             );
         }
     }
+}
+
+/// A documentation comment that is filled has to be the only thing in a rewrite of that comment.
+#[test]
+fn a_filled_comment_is_only_in_the_rewrite_of_it() {
+    let tokens = Lexed::new("{ /** a */ }");
+    let range = tokens.range(tokens.written()[1]).unwrap();
+    let source = Arc::new(SourceText::from_string(tokens.text().as_str().to_owned()).unwrap());
+    let plan = || plan(&source, range, JavaVersion::NEWEST).unwrap();
+    let is_allowed = |kind, rule: &dyn Fn(&mut Builder<'_>, u32)| {
+        rewrite("{ /** a */ }", kind, |b, t| rule(b, t[0])).is_ok()
+    };
+    let kind = RewriteKind::DocComment;
+    assert!(is_allowed(kind, &|b, _| b.filled(plan())));
+    assert!(!is_allowed(kind, &|_, _| {}));
+    assert!(!is_allowed(kind, &|b, comment| b.token(comment)));
+    assert!(!is_allowed(kind, &|b, _| b.made(made("/** a */"))));
+    assert!(!is_allowed(kind, &|b, _| {
+        b.filled(plan());
+        b.filled(plan());
+    }));
+    assert!(!is_allowed(kind, &|b, comment| {
+        b.filled(plan());
+        b.token(comment);
+    }));
+    assert!(!is_allowed(RewriteKind::LineCommentSpace, &|b, _| b.filled(plan())));
+    assert_eq!(
+        build("{ /** a */ }", |b, t| {
+            add_all(b, t);
+            b.filled(plan());
+        }),
+        Err(InternalError::MadeTextOutOfPlace)
+    );
 }
 
 /// Whether the tokens of `words`, all but the first and the last, can be a run of modifiers in the

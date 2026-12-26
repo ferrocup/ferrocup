@@ -1324,3 +1324,219 @@ fn an_import_that_is_gone_is_taken_only_when_it_adds_nothing() {
         );
     }
 }
+
+/// Whether the check takes one documentation comment for another, without their marks.
+fn takes_comment(
+    version: JavaVersion,
+    before: &str,
+    after: &str,
+    settings: &FormatterSettings,
+) -> bool {
+    let [before, after] = [before, after].map(|text| format!("/**{text}*/ class A {{}}"));
+    check_at(version, &before, &after, settings)
+}
+
+#[test]
+fn the_words_of_a_documentation_comment_may_be_on_other_lines_while_the_option_is_on() {
+    let is_off = FormatterSettings {
+        format_doc_comments: false,
+        ..FormatterSettings::default()
+    };
+    for (before, after) in [
+        ("a", " a "),
+        (" a\n * b", " a b "),
+        (" a   b\t c ", "\n * a\n * b c\n "),
+        (" a\n *\n * b ", "\n * a\n *\n * <p>b\n "),
+        (" <p>a<P> b</p> ", "\n * a\n *\n * <p>b\n "),
+        (" a<br/>b ", " a <br>\n * b "),
+        (
+            " a\n * @return   b\n *\n * c ",
+            " a\n *\n * @return b\n *     <p>c ",
+        ),
+        (
+            " <ul><li>a</li><li>b</li></ul>c ",
+            "\n * <ul>\n *   <li>a\n *   <li>b\n * </ul>\n *\n * c ",
+        ),
+        (
+            " a<pre>\n *  b\n * </pre>c ",
+            " a\n *\n * <pre>\n *  b\n * </pre>\n *\n * c ",
+        ),
+        (
+            " <h1>a </h1>b<blockquote>c</blockquote> ",
+            " <h1>a </h1>\n *\n * b\n * <blockquote>\n * c\n * </blockquote> ",
+        ),
+        (" {@link   A\n * b} ", " {@link A b} "),
+        (" <a   href=b>c</a> ", " <a href=b>c</a> "),
+        (" a <!-- b --> c ", " a\n * <!-- b -->\n * c "),
+        (" * a ", " a "),
+        (" @see \"a\n * b\" ", "\n * @see \"a b\"\n "),
+        (" {@code a  b} c   d ", " {@code a  b} c d "),
+    ] {
+        let takes = |settings: &FormatterSettings| takes_comment(VERSION, before, after, settings);
+        assert!(takes(&FormatterSettings::default()), "{before:?}");
+        assert!(!takes(&is_off), "{before:?}");
+        let version = JavaVersion::JAVA_8;
+        assert!(
+            takes_comment(version, before, after, &FormatterSettings::default()),
+            "{before:?}"
+        );
+    }
+}
+
+#[test]
+fn a_documentation_comment_that_says_something_else_is_a_difference() {
+    for (before, after) in [
+        // Words, and the white space between them.
+        (" a b ", " a "),
+        (" a b ", " b a "),
+        (" a b ", " a b b "),
+        (" a b ", " ab "),
+        (" ab ", " a b "),
+        (" a-\n * b ", " a-b "),
+        (" <a href=b> c</a> ", " <a href=b>c</a> "),
+        (" a {@link B} ", " a{@link B} "),
+        (" a<!-- b --> ", " a <!-- b --> "),
+        (" <!-- b -->a ", " <!-- b --> a "),
+        // Paragraphs, and what else has a place of its own.
+        (" a b ", " a\n *\n * b "),
+        (" a\n *\n * b ", " a b "),
+        (" a<p>b ", " a b "),
+        (" a<br>b ", " a b "),
+        (" a<br class=c>b ", " a<br>b "),
+        (" <p class=a>b ", " <p>b "),
+        (" <p>a</p> b ", " a b "),
+        (" <p>a</p><br>b ", " a<br>b "),
+        (" <ul><li>a</li> b</ul> ", " <ul><li>a b</ul> "),
+        (" <ul><li></li>a</ul> ", " <ul><li>a</ul> "),
+        (" <ul><li>a</ul> ", " <ul><li>a "),
+        (" <h1>a </h1> ", " <h1>a</h1> "),
+        (" @return a\n * b ", " @return a\n * <p>b "),
+        // Copied text.
+        (" {@code a  b} ", " {@code a b} "),
+        (" {@code a\n * b} ", " {@code a b} "),
+        (" {@value  #A} ", " {@value #A} b "),
+        (" {@index \"a  b\" c} ", " {@index \"a b\" c} "),
+        (" {@unknown a  b} ", " {@unknown a b} "),
+        (" <code>a  b</code> ", " <code>a b</code> "),
+        (" <pre>a  b</pre> ", " <pre>a b</pre> "),
+        (" <pre>\n *  b\n *   c</pre> ", " <pre>\n * b\n * c</pre> "),
+        (
+            " <table><tr>  <td>a</table> ",
+            " <table><tr> <td>a</table> ",
+        ),
+        (" <!-- a  b --> ", " <!-- a b --> "),
+        (" <img alt=\"a  b\"> ", " <img alt=\"a b\"> "),
+        // Block tags.
+        (" a\n * @return b ", " a @return b "),
+        (" a @return b ", " a\n * @return b "),
+        (" @param a\n * @return b ", " @return b\n * @param a "),
+        (" @throws A a ", " @exception A a "),
+        // What marks a declaration for javac, which is not read as a tag in code.
+        (" {@code a\n * @deprecated } ", " {@code a @deprecated } "),
+        (" <!--\n * @deprecated --> ", " <!-- @deprecated --> "),
+        ("\n *\u{2003}@deprecated a ", "\n * @deprecated a "),
+        // What the tree does not show of a tag that is wrong.
+        (
+            "\n * @throws A: a\n * <pre>\n *   b\n * </pre> ",
+            " @throws A: a <pre> b </pre> ",
+        ),
+        ("\n * @throws A: a\n *\n * b ", " @throws A: a b "),
+        ("\n * @throws A: a\n *\n * <p>b ", " @throws A: a <p>b "),
+        (" @see a-b {@code c  d} ", " @see a-b {@code c d} "),
+        // One that is never laid out, and text that is no comment of the kind.
+        ("* a  b ", "* a b "),
+        (" a  b ", "* a b "),
+    ] {
+        for version in [JavaVersion::JAVA_8, JavaVersion::JAVA_17, VERSION] {
+            let settings = FormatterSettings::default();
+            assert!(
+                !takes_comment(version, before, after, &settings),
+                "{before:?} and {after:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_documentation_comment_is_compared_as_the_version_reads_it() {
+    let settings = FormatterSettings::default();
+    for (first, before, after) in [
+        (JavaVersion::JAVA_9, " {@index a  b} ", " {@index a b} "),
+        (
+            JavaVersion::JAVA_10,
+            " {@summary a  b} ",
+            " {@summary a b} ",
+        ),
+        (JavaVersion::JAVA_16, " {@return a  b} ", " {@return a b} "),
+        // The white space that all lines start with.
+        (
+            JavaVersion::JAVA_25,
+            "\n *   <pre>\n *    b\n *   </pre>\n ",
+            "\n * <pre>\n *  b\n * </pre>\n ",
+        ),
+    ] {
+        for version in [JavaVersion::JAVA_8, first, VERSION] {
+            assert_eq!(
+                takes_comment(version, before, after, &settings),
+                version >= first,
+                "{before:?} at Java {}",
+                version.number()
+            );
+        }
+    }
+}
+
+/// A comment that was laid out goes with its import, and one of a region stays as it is.
+#[test]
+fn a_documentation_comment_that_was_laid_out_is_the_same_for_the_other_rewrites() {
+    let settings = FormatterSettings::default();
+    let imports = "class C extends A { B b; }";
+    let before = format!("import q.C;\n/** a\n  b */\nimport p.B;\nimport p.A;\n{imports}");
+    let after = format!("import q.C;\n\n/** a b */\nimport p.B;\nimport p.A;\n{imports}");
+    assert!(check_at(VERSION, &before, &after, &settings));
+    // Two comments that say the same, of which one was laid out before.
+    let before = "class A { /** a  b */ int a; /** a b */ int b; }";
+    let after = "class A { /** a b */ int a; /** a\n * b */ int b; }";
+    assert!(check_at(VERSION, before, after, &settings));
+    let [before, after] =
+        ["a  b", "a b"].map(|text| format!("// @formatter:off\n/** {text} */ class A {{}}"));
+    assert!(!check_at(VERSION, &before, &after, &settings));
+    // One that was laid out elsewhere lets nothing change in the region.
+    let [before, after] = ["a  b", "a b"].map(|text| {
+        format!("class A {{\n/** {text} */ int a;\n// @formatter:off\n/** {text} */ int b;\n}}")
+    });
+    assert!(!check_at(VERSION, &before, &after, &settings));
+}
+
+/// Each word of a comment that is gone, doubled or in the place of the next.
+#[test]
+fn a_word_of_a_documentation_comment_that_changed_is_never_taken() {
+    let text = "\n * One two <b>three</b> four.\n *\n * <p>Five {@link A#b(int) six} seven.\n *\n \
+                * <ul>\n *   <li>eight\n *   <li>nine {@code ten  eleven}\n * </ul>\n *\n \
+                * <pre>\n *   twelve  thirteen\n * </pre>\n *\n * @param a fourteen\n \
+                * @return fifteen &lt; sixteen\n ";
+    let words: Vec<&str> = text.split_inclusive(' ').collect();
+    let settings = FormatterSettings::default();
+    for version in [JavaVersion::JAVA_8, VERSION] {
+        assert!(takes_comment(version, text, text, &settings));
+        for (at, word) in words.iter().enumerate() {
+            if word.trim_matches([' ', '\n', '*']).is_empty() {
+                continue;
+            }
+            let mut others = vec![String::new(), [word, *word].concat()];
+            others.extend(
+                word.trim_end()
+                    .strip_suffix('.')
+                    .map(|word| format!("{word} ")),
+            );
+            for other in others {
+                let mut changed = words.clone();
+                changed[at] = &other;
+                assert!(
+                    !takes_comment(version, text, &changed.concat(), &settings),
+                    "{word:?} as {other:?}"
+                );
+            }
+        }
+    }
+}

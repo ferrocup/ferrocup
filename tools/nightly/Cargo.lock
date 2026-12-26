@@ -90,8 +90,10 @@ name = "ferrocup_java_format"
 version = "0.0.1"
 dependencies = [
  "ferrocup_config",
+ "ferrocup_java_doc",
  "ferrocup_java_lexer",
  "ferrocup_java_syntax",
+ "ferrocup_java_version",
  "ferrocup_text",
 ]
 
@@ -100,8 +102,10 @@ name = "ferrocup_java_format_check"
 version = "0.0.1"
 dependencies = [
  "ferrocup_config",
+ "ferrocup_java_doc",
  "ferrocup_java_lexer",
  "ferrocup_java_syntax",
+ "ferrocup_java_version",
  "ferrocup_text",
 ]
 

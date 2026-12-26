@@ -10,12 +10,16 @@ use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_text::{Offset, TextRange, text_width};
 
 use crate::count::Count;
+use crate::doc_comments::FilledComment;
 use crate::error::InternalError;
 use crate::lines::lines;
 use crate::rewrites::{MadeText, RewriteKind};
 use crate::tokens::{
     Role, Tokens, is_later_part, is_line_comment, line_comment_text, role, token_text, trim_end,
 };
+
+/// The width that a filled comment is laid out as: that of its `/**`. What is after it is on another line.
+pub(crate) const FILLED_WIDTH: u32 = 3;
 
 /// What an indent is for. The printer turns it into columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +69,8 @@ pub(crate) enum Element {
     },
     /// Text that is not in the file.
     Made { text: MadeText, width: u32 },
+    /// A documentation comment, filled at the column that it lands on. It is on lines of its own.
+    Filled(Box<FilledComment>),
     /// One space, or nothing at the start of a line.
     Space,
     /// A space when its group is flat, and a line break when that is broken.
@@ -370,6 +376,15 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         self.text(width, Element::Made { text, width });
         if is_line_comment {
             self.end_in_line_comment(last);
+        }
+    }
+
+    /// Adds a documentation comment that is filled. Only the rewrite that lays one out may hold it.
+    ///
+    /// Its lines break no group, as those of a comment that is copied do not.
+    pub(crate) fn filled(&mut self, comment: FilledComment) {
+        if self.count.add_filled() {
+            self.text(FILLED_WIDTH, Element::Filled(Box::new(comment)));
         }
     }
 
@@ -777,6 +792,10 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
         match element {
             Element::Token { width, .. } | Element::Made { width, .. } => {
                 follows += u64::from(*width);
+                is_space_next = false;
+            }
+            Element::Filled(_) => {
+                follows += u64::from(FILLED_WIDTH);
                 is_space_next = false;
             }
             Element::Copied { width, breaks, .. } => {

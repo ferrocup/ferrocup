@@ -88,7 +88,7 @@ a failure of Ferrocup's own, as its design document says. `TooLarge` is not such
 engine reports it for the file, which is left as it is.
 
 The crate depends on `ferrocup_text`, `ferrocup_java_lexer`, `ferrocup_java_syntax`,
-`ferrocup_java_doc` and `ferrocup_config`. It needs these things of them:
+`ferrocup_java_doc`, `ferrocup_java_version` and `ferrocup_config`. It needs these things of them:
 
 - **From `ferrocup_java_lexer`:** the reading of Unicode escapes, to find where a line ends in text
   that is copied.
@@ -473,7 +473,7 @@ Some of these need more said.
   runs that are copied. The printer fills greedily, breaking only where the next word does not fit.
   Greedy filling is linear, and filling its own result gives the same lines.
 - **A reflowed documentation comment is read back before it is used.** The plan lays the comment out
-  at two columns, the first and one near the longest line, parses each result with
+  at two columns, the first and one so far in that each word has a line, parses each result with
   `ferrocup_java_doc`, and compares its content with the original's, as the style defines a
   comment's content. Where the block tags were sorted, the comparison allows the order the style
   gives and no other. It also counts the lines that start with `@deprecated`, by the style's rule of
@@ -578,8 +578,8 @@ The check of property 5 is the crate `ferrocup_java_format_check`. No other desi
 it, so its design is here. A change to it is a high-risk change, as the maintainer decided, because
 a mistake in it lets a changed program through. It takes the tree of the input and the tree of the
 result, and its caller parses the result. It depends on `ferrocup_text`, `ferrocup_java_lexer`,
-`ferrocup_java_syntax`, `ferrocup_java_doc` and `ferrocup_config`. It needs the lexer for the
-reading of Unicode escapes alone.
+`ferrocup_java_syntax`, `ferrocup_java_doc`, `ferrocup_java_version` and `ferrocup_config`. It needs
+the lexer for the reading of Unicode escapes alone.
 
 Neither crate uses the other. The check is above the formatter in the architecture document's table,
 so it cannot depend on the formatter, and the formatter does not depend on the check. That boundary

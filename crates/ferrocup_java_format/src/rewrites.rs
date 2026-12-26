@@ -84,9 +84,16 @@ pub enum RewriteKind {
     LongSuffix,
     /// A space that is put after `//`.
     LineCommentSpace,
+    /// A documentation comment whose text is laid out.
+    DocComment,
 }
 
 impl RewriteKind {
+    /// Whether this rewrite is of one comment, so that it can be in any other.
+    pub(crate) fn is_of_comment(self) -> bool {
+        matches!(self, Self::LineCommentSpace | Self::DocComment)
+    }
+
     /// Whether this rewrite can be of the tokens of a range, which starts and ends with text.
     pub(crate) fn is_of(self, tokens: &(impl Tokens + ?Sized), range: &Range<u32>) -> bool {
         let is_one = |kind| range.len() == 1 && tokens.kind(range.start) == Some(kind);
@@ -148,6 +155,7 @@ impl RewriteKind {
             }
             Self::LongSuffix => is_one(SyntaxKind::LongLiteral),
             Self::LineCommentSpace => is_one(SyntaxKind::LineComment),
+            Self::DocComment => is_one(SyntaxKind::DocComment),
         }
     }
 
@@ -162,6 +170,7 @@ impl RewriteKind {
             }
             Self::LongSuffix => kind == SyntaxKind::LongLiteral,
             Self::LineCommentSpace => kind == SyntaxKind::LineComment,
+            Self::DocComment => kind == SyntaxKind::DocComment,
         }
     }
 
@@ -169,7 +178,7 @@ impl RewriteKind {
     pub(crate) fn makes(self) -> u32 {
         match self {
             Self::Braces => 2,
-            Self::LongSuffix | Self::LineCommentSpace => 1,
+            Self::LongSuffix | Self::LineCommentSpace | Self::DocComment => 1,
             Self::Imports
             | Self::Directives
             | Self::UnusedImport

@@ -11,6 +11,7 @@ on:
       - Cargo.toml
       - crates/ferrocup_config/**
       - crates/ferrocup_diagnostics/**
+      - crates/ferrocup_java_doc/**
       - crates/ferrocup_java_format/**
       - crates/ferrocup_java_lexer/**
       - crates/ferrocup_java_parser/**

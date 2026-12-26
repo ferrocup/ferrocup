@@ -16,6 +16,7 @@
 mod braces;
 mod count;
 mod directives;
+mod doc_comments;
 mod document;
 mod edits;
 mod error;

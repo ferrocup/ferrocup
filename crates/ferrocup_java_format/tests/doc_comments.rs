@@ -1,0 +1,222 @@
+//! Formats documentation comments made of pieces that are put together at random.
+#![expect(
+    clippy::unwrap_used,
+    reason = "a helper of tests, whose texts are in this file"
+)]
+
+use std::sync::Arc;
+
+use ferrocup_config::FormatterSettings;
+use ferrocup_java_format::format;
+use ferrocup_java_format_check::kept;
+use ferrocup_java_parser::parse;
+use ferrocup_java_syntax::SyntaxTree;
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::{SourceText, apply_edits};
+use proptest::prelude::*;
+
+/// What a comment is made of. A `§` is the start of a Unicode escape, which is built here so that no
+/// tool translates it.
+const PIECES: [&str; 123] = [
+    "a",
+    "bb",
+    "ccc",
+    "well-",
+    "-",
+    "*",
+    "**",
+    "/",
+    "//",
+    "@",
+    "@@",
+    "@*",
+    "@/",
+    "\\",
+    "é",
+    "😀",
+    "@param",
+    "@param b",
+    "@param <T>",
+    "@return",
+    "@return c",
+    "@throws A",
+    "@throws",
+    "@deprecated",
+    "@deprecated d",
+    "@deprecatedd",
+    "@see A#b(int, C) d",
+    "@see \"a  b\"",
+    "@see <a href=\"b\">c</a>",
+    "@see",
+    "@serialField a B c",
+    "@unknown  a",
+    "@Override",
+    "{@code a  b}",
+    "{@code",
+    "{@literal a <b>}",
+    "{@link A#b(int, C)  d}",
+    "{@link",
+    "{@linkplain A b}",
+    "{@value #A}",
+    "{@value",
+    "{@inheritDoc}",
+    "{@index \"a  b\" c}",
+    "{@index a",
+    "{@summary a. b}",
+    "{@return a  b}",
+    "{@systemProperty a.b}",
+    "{@unknown a  b}",
+    "{@snippet :\n a  b\n}",
+    "{@snippet lang=java :",
+    "{@snippet a=\"b  c\" :",
+    "{",
+    "}",
+    "}",
+    "}",
+    "<p>",
+    "<P>",
+    "<p/>",
+    "<p >",
+    "<p class=\"a  b\">",
+    "</p>",
+    "<br>",
+    "<br/>",
+    "<br class=a>",
+    "<ul>",
+    "<ol start=\"1\">",
+    "</ul>",
+    "</ol>",
+    "<li>",
+    "<li value=1>",
+    "</li>",
+    "<dl>",
+    "<dt>",
+    "<dd>",
+    "</dd>",
+    "</dl>",
+    "<h2>",
+    "</h2>",
+    "<blockquote>",
+    "</blockquote>",
+    "<pre>",
+    "<pre>",
+    "<PRE class=a>",
+    "</pre>",
+    "</pre>",
+    "<code>",
+    "<code>",
+    "</code>",
+    "</code>",
+    "<table>",
+    "</table>",
+    "<tr>",
+    "<!-- a  b -->",
+    "<!--",
+    "-->",
+    "<a href=\"b c\" id=d>",
+    "<a",
+    "href='e\n f'>",
+    "</a>",
+    "<script>",
+    "<!doctype html>",
+    "<",
+    ">",
+    "&lt;",
+    "§0061",
+    "§0020",
+    "§000d",
+    "§000d\n",
+    "\r§000a",
+    "/usr/bin a",
+    "\n/usr/bin a",
+    "\n  /usr",
+    "@throws A: b",
+    "@throws A|B",
+    "@see a-b",
+    "alt=\"b\">",
+    "\u{A0}",
+    "\u{2003}",
+    "\u{2003}@since",
+    "\u{B}@deprecated",
+    "\u{C}",
+    "id=\"@c\">",
+    "\u{3000}",
+];
+
+/// What can be between two pieces.
+const BETWEEN: [&str; 16] = [
+    "",
+    "",
+    " ",
+    " ",
+    " ",
+    "  ",
+    "\t",
+    "\n",
+    "\n",
+    "\n * ",
+    "\n * ",
+    "\n * ",
+    "\n *\n * ",
+    "\n *\n * ",
+    "\n\n",
+    "\n *   ",
+];
+
+/// What a comment is before.
+const FRAMES: [(&str, &str); 5] = [
+    ("", " class A {}"),
+    ("package p;\n", "\nimport q.R;\nclass A { R r; }"),
+    ("class A { class B { class C { ", " int d; } } }"),
+    ("class A { int b = ", " 1; }"),
+    ("class A { void b(", " int c) { } }"),
+];
+
+const VERSIONS: [JavaVersion; 6] = [
+    JavaVersion::JAVA_8,
+    JavaVersion::JAVA_11,
+    JavaVersion::JAVA_17,
+    JavaVersion::JAVA_21,
+    JavaVersion::JAVA_25,
+    JavaVersion::JAVA_27,
+];
+
+/// The tree of a file, or `None` when it has a syntax error, as a comment that ends too soon can give.
+fn tree(text: &str, version: JavaVersion) -> Option<SyntaxTree> {
+    let text = Arc::new(SourceText::from_string(text.to_owned()).unwrap());
+    let parsed = parse(&text, version).unwrap();
+    parsed.errors.is_empty().then_some(parsed.tree)
+}
+
+fn formatted(tree: &SyntaxTree, settings: &FormatterSettings) -> String {
+    let edits = format(tree, settings).unwrap();
+    apply_edits(tree.text().as_str(), &edits).unwrap()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 10_000, failure_persistence: None, ..ProptestConfig::default() })]
+
+    #[test]
+    fn any_comment_says_the_same_and_is_laid_out_once(
+        (start, end) in prop::sample::select(&FRAMES[..]),
+        opening in prop::sample::select(&["/**", "/** ", "/**\n * ", "/**\n   ", "/***"][..]),
+        pieces in prop::collection::vec(
+            (prop::sample::select(&PIECES[..]), prop::sample::select(&BETWEEN[..])),
+            0..12,
+        ),
+        closing in prop::sample::select(&["*/", " */", "\n */", "**/"][..]),
+        version in prop::sample::select(&VERSIONS[..]),
+        line_width in prop::sample::select(&[100, 60, 30, 1][..]),
+    ) {
+        let pieces: String = pieces.into_iter().map(|(piece, after)| [piece, after].concat()).collect();
+        let text = [start, opening, &pieces, closing, end].concat().replace('§', "\\u");
+        let settings = FormatterSettings { line_width, ..FormatterSettings::default() };
+        if let Some(before) = tree(&text, version) {
+            let result = formatted(&before, &settings);
+            let after = tree(&result, version);
+            let after = after.ok_or_else(|| TestCaseError::fail(format!("no Java:\n{result}")))?;
+            prop_assert_eq!(kept(&before, &after, &settings), Ok(()), "{}", result);
+            prop_assert_eq!(formatted(&after, &settings), result);
+        }
+    }
+}

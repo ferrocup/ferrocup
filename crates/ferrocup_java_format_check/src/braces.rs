@@ -317,6 +317,7 @@ fn made<'t>(kind: SyntaxKind, text: &'static str, place: &Entry<'t>) -> Entry<'t
     Entry {
         kind,
         text: Cow::Borrowed(text),
+        content: None,
         rewritten: None,
         beneath: 0,
         range: place.range,

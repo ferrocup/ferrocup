@@ -7,6 +7,7 @@ use ferrocup_java_lexer::units;
 use ferrocup_java_syntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 use ferrocup_text::TextRange;
 
+use crate::doc_comments::content;
 use crate::regions::Regions;
 
 /// A node, or a token that is no layout. A comment is a token.
@@ -15,6 +16,8 @@ pub(crate) struct Entry<'t> {
     pub(crate) kind: SyntaxKind,
     /// The text of a token, in the form that is compared. It is empty for a node.
     pub(crate) text: Cow<'t, str>,
+    /// What a documentation comment says, while its text may be laid out.
+    pub(crate) content: Option<String>,
     /// What a rewrite can make of the token.
     pub(crate) rewritten: Option<String>,
     /// How many of the entries after this one are inside the node.
@@ -49,6 +52,7 @@ pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) ->
             entries.push(Entry {
                 kind: node.kind(),
                 text: Cow::Borrowed(""),
+                content: None,
                 rewritten: None,
                 beneath: 0,
                 range: node.range(),
@@ -59,6 +63,9 @@ pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) ->
             entries.push(Entry {
                 kind: token.kind(),
                 text: text(token, settings),
+                content: (settings.format_doc_comments && !is_off)
+                    .then(|| content(token))
+                    .flatten(),
                 rewritten: (!is_off).then(|| uppercase_long(token, settings)).flatten(),
                 beneath: 0,
                 range: token.range(),

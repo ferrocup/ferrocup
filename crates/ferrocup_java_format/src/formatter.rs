@@ -17,6 +17,7 @@ use ferrocup_java_syntax::{
 };
 
 use crate::braces::Braces;
+use crate::doc_comments;
 use crate::document::{Document, DocumentBuilder, EmptyLineId, GroupId, IndentKind};
 use crate::error::InternalError;
 use crate::imports::Imports;
@@ -494,9 +495,24 @@ impl<'t> Formatter<'t> {
         }
     }
 
-    /// Adds the text of a comment, with a space after its `//` where the style has one.
+    /// Adds the text of a comment: that of a documentation comment laid out, while the option for it is
+    /// on, and with a space after a `//` where the style has one.
     fn comment_text(&mut self, token: SyntaxToken<'t>) {
         let index = token.id().get();
+        let range = index..index.saturating_add(1);
+        let is_filled = self.settings.format_doc_comments
+            && is_doc_block(token.kind(), token.text())
+            && !self.regions.touch(&range);
+        if is_filled
+            && let Some(comment) =
+                doc_comments::plan(self.tree.text(), token.range(), self.tree.version())
+        {
+            self.document()
+                .start_rewrite(RewriteKind::DocComment, range);
+            self.document.filled(comment);
+            self.document.end();
+            return;
+        }
         let made = match token.kind() {
             SyntaxKind::LineComment => {
                 spaced_comment(line_comment_text(self.tree, index), self.settings)

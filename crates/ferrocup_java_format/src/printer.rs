@@ -6,7 +6,8 @@ use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_text::{Offset, TextRange, text_width};
 
-use crate::document::{CopyKind, Document, Element, IndentKind};
+use crate::doc_comments::FilledComment;
+use crate::document::{CopyKind, Document, Element, FILLED_WIDTH, IndentKind};
 use crate::edits::{Piece, Printed};
 use crate::lines::{escape_at_end, lines};
 use crate::tokens::{
@@ -198,6 +199,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     self.copied(tokens.start, tokens.end, *kind, top.indent)?;
                 }
                 Element::Made { text, .. } => self.made(text.as_str(), top.indent)?,
+                Element::Filled(comment) => self.filled(comment, top.indent)?,
                 Element::Space => self.ask_for_space(),
                 Element::Line if top.flat => self.ask_for_space(),
                 Element::SoftLine if top.flat => {}
@@ -393,6 +395,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                         column = column.max(indent + text_width(text) as u64);
                     }
                 }
+                Element::Filled(_) => column += u64::from(FILLED_WIDTH),
                 Element::Space => column += u64::from(column > indent),
                 Element::Line | Element::SoftLine | Element::HardLine | Element::BlankLine => {
                     column = indent;
@@ -446,6 +449,29 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         self.column += text_width(text) as u64;
         let comment_end = self.rewrites.last().map(|range| range.end());
         self.end_text(text, None, text.starts_with("//"), comment_end);
+        Ok(())
+    }
+
+    /// Writes a documentation comment, filled from the column that it is at.
+    fn filled(&mut self, comment: &FilledComment, indent: u32) -> Result<(), TooLarge> {
+        self.start_text("/**", None, indent)?;
+        let column = self.column;
+        let line_width = u64::from(self.options.line_width);
+        let lines = comment.lines(self.tokens.text(), column, line_width);
+        for (index, line) in lines.iter().enumerate() {
+            if index == 0 {
+                self.write_piece(line)?;
+            } else {
+                self.write(self.options.line_ending)?;
+                self.spaces(column)?;
+                self.write(line)?;
+            }
+        }
+        let last = lines.last().map_or(0, |line| text_width(line) as u64);
+        self.column = column + last;
+        // The groups count it as its first line.
+        self.ahead += u64::from(FILLED_WIDTH).saturating_sub(last);
+        self.end_text("/**", None, false, None);
         Ok(())
     }
 
