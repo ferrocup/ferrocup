@@ -12,7 +12,8 @@ use crate::formatter::Formatter;
 pub(super) fn binary<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     f.comments_before(node.first_token());
     // The lines of a fill with a comment in it could be others the next time.
-    let is_filled = node.children().all(is_short) && !f.has_comments_before(node.last_token());
+    let is_filled = node.children().all(|operand| is_short(f, operand))
+        && !f.has_comments_before(node.last_token());
     let operands = |f: &mut Formatter<'t>| {
         f.indent(IndentKind::Continuation, |f| {
             let mut follows_operand = false;

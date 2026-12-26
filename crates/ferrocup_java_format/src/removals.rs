@@ -1,5 +1,6 @@
 //! The plan for the tokens of a file that are left out: redundant semicolons, the empty parentheses of
-//! annotations, and unused imports, which `imports.rs` finds.
+//! annotations, the parentheses around the one parameter of a lambda, and unused imports, which
+//! `imports.rs` finds.
 //!
 //! `docs/design/format-style.md` has the rules, and why they are safe, under "Further rewrites the
 //! tool makes".
@@ -27,7 +28,7 @@ pub(crate) struct Removals {
 }
 
 impl Removals {
-    /// Plans which semicolons and which parentheses of annotations are left out.
+    /// Plans which semicolons, and which parentheses of annotations and of lambdas, are left out.
     pub(crate) fn plan(tree: &SyntaxTree, settings: &FormatterSettings, regions: &Regions) -> Self {
         let mut found = Vec::new();
         // The end of the last node that is copied, with all that is in it.
@@ -46,6 +47,19 @@ impl Removals {
                     let tokens = tokens_of(node);
                     if !regions.touch(&tokens) {
                         found.push((tokens, RewriteKind::AnnotationParentheses));
+                    }
+                }
+                SyntaxKind::LambdaParameters
+                    if settings.remove_lambda_parameter_parentheses && are_around_a_name(node) =>
+                {
+                    let tokens = tokens_of(node);
+                    if !regions.touch(&tokens) {
+                        let ends = [node.first_token(), node.last_token()];
+                        found.extend(ends.map(|end| {
+                            let index = end.id().get();
+                            let token = index..index.saturating_add(1);
+                            (token, RewriteKind::LambdaParentheses)
+                        }));
                     }
                 }
                 SyntaxKind::CompilationUnit
@@ -154,6 +168,29 @@ fn are_empty(arguments: SyntaxNode<'_>) -> bool {
     let before = before.and_then(|index| tree.token(TokenId::new(index)));
     inside.into_iter().all(|index| is_layout(&index))
         && before.is_some_and(|before| !before.is_skipped())
+}
+
+/// Whether the parentheses around the parameters of a lambda have one name in them and nothing else, a
+/// comment and an escape of whitespace included (JLS 15.27.1).
+fn are_around_a_name(parameters: SyntaxNode<'_>) -> bool {
+    let tree = parameters.tree();
+    let tokens = tokens_of(parameters);
+    let mut inside = tokens.start.saturating_add(1)..tokens.end.saturating_sub(1);
+    let mut children = parameters.children();
+    children
+        .next()
+        .is_some_and(|only| only.kind() == SyntaxKind::InferredParameter)
+        && children.next().is_none()
+        && inside.all(|index| {
+            let token = tree.token(TokenId::new(index));
+            role(tree, index) == Role::Layout
+                || token.is_some_and(|token| {
+                    matches!(
+                        token.kind(),
+                        SyntaxKind::Identifier | SyntaxKind::Underscore
+                    )
+                })
+        })
 }
 
 /// The indexes of the semicolons right in a node that add nothing to it, in order.

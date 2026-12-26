@@ -74,7 +74,7 @@ fn class_body_of(created: SyntaxNode<'_>) -> Option<SyntaxNode<'_>> {
 /// Lays out `A.class`, whose dots break as those of a chain when it is only names.
 pub(super) fn class_literal<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let (root, links) = of_class_literal(node);
-    let chain = Chain::new(root, links, f.continuation(), false);
+    let chain = Chain::new(f, root, links, false);
     f.comments_before(node.first_token());
     let staying = chain.start(f);
     let first = chain.add_root(f);
@@ -140,13 +140,13 @@ fn chains<'t>(
             },
             SyntaxKind::NewStep => {
                 let links = std::mem::take(&mut links);
-                chains.push(Chain::new(root, links, f.continuation(), is_condition));
+                chains.push(Chain::new(f, root, links, is_condition));
                 root = Root::of(step);
             }
             _ => links.push(Link::of(step)),
         }
     }
-    chains.push(Chain::new(root, links, f.continuation(), is_condition));
+    chains.push(Chain::new(f, root, links, is_condition));
 
     // For each chain that is started, the group that its start gives.
     let mut staying = Vec::new();
@@ -342,10 +342,10 @@ impl<'t> Link<'t> {
     }
 
     /// The width that it has on one line, without the `.`, if that is at most `most`.
-    fn width(&self, most: usize) -> Option<usize> {
+    fn width(&self, f: &Formatter<'t>, most: usize) -> Option<usize> {
         let lists = [self.type_arguments, self.arguments].into_iter().flatten();
         let lists = lists.chain(self.suffixes.iter().copied());
-        width(self.parts.iter().skip(1).copied(), lists, most)
+        width(f, self.parts.iter().skip(1).copied(), lists, most)
     }
 
     /// Adds the comments before the `.` that stay on the line of what is before them.
@@ -484,12 +484,12 @@ struct Chain<'t> {
 
 impl<'t> Chain<'t> {
     fn new(
+        f: &Formatter<'t>,
         mut root: Root<'t>,
         mut links: Vec<Link<'t>>,
-        continuation: usize,
         is_condition: bool,
     ) -> Self {
-        let shape = Shape::of(&root, &links, continuation);
+        let shape = Shape::of(f, &root, &links);
         // Which lambda stays on the line of the last call, when that is no line of its own.
         let last = if is_condition {
             Hanging::None
@@ -873,7 +873,7 @@ impl Shape {
         }
     }
 
-    fn of(root: &Root<'_>, links: &[Link<'_>], continuation: usize) -> Self {
+    fn of<'t>(f: &Formatter<'t>, root: &Root<'t>, links: &[Link<'t>]) -> Self {
         let Some(last) = links.len().checked_sub(1) else {
             return Self::Plain;
         };
@@ -921,8 +921,9 @@ impl Shape {
         if staying.is_some() {
             return Self::Broken(Names::Joined(0));
         }
-        let most = continuation + 1;
+        let most = f.continuation() + 1;
         let of_root = width(
+            f,
             root.element.into_iter(),
             root.suffixes.iter().copied(),
             most,
@@ -934,8 +935,8 @@ impl Shape {
         {
             return Self::Broken(Names::Joined(0));
         }
-        let widths = std::iter::once(of_root).chain(links.iter().map(|link| link.width(most)));
-        let joined = joined(widths.map_while(|width| width), continuation);
+        let widths = std::iter::once(of_root).chain(links.iter().map(|link| link.width(f, most)));
+        let joined = joined(widths.map_while(|width| width), f.continuation());
         Self::Broken(Names::Joined(joined.min(links.len())))
     }
 }
@@ -949,6 +950,7 @@ fn only_call(root: &Root<'_>, links: &[Link<'_>]) -> Option<usize> {
 
 /// The width that parts of a chain have on one line, if that is at most `most`.
 fn width<'t>(
+    f: &Formatter<'t>,
     parts: impl Iterator<Item = SyntaxElement<'t>>,
     nodes: impl Iterator<Item = SyntaxNode<'t>>,
     most: usize,
@@ -956,7 +958,7 @@ fn width<'t>(
     let mut parts = parts.chain(nodes.map(SyntaxElement::Node));
     parts.try_fold(0, |sum, part| {
         let width = match part {
-            SyntaxElement::Node(node) => flat_width(node, most)?,
+            SyntaxElement::Node(node) => flat_width(f, node, most)?,
             SyntaxElement::Token(token) => text_width(token.text()),
         };
         (sum + width <= most).then_some(sum + width)

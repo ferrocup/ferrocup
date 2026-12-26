@@ -1,5 +1,5 @@
-//! What is allowed to be gone from the inside of a file: semicolons that declare and do nothing, and
-//! the empty parentheses of an annotation.
+//! What is allowed to be gone from the inside of a file: semicolons that declare and do nothing, the
+//! empty parentheses of an annotation, and the parentheses around the one parameter of a lambda.
 //!
 //! `docs/design/format-style.md` says when, under "Further rewrites the tool makes".
 
@@ -27,6 +27,13 @@ pub(crate) fn allow(
     while let Some((node, other)) = pairs.pop() {
         if settings.remove_empty_annotation_parentheses {
             gone.extend(parentheses(before, node, after, other));
+        }
+        if settings.remove_lambda_parameter_parentheses {
+            gone.extend(
+                around_a_name(before, node, after, other)
+                    .into_iter()
+                    .flatten(),
+            );
         }
         let (items, others) = (items(before, node), items(after, other));
         if settings.remove_redundant_semicolons {
@@ -109,6 +116,30 @@ fn parentheses(
         .iter()
         .any(|item| has_arguments(after, item));
     (is_empty && is_gone).then(|| arguments.clone())
+}
+
+/// The node and the two tokens that are the parentheses around the one name before the arrow of the
+/// lambda at `node`, if the one at `other` has the name alone.
+fn around_a_name(
+    before: &[Entry<'_>],
+    node: usize,
+    after: &[Entry<'_>],
+    other: usize,
+) -> Option<[Range<usize>; 2]> {
+    let is_lambda = |entries, index| is_kind(entries, index, SyntaxKind::LambdaExpr);
+    if !is_lambda(before, node) || !is_lambda(after, other) {
+        return None;
+    }
+    let parameters = items(before, node).into_iter().next()?;
+    let bare = items(after, other).into_iter().next()?;
+    // The node, the `(`, the parameter with its name, and the `)`. A comment would be one more.
+    let is_name = parameters.len() == 5
+        && is_kind(before, parameters.start, SyntaxKind::LambdaParameters)
+        && is_kind(before, parameters.start + 2, SyntaxKind::InferredParameter)
+        && !before.get(parameters.start)?.is_off;
+    let is_bare = is_kind(after, bare.start, SyntaxKind::InferredParameter);
+    let (start, end) = (parameters.start, parameters.end);
+    (is_name && is_bare).then(|| [start..start + 2, end - 1..end])
 }
 
 /// The semicolons of the node at `node` that are gone from the one that it became. The items are what

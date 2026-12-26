@@ -259,6 +259,10 @@ impl<'t> Formatter<'t> {
         while self.next < end {
             let index = self.next;
             if let Some((tokens, kind)) = self.removals.starting_at(index) {
+                if kind == RewriteKind::LambdaParentheses {
+                    self.start_lambda_parentheses();
+                    continue;
+                }
                 self.start_removal(tokens, kind);
             }
             if let Some(removal_end) = self.removal_end {

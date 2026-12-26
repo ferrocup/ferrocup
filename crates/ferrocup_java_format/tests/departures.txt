@@ -61,3 +61,4 @@ comment-beside-a-brace         arrays/comment-beside-a-brace
 rows-of-arrays                 arrays/rows-of-arrays
 comment-after-an-arrow         lambdas/comment-after-an-arrow
 comment-among-arguments        arrays/comment-before-a-comma
+moved-empty-line               removals/line-breaks-beside-parentheses

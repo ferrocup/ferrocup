@@ -196,7 +196,7 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>, hanging
     let rows = rows_of(list);
     let add_list = |f: &mut Formatter<'t>, items: &[SyntaxElement<'t>], can_fill: bool| {
         let nodes = items.iter().filter_map(|item| item.node());
-        let is_filled = can_fill && items.len() > 1 && are_short(nodes);
+        let is_filled = can_fill && items.len() > 1 && are_short(f, nodes);
         let add_items = |f: &mut Formatter<'t>| separated(f, items.iter().copied());
         if is_filled {
             f.fill(add_items);
@@ -232,17 +232,30 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>, hanging
 
 /// Whether each argument or value of a list is so short that the list is filled. With a comment on lines
 /// of its own, it is not.
-pub(super) fn are_short<'t>(items: impl Iterator<Item = SyntaxNode<'t>>) -> bool {
+pub(super) fn are_short<'t>(
+    f: &Formatter<'t>,
+    items: impl Iterator<Item = SyntaxNode<'t>>,
+) -> bool {
     let mut items = items;
-    items.all(|item| is_short(item) && !item.tokens().any(follows_own_line))
+    items.all(|item| {
+        // What is between those tokens is gone through with the one after it.
+        let is_added =
+            |token: &SyntaxToken<'t>| !token.is_skipped() && !f.is_left_out(token.id().get());
+        let mut added = item.tokens().filter(is_added);
+        is_short(f, item) && !added.any(|token| follows_own_line(f, token))
+    })
 }
 
-/// Whether a comment on lines of its own is before a token.
-fn follows_own_line(token: SyntaxToken<'_>) -> bool {
+/// Whether a comment on lines of its own is before a token, what is left out apart.
+fn follows_own_line<'t>(f: &Formatter<'t>, token: SyntaxToken<'t>) -> bool {
     let mut ends_line = false;
     let mut is_comment = false;
     let before = std::iter::successors(token.previous(), |token| token.previous());
-    for token in before.take_while(|token| token.is_skipped()) {
+    let is_between =
+        |token: &SyntaxToken<'t>| token.is_skipped() || f.is_left_out(token.id().get());
+    for token in before.take_while(is_between) {
+        #[cfg(test)]
+        crate::work::add(1);
         if token.kind() == SyntaxKind::LineTerminator {
             if is_comment {
                 return true;
@@ -257,16 +270,22 @@ fn follows_own_line(token: SyntaxToken<'_>) -> bool {
 
 /// Whether an argument or an operand is so short that a list of such ones is filled. The case
 /// `types/arguments` shows the width.
-pub(super) fn is_short(argument: SyntaxNode<'_>) -> bool {
-    flat_width(argument, SHORT).is_some()
+pub(super) fn is_short<'t>(f: &Formatter<'t>, argument: SyntaxNode<'t>) -> bool {
+    flat_width(f, argument, SHORT).is_some()
 }
 
 /// The width that an expression has on one line, or none when that is more than `most` or when it takes
 /// several lines.
-pub(super) fn flat_width(node: SyntaxNode<'_>, most: usize) -> Option<usize> {
+pub(super) fn flat_width<'t>(
+    f: &Formatter<'t>,
+    node: SyntaxNode<'t>,
+    most: usize,
+) -> Option<usize> {
     let mut width = 0;
     let mut previous = None;
-    for token in node.tokens().filter(|token| !token.is_skipped()) {
+    let is_added =
+        |token: &SyntaxToken<'t>| !token.is_skipped() && !f.is_left_out(token.id().get());
+    for token in node.tokens().filter(is_added) {
         let has_space = previous.is_some_and(|previous| has_space(previous, token));
         width += text_width(token.text()) + usize::from(has_space);
         // A block or a body with something in it takes several lines.
@@ -385,19 +404,26 @@ pub(super) fn end_empty<'t>(f: &mut Formatter<'t>, close: SyntaxToken<'t>) {
 mod tests {
     use std::sync::Arc;
 
+    use ferrocup_config::FormatterSettings;
     use ferrocup_java_parser::parse;
     use ferrocup_java_version::JavaVersion;
     use ferrocup_text::SourceText;
 
     use super::*;
 
-    fn with_argument<T>(argument: &str, read: impl FnOnce(SyntaxNode<'_>) -> T) -> T {
+    fn with_argument<T>(
+        argument: &str,
+        read: impl for<'t> FnOnce(&Formatter<'t>, SyntaxNode<'t>) -> T,
+    ) -> T {
         let text = SourceText::from_string(format!("enum A {{ B({argument}) }}")).unwrap();
         let parsed = parse(&Arc::new(text), JavaVersion::JAVA_26).unwrap();
         assert_eq!(parsed.errors, []);
         let is_list = |node: &SyntaxNode<'_>| node.kind() == SyntaxKind::Arguments;
         let mut nodes = parsed.tree.root().descendants();
-        read(nodes.find(is_list).unwrap().children().next().unwrap())
+        let settings = FormatterSettings::default();
+        let formatter = Formatter::new(&parsed.tree, &settings);
+        let list = nodes.find(is_list).unwrap();
+        read(&formatter, list.children().next().unwrap())
     }
 
     /// Nine columns are short and ten are not, however the input writes the spaces of the layout.
@@ -420,13 +446,18 @@ mod tests {
             ("new A[]{}", false),
             ("new A(){}", false),
             ("new @B C()", false),
-            ("(@B()A)c", false),
+            ("(@Bcd() A)e", false),
+            // What is left out has no width.
+            ("(@Bc() A)d", true),
+            ("(a)->1234", true),
+            ("(a)->12345", false),
             ("- -12345", true),
             ("- -1234567", false),
             ("new €bc()", true),
             ("new €bcd()", false),
             ("a->{}", true),
-            ("a->{;}", false),
+            ("a->{;}", true),
+            ("a->{b();}", false),
         ] {
             assert_eq!(
                 with_argument(argument, is_short),
@@ -434,6 +465,19 @@ mod tests {
                 "{argument}"
             );
         }
+    }
+
+    /// Looking for a comment before each token of a short argument goes through what is left out once.
+    #[test]
+    fn the_work_grows_with_what_is_left_out_and_no_faster() {
+        let work = |semicolons: usize| {
+            let argument = format!("a -> {{{}}}", ";\n".repeat(semicolons));
+            with_argument(&argument, |f, argument| {
+                crate::work::of(|| assert!(are_short(f, std::iter::once(argument))))
+            })
+        };
+        let (few, many) = (work(1_000), work(10_000));
+        assert!(few >= 1_000 && many < 11 * few, "{few} and {many}");
     }
 
     #[test]
@@ -449,7 +493,7 @@ mod tests {
             (format!("\"\\{escape}0025\""), false),
         ] {
             assert_eq!(
-                with_argument(&argument, is_format_string),
+                with_argument(&argument, |_, argument| is_format_string(argument)),
                 is_as_expected,
                 "{argument}"
             );

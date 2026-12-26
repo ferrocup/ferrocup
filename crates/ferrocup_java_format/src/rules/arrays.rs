@@ -49,7 +49,7 @@ pub(super) fn values<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                 f.soft_line();
             }
             let is_short = nodes.len() > 1
-                && are_short(nodes.iter().copied())
+                && are_short(f, nodes.iter().copied())
                 && f.has_only_line_comments_before(close);
             f.comments_before(first.first_token());
             let items = items.iter().copied();

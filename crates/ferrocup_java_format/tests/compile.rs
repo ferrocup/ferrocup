@@ -36,9 +36,10 @@ use ferrocup_text::{SourceText, apply_edits};
 
 /// The rewrites that are built, by the options that turn them off. A folder of each has to be there.
 /// The change that builds a rewrite moves its option here from [`NOT_BUILT`].
-const BUILT: [&str; 8] = [
+const BUILT: [&str; 9] = [
     "add-braces",
     "remove-empty-annotation-parentheses",
+    "remove-lambda-parameter-parentheses",
     "remove-redundant-semicolons",
     "remove-unused-imports",
     "reorder-modifiers",
@@ -48,10 +49,9 @@ const BUILT: [&str; 8] = [
 ];
 
 /// The options of the rewrites that are not built. A folder of one is a mistake until it is built.
-const NOT_BUILT: [&str; 4] = [
+const NOT_BUILT: [&str; 3] = [
     "format-doc-comments",
     "reflow-long-strings",
-    "remove-lambda-parameter-parentheses",
     "sort-doc-tags",
 ];
 

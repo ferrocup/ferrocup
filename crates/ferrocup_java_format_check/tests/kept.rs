@@ -1018,6 +1018,51 @@ fn the_empty_parentheses_of_an_annotation_may_be_gone_while_the_option_is_on() {
 }
 
 #[test]
+fn the_parentheses_around_a_name_before_an_arrow_may_be_gone_while_the_option_is_on() {
+    let is_off = FormatterSettings {
+        remove_lambda_parameter_parentheses: false,
+        ..FormatterSettings::default()
+    };
+    let takes = |before: &str, after: &str, settings: &FormatterSettings| {
+        let class = |given: &str| format!("class A {{ B b = {given}; }}");
+        check_at(VERSION, &class(before), &class(after), settings)
+    };
+    let default = FormatterSettings::default();
+    for (before, after) in [
+        ("(a) -> b", "a -> b"),
+        ("( _ ) -> { }", "_ -> { }"),
+        ("/* a */ (var) /* b */ -> c", "/* a */ var /* b */ -> c"),
+        ("(a) -> (b) -> (c) -> d", "a -> (b) -> c -> d"),
+        (
+            "b((c) -> { return (d) -> 1; }, (e))",
+            "b(c -> { return d -> 1; }, (e))",
+        ),
+    ] {
+        assert!(takes(before, after, &default), "{before}");
+        assert!(!takes(before, after, &is_off), "{before}");
+        assert!(!takes(after, before, &default), "{after}");
+    }
+    for (before, after) in [
+        ("(a) -> b", "b -> b"),
+        ("(/* a */ b) -> c", "/* a */ b -> c"),
+        ("(/* a */ b) -> c", "b -> c"),
+        ("(a /* b */) -> c", "a /* b */ -> c"),
+        ("(a§0020) -> b", "a§0020 -> b"),
+        ("(var a) -> b", "a -> b"),
+        ("(A a) -> b", "a -> b"),
+        ("(a, b) -> c", "a -> c"),
+        ("(a) -> (b)", "a -> b"),
+        ("() -> (a)", "() -> a"),
+        (
+            "/* @formatter:off */ (a) -> b",
+            "/* @formatter:off */ a -> b",
+        ),
+    ] {
+        assert!(!takes(before, after, &default), "{before}");
+    }
+}
+
+#[test]
 fn imports_in_another_order_are_taken_while_the_option_is_on() {
     let is_off = FormatterSettings {
         sort_imports: false,

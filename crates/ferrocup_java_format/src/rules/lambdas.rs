@@ -44,6 +44,12 @@ pub(super) fn lambda<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 /// Lays out the parameters of a lambda in parentheses, which go one to a line when they do not fit. The
 /// first stays after the `(`.
 pub(super) fn parameters<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
+    if f.is_removed(SyntaxElement::Node(node)) {
+        // The name goes past the parentheses, which are left out.
+        return children(node)
+            .filter_map(SyntaxElement::node)
+            .for_each(|name| f.node(name));
+    }
     let (open, close) = (node.first_token(), node.last_token());
     let is_item = |child: &SyntaxElement<'t>| ![open, close].contains(&first_token(*child));
     f.token(open);

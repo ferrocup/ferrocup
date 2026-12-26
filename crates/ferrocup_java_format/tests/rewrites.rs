@@ -119,6 +119,12 @@ const LISTS: [(&str, &str); 7] = [
     ("class Z { void z() { switch (a) { case 1:", "} } }"),
 ];
 
+/// What is in the parentheses of a lambda.
+const PARAMETERS: [&str; 8] = ["c", "c", "_", "var", "record", "", "c, d", "final var c"];
+
+/// What a lambda gives, up to where the next one goes.
+const GIVEN: [&str; 3] = ["", "(A) ", "c ? 1 : "];
+
 /// Parts of statements, of which some are whole and most start one that another can end.
 const STATEMENTS: [&str; 29] = [
     "if (!(a instanceof B c))",
@@ -232,6 +238,38 @@ proptest! {
             ..FormatterSettings::default()
         };
         check(&[start, before, &items, end].concat(), &settings)?;
+    }
+
+    #[test]
+    fn any_lambda_without_its_parentheses_is_formatted_once(
+        lambdas in prop::collection::vec(
+            (
+                prop::collection::vec(prop::sample::select(&BETWEEN[..]), 5),
+                prop::sample::select(&PARAMETERS[..]),
+                prop::sample::select(&GIVEN[..]),
+            ),
+            1..5,
+        ),
+        remove_lambda_parameter_parentheses in prop::bool::weighted(0.8),
+        line_width in prop::sample::select(&WIDTHS[..]),
+    ) {
+        // Each lambda is the first argument of a call that the one before it gives.
+        let mut text = "class Z { Object z = ".to_owned();
+        let count = lambdas.len();
+        for (between, parameters, given) in lambdas {
+            let [first, second, third, fourth, fifth] = between.try_into().unwrap();
+            let parts = ["a(", first, "(", second, parameters, third, ")", fourth, "->", fifth, given];
+            text.extend(parts);
+        }
+        text.push('b');
+        text.push_str(&", 1)".repeat(count));
+        text.push_str("; }");
+        let settings = FormatterSettings {
+            remove_lambda_parameter_parentheses,
+            line_width,
+            ..FormatterSettings::default()
+        };
+        check(&text, &settings)?;
     }
 
     #[test]

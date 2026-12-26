@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use ferrocup_java_syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenId};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, TokenId};
 
 use super::{Breaks, Formatter};
 use crate::directives::DirectiveSection;
@@ -51,6 +51,9 @@ impl<'t> Formatter<'t> {
             return false;
         }
         let found = self.removals.starting_at(self.next);
+        if let Some((_, RewriteKind::LambdaParentheses)) = found {
+            return self.end_lambda_parentheses();
+        }
         let is_in_part =
             |end| end <= self.braces_end && self.part.as_ref().is_none_or(|part| end <= part.end);
         let Some((tokens, kind)) = found
@@ -62,6 +65,30 @@ impl<'t> Formatter<'t> {
         self.document.end();
         self.next = tokens.end;
         true
+    }
+
+    /// Starts to leave out the parentheses around the one parameter of a lambda, at the `(`. What is
+    /// added next is the parameter, after which they end.
+    pub(super) fn start_lambda_parentheses(&mut self) {
+        let open = self.tree.token(TokenId::new(self.next));
+        self.document();
+        if let Some(open) = open {
+            let end = open.parent().last_token().id().get().saturating_add(1);
+            let kind = RewriteKind::LambdaParentheses;
+            self.document.start_rewrite(kind, self.next..end);
+        }
+        self.next = self.next.saturating_add(1);
+    }
+
+    /// Goes past the `)` that ends them. Gives whether that is next, and not the `(`.
+    fn end_lambda_parentheses(&mut self) -> bool {
+        let next = self.tree.token(TokenId::new(self.next));
+        let is_close = next.is_some_and(|next| next.kind() == SyntaxKind::RParen);
+        if is_close {
+            self.document.end();
+            self.next = self.next.saturating_add(1);
+        }
+        is_close
     }
 
     /// Starts to leave out these tokens. [`remove_up_to`](Self::remove_up_to) does the rest.
@@ -96,7 +123,7 @@ impl<'t> Formatter<'t> {
     }
 
     /// Whether the token at `index` is left out. A comment is none.
-    pub(super) fn is_left_out(&self, index: u32) -> bool {
+    pub(crate) fn is_left_out(&self, index: u32) -> bool {
         self.removals.has(self.tree, index) || self.braces.leave_out(index)
     }
 
