@@ -166,19 +166,14 @@ impl Reader<'_> {
         }
 
         if !self.is('#') {
-            let start = self.at;
-            self.type_name(Place::Outside, 0)?;
-            // A method may stand without its `#`, when nothing is before it.
-            if self.is('(') {
-                let written = self.items.get(start..self.at).unwrap_or_default();
-                let name: String = written.iter().map(|item| item.value).collect();
-                if !name.chars().all(continues_identifier) || is_primitive(&name) || name == "void"
-                {
-                    return Err(ReferenceError::Malformed);
-                }
+            // A method may stand without its `#`, when no type is before it.
+            let word = self.word().unwrap_or_default();
+            if self.peek(word.chars().count()) == Some('(') {
+                self.name()?;
                 self.parameters()?;
                 return Ok(Referent::Member);
             }
+            self.type_name(Place::Outside, 0)?;
         }
         if self.readings.has(Reading::Anchors) && self.is('#') && self.peek(1) == Some('#') {
             self.piece(PieceKind::Mark, 2);
