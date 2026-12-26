@@ -235,7 +235,7 @@ another file's.
   failed: the exit code is 101, and the report has the note
   `the run ended with output that was not flushed, and it could not be written`. A flush or a write
   whose error the run was given is not tried again. Who flushes the result of a command is an open
-  question below. Proposed; not yet approved by the maintainer.
+  question below.
 
 Whether Ferrocup sees a reader go away depends on how much it still had to write when the reader
 left. So `ferr --help | head -1` can end with 0 on one run and 2 on another. That is said in the
