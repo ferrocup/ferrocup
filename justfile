@@ -371,6 +371,11 @@ answers run inputs out input versions:
         echo "Java $version: $(wc -l < "$list" | tr -d ' ') inputs"
     done < tools/jdks.txt
 
+# Compile programs before and after each rewrite of the formatter, and compare, which needs JDKs
+compile-rewrites:
+    FERROCUP_COMPARED_VERSIONS="{{ compared_versions }}" cargo test --locked \
+        --package ferrocup_java_format --test compile -- --include-ignored --nocapture
+
 # The recorded answers beside the inputs are what the JDKs gave just now.
 [private]
 compare-recorded inputs fresh:
