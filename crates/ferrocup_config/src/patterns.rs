@@ -329,6 +329,33 @@ mod tests {
     }
 
     #[test]
+    fn the_last_of_several_sets_that_has_an_answer_gives_it() {
+        // One set can hold one of the two long lines, and not both, so the first two lines and the
+        // last two are in different sets.
+        let long = "[a-y]".repeat(80_000);
+        let lines = [
+            "x",
+            "!y",
+            &format!("/{long}0"),
+            &format!("/{long}1"),
+            "!x",
+            "y",
+        ];
+        let entry = |text: &str| Entry {
+            text: text.to_owned(),
+            range: None,
+        };
+        let (list, faults) = PatternList::from_entries(lines.map(entry).into());
+        assert_eq!(faults, []);
+        assert!(list.globs.sets.len() > 1);
+        let find = |text: &str| {
+            find_match(&[(&path(""), &list)], &path(text), Kind::File).map(|found| found.entry)
+        };
+        assert_eq!(find("x"), None);
+        assert_eq!(find("y"), Some(5));
+    }
+
+    #[test]
     fn a_pattern_that_is_too_large_alone_is_a_fault() {
         let entry = |text: String| Entry { text, range: None };
         let (list, faults) = PatternList::from_entries(vec![
