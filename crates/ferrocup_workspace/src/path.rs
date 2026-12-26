@@ -4,7 +4,7 @@
 //! by where it leads, and a path where nothing is has the same form as one where something is.
 
 use std::ffi::OsStr;
-use std::path::{Component, Path, PathBuf, Prefix};
+use std::path::{Component, MAIN_SEPARATOR_STR, Path, PathBuf, Prefix};
 
 use ferrocup_config::{Kind, TextPath};
 
@@ -66,7 +66,9 @@ impl FilePath {
 
     /// The path of an entry that was listed in this folder.
     pub(crate) fn entry(&self, name: &OsStr) -> Self {
-        Self(self.0.join(name))
+        let mut path = self.0.clone();
+        push_name(&mut path, name);
+        Self(path)
     }
 
     fn without_dots(absolute: &Path) -> Self {
@@ -84,7 +86,8 @@ impl FilePath {
                     Prefix::VerbatimDisk(letter) => path.push(drive(r"\\?\", letter)),
                     _ => path.push(component),
                 },
-                Component::RootDir | Component::Normal(_) => path.push(component),
+                Component::RootDir => path.push(component),
+                Component::Normal(name) => push_name(&mut path, name),
             }
         }
         Self(path)
@@ -156,7 +159,47 @@ impl FilePath {
     }
 }
 
+/// Adds one name to the end of `path`.
+///
+/// [`PathBuf::push`] reads what it is given as a path of its own. On Windows a name such as `D:x`
+/// is then a drive and a folder on it, and takes the place of everything before it. Here it stays a
+/// name, and the system says what it makes of it.
+fn push_name(path: &mut PathBuf, name: &OsStr) {
+    // A path that ends with a root has its separator. Any other gets one: a name, and on Windows
+    // the start of a path in the form that begins `\\?\`, which can have no root after it.
+    let separator = MAIN_SEPARATOR_STR.as_bytes();
+    let has_separator = path.as_os_str().as_encoded_bytes().ends_with(separator);
+    let text = path.as_mut_os_string();
+    if !has_separator && !text.is_empty() {
+        text.push(MAIN_SEPARATOR_STR);
+    }
+    text.push(name);
+}
+
 /// The start of a path on a drive, with its letter in upper case, so that a drive has one spelling.
 fn drive(before: &str, letter: u8) -> String {
     format!("{before}{}:", char::from(letter.to_ascii_uppercase()))
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_follows_a_separator_whatever_the_folder_ends_with() {
+        for (folder, expected) in [
+            (r"C:\", r"C:\A.java"),
+            (r"C:\a", r"C:\a\A.java"),
+            (r"\\server\share", r"\\server\share\A.java"),
+            (r"\\?\C:\", r"\\?\C:\A.java"),
+            // The start of such a path can be all of it, with no root.
+            (r"\\?\C:", r"\\?\C:\A.java"),
+            (r"\\?\UNC\server\share", r"\\?\UNC\server\share\A.java"),
+        ] {
+            let entry = FilePath::new(Path::new(folder), None)
+                .unwrap()
+                .entry(OsStr::new("A.java"));
+            assert_eq!(entry.as_path().as_os_str(), expected, "{folder}");
+        }
+    }
 }

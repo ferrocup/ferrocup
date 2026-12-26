@@ -172,6 +172,25 @@ fn a_drive_has_one_spelling_and_needs_a_root() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn a_name_that_looks_like_a_drive_stays_a_name() {
+    // Only the start of a path names a drive. Further on, the system decides what such a name is.
+    let new = |given: &str| FilePath::new(Path::new(given), Some(&at("work"))).unwrap();
+    for (given, expected) in [
+        (r".\D:x", r"C:\work\D:x"),
+        (r"a\D:", r"C:\work\a\D:"),
+        (r"a\D:\..\b", r"C:\work\a\b"),
+        (r"C:\a\D:\x\A.java", r"C:\a\D:\x\A.java"),
+        (r"\a\c:x", r"C:\a\c:x"),
+    ] {
+        let path = new(given);
+        assert_eq!(path.as_path().as_os_str(), expected, "{given}");
+        assert!(path.as_path().is_absolute(), "{given}");
+    }
+    assert_eq!(new(r"a\D:x").matched().as_str(), "work/a/D:x");
+}
+
 #[test]
 fn the_current_folder_is_a_full_path() {
     // Cargo runs a test in the folder of its package.
