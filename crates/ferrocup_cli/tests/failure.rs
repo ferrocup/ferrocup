@@ -14,7 +14,8 @@
 )]
 
 use std::io::Read;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode, Output as Ended, Stdio};
+use std::time::{Duration, Instant};
 use std::{env, io, panic, thread};
 
 use expect_test::{Expect, expect};
@@ -32,6 +33,7 @@ fn main() -> ExitCode {
     what_was_written_before_the_panic_comes_first();
     a_backtrace_is_a_note_when_the_environment_asks_for_one();
     an_error_that_should_not_be_possible_gets_the_same_report();
+    a_panic_while_an_error_is_handed_over_is_reported();
     each_panic_that_other_threads_caught_is_reported_when_the_run_ends();
     a_caught_panic_that_nobody_told_the_frame_of_still_ends_with_101();
     a_panic_that_is_taken_out_of_the_list_changes_nothing();
@@ -51,6 +53,15 @@ impl Drop for PanicsWhenDropped {
     }
 }
 
+/// Panics when it is made into the text that is handed over.
+struct PanicsWhenHandedOver;
+
+impl From<PanicsWhenHandedOver> for String {
+    fn from(_: PanicsWhenHandedOver) -> Self {
+        panic!("while it was handed over");
+    }
+}
+
 /// The program that fails.
 fn fail(case: &str) -> ExitCode {
     let (mut stdout, mut stderr) = (io::stdout(), io::stderr());
@@ -67,6 +78,7 @@ fn fail(case: &str) -> ExitCode {
                 panic!("after the output");
             }
             "handed over" => failures.hand_over("two edits overlap"),
+            "panics when handed over" => failures.hand_over(PanicsWhenHandedOver),
             "caught" => on_a_thread_twice(failures, Failures::caught),
             "not told" => on_a_thread_twice(failures, |_| {}),
             "taken" => on_a_thread_twice(failures, |failures| {
@@ -97,17 +109,51 @@ fn on_a_thread_twice(failures: &Failures, then: fn(&Failures)) {
     });
 }
 
-/// Runs a case, and gives its exit code, if it has one, and what it wrote to each stream. The line
-/// and column of each place in this file are hidden, so that a line added above changes nothing.
-fn run(case: &str, backtrace: bool) -> (Option<i32>, String, String) {
-    let output = Command::new(env::current_exe().expect("this program has a path"))
+/// This program once more, as the one that fails in `case`.
+fn program(case: &str, backtrace: bool) -> Command {
+    let mut program = Command::new(env::current_exe().expect("this program has a path"));
+    program
         .env(CASE, case)
         .env_remove("NO_COLOR")
         .env_remove("RUST_LIB_BACKTRACE")
         .env("RUST_BACKTRACE", if backtrace { "1" } else { "0" })
-        .stdin(Stdio::null())
+        .stdin(Stdio::null());
+    program
+}
+
+/// Runs a case, and gives its exit code, if it has one, and what it wrote to each stream. The line
+/// and column of each place in this file are hidden, so that a line added above changes nothing.
+fn run(case: &str, backtrace: bool) -> (Option<i32>, String, String) {
+    let ended = program(case, backtrace)
         .output()
         .expect("this program can be started");
+    shown(ended)
+}
+
+/// Runs a case that could wait for ever, and gives what [`run`] gives. A program that has not ended
+/// in time is stopped, and the test fails. The case writes too little to fill a pipe, so nothing
+/// has to read while it runs.
+fn run_to_its_end(case: &str) -> (Option<i32>, String, String) {
+    let mut child = program(case, false)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("this program can be started");
+    let started = Instant::now();
+    while child.try_wait().expect("an answer").is_none() {
+        if started.elapsed() > Duration::from_secs(60) {
+            child.kill().expect("a program that can be stopped");
+            child.wait().expect("an exit code");
+            panic!("the case `{case}` did not end");
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    shown(child.wait_with_output().expect("what it wrote"))
+}
+
+/// The exit code of a program that has ended, if it has one, and what it wrote to each stream, with
+/// the line and column of each place in this file hidden.
+fn shown(output: Ended) -> (Option<i32>, String, String) {
     let text = |bytes| String::from_utf8(bytes).expect("UTF-8");
     let stderr = text(output.stderr);
     let mut pieces = stderr.split("tests/failure.rs:");
@@ -184,6 +230,19 @@ fn an_error_that_should_not_be_possible_gets_the_same_report() {
           = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
     "#]],
     );
+}
+
+/// The list of failures is locked only once the text is made. Locked before, the panic's own record
+/// waited for the lock on the thread that held it, and the run never ended.
+fn a_panic_while_an_error_is_handed_over_is_reported() {
+    let (exit, stdout, stderr) = run_to_its_end("panics when handed over");
+    assert_eq!((exit, stdout.as_str()), (Some(101), ""), "{stderr}");
+    expect![[r#"
+        error: Ferrocup failed, and that is a bug in Ferrocup
+          = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: while it was handed over
+          = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+    "#]]
+    .assert_eq(&stderr);
 }
 
 fn each_panic_that_other_threads_caught_is_reported_when_the_run_ends() {

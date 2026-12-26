@@ -58,7 +58,10 @@ pub struct Failures(Arc<Mutex<Vec<Failure>>>);
 impl Failures {
     /// Hands over an error that should not be possible. `what` says what happened.
     pub fn hand_over(&self, what: impl Into<String>) {
-        self.list().push(Failure::Impossible(what.into()));
+        // Made before the list is locked. A caller's conversion can panic, and the panic hook
+        // locks the list on this same thread.
+        let what = what.into();
+        self.list().push(Failure::Impossible(what));
     }
 
     /// Says that this thread caught its panic and goes on. The panic is still reported when the run

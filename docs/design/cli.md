@@ -397,7 +397,8 @@ Every check below is a default test.
   panic with a message, a panic without one, a panic after some output was written, and a panic
   during a panic, where only Ferrocup's own lines are checked, because the rest, the exit status
   included, is the platform's. A snapshot hides the line and column of the panic, so adding a line
-  above it changes nothing.
+  above it changes nothing. One more case hands over an error whose text panics while it is made.
+  The test stops it after a time limit, because what it guards against is a run that never ends.
 - **Color.** Tests through the library, with a standard error that says it is a terminal and one
   that says it is not, and with `NO_COLOR` given as not set, as empty, and as `1`, `0` and `false`.
   Without color the bytes are the plain text. With it they differ only by the escape sequences
