@@ -47,6 +47,12 @@ impl Project {
         fs::write(path, text).unwrap();
     }
 
+    /// Makes a link to `target`.
+    #[cfg(unix)]
+    pub(crate) fn link(&self, path: &str, target: &str) {
+        std::os::unix::fs::symlink(target, self.folder.join(path)).unwrap();
+    }
+
     /// The address of a file in the folder, as an editor writes it. Nothing needs to be there.
     pub(crate) fn uri(&self, path: &str) -> String {
         let path = format!("{}/{path}", self.shown());

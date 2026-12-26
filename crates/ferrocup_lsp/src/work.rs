@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
-use ferrocup_config::Kind;
-use ferrocup_engine::{Admission, FileResult, Part, admit, format};
-use ferrocup_text::{ColumnUnit, SourceText};
-use ferrocup_workspace::{FilePath, Workspace};
-use gen_lsp_types::TextEdit;
+use ferrocup_config::{ConfigurationHit, Kind, PathFacts, TextPath};
+use ferrocup_diagnostics::{Diagnostic, Subject, to_text};
+use ferrocup_engine::{Admission, FileResult, Part, Reported, admit, format};
+use ferrocup_text::{ColumnUnit, PrintedKind, SourceText, printed_form};
+use ferrocup_workspace::{FERROCUP_TOML, FilePath, GITIGNORE, Workspace};
+use gen_lsp_types::{MessageType, TextEdit};
 
 use crate::documents::Text;
 use crate::edits::to_protocol;
@@ -28,36 +29,162 @@ pub(crate) enum Task {
 /// What a piece of work gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
-    /// The edits that format the text. There is none when it stays as it is, whatever the reason.
-    Edits(Vec<TextEdit>),
+    /// What came of a text that was to be formatted.
+    Formatted {
+        /// The edits that format it. There is none when it stays as it is, whatever the reason.
+        edits: Vec<TextEdit>,
+        /// What a person can read in the log about it, in order.
+        log: Vec<LogEntry>,
+    },
     /// Ferrocup itself failed on the text.
     Failed,
 }
 
+/// Something for the log.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LogEntry {
+    pub(crate) kind: MessageType,
+    pub(crate) text: String,
+}
+
+/// A mistake in Ferrocup that shows in a value.
+#[derive(Debug)]
+struct Impossible;
+
 /// Does a piece of work. It runs on a thread with the stack that the parser and the formatter need.
 pub(crate) fn run(task: Task) -> Outcome {
     match task {
-        Task::Format { path, text, unit } => format_text(&path, &text, unit),
+        Task::Format { path, text, unit } => {
+            let mut log = Vec::new();
+            match format_text(&path, &text, unit, &mut log) {
+                Ok(edits) => Outcome::Formatted { edits, log },
+                Err(Impossible) => Outcome::Failed,
+            }
+        }
     }
 }
 
-fn format_text(path: &FilePath, text: &Text, unit: ColumnUnit) -> Outcome {
-    let as_it_is = || Outcome::Edits(Vec::new());
+fn format_text(
+    path: &FilePath,
+    text: &Text,
+    unit: ColumnUnit,
+    log: &mut Vec<LogEntry>,
+) -> Result<Vec<TextEdit>, Impossible> {
+    let as_it_is = Ok(Vec::new());
     // It reads the settings now, and knows them for this one piece of work.
     let workspace = Workspace::new(None);
-    let Ok(facts) = workspace.facts(path, Kind::File) else {
-        return as_it_is();
+    let shown = workspace.shown(path);
+    let facts = workspace.facts(path, Kind::File);
+    for warning in workspace.take_warnings() {
+        let mut entry = entry(warning.subject(), &[warning.to_diagnostic()], 0)?;
+        entry.kind = MessageType::Warning;
+        log.push(entry);
+    }
+    let facts = match facts {
+        Ok(facts) => facts,
+        Err(error) => {
+            log.push(entry(error.subject(), &[error.to_diagnostic()], 0)?);
+            return as_it_is;
+        }
     };
     let settings = match admit(&facts) {
-        Admission::Skip(_) | Admission::Report(_) => return as_it_is(),
+        Admission::Skip(_) => {
+            let why = what_leaves_it_out(&workspace, path, &facts)?;
+            log.push(LogEntry {
+                kind: MessageType::Info,
+                text: printed(&format!("{shown}: this file is left out: {why}")),
+            });
+            return as_it_is;
+        }
+        Admission::Report(reported) => {
+            log.push(report(&reported, &shown, None)?);
+            return as_it_is;
+        }
         Admission::Read(settings) => settings,
     };
     let source = SourceText::from_string(text.as_str().to_owned()).map(Arc::new);
     match format(source.as_ref(), settings, Part::WholeFile) {
-        FileResult::Skipped(_) | FileResult::Reported(_) => as_it_is(),
-        FileResult::Formatted { edits } => {
-            to_protocol(text, &edits, unit).map_or(Outcome::Failed, Outcome::Edits)
+        // Only a path is left out, and that was asked above.
+        FileResult::Skipped(_) => as_it_is,
+        FileResult::Reported(reported) => {
+            log.push(report(&reported, &shown, source.as_deref().ok())?);
+            as_it_is
         }
-        FileResult::Failed(_) => Outcome::Failed,
+        FileResult::Formatted { edits } => to_protocol(text, &edits, unit).ok_or(Impossible),
+        FileResult::Failed(_) => Err(Impossible),
     }
+}
+
+/// What leaves a path out, by the name of the file that says so.
+fn what_leaves_it_out(
+    workspace: &Workspace,
+    path: &FilePath,
+    facts: &PathFacts<'_>,
+) -> Result<String, Impossible> {
+    // The facts name the folder of a file, in the form that patterns are matched against.
+    let shown = |folder: &TextPath, name| {
+        let folder = path.at_or_above(folder).ok_or(Impossible)?;
+        Ok(workspace.shown(&folder.join(name)))
+    };
+    if let Some(hit) = &facts.left_out.by_gitignore {
+        let file = shown(&hit.folder, GITIGNORE)?;
+        return Ok(format!(
+            "line {} of `{file}` ignores it: `{}`",
+            hit.line, hit.pattern
+        ));
+    }
+    let hit = facts.left_out.by_configuration.as_ref().ok_or(Impossible)?;
+    let settings = facts
+        .settings_from
+        .map(|folder| shown(folder, FERROCUP_TOML))
+        .transpose()?;
+    Ok(match (hit, settings) {
+        (ConfigurationHit::Exclude(entry), Some(file)) => {
+            format!("`exclude` in `{file}` matches it: `{}`", entry.text())
+        }
+        (ConfigurationHit::Include, Some(file)) if facts.settings.is_err() => {
+            format!("no entry of the default `include` matches it, and `{file}` gives no settings")
+        }
+        (ConfigurationHit::Include, Some(file)) => {
+            format!("no entry of `include` matches it, with the settings of `{file}`")
+        }
+        (ConfigurationHit::Include, None) => {
+            "no entry of the default `include` matches it".to_owned()
+        }
+        (ConfigurationHit::Exclude(_), None) => return Err(Impossible),
+    })
+}
+
+/// The entry for a file that is left as it is, in the words of the command line.
+fn report(
+    reported: &Reported,
+    path: &str,
+    text: Option<&SourceText>,
+) -> Result<LogEntry, Impossible> {
+    entry(
+        reported.subject(path, text),
+        reported.diagnostics(),
+        reported.left_out(),
+    )
+}
+
+/// The entry for some diagnostics, of which at least one is an error, and for `left_out` more syntax
+/// errors that are not among them.
+fn entry(
+    subject: Subject<'_>,
+    diagnostics: &[Diagnostic],
+    left_out: u32,
+) -> Result<LogEntry, Impossible> {
+    let shown = to_text(subject, diagnostics, left_out).map_err(|_| Impossible)?;
+    Ok(LogEntry {
+        kind: MessageType::Error,
+        text: shown.text.trim_end().to_owned(),
+    })
+}
+
+/// `text` as `ferr` prints it: a path or a pattern may hold a character that hides what is around it.
+fn printed(text: &str) -> String {
+    printed_form(text, PrintedKind::OtherText)
+        .map(|character| character.text)
+        .collect()
 }

@@ -12,34 +12,38 @@ use crate::{EXIT, INITIALIZE, SHUTDOWN, check, frames, run};
 
 const IN_BYTES: &str = r#"{"id":1,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-8"]}}}}"#;
 
-fn open(uri: &str, text: &str) -> String {
+pub(crate) fn open(uri: &str, text: &str) -> String {
     let document = json!({ "uri": uri, "languageId": "java", "version": 1, "text": text });
     json!({ "method": "textDocument/didOpen", "params": { "textDocument": document } }).to_string()
 }
 
-fn format(id: u32, uri: &str) -> String {
+pub(crate) fn format(id: u32, uri: &str) -> String {
     // What an editor says of tabs is not read, so it may be anything.
     let params = json!({ "textDocument": { "uri": uri }, "options": "odd" });
     json!({ "id": id, "method": "textDocument/formatting", "params": params }).to_string()
 }
 
-/// What the server answers to the request with this id. The input of the session ends after `bodies`,
-/// and the server then finishes what it was asked for.
+/// What the server answers to the request with this id.
 fn answer(bodies: &[&str], id: u32) -> Value {
+    let mut answers = messages(bodies);
+    answers.retain(|message| message["id"] == id);
+    assert_eq!(answers.len(), 1);
+    answers.remove(0)
+}
+
+/// The messages of the server. The input of the session ends after `bodies`, and the server then
+/// finishes what it was asked for.
+pub(crate) fn messages(bodies: &[&str]) -> Vec<Value> {
     let mut output = Vec::new();
     serve(Cursor::new(frames(bodies)), &mut output, |diagnostic| {
         panic!("{diagnostic:?}")
     });
     let mut output = &output[..];
-    let mut answers = Vec::new();
+    let mut messages = Vec::new();
     while let Some(body) = read_message(&mut output).unwrap() {
-        let message: Value = serde_json::from_slice(&body).unwrap();
-        if message["id"] == id {
-            answers.push(message);
-        }
+        messages.push(serde_json::from_slice(&body).unwrap());
     }
-    assert_eq!(answers.len(), 1);
-    answers.remove(0)
+    messages
 }
 
 /// The text that an editor has once it asked for the format of `text` and made the edits.

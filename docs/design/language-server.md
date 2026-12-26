@@ -422,7 +422,14 @@ A request to format is work for one version of one document:
 It says so in the log, and nowhere else. When a request to format leaves a file as it is, the server
 sends `window/logMessage` with the engine's diagnostics, worded as the command line words them: the
 file, the line and column, the message and its help. A file that is left out gets one line that
-names what leaves it out. Nothing is marked on the file's text, and no notice pops up.
+names what leaves it out: the line of a `.gitignore` file, the entry of `exclude`, or `include`.
+Nothing is marked on the file's text, and no notice pops up.
+
+Proposed; not yet approved by the maintainer: a file that is left as it is is logged as an error, a
+`.gitignore` file that is a link and so is not read as a warning, and a file that is left out as
+information. An editor's log can then be filtered by them. `ferr fmt` says nothing of a file on
+standard input that is left out, because an editor may show what it says. The log is only read by a
+person who looks for the reason, so the server says it there.
 
 **Why not a notice that pops up:** the request does not say whether a person asked for it or a save
 did. With format on save, a file that is half typed would raise a notice at every save.

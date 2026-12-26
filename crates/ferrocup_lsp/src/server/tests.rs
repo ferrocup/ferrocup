@@ -176,7 +176,10 @@ impl Editor {
 /// A result that is told from others by its new text.
 fn edits(new: &str) -> Outcome {
     let start = Range::new(Position::new(0, 0), Position::new(0, 0));
-    Outcome::Edits(vec![TextEdit::new(start, new.to_owned())])
+    Outcome::Formatted {
+        edits: vec![TextEdit::new(start, new.to_owned())],
+        log: Vec::new(),
+    }
 }
 
 #[track_caller]

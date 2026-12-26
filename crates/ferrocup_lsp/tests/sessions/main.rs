@@ -12,6 +12,7 @@
 #[path = "../../src/editor_model.rs"]
 mod editor_model;
 mod formatting;
+mod log;
 mod project;
 
 use std::fmt::Write as _;

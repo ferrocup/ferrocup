@@ -408,6 +408,12 @@ fn written(messages: &[Value]) -> Vec<Written> {
     written
 }
 
+/// Whether a message says in the log why a document was left as it is.
+fn is_reason(message: &Value) -> bool {
+    let text = message.pointer("/params/message").and_then(Value::as_str);
+    text.is_some_and(|text| text.starts_with(&PROJECT.0))
+}
+
 /// The text that the engine makes of a text. It is the same one when the engine leaves it as it is.
 fn formatted(text: String) -> String {
     let source = SourceText::from_string(text.clone()).map(Arc::new);
@@ -495,6 +501,8 @@ fuzz_target!(|data: &[u8]| {
         let id = message.get("id").and_then(Value::as_u64);
         match id.and_then(|id| session.asked.remove(&id)) {
             Some(asked) => check_answer(&message, asked, written(&others).len()),
+            // Why a document was left as it is. Its text was checked with the answer.
+            None if is_reason(&message) => {}
             None => others.push(message),
         }
     }

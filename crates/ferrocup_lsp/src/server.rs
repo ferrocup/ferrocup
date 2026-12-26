@@ -416,7 +416,12 @@ impl<W: Write> Server<W> {
                 LspErrorCodes::ContentModified,
                 "the document was changed before it was formatted",
             )?,
-            Ended::Done(Outcome::Edits(edits)) => self.send(&message::answer(id, &edits))?,
+            Ended::Done(Outcome::Formatted { edits, log }) => {
+                for entry in log {
+                    self.log_as(entry.kind, &entry.text)?;
+                }
+                self.send(&message::answer(id, &edits))?;
+            }
             Ended::Done(Outcome::Failed) | Ended::Panicked | Ended::NotStarted => self.refuse(
                 Some(id),
                 ErrorCodes::InternalError,
@@ -555,13 +560,14 @@ impl<W: Write> Server<W> {
         Ok(true)
     }
 
-    /// Writes a line to the log that the editor keeps for the server.
+    /// Writes a warning to the log that the editor keeps for the server.
     fn log(&mut self, text: &str) -> io::Result<()> {
-        self.send(&message::window(
-            "window/logMessage",
-            MessageType::Warning,
-            text,
-        ))
+        self.log_as(MessageType::Warning, text)
+    }
+
+    /// Writes to the log that the editor keeps for the server.
+    fn log_as(&mut self, kind: MessageType, text: &str) -> io::Result<()> {
+        self.send(&message::window("window/logMessage", kind, text))
     }
 
     /// Has the editor show a warning.
