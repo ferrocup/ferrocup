@@ -71,9 +71,6 @@ allow_attributes_without_reason = "warn"
 # Ferrocup's own code, so a little optimization saves far more than it costs. Debug assertions and
 # overflow checks stay on. Line tables are what a backtrace needs to name a line. For a debugger, set
 # `CARGO_PROFILE_DEV_OPT_LEVEL=0` and `CARGO_PROFILE_DEV_DEBUG=full`.
-#
-# Optimized code uses less stack. A test that means to find out whether a stack is large enough says
-# more with `CARGO_PROFILE_DEV_OPT_LEVEL=0`.
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"
