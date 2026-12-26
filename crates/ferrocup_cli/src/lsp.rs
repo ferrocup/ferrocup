@@ -46,10 +46,11 @@ pub(crate) fn run(
             return LspExit::StreamBroken.into();
         }
     };
-    let log = |diagnostic: Diagnostic| match to_text(Subject::Nothing, &[diagnostic], 0) {
-        Ok(shown) => errors.diagnostics(&shown),
-        Err(error) => failures.hand_over(error.to_string()),
-    };
+    let log =
+        |subject: Subject<'_>, diagnostic: Diagnostic| match to_text(subject, &[diagnostic], 0) {
+            Ok(shown) => errors.diagnostics(&shown),
+            Err(error) => failures.hand_over(error.to_string()),
+        };
     let caught = failures.clone();
     let take_panic = move || {
         let panic = caught.take_caught()?;

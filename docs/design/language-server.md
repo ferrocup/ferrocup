@@ -546,8 +546,10 @@ bug would then stop formatting for every file, each time it is saved. A panic on
 reading thread does end the server with 101.
 
 The log has each failure in the words that `ferr` itself uses for one, with the document it was
-about. It is reported even when nobody waits for the result any more, because it is a bug all the
-same. Proposed; not yet approved by the maintainer.
+about. Only the last line differs: it asks for a report "with this message", because a person typed
+no command. A backtrace, which `ferr` adds when `RUST_BACKTRACE` asks for one, is not in it. It is
+reported even when nobody waits for the result any more, because it is a bug all the same. Proposed;
+not yet approved by the maintainer.
 
 **How the server gets the report of a worker's panic.** The design document for the command-line
 frame has the frame's own panic hook put the place and the message of each panic into a list that
@@ -583,7 +585,7 @@ responsive" describes, and `ferrocup_cli` hands it the real ones:
 pub fn serve(
     input: impl Read + Send + 'static,
     output: impl Write,
-    log: impl FnMut(Diagnostic),
+    log: impl FnMut(Subject<'_>, Diagnostic),
     take_panic: impl Fn() -> Option<PanicReport> + Send + Sync + 'static,
 ) -> Stopped;
 

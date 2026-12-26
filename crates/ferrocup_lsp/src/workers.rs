@@ -31,6 +31,7 @@ impl Dropped {
 /// A piece of work for a thread. Its number is its own, so its result is never taken for another's.
 struct Job {
     number: u64,
+    uri: String,
     dropped: Dropped,
     task: Task,
 }
@@ -40,6 +41,8 @@ struct Job {
 pub(crate) struct Finished {
     /// The number it was handed in with.
     pub(crate) number: u64,
+    /// The address of the document that it is about.
+    pub(crate) uri: String,
     /// How it ended.
     pub(crate) ended: Ended,
 }
@@ -129,11 +132,13 @@ impl Workers {
         self.most = most;
     }
 
-    /// Hands in a piece of work. It is not begun once `dropped` is set. Either way `finished` is told
-    /// of it once, and the caller then calls [`one_finished`](Self::one_finished).
+    /// Hands in a piece of work about the document at `uri`. It is not begun once `dropped` is set.
+    /// Either way `finished` is told of it once, and the caller then calls
+    /// [`one_finished`](Self::one_finished).
     pub(crate) fn hand_in(
         &mut self,
         number: u64,
+        uri: &str,
         dropped: Dropped,
         task: Task,
     ) -> Result<(), NoThread> {
@@ -145,6 +150,7 @@ impl Workers {
         }
         let job = Job {
             number,
+            uri: uri.to_owned(),
             dropped,
             task,
         };
@@ -200,6 +206,7 @@ impl Shared {
             };
             (self.finished)(Finished {
                 number: job.number,
+                uri: job.uri,
                 ended,
             });
         }
@@ -237,7 +244,9 @@ mod tests {
                 text: Arc::new(Text::new(String::new()).unwrap()),
                 unit: ColumnUnit::Utf8,
             };
-            workers.hand_in(1, Dropped::default(), task).unwrap();
+            workers
+                .hand_in(1, "file:///A.java", Dropped::default(), task)
+                .unwrap();
             workers.threads.len()
         };
         assert_eq!(workers.threads.len(), 0);

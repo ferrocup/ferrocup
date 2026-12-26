@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
+use ferrocup_diagnostics::Subject;
 use gen_lsp_types::{Diagnostic, Position, Range, TextEdit};
 use serde_json::{Value, json};
 
@@ -101,7 +102,7 @@ impl Editor {
                 messages: to_test,
                 written: Vec::new(),
             };
-            let log = |diagnostic: ferrocup_diagnostics::Diagnostic| {
+            let log = |_: Subject<'_>, diagnostic: ferrocup_diagnostics::Diagnostic| {
                 said.push(diagnostic.message().to_owned());
             };
             let workers = NonZeroUsize::new(system).unwrap();
@@ -391,15 +392,17 @@ fn a_failure_is_reported_when_nobody_waits_for_the_result() {
         .send(Outcome::Failed("it broke".to_owned()))
         .unwrap();
     let bug = "error: Ferrocup failed, and that is a bug in Ferrocup\n  = note: it broke";
-    assert_logged_failure(&editor.receive(), bug);
+    assert_logged_failure(&editor.receive(), &format!("{URI}: {bug}"));
 }
 
 #[test]
 fn a_failure_that_the_editor_cannot_be_told_of_is_said_outside_the_protocol() {
-    // The one comes after `exit`, and the other when the editor reads no more.
+    // The first comes after `exit`, the second when the editor reads no more, and the third is what
+    // shows that it reads no more.
     for (first, takes) in [
         (json!({ "method": "exit" }), usize::MAX),
-        (json!({ "method": "unknown" }), 1),
+        (json!({ "id": 9, "method": "unknown" }), 1),
+        (json!({ "method": "$/unknown" }), 1),
     ] {
         let (sender, events) = mpsc::channel();
         let workers = Workers::new(NonZeroUsize::MIN, |_| edits("b"), || None, drop);
@@ -412,12 +415,17 @@ fn a_failure_that_the_editor_cannot_be_told_of_is_said_outside_the_protocol() {
             .unwrap();
         let ended = Ended::Done(Outcome::Failed("it broke".to_owned()));
         sender
-            .send(Event::Finished(Finished { number: 1, ended }))
+            .send(Event::Finished(Finished {
+                number: 1,
+                uri: URI.to_owned(),
+                ended,
+            }))
             .unwrap();
-        server.run(&events, &mut drop);
+        server.run(&events, &mut |_, _| {});
         let failures = server.end(&events);
         assert_eq!(failures.len(), 1);
-        assert_eq!(failures[0].notes()[0].text(), "it broke");
+        assert_eq!(failures[0].0, URI);
+        assert_eq!(failures[0].1.notes()[0].text(), "it broke");
     }
 }
 
@@ -457,10 +465,14 @@ fn an_answer_that_is_ready_after_the_end_of_the_input_is_sent() {
     for number in [2, 1] {
         let ended = Ended::Done(edits("a"));
         sender
-            .send(Event::Finished(Finished { number, ended }))
+            .send(Event::Finished(Finished {
+                number,
+                uri: URI.to_owned(),
+                ended,
+            }))
             .unwrap();
     }
-    let stopped = server.run(&events, &mut |diagnostic| panic!("{diagnostic:?}"));
+    let stopped = server.run(&events, &mut |_, diagnostic| panic!("{diagnostic:?}"));
     assert_eq!(server.end(&events), []);
     assert_eq!(stopped, Stopped::WithoutShutdown);
     let mut output = &output[..];
@@ -611,7 +623,7 @@ fn exit_waits_for_the_work_that_has_started_and_begins_and_writes_nothing_more()
     }
     let exit = json!({ "method": "exit" }).to_string().into_bytes();
     sender.send(Event::Message(exit)).unwrap();
-    let stopped = server.run(&events, &mut |diagnostic| panic!("{diagnostic:?}"));
+    let stopped = server.run(&events, &mut |_, diagnostic| panic!("{diagnostic:?}"));
     assert_eq!(stopped, Stopped::WithoutShutdown);
     begun.recv().unwrap();
     // The first goes on only now, and there is nothing that would let the second go on.
@@ -638,6 +650,7 @@ fn an_editor_that_is_gone_at_the_end_does_not_change_how_the_server_stopped() {
         }
         let finished = Event::Finished(Finished {
             number: 1,
+            uri: URI.to_owned(),
             ended: Ended::Done(edits("a")),
         });
         let mut last = vec![finished, Event::Ended];
@@ -648,7 +661,7 @@ fn an_editor_that_is_gone_at_the_end_does_not_change_how_the_server_stopped() {
             sender.send(event).unwrap();
         }
         let mut said = 0;
-        let stopped = server.run(&events, &mut |_| said += 1);
+        let stopped = server.run(&events, &mut |_, _| said += 1);
         assert_eq!(server.end(&events), []);
         let expected = if input_ends_first {
             (Stopped::WithoutShutdown, 0)
@@ -657,6 +670,34 @@ fn an_editor_that_is_gone_at_the_end_does_not_change_how_the_server_stopped() {
         };
         assert_eq!((stopped, said), expected);
     }
+}
+
+#[test]
+fn a_failure_said_outside_the_protocol_names_the_document() {
+    let mut input = Vec::new();
+    for event in two_requests() {
+        if let Event::Message(body) = event {
+            write_message(&mut input, &body).unwrap();
+        }
+    }
+    let mut about = Vec::new();
+    // The first answer is written, and the report of the failure can't be.
+    serve_with(
+        io::Cursor::new(input),
+        Leaves(1),
+        |subject, diagnostic| {
+            if let Subject::File { path } = subject {
+                about.push((path.to_owned(), diagnostic.notes()[0].text().to_owned()));
+            }
+        },
+        || None,
+        NonZeroUsize::MIN,
+        |_| Outcome::Failed("it broke".to_owned()),
+    );
+    // The second request may have begun before the server ended, and then it failed too.
+    assert!(matches!(about.len(), 1 | 2), "{about:?}");
+    let failure = (URI.to_owned(), "it broke".to_owned());
+    assert!(about.iter().all(|it| *it == failure), "{about:?}");
 }
 
 #[test]
@@ -672,7 +713,7 @@ fn a_reader_that_panics_ends_the_server() {
     let stopped = serve_with(
         Panics,
         io::sink(),
-        |diagnostic| panic!("{diagnostic:?}"),
+        |_, diagnostic| panic!("{diagnostic:?}"),
         || None,
         NonZeroUsize::MIN,
         |_| edits("a"),
@@ -697,6 +738,7 @@ fn the_number_of_workers_is_a_whole_number_and_0_is_none() {
         assert_eq!(number(params), Ok(None));
     }
     assert_eq!(workers(json!(0)), Ok(None));
+    assert_eq!(workers(json!(-0.0)), Ok(None));
     assert_eq!(workers(json!(1)), Ok(Some(1)));
     assert_eq!(workers(json!(100_000)), Ok(Some(100_000)));
     // JSON has one kind of number, so this is `3`.

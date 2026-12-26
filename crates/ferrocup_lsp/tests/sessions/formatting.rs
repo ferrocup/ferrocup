@@ -3,6 +3,7 @@
 use std::io::Cursor;
 
 use expect_test::expect;
+use ferrocup_diagnostics::Subject;
 use ferrocup_lsp::{read_message, serve};
 use serde_json::{Value, json};
 
@@ -35,7 +36,7 @@ fn answer(bodies: &[&str], id: u32) -> Value {
 /// finishes what it was asked for.
 pub(crate) fn messages(bodies: &[&str]) -> Vec<Value> {
     let mut output = Vec::new();
-    let log = |diagnostic| panic!("{diagnostic:?}");
+    let log = |_: Subject<'_>, diagnostic| panic!("{diagnostic:?}");
     serve(Cursor::new(frames(bodies)), &mut output, log, || None);
     let mut output = &output[..];
     let mut messages = Vec::new();

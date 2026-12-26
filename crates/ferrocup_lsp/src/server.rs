@@ -97,7 +97,7 @@ type Next = ControlFlow<()>;
 pub fn serve(
     input: impl Read + Send + 'static,
     output: impl Write,
-    log: impl FnMut(Diagnostic),
+    log: impl FnMut(Subject<'_>, Diagnostic),
     take_panic: impl Fn() -> Option<PanicReport> + Send + Sync + 'static,
 ) -> Stopped {
     let most = available_threads();
@@ -108,7 +108,7 @@ pub fn serve(
 fn serve_with(
     input: impl Read + Send + 'static,
     output: impl Write,
-    mut log: impl FnMut(Diagnostic),
+    mut log: impl FnMut(Subject<'_>, Diagnostic),
     take_panic: impl Fn() -> Option<PanicReport> + Send + Sync + 'static,
     most: NonZeroUsize,
     work: impl Fn(Task) -> Outcome + Send + Sync + 'static,
@@ -117,9 +117,10 @@ fn serve_with(
     let reader = thread::Builder::new().name("ferrocup-lsp-reader".to_owned());
     let to_loop = Reader(sender.clone());
     if reader.spawn(move || read_all(input, &to_loop)).is_err() {
-        log(Diagnostic::error(
-            "the thread that reads the editor's messages could not be started",
-        ));
+        log(
+            Subject::Nothing,
+            Diagnostic::error("the thread that reads the editor's messages could not be started"),
+        );
         return Stopped::StreamBroken;
     }
     let workers = Workers::new(most, work, take_panic, move |finished| {
@@ -128,8 +129,8 @@ fn serve_with(
     });
     let mut server = Server::new(output, workers);
     let stopped = server.run(&events, &mut log);
-    for failure in server.end(&events) {
-        log(failure);
+    for (uri, failure) in server.end(&events) {
+        log(Subject::File { path: &uri }, failure);
     }
     stopped
 }
@@ -172,8 +173,9 @@ struct Server<W> {
     in_progress: BTreeMap<u64, InProgress>,
     /// Whether the editor was asked to show that Ferrocup failed.
     has_shown_failure: bool,
-    /// The failures of Ferrocup's own that the editor was not told of.
-    unreported: Vec<Diagnostic>,
+    /// The failures of Ferrocup's own that the editor was not told of, each with the address of its
+    /// document.
+    unreported: Vec<(String, Diagnostic)>,
 }
 
 /// A piece of work about one document.
@@ -215,7 +217,11 @@ impl<W: Write> Server<W> {
     }
 
     /// Handles what comes from the threads, until the server is stopped or a stream breaks.
-    fn run(&mut self, events: &mpsc::Receiver<Event>, log: &mut impl FnMut(Diagnostic)) -> Stopped {
+    fn run(
+        &mut self,
+        events: &mpsc::Receiver<Event>,
+        log: &mut impl FnMut(Subject<'_>, Diagnostic),
+    ) -> Stopped {
         // Once the input has ended, what was asked for already is still answered.
         let mut input_ended = false;
         while !(input_ended && self.in_progress.is_empty()) {
@@ -227,9 +233,12 @@ impl<W: Write> Server<W> {
                 Event::Message(body) => self.message(&body),
                 Event::Finished(finished) => self.finished(finished),
                 Event::Broken(error) => {
-                    log(Diagnostic::error(format!(
-                        "the editor's messages can no longer be read: {error}"
-                    )));
+                    log(
+                        Subject::Nothing,
+                        Diagnostic::error(format!(
+                            "the editor's messages can no longer be read: {error}"
+                        )),
+                    );
                     return Stopped::StreamBroken;
                 }
                 Event::Ended => {
@@ -245,9 +254,10 @@ impl<W: Write> Server<W> {
                 // The editor has gone, and the end of the input says how the server was stopped.
                 Err(_) if input_ended => break,
                 Err(_) => {
-                    log(Diagnostic::error(
-                        "a message to the editor could not be written",
-                    ));
+                    log(
+                        Subject::Nothing,
+                        Diagnostic::error("a message to the editor could not be written"),
+                    );
                     return Stopped::StreamBroken;
                 }
             }
@@ -264,15 +274,16 @@ impl<W: Write> Server<W> {
 
     /// Ends the workers. What they have begun is waited for. Gives back the failures of Ferrocup's own
     /// that the editor was not told of, with those of that work.
-    fn end(self, events: &mpsc::Receiver<Event>) -> Vec<Diagnostic> {
+    fn end(self, events: &mpsc::Receiver<Event>) -> Vec<(String, Diagnostic)> {
         self.drop_work();
         self.workers.end();
         let mut unreported = self.unreported;
         unreported.extend(events.try_iter().filter_map(|event| match event {
             Event::Finished(Finished {
+                uri,
                 ended: Ended::Done(Outcome::Failed(what)),
                 ..
-            }) => Some(failure(&what)),
+            }) => Some((uri, failure(&what))),
             _ => None,
         }));
         unreported
@@ -454,7 +465,7 @@ impl<W: Write> Server<W> {
         self.last_number += 1;
         let dropped = Dropped::default();
         self.workers
-            .hand_in(self.last_number, dropped.clone(), task)?;
+            .hand_in(self.last_number, uri, dropped.clone(), task)?;
         let work = InProgress {
             purpose,
             uri: uri.to_owned(),
@@ -555,12 +566,12 @@ impl<W: Write> Server<W> {
     }
 
     /// Hands on what a worker made.
-    fn finished(&mut self, Finished { number, ended }: Finished) -> io::Result<Next> {
+    fn finished(&mut self, Finished { number, uri, ended }: Finished) -> io::Result<Next> {
         self.workers.one_finished();
         let work = self.in_progress.remove(&number);
         if let Ended::Done(Outcome::Failed(what)) = &ended {
             // It is a bug in Ferrocup, whether or not somebody still waits for the result.
-            self.report_failure(work.as_ref().map(|work| work.uri.as_str()), what)?;
+            self.report_failure(&uri, what)?;
         }
         if let Some(work) = work {
             // The places in the result are those of the text that the work read. Work on a text that
@@ -611,10 +622,10 @@ impl<W: Write> Server<W> {
 
     /// Reports a failure of Ferrocup's own on a document. The log has each, and the editor is asked to
     /// show the first, because nothing else tells a person to look there.
-    fn report_failure(&mut self, uri: Option<&str>, what: &str) -> io::Result<()> {
+    fn report_failure(&mut self, uri: &str, what: &str) -> io::Result<()> {
         let failure = failure(what);
-        self.unreported.push(failure.clone());
-        let subject = uri.map_or(Subject::Nothing, |path| Subject::File { path });
+        self.unreported.push((uri.to_owned(), failure.clone()));
+        let subject = Subject::File { path: uri };
         // Only a diagnostic with a range can't be shown.
         if let Ok(shown) = to_text(subject, &[failure], 0) {
             self.log_as(MessageType::Error, shown.text.trim_end())?;
@@ -869,7 +880,8 @@ fn number_of_workers(params: &mut Params) -> Result<Option<NonZeroUsize>, NotAWh
     let number: Number = params.take(&path).map_err(|_| NotAWholeNumber)?;
     let written = match number.as_f64() {
         // One that is too large to be held whole is written without an exponent like this.
-        Some(number) if number.fract() == 0.0 && number >= 0.0 => format!("{number:.0}"),
+        Some(0.0) => return Ok(None),
+        Some(number) if number.fract() == 0.0 && number > 0.0 => format!("{number:.0}"),
         _ => return Err(NotAWholeNumber),
     };
     // A number too large to be one here is more threads than any system starts.

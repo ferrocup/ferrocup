@@ -524,7 +524,7 @@ fn check_answer(answer: &Value, mut asked: Asked, before: usize) {
 /// Runs the server, and gives the messages it wrote and how it stopped.
 fn run(stream: Vec<u8>) -> (Vec<Value>, Stopped) {
     let mut output = Vec::new();
-    let stopped = serve(Cursor::new(stream), &mut output, drop, || None);
+    let stopped = serve(Cursor::new(stream), &mut output, |_, _| {}, || None);
     let mut messages = Vec::new();
     let mut output = &output[..];
     loop {
