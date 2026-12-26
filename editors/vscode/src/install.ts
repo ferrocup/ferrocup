@@ -134,7 +134,7 @@ async function moveTo(
 }
 
 /** Whether a rename failed as Windows makes it fail while a program has a file open. */
-function mayBeHeld(error: unknown, platform: NodeJS.Platform): boolean {
+export function mayBeHeld(error: unknown, platform: NodeJS.Platform): boolean {
   const { code = "" } = error as NodeJS.ErrnoException;
   return platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(code);
 }

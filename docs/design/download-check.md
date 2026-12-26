@@ -303,6 +303,15 @@ and that folder's target. Only then does it start the binary.
   no download is offered, because a new copy could not take its place.
 - **A file that can't be read is not a failed check.** Something else may hold it for a moment, so
   the copy stays for the next try.
+- **Proposed; not yet approved by the maintainer: what was moved aside is checked too.** Between the
+  check and the move, another window can move the bad copy aside itself and put a good one in its
+  place. A good copy that was moved by such a chance goes back, unless there is a new one already,
+  and the check starts again.
+- **Proposed; not yet approved by the maintainer: on Windows the move is tried again for a second,**
+  because another window that reads the files holds it up. A `ferr` that runs holds it up for
+  longer.
+- **Proposed; not yet approved by the maintainer: a file that no later try could read counts as
+  missing.** That is a link that leads to itself, or a file of more than the 2 GiB that Node reads.
 - **The extension starts the server itself each time,** after a crash too, so that no start skips
   the check. This document needs that from the design document for the VS Code extension.
 
