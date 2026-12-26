@@ -2,6 +2,7 @@
 
 use std::ffi::OsStr;
 use std::io::{self, ErrorKind, Write};
+use std::mem;
 
 use ferrocup_diagnostics::{Diagnostic, Part, Severity, Shown};
 
@@ -82,8 +83,12 @@ impl<'a> Output<'a> {
 
     /// Writes what was held back. It is let go even when that fails, so it is never tried twice.
     fn hand_on(&mut self) -> io::Result<()> {
-        let result = self.stdout.write_all(&self.held_back);
-        self.held_back.clear();
+        // Taken before the write, so that it is let go even when the stream panics.
+        let mut held_back = mem::take(&mut self.held_back);
+        let result = self.stdout.write_all(&held_back);
+        // Given back empty, so that what it can hold is kept.
+        held_back.clear();
+        self.held_back = held_back;
         if result.is_err() {
             self.not_flushed = false;
         }
@@ -145,6 +150,8 @@ pub(crate) fn not_written(error: &io::Error) -> Diagnostic {
 
 #[cfg(test)]
 mod tests {
+    use std::panic::{self, AssertUnwindSafe};
+
     use expect_test::expect;
     use ferrocup_diagnostics::{Subject, to_text};
     use ferrocup_text::{Offset, SourceText, TextRange};
@@ -174,6 +181,34 @@ mod tests {
         output.result(b"z").unwrap();
         output.flush().unwrap();
         assert_eq!(stdout.0, [[&full[..], b"y"].concat(), b"z".to_vec()]);
+    }
+
+    #[test]
+    fn what_a_stream_that_panicked_was_given_is_not_written_again() {
+        /// Panics at the first write, and keeps each write after it.
+        #[derive(Default)]
+        struct PanicsOnce {
+            panicked: bool,
+            writes: Vec<Vec<u8>>,
+        }
+        impl Write for PanicsOnce {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                assert!(mem::replace(&mut self.panicked, true), "the first write");
+                self.writes.push(bytes.to_vec());
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let (mut stdout, mut stderr) = (PanicsOnce::default(), Vec::new());
+        let mut output = Output::new(&mut stdout, &mut stderr);
+        output.result(b"a result\n").unwrap();
+        panic::catch_unwind(AssertUnwindSafe(|| output.flush())).unwrap_err();
+        // The frame flushes after a panic, before it writes its report.
+        output.flush().unwrap();
+        assert_eq!(stdout.writes, Vec::<Vec<u8>>::new());
     }
 
     #[test]
