@@ -101,7 +101,13 @@ of bytes with a kind, as a token is in the syntax tree.
   space and asterisks at the start of a line, each `///`, each line terminator and each white space
   are pieces like any other. The text of the pieces, in order, is the comment.
 - **The builder refuses a tree that does not cover every byte,** as the builder of the syntax tree
-  does, so property 1 holds by how a tree is made and not only by its tests.
+  does, so property 1 holds by how a tree is made and not only by its tests. A parser gives each
+  piece with its start and its end, so a byte that it passes over is found out. A tree is refused as
+  well when a node is empty, when one is left open and when its nodes do not nest.
+- **The tree holds the text of the file,** shared and not copied, as the syntax tree does, so a node
+  and a piece can give their own text.
+- **A function checks a finished tree from the outside,** for the tests and the fuzz targets. It
+  adds what the builder does not look at: that no piece cuts a Unicode escape.
 - **A piece never splits a character or a Unicode escape.**
 - **Decoration and content are told apart by kind.** A reader that reflows a comment must know which
   bytes are the comment's own words and which are the frame around them.
@@ -129,8 +135,10 @@ The kinds of node:
 | `BlockTag`                                                                                                                                              | Both        | From its `@` to the start of the next block tag or the end of the content: its name, what the tag takes, and its description |
 | `InlineTag`                                                                                                                                             | Both        | From `{@` to its `}`: its name and what the tag takes                                                                        |
 | `Reference`                                                                                                                                             | Both        | A reference to a program element: an optional module, a type's name, and after `#` a member with its parameter types         |
-| `Snippet`, `Attribute`                                                                                                                                  | Both        | The parts of `{@snippet}`: its attributes and its body                                                                       |
+| `Snippet`                                                                                                                                               | Both        | The body of a `{@snippet}`, after its colon                                                                                  |
+| `Attribute`                                                                                                                                             | Both        | An attribute of an HTML start tag or of a `{@snippet}`: its name, and its value if it has one                                |
 | `HtmlStartTag`, `HtmlEndTag`, `HtmlComment`, `Entity`                                                                                                   | Traditional | HTML in the content. A start tag holds `Attribute` nodes. Elements are not matched: a start and an end are separate nodes    |
+| `HtmlDoctype`                                                                                                                                           | Traditional | A `<!doctype>`, for which the JDK has a node of its own from JDK 10. Proposed; not yet approved by the maintainer            |
 | `Escape`                                                                                                                                                | Traditional | `@@`, `@*` and `@/`, in the places where the JDK reads them as an escape                                                     |
 | `Paragraph`, `Heading`, `BlockQuote`, `List`, `ListItem`, `CodeBlock`, `HtmlBlock`, `ThematicBreak`, `Table`, `TableRow`, `TableCell`, `LinkDefinition` | Markdown    | The blocks of CommonMark, and the pipe table                                                                                 |
 | `CodeSpan`, `Emphasis`, `Strong`, `Link`, `Image`, `Autolink`, `HtmlInline`, `HardBreak`, `Entity`, `BackslashEscape`                                   | Markdown    | The inlines of CommonMark. A `Link` whose label is a reference to a program element holds a `Reference`                      |
@@ -177,8 +185,10 @@ range that covers the escape as written.
 ### Problems are values, and nothing shows them yet
 
 A `DocComment` carries a list of problems, each a kind and a range: an inline tag that is not
-closed, an `@` with no tag name, a tag with no argument where one is needed, malformed HTML, a
-malformed entity, a malformed reference, and nesting deeper than the limit.
+closed, an `@` with no tag name, a tag with no argument where one is needed, a tag that holds what
+it does not take, a tag in braces that is a block tag or the reverse, malformed HTML, a malformed
+entity, a malformed reference, and nesting deeper than the limit. The two about a tag that holds the
+wrong thing or is in the wrong form are proposed; not yet approved by the maintainer.
 
 A problem in a comment is not a syntax error of the file, and it does not stop the file from being
 formatted. What a reader does with an `Erroneous` node is that reader's decision. The tree lets it
