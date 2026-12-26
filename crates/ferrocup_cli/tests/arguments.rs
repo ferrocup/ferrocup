@@ -1,14 +1,19 @@
 //! What `ferr` makes of its arguments, tested through the library.
 #![expect(
     clippy::unwrap_used,
-    reason = "output that is not UTF-8 fails the test"
+    clippy::disallowed_methods,
+    reason = "output that is not UTF-8 fails the test, and the tests make a project for `ferr`"
 )]
 
 use std::ffi::OsString;
+use std::fs;
 use std::iter;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use expect_test::{Expect, expect};
 use ferrocup_cli::{Failures, Output, run};
+use ferrocup_config::FERROCUP_VERSION;
 use proptest::prelude::*;
 
 /// The exit code, and what was written to standard output and to standard error.
@@ -230,6 +235,27 @@ fn what_is_not_valid_unicode_is_shown_as_u_fffd() {
     }
 }
 
+/// A folder with a `ferrocup.toml` that has no mistake, and with a `.git`, so that no `.gitignore`
+/// file above it is read. It is made once in a run, because a test on another thread may read the
+/// file while it is written.
+fn project() -> &'static Path {
+    static PROJECT: OnceLock<PathBuf> = OnceLock::new();
+    PROJECT.get_or_init(|| {
+        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("arguments-project");
+        fs::create_dir_all(folder.join(".git")).unwrap();
+        let settings = format!("java-version = 17\nferrocup-version = \"{FERROCUP_VERSION}\"\n");
+        fs::write(folder.join("ferrocup.toml"), settings).unwrap();
+        folder
+    })
+}
+
+#[test]
+fn a_path_in_the_project_gets_an_answer() {
+    let (exit, stdout, stderr) = ferr(["config".into(), project().join("x").into()]);
+    assert_eq!((exit, stderr.as_str()), (0, ""));
+    assert!(stdout.contains("java-version = 17"));
+}
+
 /// An argument made of pieces that mean something to `ferr`, or of any characters, and sometimes
 /// not valid Unicode.
 fn argument() -> impl Strategy<Value = OsString> {
@@ -282,11 +308,16 @@ proptest! {
         }
     }
 
-    // The tests run in the folder of this package, and none above it has a `ferrocup.toml`.
+    // The tests run in the folder of this package, and none above it has a `ferrocup.toml`. So a
+    // path gets an answer only in the project, where the last argument is put half of the time.
     #[test]
     fn any_arguments_of_config_give_an_answer_or_a_diagnostic(
-        arguments in prop::collection::vec(argument(), 0..3),
+        mut arguments in prop::collection::vec(argument(), 0..3),
+        in_the_project in any::<bool>(),
     ) {
+        if in_the_project && let Some(last) = arguments.last_mut() {
+            *last = project().join(&*last).into_os_string();
+        }
         let (exit, stdout, stderr) = ferr(iter::once("config".into()).chain(arguments));
         match exit {
             0 => prop_assert!(!stdout.is_empty() && stderr.is_empty()),
