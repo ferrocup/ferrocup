@@ -5,6 +5,7 @@
 
 use std::fmt::Write as _;
 
+use ferrocup_java_doc::{DocComment, NESTING_LIMIT, NodeKind, check};
 use ferrocup_java_version::JavaVersion;
 
 /// The Java version that a byte of a fuzz target's input picks.
@@ -443,9 +444,123 @@ pub fn doc_text(bytes: &[u8]) -> String {
     text
 }
 
+/// What the lines of a Markdown documentation comment are made of, one for each value of the lowest six
+/// bits of a byte.
+const MARKDOWN_PARTS: [&str; 64] = [
+    "`",
+    "``",
+    "```",
+    "````",
+    "~~~",
+    "~~~~",
+    "-",
+    "- ",
+    "-  ",
+    "* ",
+    "+ ",
+    "1. ",
+    "12) ",
+    "0123456789. ",
+    ">",
+    "> ",
+    ">>",
+    "#",
+    "# ",
+    "#######",
+    "=",
+    "===",
+    "---",
+    "***",
+    "_ _ _",
+    "\\",
+    "\\\\",
+    " ",
+    "  ",
+    "    ",
+    "\t",
+    "      ",
+    "a",
+    "b.",
+    "é",
+    "\u{2003}",
+    "*",
+    "_",
+    "**",
+    "~",
+    "~~",
+    "[",
+    "]",
+    "](",
+    ")",
+    "![",
+    "[a]: b",
+    "| a | b |",
+    "|---|",
+    "|",
+    "<b>",
+    "<!--",
+    "http://a.b",
+    "&amp;",
+    "}",
+    "{@code a}",
+    "{@link A ",
+    "{@return ",
+    "{@snippet :",
+    "{@",
+    "@",
+    "@@",
+    "@param a",
+    "@foo",
+];
+
+/// The lines of a Markdown documentation comment that a fuzz target's input makes. A byte picks one of
+/// Markdown's parts, and with its second highest bit set a line terminator too. A byte with its highest
+/// bit set picks what [`doc_text`] has for the rest of it.
+pub fn markdown_text(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    for &byte in bytes {
+        if byte >= 0x80 {
+            text.push_str(&doc_text(&[byte & 0x7F]));
+            continue;
+        }
+        text.push_str(MARKDOWN_PARTS.get(usize::from(byte & 0x3F)).unwrap_or(&""));
+        if byte >= 0x40 {
+            text.push('\n');
+        }
+    }
+    text
+}
+
+/// Checks what each parser of documentation comments promises, on the tree of a comment and on a second
+/// tree of the same one.
+///
+/// # Panics
+///
+/// Stops when the pieces are not the comment, a piece is empty or cuts anything, nodes do not nest or
+/// nest deeper than the limit, a problem is outside the comment or out of order, or the two trees are
+/// not the same.
+pub fn check_comment(comment: &DocComment, again: &DocComment) {
+    assert_eq!(check(comment), Ok(()));
+    assert!(
+        comment
+            .problems()
+            .is_sorted_by_key(|problem| problem.range.start())
+    );
+    for node in comment.nodes() {
+        let around = std::iter::successors(Some(node), |node| node.parent());
+        let tags = around.filter(|node| node.kind() == NodeKind::InlineTag);
+        assert!(tags.count() <= NESTING_LIMIT);
+    }
+    assert_eq!(comment.problems(), again.problems());
+    let nodes = comment.nodes().map(|node| (node.kind(), node.range()));
+    assert!(nodes.eq(again.nodes().map(|node| (node.kind(), node.range()))));
+    let pieces = comment.pieces().map(|piece| (piece.kind(), piece.range()));
+    assert!(pieces.eq(again.pieces().map(|piece| (piece.kind(), piece.range()))));
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{DEEP, doc_text, java_text, java_version, java_words};
+    use super::{DEEP, doc_text, java_text, java_version, java_words, markdown_text};
     use ferrocup_java_version::JavaVersion;
 
     #[test]
@@ -488,5 +603,11 @@ mod tests {
         assert_eq!(doc_text(&[]), "");
         assert_eq!(doc_text(&[0, 60, 0x95]), "{@code a}\n * ");
         assert_eq!(doc_text(&[126]), "\\");
+    }
+
+    #[test]
+    fn a_byte_is_a_part_of_markdown_or_of_any_documentation_comment() {
+        assert_eq!(markdown_text(&[]), "");
+        assert_eq!(markdown_text(&[7, 0x60, 0x80, 32]), "- a\n{@code a");
     }
 }

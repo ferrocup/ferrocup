@@ -1,6 +1,6 @@
 //! Ferrocup's tree in the JDK's terms: the nodes that the JDK of a version gives for it.
 
-use ferrocup_java_doc::{DocComment, DocElement, DocNode, NodeKind, PieceKind};
+use ferrocup_java_doc::{DocComment, DocElement, DocNode, DocPiece, NodeKind, PieceKind};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
@@ -10,6 +10,10 @@ use crate::answers::Record;
 pub(crate) fn records(comment: &DocComment, version: JavaVersion) -> Vec<Record<'static>> {
     let mut writer = Writer {
         version: version.number(),
+        text: match comment.root().pieces().next().map(DocPiece::kind) {
+            Some(PieceKind::LineMarker) => "MARKDOWN",
+            _ => "TEXT",
+        },
         records: Vec::new(),
     };
     for child in comment.root().children() {
@@ -18,7 +22,14 @@ pub(crate) fn records(comment: &DocComment, version: JavaVersion) -> Vec<Record<
             _ => writer.content(child, 1),
         }
     }
-    let start = writer.records.first().and_then(|first| first.start);
+    let mut start = writer.records.first().and_then(|first| first.start);
+    if writer.text == "MARKDOWN" {
+        // The marker of an item before a tag is in the comment, and in none of its nodes.
+        let mut pieces = comment.root().pieces();
+        let marker = pieces.find(|piece| piece.kind() == PieceKind::Mark);
+        let marker = marker.map(|marker| offsets(marker.range()).0);
+        start = start.map(|start| marker.map_or(start, |marker| marker.min(start)));
+    }
     let last = writer.records.iter().rfind(|record| record.depth == 1);
     let end = last.and_then(|last| last.end);
     if start.is_some() {
@@ -37,6 +48,8 @@ pub(crate) fn records(comment: &DocComment, version: JavaVersion) -> Vec<Record<
 
 struct Writer {
     version: u8,
+    /// What the JDK calls the text of a description.
+    text: &'static str,
     records: Vec<Record<'static>>,
 }
 
@@ -75,14 +88,14 @@ impl Writer {
                 }
                 DocElement::Node(node) => {
                     if let Some((start, end)) = text.take() {
-                        self.add(depth, start, end, "TEXT");
+                        self.add(depth, start, end, self.text);
                     }
                     self.child(node, depth);
                 }
             }
         }
         if let Some((start, end)) = text {
-            self.add(depth, start, end, "TEXT");
+            self.add(depth, start, end, self.text);
         }
     }
 
@@ -120,7 +133,12 @@ impl Writer {
     fn snippet(&mut self, body: DocNode<'_>, depth: usize) {
         let mut pieces = body.pieces().peekable();
         let mut start = offsets(body.range()).0;
-        for kind in [PieceKind::LineBreak, PieceKind::Margin] {
+        for kind in [
+            PieceKind::LineBreak,
+            PieceKind::Margin,
+            PieceKind::LineMarker,
+            PieceKind::Margin,
+        ] {
             if let Some(piece) = pieces.next_if(|piece| piece.kind() == kind) {
                 (_, start) = offsets(piece.range());
             }
@@ -318,7 +336,10 @@ fn trimmed(node: DocNode<'_>) -> usize {
         .filter(|piece| {
             !matches!(
                 piece.kind(),
-                PieceKind::Whitespace | PieceKind::LineBreak | PieceKind::Margin
+                PieceKind::Whitespace
+                    | PieceKind::LineBreak
+                    | PieceKind::Margin
+                    | PieceKind::LineMarker
             )
         })
         .map(|piece| offsets(piece.range()).1)

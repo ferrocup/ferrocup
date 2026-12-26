@@ -8,7 +8,11 @@ pub enum PieceKind {
     Open,
     /// The mark that closes the comment, with the asterisks before it.
     Close,
-    /// What the form takes off the start of a line: white space and asterisks.
+    /// The `///` of one line of a Markdown comment.
+    LineMarker,
+    /// What the form takes off the start of a line. In a traditional comment that is white space and
+    /// asterisks, and from Java 25 the white space that all lines share. In a Markdown comment it is the
+    /// white space before the `///`, and the white space after it that all lines share.
     Margin,
     /// One line terminator, however it is written (JLS 3.4).
     LineBreak,
@@ -27,7 +31,10 @@ impl PieceKind {
     /// Whether it is the frame around the comment's words: what opens and closes the comment, and
     /// what stands before the content of a line.
     pub fn is_frame(self) -> bool {
-        matches!(self, Self::Open | Self::Close | Self::Margin)
+        matches!(
+            self,
+            Self::Open | Self::Close | Self::LineMarker | Self::Margin
+        )
     }
 }
 

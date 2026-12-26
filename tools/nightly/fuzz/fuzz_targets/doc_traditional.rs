@@ -12,9 +12,9 @@
 
 use std::sync::Arc;
 
-use ferrocup_java_doc::{DocError, NESTING_LIMIT, NodeKind, check, parse_traditional};
+use ferrocup_java_doc::{DocError, parse_traditional};
 use ferrocup_text::{Offset, SourceText, TextRange};
-use ferrocup_tool_fuzz::{doc_text, java_version};
+use ferrocup_tool_fuzz::{check_comment, doc_text, java_version};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
@@ -42,23 +42,6 @@ fuzz_target!(|data: &[u8]| {
         return;
     }
     let comment = comment.expect("the parser describes a right tree");
-    // The pieces are the comment, no piece is empty or cuts anything, nodes nest and problems are
-    // inside.
-    assert_eq!(check(&comment), Ok(()));
-    assert!(
-        comment
-            .problems()
-            .is_sorted_by_key(|problem| problem.range.start())
-    );
-    for node in comment.nodes() {
-        let around = std::iter::successors(Some(node), |node| node.parent());
-        let tags = around.filter(|node| node.kind() == NodeKind::InlineTag);
-        assert!(tags.count() <= NESTING_LIMIT);
-    }
     let again = parse_traditional(&text, range, version).expect("it was parsed before");
-    assert_eq!(comment.problems(), again.problems());
-    let nodes = comment.nodes().map(|node| (node.kind(), node.range()));
-    assert!(nodes.eq(again.nodes().map(|node| (node.kind(), node.range()))));
-    let pieces = comment.pieces().map(|piece| (piece.kind(), piece.range()));
-    assert!(pieces.eq(again.pieces().map(|piece| (piece.kind(), piece.range()))));
+    check_comment(&comment, &again);
 });

@@ -19,6 +19,7 @@
 
 mod answers;
 mod differences;
+mod markdown;
 mod records;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,9 +29,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use expect_test::expect_file;
-use ferrocup_java_doc::{DocError, check, parse_traditional};
-use ferrocup_java_lexer::lex;
-use ferrocup_text::SourceText;
+use ferrocup_java_doc::{DocError, check, parse_markdown, parse_traditional};
+use ferrocup_java_lexer::{TokenKind, lex};
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::{SourceText, TextRange};
 
 use answers::Answer;
 use differences::Difference;
@@ -63,6 +65,37 @@ fn inputs() -> Vec<(String, Arc<SourceText>, String)> {
     inputs
 }
 
+/// The comments of a file that may be documentation comments, each with the ranges of its tokens: one,
+/// or as many as it has lines with `///`.
+fn comments(text: &SourceText, version: JavaVersion) -> Vec<Vec<TextRange>> {
+    let mut comments: Vec<Vec<TextRange>> = Vec::new();
+    let mut is_run = false;
+    let mut line_ends = 0;
+    for token in lex(text, version).tokens {
+        match token.kind {
+            TokenKind::Whitespace => {}
+            TokenKind::LineTerminator => line_ends += 1,
+            TokenKind::DocLineComment if is_run && line_ends == 1 => {
+                comments
+                    .last_mut()
+                    .expect("a run has a line")
+                    .push(token.range);
+                line_ends = 0;
+            }
+            kind => {
+                comments.push(vec![token.range]);
+                is_run = kind == TokenKind::DocLineComment;
+                line_ends = 0;
+            }
+        }
+    }
+    comments
+}
+
+fn is_markdown(text: &SourceText, token: TextRange) -> bool {
+    text.as_str()[token.to_usize()].starts_with("///")
+}
+
 /// Compares the comments of one file at one version. Gives how many were compared and the differences
 /// that applied, or says where the two part.
 fn compare(
@@ -72,8 +105,16 @@ fn compare(
     let mut applied = Vec::new();
     let mut compared = 0;
     let mut theirs = answer.comments.iter().peekable();
-    for token in lex(text, answer.version).tokens {
-        let comment = match parse_traditional(text, token.range, answer.version) {
+    for tokens in comments(text, answer.version) {
+        let comment = match tokens.as_slice() {
+            [token] if !is_markdown(text, *token) => {
+                parse_traditional(text, *token, answer.version)
+            }
+            // Before Java 23 these lines document nothing.
+            _ if answer.version < JavaVersion::JAVA_23 => continue,
+            lines => parse_markdown(text, lines, answer.version),
+        };
+        let comment = match comment {
             Ok(comment) => comment,
             Err(DocError::NotAComment(_)) => continue,
             Err(error) => return Err(error.to_string()),
@@ -81,7 +122,7 @@ fn compare(
         check(&comment).map_err(|error| error.to_string())?;
         let ours = records::records(&comment, answer.version);
         // The JDK's tree has the comment that it starts in. One with nothing in it starts nowhere.
-        let (start, end) = records::offsets(token.range);
+        let (start, end) = records::offsets(comment.range());
         let their = theirs.next_if(
             |records| match records.first().and_then(|first| first.start) {
                 Some(place) => (start..end).contains(&place),
@@ -98,12 +139,12 @@ fn compare(
             continue;
         }
         let version = answer.version.number();
-        applied.extend(differences::compare(
-            ours,
-            their.clone(),
-            version,
-            text.as_str(),
-        )?);
+        let their = their.clone();
+        applied.extend(if is_markdown(text, tokens[0]) {
+            markdown::compare(ours, their, &comment, version, text.as_str())?
+        } else {
+            differences::compare(ours, their, version, text.as_str())?
+        });
         compared += 1;
     }
     if theirs.next().is_some() {
@@ -197,7 +238,7 @@ fn an_answer_that_is_changed_is_a_difference() {
             let other = format!("{record} OTHER");
             assert!(differs(&with(&[&other])), "{name}: {other}");
             // Text that is missing or given twice may be joined with what is beside it.
-            if kind != "TEXT" {
+            if !matches!(kind, "TEXT" | "MARKDOWN") {
                 assert!(differs(&with(&[])), "{name}: without {line}");
                 assert!(differs(&with(&[line, line])), "{name}: {line} twice");
             }

@@ -143,7 +143,7 @@ The kinds of node:
 | `Attribute`                                                                                                                                             | Both        | An attribute of an HTML start tag or of a `{@snippet}`: its name, and its value if it has one                                |
 | `HtmlStartTag`, `HtmlEndTag`, `HtmlComment`, `Entity`                                                                                                   | Traditional | HTML in the content. A start tag holds `Attribute` nodes. Elements are not matched: a start and an end are separate nodes    |
 | `HtmlDoctype`                                                                                                                                           | Traditional | A `<!doctype>`, for which the JDK has a node of its own from JDK 10. The maintainer decided it                               |
-| `Escape`                                                                                                                                                | Traditional | `@@`, `@*` and `@/`, in the places where the JDK reads them as an escape                                                     |
+| `Escape`                                                                                                                                                | Both        | `@@`, `@*` and `@/`, in the places where the JDK reads them as an escape                                                     |
 | `Paragraph`, `Heading`, `BlockQuote`, `List`, `ListItem`, `CodeBlock`, `HtmlBlock`, `ThematicBreak`, `Table`, `TableRow`, `TableCell`, `LinkDefinition` | Markdown    | The blocks of CommonMark, and the pipe table                                                                                 |
 | `CodeSpan`, `Emphasis`, `Strong`, `Link`, `Image`, `Autolink`, `HtmlInline`, `HardBreak`, `Entity`, `BackslashEscape`                                   | Markdown    | The inlines of CommonMark. A `Link` whose label is a reference to a program element holds a `Reference`                      |
 | `Erroneous`                                                                                                                                             | Both        | Bytes that could not be read as what they started as. Its pieces are kept as text                                            |
@@ -298,6 +298,40 @@ by running the JDK. These were seen on JDK 27, and each becomes a recorded case:
 
 The JDK gave the same tree for a Markdown comment at `--release` 8, 21 and 27.
 
+**Which lines are code, and which backticks pair,** is all that layer 1 knows of Markdown. JDK 24 to
+27 were seen to decide it so, and `tools/doc-comments/comments` has comments for each rule:
+
+- **Indented code** is a line indented by four columns or more, when no paragraph is open. A blank
+  line, a heading, its underline, a thematic break, a `>` alone, a code block, and the start of a
+  block tag's description end one. In a list the columns are counted from the content of the
+  innermost item that the line is indented as far as. A tab goes to the next multiple of four. A
+  block tag does not close the items before it.
+- **A fenced code block** starts at a line with three or more backticks or tildes, and there is no
+  backtick after a fence of backticks. It ends at a line that starts with as many of the mark,
+  however far that is indented and whatever is after them, which is read as text and may be a tag.
+  It also ends at the first line to the left of the item it is in, and otherwise with the content.
+- **A fence right after a `>`,** with no white space between, starts code too. That ends at the
+  first line with fewer `>`, and at no fence. After a `>` and a space there is no fence.
+- **An item of a list** may start in an item on the same line, and there the JDK looks no further. A
+  tab after a marker goes to the next multiple of four on the line. When it takes more than one
+  column, only a tag is found after it: a fence there starts no code.
+- **A code span** ends at the next run of as many backticks. When there is none, a run of one fewer
+  is looked for, and so on. The search goes no further than the paragraph, and stops at a fence of
+  backticks of another length.
+- **A backslash** hides the two characters after it, also the end of a line.
+- **A block tag** may follow the markers of list items. A `Mark` holds each marker, outside every
+  node. When the tag before is erroneous, the markers are part of that, as the JDK has it.
+- **The indentation of a first line is content** when the description starts on a line of its own:
+  at the start of the comment, after the name of a tag that takes only a description, and after a
+  reference. So `@return` and then a line indented by four columns gives code. After any other thing
+  that a tag takes, the white space is not content.
+- **The escapes** `@@`, `@*`, `@/` and `{@@` are read as in a traditional comment.
+
+**A Markdown comment is read as from Java 24 on, whatever the version of the file is.** JDK 23 ends
+the description before an indented code block at the end of a comment, and all of the block is lost
+there. No byte may be lost, and before 23 there is nothing to follow. Proposed; not yet approved by
+the maintainer.
+
 **Why two layers:** the first is where the JDK departs from CommonMark, and it is the part the JDK
 shows exactly. A parser built as one pass over CommonMark, with tags fitted in afterwards, could
 only be compared with the JDK as a whole, and a difference would be hard to place.
@@ -351,8 +385,9 @@ each of the six versions, and by that of any other version its answers name.
 the maintainer decided. No JDK is told to act as an older version. Before Java 23 a run of `///`
 lines is no documentation comment on either side, so the Markdown parser is compared at 25 and 27
 alone, but for the hand-written comments of a reading that changes between two JDKs, which are
-compared at the version on each side. A file that javac's parser rejects at a version is left out
-there and counted, and so is one that Ferrocup refuses before it is lexed.
+compared at the version on each side. Some Markdown comments are compared at 24 too, the first
+version whose reading is followed. A file that javac's parser rejects at a version is left out there
+and counted, and so is one that Ferrocup refuses before it is lexed.
 
 **The JDK's reading of a comment changes with the JDK.** The hand-written comments were read by the
 JDK of every version from 8 to 27, and each change below was seen at the version it names. What the
@@ -493,6 +528,41 @@ hand-written comment has one, and one in the corpus would be found:
   from 25. The JDK leaves it out of the text that starts with it in some tags, and takes it as the
   end of a name in some.
 
+**One more difference is listed for Markdown comments,** and `LostAfterAnInlineTag` applies to them
+too. Proposed; not yet approved by the maintainer:
+
+- `SpaceAroundMarkdown`: the JDK's text after the name of a tag may start with the end of the line
+  and the `///` of the next one. After empty lines at the start of a comment, the text and the
+  comment start too early. Text may end with the white space before a block tag, or before that in
+  front of an inline tag. A text of white space alone may be on one side only. The rule takes no
+  other place: where the JDK starts earlier, Ferrocup's text starts with the content of a line, the
+  start and the end of a tag have to agree, and so has every byte that is not white space. The JDK
+  has more forms of such places than these, so a corpus with Markdown comments may ask for a wider
+  rule.
+
+**These readings of a Markdown comment are not followed and not listed.** Proposed; not yet approved
+by the maintainer. In two runs of 1,500 comments that were made at random from the parts of tags and
+of Markdown, none of the 2,917 that JDK 27 could read parted from it, where white space around text
+is not counted. In two of 800 with lines that no person would write, 23 of 1,559 did. A second
+generator, of whole comments with nested lists, fences, tables and tags, gave 146 of 3,854. The list
+may not be complete. No hand-written comment has one:
+
+- After a run of backticks that starts no code span, the JDK goes on as if the line that ended the
+  search was read, and is then wrong about some of the lines up to there: a tag may be raw text, or
+  a fence may start no code. Ferrocup does the same for the lines that were seen to matter.
+- In an item in an item whose markers take as many columns, as in `- - @param a`, the JDK reads no
+  tag, and Ferrocup does not either. What else the JDK makes of such a line, and of the lines after
+  it, is not followed.
+- A fence in an item in a quote, as in `>- ``` `, is closed to the JDK by the next line of the
+  quote.
+- A line of `>` alone, and after it four spaces and another `>`, is code to the JDK in some places.
+- The JDK leaves out the marker of an item, but for a `-`, when only white space is after it and the
+  description ends there. Ferrocup keeps it: no byte may be lost.
+- A `@spec` with no title is erroneous to the JDK when the next tag is in an item of a list.
+  Ferrocup reads the tag.
+- The JDK stops with an exception on some comments, such as one that ends in a backslash or a `{`,
+  and does not come to an end on some, such as `- - -   - abc - `. Ferrocup reads them.
+
 **Known differences** are listed as they are for javac, and a change to the comparing code, to its
 program or to this list is a high-risk change in the same way, as the maintainer decided: each with
 an identifier, a hand-written comment that shows it, the reason, and a rule that recognizes it from
@@ -615,6 +685,8 @@ comparison with javac, which owns the corpus.
   probe, written in the Java of version 8 on the public interface alone, was compiled by each JDK's
   own `javac`. It printed the tree of each documentation comment of one file written for this
   document, and the seven outputs were compared.
+- The behavior of JDK 23, 24, 25 and 27 on Markdown comments written or made at random for the
+  parser, read on the public interface alone.
 - The behavior of the JDK of every version from 8 to 27, the builds that `tools/jdks.txt` names,
   each run as itself on the hand-written comments. Their source was not read.
 - The behavior of Temurin 23.0.2, Corretto 25.0.1 and Temurin 27.0.1.1, each run for this document

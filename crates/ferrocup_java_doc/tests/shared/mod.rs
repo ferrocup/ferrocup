@@ -1,0 +1,52 @@
+//! What the tests of both parsers share.
+
+use std::thread;
+
+use ferrocup_java_doc::{DocComment, NESTING_LIMIT, NodeKind, check};
+use ferrocup_text::TextRange;
+use proptest::prelude::*;
+
+/// Checks what a parser promises of the comment at `range`, whatever is in it.
+pub(crate) fn check_promises(comment: &DocComment, range: TextRange) -> Result<(), TestCaseError> {
+    prop_assert_eq!(check(comment), Ok(()));
+    let mut end = range.start();
+    let mut written = String::new();
+    for piece in comment.pieces() {
+        prop_assert_eq!(piece.range().start(), end);
+        prop_assert!(!piece.text().is_empty());
+        end = piece.range().end();
+        written.push_str(piece.text());
+    }
+    prop_assert_eq!(end, range.end());
+    prop_assert_eq!(
+        written,
+        &comment.source().as_str()[range.to_usize()],
+        "the pieces are the comment"
+    );
+
+    prop_assert!(
+        comment
+            .problems()
+            .is_sorted_by_key(|problem| problem.range.start())
+    );
+    for problem in comment.problems() {
+        prop_assert!(range.start() <= problem.range.start() && problem.range.end() <= range.end());
+    }
+    let mut tags = comment
+        .nodes()
+        .filter(|node| node.kind() == NodeKind::InlineTag);
+    let levels = |tag: ferrocup_java_doc::DocNode<'_>| {
+        let around = std::iter::successors(tag.parent(), |node| node.parent());
+        around
+            .filter(|node| node.kind() == NodeKind::InlineTag)
+            .count()
+    };
+    prop_assert!(tags.all(|tag| levels(tag) < NESTING_LIMIT));
+    Ok(())
+}
+
+/// Runs on a thread with an eighth of the stack that a thread of Rust has when nothing else is asked.
+pub(crate) fn on_a_small_stack(test: fn()) {
+    let thread = thread::Builder::new().stack_size(256 * 1024);
+    thread.spawn(test).unwrap().join().unwrap();
+}

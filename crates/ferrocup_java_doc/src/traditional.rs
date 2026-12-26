@@ -15,6 +15,7 @@ use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextRange};
 
 use crate::content::{Content, Item, is_blank, is_space};
+use crate::markdown::Lines;
 use crate::readings::{BlockTag, InlineTag, Reading, Readings};
 use crate::reference::{
     self, Event, ReferenceError, Referent, continues_identifier, starts_identifier,
@@ -78,20 +79,24 @@ fn parse(
     version: JavaVersion,
 ) -> Result<(DocComment, u64), DocError> {
     let readings = Readings::new(version);
-    let content = Content::new(text, comment, readings).ok_or(DocError::NotAComment(comment))?;
-    let mut parser = Parser {
-        items: &content.items,
-        at: 0,
-        readings,
-        events: Vec::new(),
-        problems: Vec::new(),
-        not_html: BTreeSet::new(),
-        wasted: 0,
-        found: [None; 3],
-        is_at_a_tag: false,
-        on_this_line: 0,
-        steps: 0,
-    };
+    let content =
+        Content::traditional(text, comment, readings).ok_or(DocError::NotAComment(comment))?;
+    build(
+        text,
+        comment,
+        &content,
+        Parser::new(&content.items, readings),
+    )
+}
+
+/// Has the parser read the content, and builds the tree that it describes. Gives the steps that the parser
+/// took too.
+pub(crate) fn build(
+    text: &Arc<SourceText>,
+    comment: TextRange,
+    content: &Content,
+    mut parser: Parser<'_>,
+) -> Result<(DocComment, u64), DocError> {
     parser.comment();
     let Parser {
         events,
@@ -103,9 +108,8 @@ fn parse(
 
     let mut builder = DocBuilder::new(Arc::clone(text), comment);
     builder.start_node(NodeKind::Comment);
-    builder.piece(PieceKind::Open, content.open);
-    if let Some(margin) = content.margin {
-        builder.piece(PieceKind::Margin, margin);
+    for &(kind, range) in &content.open {
+        builder.piece(kind, range);
     }
     for event in events {
         match event {
@@ -113,11 +117,13 @@ fn parse(
             Event::Finish => builder.finish_node(),
             Event::Piece(kind, start, end) => {
                 let items = content.items.get(start..end).unwrap_or_default();
-                add_pieces(&mut builder, kind, items);
+                add_pieces(&mut builder, kind, items, &content.line_markers);
             }
         }
     }
-    builder.piece(PieceKind::Close, content.close);
+    if let Some(close) = content.close {
+        builder.piece(PieceKind::Close, close);
+    }
     builder.finish_node();
     for problem in problems {
         builder.problem(problem);
@@ -127,8 +133,13 @@ fn parse(
 }
 
 /// Adds a run of content to the tree: a piece for each word, each run of white space, each line
-/// terminator and each margin.
-fn add_pieces(builder: &mut DocBuilder, kind: PieceKind, items: &[Item]) {
+/// terminator, and each part of what is before the content of a line.
+fn add_pieces(
+    builder: &mut DocBuilder,
+    kind: PieceKind,
+    items: &[Item],
+    line_markers: &[TextRange],
+) {
     let mut add = |kind, start: Offset, end: Offset| {
         // The two are in order, as the items are.
         if start < end
@@ -146,7 +157,14 @@ fn add_pieces(builder: &mut DocBuilder, kind: PieceKind, items: &[Item]) {
         };
         if first.value == '\n' {
             add(PieceKind::LineBreak, first.start, first.margin);
-            add(PieceKind::Margin, first.margin, first.end);
+            let mut margin = first.margin;
+            let marker = line_markers.partition_point(|marker| marker.start() < margin);
+            if let Some(marker) = line_markers.get(marker) {
+                add(PieceKind::Margin, margin, marker.start());
+                add(PieceKind::LineMarker, marker.start(), marker.end());
+                margin = marker.end();
+            }
+            add(PieceKind::Margin, margin, first.end);
         } else if is_blank(first.value) {
             add(PieceKind::Whitespace, first.start, last.end);
         } else {
@@ -157,7 +175,7 @@ fn add_pieces(builder: &mut DocBuilder, kind: PieceKind, items: &[Item]) {
 
 /// What a run of inline content is in, which says how it ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Within {
+pub(crate) enum Within {
     /// The description of the comment or of a block tag. It ends before the next block tag.
     Block,
     /// The label or the description of an inline tag. It ends at the `}` of the tag.
@@ -191,10 +209,10 @@ struct Mark {
 /// a label is, or what is wrong.
 type ReadTag = Result<Option<bool>, DocProblemKind>;
 
-struct Parser<'a> {
-    items: &'a [Item],
-    at: usize,
-    readings: Readings,
+pub(crate) struct Parser<'a> {
+    pub(crate) items: &'a [Item],
+    pub(crate) at: usize,
+    pub(crate) readings: Readings,
     events: Vec<Event>,
     problems: Vec<DocProblem>,
     /// Each `<` that was found to start no HTML, with how deep it was in inline tags. A value of an
@@ -210,18 +228,37 @@ struct Parser<'a> {
     /// The end of the last thing in a value of an attribute after which an `@` is not the first of its
     /// line, until a line ends again. Text is none, as the JDK has it. In a tag, the same for
     /// what it takes.
-    on_this_line: usize,
-    steps: u64,
+    pub(crate) on_this_line: usize,
+    pub(crate) steps: u64,
+    /// What is known of the lines, when the comment is a Markdown one.
+    pub(crate) lines: Option<Lines>,
 }
 
-impl Parser<'_> {
+impl<'a> Parser<'a> {
+    pub(crate) fn new(items: &'a [Item], readings: Readings) -> Self {
+        Self {
+            items,
+            at: 0,
+            readings,
+            events: Vec::new(),
+            problems: Vec::new(),
+            not_html: BTreeSet::new(),
+            wasted: 0,
+            found: [None; 3],
+            is_at_a_tag: false,
+            on_this_line: 0,
+            steps: 0,
+            lines: None,
+        }
+    }
+
     // Looking at the content.
 
-    fn value(&self, at: usize) -> Option<char> {
+    pub(crate) fn value(&self, at: usize) -> Option<char> {
         self.items.get(at).map(|item| item.value)
     }
 
-    fn peek(&self) -> Option<char> {
+    pub(crate) fn peek(&self) -> Option<char> {
         self.value(self.at)
     }
 
@@ -231,7 +268,7 @@ impl Parser<'_> {
     }
 
     /// How many characters from `at` on are wanted.
-    fn count(&mut self, at: usize, wanted: impl Fn(char) -> bool) -> usize {
+    pub(crate) fn count(&mut self, at: usize, wanted: impl Fn(char) -> bool) -> usize {
         let rest = self.items.get(at..).unwrap_or_default();
         let count = rest.iter().take_while(|item| wanted(item.value)).count();
         self.steps += count as u64 + 1;
@@ -297,16 +334,16 @@ impl Parser<'_> {
         }
     }
 
-    fn take_text(&mut self, length: usize) {
+    pub(crate) fn take_text(&mut self, length: usize) {
         self.take(PieceKind::Text, self.at + length);
     }
 
-    fn take_mark(&mut self, length: usize) {
+    pub(crate) fn take_mark(&mut self, length: usize) {
         self.take(PieceKind::Mark, self.at + length);
     }
 
     /// Takes white space, and says whether a line ended in it.
-    fn take_space(&mut self) -> bool {
+    pub(crate) fn take_space(&mut self) -> bool {
         let count = self.count(self.at, is_space);
         let space = self.items.get(self.at..self.at + count);
         let ends_line = space.is_some_and(|space| space.iter().any(|item| item.value == '\n'));
@@ -363,11 +400,12 @@ impl Parser<'_> {
     // The comment and its block tags.
 
     fn comment(&mut self) {
-        self.take_space();
+        self.take_space_before_content();
         self.start(NodeKind::Description);
         self.description(true);
         // Only a block tag ends the description before the content ends.
         while self.peek().is_some() {
+            self.take_list_markers();
             self.block_tag();
         }
     }
@@ -413,6 +451,8 @@ impl Parser<'_> {
                 if kind != DocProblemKind::MisplacedTag || !ends_at_a_tag {
                     self.content(Within::Block, line_start, 0);
                 }
+                // In a Markdown comment the marker of an item is part of it too.
+                self.take_list_markers();
                 let end = self.at;
                 let trimmed = self.trimmed(mark.at, end);
                 self.fail(mark, trimmed, kind);
@@ -429,9 +469,13 @@ impl Parser<'_> {
         line_start: &mut bool,
     ) -> Result<bool, DocProblemKind> {
         let tag = self.readings.block_tag(name);
+        if tag == BlockTag::Description {
+            *line_start |= self.take_space_before_content();
+            return Ok(true);
+        }
         *line_start |= self.take_space();
         match tag {
-            BlockTag::Description => return Ok(true),
+            BlockTag::Description => {}
             BlockTag::Misplaced => return Err(DocProblemKind::MisplacedTag),
             BlockTag::Param => {
                 self.has_argument(*line_start)?;
@@ -494,7 +538,12 @@ impl Parser<'_> {
             }
         }
         // A reference may have ended with a line.
-        *line_start |= self.take_space() || self.starts_line(self.at);
+        let ends_line = if matches!(tag, BlockTag::Type | BlockTag::See) {
+            self.take_space_before_content()
+        } else {
+            self.take_space()
+        };
+        *line_start |= ends_line || self.starts_line(self.at);
         Ok(true)
     }
 
@@ -618,6 +667,9 @@ impl Parser<'_> {
     /// Reads inline content, and says whether its end was found: the `}` of a tag, or the end of a
     /// value. It is left there. `line_start` says whether an `@` here is the first of its line.
     fn content(&mut self, within: Within, mut line_start: bool, depth: usize) -> bool {
+        if self.lines.is_some() {
+            return self.markdown(within, line_start, depth);
+        }
         let html = matches!(within, Within::Block | Within::Label { .. });
         let escapes = self.readings.has(Reading::Escapes);
         // Text on a line does not keep an `@` after it from ending a label or a value.
@@ -677,7 +729,7 @@ impl Parser<'_> {
     }
 
     /// Whether only white space is before a place on its line.
-    fn starts_line(&mut self, at: usize) -> bool {
+    pub(crate) fn starts_line(&mut self, at: usize) -> bool {
         let before = self.items.get(..at).unwrap_or_default();
         let blanks = before.iter().rev();
         let count = blanks.take_while(|item| is_blank(item.value)).count();
@@ -706,7 +758,7 @@ impl Parser<'_> {
 
     /// Whether the `@` here starts an escape: `@@` or `@*` at the start of a line, and `@/` after an
     /// asterisk.
-    fn is_escape(&self, line_start: bool) -> bool {
+    pub(crate) fn is_escape(&self, line_start: bool) -> bool {
         match self.value(self.at + 1) {
             Some('@' | '*') => line_start,
             Some('/') => self.at.checked_sub(1).and_then(|at| self.value(at)) == Some('*'),
@@ -714,7 +766,7 @@ impl Parser<'_> {
         }
     }
 
-    fn escape(&mut self, length: usize) {
+    pub(crate) fn escape(&mut self, length: usize) {
         self.start(NodeKind::Escape);
         self.take_mark(length);
         self.finish();
@@ -722,7 +774,12 @@ impl Parser<'_> {
 
     /// Reads from a `{` with an `@` after it, and gives the number of braces it leaves open in the
     /// text around it. `line_start` becomes whether an `@` after it is the first of its line.
-    fn open_brace(&mut self, within: Within, depth: usize, line_start: &mut bool) -> usize {
+    pub(crate) fn open_brace(
+        &mut self,
+        within: Within,
+        depth: usize,
+        line_start: &mut bool,
+    ) -> usize {
         let escapes = if matches!(within, Within::Label { .. }) {
             Reading::EscapedTagInLabels
         } else {

@@ -22,6 +22,13 @@ ferrocup_text.workspace = true
 libfuzzer-sys.workspace = true
 
 [[bin]]
+name = "doc_markdown"
+path = "fuzz_targets/doc_markdown.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "doc_traditional"
 path = "fuzz_targets/doc_traditional.rs"
 test = false

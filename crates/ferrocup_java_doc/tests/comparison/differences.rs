@@ -64,6 +64,11 @@ pub(crate) enum Difference {
     /// Before 16 a node that ends before a carriage return and a line feed has the first in it, and
     /// text that starts with them starts after the first.
     CarriageReturn,
+    /// In a Markdown comment the text after the name of a tag, or at the start of the comment, may start
+    /// with the end of the line and what is taken off the next one. After empty lines at the start of a
+    /// comment, it and the comment start too early. Text may end with the white space before a block tag,
+    /// or before that in front of an inline tag. Text may be white space alone.
+    SpaceAroundMarkdown,
 }
 
 impl Difference {
@@ -86,6 +91,7 @@ impl Difference {
         Self::SpaceBeforeTheEnd,
         Self::InsideAUnicodeEscape,
         Self::CarriageReturn,
+        Self::SpaceAroundMarkdown,
     ];
 }
 
@@ -630,7 +636,7 @@ fn join<'a>(records: Vec<Record<'a>>, text: &str) -> Vec<Record<'a>> {
 }
 
 /// Why the JDK's tree ends before Ferrocup's, and where.
-fn lost(
+pub(crate) fn lost(
     ours: &[Record<'_>],
     theirs: &[Record<'_>],
     version: u8,
@@ -660,7 +666,7 @@ fn lost(
     }
 }
 
-fn show(record: Option<Record<'_>>, text: &str) -> String {
+pub(crate) fn show(record: Option<Record<'_>>, text: &str) -> String {
     let Some(record) = record else {
         return "nothing".to_owned();
     };

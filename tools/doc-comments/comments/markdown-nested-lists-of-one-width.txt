@@ -1,0 +1,44 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok markdown-nested-lists-of-one-width.java
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok markdown-nested-lists-of-one-width.java
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok markdown-nested-lists-of-one-width.java
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok markdown-nested-lists-of-one-width.java
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok markdown-nested-lists-of-one-width.java
+D
+N 0 18 105 DOC_COMMENT
+N 1 18 23 MARKDOWN
+N 1 40 89 MARKDOWN
+N 1 89 100 CODE
+N 2 96 99 TEXT
+N 1 100 105 MARKDOWN
+D
+N 0 127 171 DOC_COMMENT
+N 1 127 132 MARKDOWN
+N 1 149 160 MARKDOWN
+N 1 160 171 CODE
+N 2 167 170 TEXT
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok markdown-nested-lists-of-one-width.java
+D
+N 0 18 105 DOC_COMMENT
+N 1 18 23 MARKDOWN
+N 1 40 89 MARKDOWN
+N 1 89 100 CODE
+N 2 96 99 TEXT
+N 1 100 105 MARKDOWN
+D
+N 0 127 171 DOC_COMMENT
+N 1 127 132 MARKDOWN
+N 1 149 160 MARKDOWN
+N 1 160 171 CODE
+N 2 167 170 TEXT

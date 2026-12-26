@@ -6,17 +6,20 @@
     reason = "a test stops at a comment that has no tree"
 )]
 
+mod shared;
+
 use std::sync::Arc;
-use std::thread;
 
 use expect_test::expect;
 use ferrocup_java_doc::{
-    DocComment, DocError, DocProblemKind, NESTING_LIMIT, NodeKind, check, parse_traditional,
+    DocComment, DocError, DocProblemKind, NESTING_LIMIT, check, parse_traditional,
 };
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextRange};
 use proptest::prelude::*;
 use proptest::sample::select;
+
+use crate::shared::{check_promises, on_a_small_stack};
 
 /// What matters in a comment. A `%` is the backslash of a Unicode escape.
 const PARTS: &[&str] = &[
@@ -158,35 +161,10 @@ proptest! {
             Err(DocError::NotAComment(_)) => return Ok(()),
             Err(error) => return Err(TestCaseError::fail(error.to_string())),
         };
-        prop_assert_eq!(check(&comment), Ok(()));
-        let mut end = range.start();
-        let mut written = String::new();
-        for piece in comment.pieces() {
-            prop_assert_eq!(piece.range().start(), end);
-            prop_assert!(!piece.text().is_empty());
-            end = piece.range().end();
-            written.push_str(piece.text());
-        }
-        prop_assert_eq!(end, range.end());
-        prop_assert_eq!(written, &text.as_str()[range.to_usize()]);
-
-        prop_assert!(comment.problems().is_sorted_by_key(|problem| problem.range.start()));
-        for problem in comment.problems() {
-            prop_assert!(range.start() <= problem.range.start() && problem.range.end() <= range.end());
-        }
-        let mut tags = comment.nodes().filter(|node| node.kind() == NodeKind::InlineTag);
-        prop_assert!(tags.all(|tag| levels(tag.parent()) < NESTING_LIMIT));
-
+        check_promises(&comment, range)?;
         let again = parse_traditional(&text, range, version).unwrap();
         prop_assert_eq!(format!("{comment:#?}"), format!("{again:#?}"));
     }
-}
-
-/// How many inline tags a node is in, itself included.
-fn levels(node: Option<ferrocup_java_doc::DocNode<'_>>) -> usize {
-    std::iter::successors(node, |node| node.parent())
-        .filter(|node| node.kind() == NodeKind::InlineTag)
-        .count()
 }
 
 #[test]
@@ -215,12 +193,6 @@ fn what_is_not_a_traditional_comment_has_no_tree() {
         let error = parse_traditional(&source, range, JavaVersion::NEWEST).err();
         assert_eq!(error, Some(DocError::NotAComment(range)));
     }
-}
-
-/// Runs on a thread with an eighth of the stack that a thread of Rust has when nothing else is asked.
-fn on_a_small_stack(test: fn()) {
-    let thread = thread::Builder::new().stack_size(256 * 1024);
-    thread.spawn(test).unwrap().join().unwrap();
 }
 
 #[test]

@@ -3,6 +3,7 @@ LostAfterAnInlineTag
   braces-in-a-quote: 8x1 11x1 17x1 20x1
   carriage-return-after-an-inline-tag-as-a-block-tag: 8x1 11x1 15x1 16x1 17x1 21x1 25x1 27x1
   inline-tag-in-a-block: 8x1 11x1 17x1 21x1 25x1 27x1
+  markdown-inline-tag-as-a-block-tag: 25x1 27x1
 LostAfterASerialField
   serial-field-with-a-brace: 8x1 11x1 17x1 21x1 25x1 27x1
 AnnotatedParameter
@@ -84,3 +85,12 @@ CarriageReturn
   carriage-returns-before-the-end: 8x3 11x3
   carriage-returns-in-tags: 11x3 15x3
   line-breaks: 8x3 11x3 15x3
+SpaceAroundMarkdown
+  markdown-at-signs-after-a-backtick: 25x3 27x3
+  markdown-block-tags: 24x5 25x5 27x5
+  markdown-block-tags-in-lists: 25x1 27x1
+  markdown-carriage-returns: 25x4 27x4
+  markdown-fences-in-quotes: 25x1 27x1
+  markdown-frame: 24x4 25x4 27x4
+  markdown-indented-code: 24x4 25x4 27x4
+  markdown-indented-code-in-lists: 24x2 25x2 27x2
