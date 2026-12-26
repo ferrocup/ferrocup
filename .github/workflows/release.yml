@@ -1,0 +1,79 @@
+# Makes a release of Ferrocup. Only the maintainer starts it, by hand. `docs/design/release.md` says
+# what each stage is for.
+#
+# A dry run, which is the default, needs no release key and publishes nothing. What decides whether a
+# stage passes is in `tools/stable/release`, where it has tests.
+name: Release
+
+# The tool finds the earlier runs for a version by this name.
+run-name: ${{ inputs.dry-run && 'Dry run' || 'Release' }} ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, as the root Cargo.toml has it
+        type: string
+        required: true
+      dry-run:
+        description: Try the job, and publish nothing
+        type: boolean
+        default: true
+
+# Each job asks for what it needs.
+permissions: {}
+
+# One release at a time. A dry run waits for nothing.
+concurrency:
+  group: release-${{ inputs.dry-run && github.run_id || 'real' }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  KIND: ${{ inputs.dry-run && 'dry-run' || 'release' }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  ready:
+    name: Ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # To read the runs of the workflows, and the rules of the environments.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # `tools/stable/release/src/ready.rs` lists what is asked for. An answer that does not come is
+      # left out, and the tool takes that for a problem.
+      - name: Ask GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          answers="$RUNNER_TEMP/answers"
+          ask() {
+            mkdir -p "$(dirname "$answers/$1")"
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/$2" > "$answers/$1.json" ||
+              rm "$answers/$1.json"
+          }
+          ask main git/ref/heads/main
+          ask tags "git/matching-refs/tags/v$VERSION"
+          ask runs "actions/runs?head_sha=$GITHUB_SHA&per_page=100"
+          ask releases "actions/workflows/release.yml/runs?per_page=100"
+          if [ -e "$answers/releases.json" ]; then
+            for run in $(jq '.[].workflow_runs[].id' "$answers/releases.json"); do
+              ask "jobs/$run" "actions/runs/$run/jobs?filter=all&per_page=100"
+            done
+          fi
+          for name in release-sign release-publish release-registries; do
+            ask "environments/$name" "environments/$name"
+            ask "branches/$name" "environments/$name/deployment-branch-policies?per_page=100"
+          done
+      # The toolchain is the one rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      - name: Check that the run may start
+        run: |
+          cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
+            --package ferrocup_tool_release -- ready "$KIND" "$VERSION" "$RUNNER_TEMP/answers"

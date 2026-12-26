@@ -170,8 +170,8 @@ Rules that hold for every stage:
   run, names no protected environment and reads no secret. Its Verify stage checks against that
   run's public key. Its Pack stage does not fail for a package that holds no public keys yet: it
   lists that, as Ready lists what a real run would still need. It may run on any branch, once the
-  workflow's file is on `main`: GitHub offers a start by hand only for a workflow on the default
-  branch, which is to be confirmed when the workflow is added.
+  workflow's file is on `main`: GitHub's documentation says that it offers a start by hand only for
+  a workflow on the default branch.
 - **A version that the real key has signed is published or never used again.** If a real run stops
   after Sign, the next release takes a new number. The Ready stage holds a real run to this, as the
   maintainer decided. GitHub does not keep a run for ever, so the check covers the runs that it
@@ -208,6 +208,8 @@ Proposed; not yet approved by the maintainer, on how Ready checks these:
   that was skipped does not. That can cost a version number, and never uses one twice. While another
   real run for the version is not over, no second one starts, because GitHub does not list a job
   before the ones it waits for are done.
+- **A real run needs a job for every stage in the table above.** A workflow that lacks one can be
+  tried in a dry run, and can't make a release.
 - **An answer of GitHub's that is missing, not whole or of another form is a problem,** and never
   read as a yes.
 

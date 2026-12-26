@@ -31,13 +31,32 @@ const ENVIRONMENTS: [&str; 3] = ["release-sign", "release-publish", "release-reg
 const MAINTAINER: &str = "nrayburn-tech";
 /// The name of the job that signs with the real key.
 const SIGN_JOB: &str = "Sign";
+/// The workflow that makes a release.
+const RELEASE: &str = "release.yml";
+/// The stages of a release, as the design document has them. A job of the workflow has the name of its
+/// stage, and more may follow in brackets.
+const STAGES: [&str; 9] = [
+    "Ready",
+    "Build",
+    "Run",
+    "Check",
+    "Pack",
+    SIGN_JOB,
+    "Verify",
+    "Publish",
+    "Extension",
+];
 /// The folder of the workflows.
 const WORKFLOWS: &str = ".github/workflows";
 /// The workflows that a release does not wait for. It waits for every other one, so a new check is
 /// waited for until a person says otherwise here.
-const NOT_WAITED_FOR: [&str; 1] = [
+const NOT_WAITED_FOR: [&str; 3] = [
+    // It is the one that asks.
+    RELEASE,
     // It checks the title of a pull request, and runs for nothing else.
     "title.yml",
+    // It measures and never fails, and a person starts it when a number is asked for.
+    "bench.yml",
 ];
 /// How the text of every public key on P-384 starts: its form and its curve, in X.509 and Base64.
 const P384: &str = "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE";
@@ -104,6 +123,7 @@ fn for_a_release(
     // Every check runs, so that one run shows all there is to do.
     for found in [
         on_main(answers, run),
+        every_stage(root),
         checks_passed(root, answers, &run.commit),
         extension_version(root, version),
         read(root, "CHANGELOG.md")
@@ -197,6 +217,28 @@ fn on_main(answers: &Answers, run: &Run) -> Result<Vec<String>, String> {
         ));
     }
     Ok(problems)
+}
+
+/// Asks that the workflow has a job for every stage, so that no release skips one.
+fn every_stage(root: &Path) -> Result<Vec<String>, String> {
+    let workflow = read(root, &format!("{WORKFLOWS}/{RELEASE}"))?;
+    // The name of a job is four spaces in, and the one of a step is further.
+    let names: Vec<&str> = workflow
+        .lines()
+        .filter_map(|line| line.strip_prefix("    name: "))
+        .collect();
+    let is_there = |stage: &str| {
+        names.iter().any(|name| {
+            let more = name.strip_prefix(stage);
+            // Earlier runs are searched for the exact name of the job that signs.
+            more.is_some_and(|more| more.is_empty() || stage != SIGN_JOB && more.starts_with(" ("))
+        })
+    };
+    Ok(STAGES
+        .into_iter()
+        .filter(|stage| !is_there(stage))
+        .map(|stage| format!("{RELEASE} has no job for the stage {stage}"))
+        .collect())
 }
 
 /// Asks that the newest run of every workflow that is waited for passed on the commit, on `main`. A run
@@ -508,6 +550,7 @@ mod tests {
             for workflow in ["ci.yml", "advisories.yml", "title.yml", "notes.txt"] {
                 root.file(&format!("{WORKFLOWS}/{workflow}"), "");
             }
+            made.stages(&STAGES);
             made.answer("main", &json!([{"object": {"sha": COMMIT}}]));
             made.answer("tags", &json!([[{"ref": "refs/tags/v1.2.01"}], []]));
             made.list(
@@ -540,6 +583,16 @@ mod tests {
                 );
             }
             made
+        }
+
+        /// Writes the workflow of a release, with these names of jobs.
+        fn stages(&self, names: &[&str]) {
+            let jobs: Vec<String> = names
+                .iter()
+                .map(|name| format!("  job:\n    name: {name}\n    steps:\n      - name: Run\n"))
+                .collect();
+            let workflow = format!("name: Release\njobs:\n{}", jobs.concat());
+            self.root.file(&format!("{WORKFLOWS}/{RELEASE}"), workflow);
         }
 
         fn answer(&self, name: &str, answer: &Value) {
@@ -706,6 +759,41 @@ mod tests {
         assert!(made.ready(Kind::Release).is_ok());
         made.root.file(&format!("{WORKFLOWS}/new.yaml"), "");
         made.refuses("new.yaml has not run");
+    }
+
+    #[test]
+    fn a_release_goes_through_every_stage() {
+        let made = Made::new();
+        for (missing, stage) in STAGES.iter().enumerate() {
+            let mut names = STAGES.to_vec();
+            names[missing] = "Another";
+            made.stages(&names);
+            made.refuses(&format!("no job for the stage {stage}"));
+            // The jobs of a stage that is done once for each target.
+            let more = format!("{stage} (one)");
+            names[missing] = &more;
+            made.stages(&names);
+            if *stage == SIGN_JOB {
+                made.refuses("no job for the stage Sign");
+            } else {
+                assert!(made.ready(Kind::Release).is_ok(), "{stage}");
+            }
+        }
+    }
+
+    /// The names that the checks look for are the ones that the workflow gives.
+    #[test]
+    fn the_workflow_names_a_run_and_the_environments_as_the_checks_do() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let workflow = read(&root, &format!("{WORKFLOWS}/{RELEASE}")).unwrap();
+        let name = title("${{ inputs.version }}");
+        let (word, version) = name.split_once(' ').unwrap();
+        let line =
+            format!("\nrun-name: ${{{{ inputs.dry-run && 'Dry run' || '{word}' }}}} {version}\n");
+        assert!(workflow.contains(&line), "{line}");
+        let environments = format!("for name in {}; do", ENVIRONMENTS.join(" "));
+        assert!(workflow.contains(&environments), "{environments}");
+        assert!(workflow.contains(&format!("actions/workflows/{RELEASE}/runs")));
     }
 
     #[test]
