@@ -1,0 +1,327 @@
+//! Pairs of files that the check has to refuse or to take.
+#![expect(
+    clippy::unwrap_used,
+    reason = "a helper of tests, whose texts can always be parsed"
+)]
+
+use std::sync::Arc;
+
+use ferrocup_java_format_check::{Difference, kept};
+use ferrocup_java_lexer::lex;
+use ferrocup_java_parser::parse;
+use ferrocup_java_syntax::{SyntaxKind, SyntaxTree, TreeBuilder};
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::SourceText;
+
+/// The text of a file, in which `§` stands for a backslash and a `u`, so that no Unicode escape is
+/// written here.
+fn source(text: &str) -> Arc<SourceText> {
+    Arc::new(SourceText::from_string(text.replace('§', "\\u")).unwrap())
+}
+
+/// The version that a file is read as. From Java 27, a Ctrl-Z that ends a file may be no escape.
+const VERSION: JavaVersion = JavaVersion::JAVA_26;
+
+/// The tree of a file, or its errors.
+fn tree(text: &str) -> Result<SyntaxTree, String> {
+    let parsed = parse(&source(text), VERSION).unwrap();
+    if parsed.errors.is_empty() {
+        Ok(parsed.tree)
+    } else {
+        Err(format!("{text}: {:?}", parsed.errors))
+    }
+}
+
+/// What the check says of two files without an error, and the texts of the first difference.
+fn check(before: &str, after: &str) -> Result<(), (String, String)> {
+    let trees = [before, after].map(|text| tree(text).unwrap());
+    let [before, after] = &trees;
+    match kept(before, after) {
+        Ok(()) => Ok(()),
+        Err(Difference::Changed {
+            before: left,
+            after: right,
+        }) => {
+            let text = |tree: &SyntaxTree, range: ferrocup_text::TextRange| {
+                let text = tree.text().as_str().get(range.to_usize()).unwrap();
+                text.replace("\\u", "§")
+            };
+            Err((text(before, left), text(after, right)))
+        }
+        Err(other) => Err((other.to_string(), String::new())),
+    }
+}
+
+#[test]
+fn a_file_is_the_same_as_itself_and_with_another_layout() {
+    for (before, after) in [
+        ("", ""),
+        ("", " \n\n"),
+        ("class A{int a;}", "class A {\n  int a;\n}\n"),
+        ("class A { }\r\n", "class A { }\n"),
+        ("//a\nclass A { }", "//a\r\n\n  class A { }"),
+        ("import a . b ;", "import a.b;"),
+        (
+            "class A { Map<A, List<B>> a; }",
+            "class A { Map<A, List<B> > a; }",
+        ),
+    ] {
+        assert_eq!(check(before, after), Ok(()), "{before:?}");
+        assert_eq!(check(after, before), Ok(()), "{after:?}");
+    }
+}
+
+#[test]
+fn one_thing_that_changed_is_a_difference() {
+    for (before, after, left, right) in [
+        // A token.
+        ("import a.b;", "import a.c;", "b", "c"),
+        ("import a.b;", "import a.b;;", "", ";"),
+        ("import a.b;;", "import a.b;", ";", ""),
+        (
+            "class A { long a = 1l; }",
+            "class A { long a = 1L; }",
+            "1l",
+            "1L",
+        ),
+        (
+            "class A { String a = \"b\"; }",
+            "class A { String a = \"§0062\"; }",
+            "\"b\"",
+            "\"§0062\"",
+        ),
+        (
+            "public final class A { }",
+            "final public class A { }",
+            "public",
+            "final",
+        ),
+        // A comment: gone, new, with another text, of another kind, and across a token.
+        ("/*a*/ package b;", "package b;", "/*a*/", "package b;"),
+        ("package b;", "package b; //a", "", "//a"),
+        ("package b; //a", "package b; // a", "//a", "// a"),
+        ("package b; //a", "package b; /*a*/", "//a", "/*a*/"),
+        ("package /*a*/ b;", "package b /*a*/;", "/*a*/", "b"),
+        (
+            "/*a*/ package b;",
+            "package /*a*/ b;",
+            "/*a*/",
+            "package /*a*/ b;",
+        ),
+        ("/*a*/ /*b*/", "/*b*/ /*a*/", "/*a*/", "/*b*/"),
+        ("/** a */", "/** b */", "/** a */", "/** b */"),
+        ("/// a", "/// b", "/// a", "/// b"),
+        // The whitespace in a comment and in a text block.
+        ("//a \npackage b;", "//a\npackage b;", "//a ", "//a"),
+        ("/*a\n b*/", "/*a\nb*/", "/*a\n b*/", "/*a\nb*/"),
+        (
+            "class A { String a = \"\"\"\n  b\"\"\"; }",
+            "class A { String a = \"\"\"\n b\"\"\"; }",
+            "\"\"\"\n  b\"\"\"",
+            "\"\"\"\n b\"\"\"",
+        ),
+        // The same tokens with another meaning: the `else` is of the other `if`.
+        (
+            "class A { { if (a) { if (b) c(); } else d(); } }",
+            "class A { { if (a) { if (b) c(); else d(); } } }",
+            "}",
+            "else",
+        ),
+    ] {
+        let difference = Err((left.to_owned(), right.to_owned()));
+        assert_eq!(check(before, after), difference, "{before:?} and {after:?}");
+    }
+}
+
+#[test]
+fn whitespace_that_is_an_escape_is_kept() {
+    for (before, after, left, right) in [
+        ("package§0020a;", "package a;", "§0020", "a"),
+        ("package a;", "package a;§0020", "", "§0020"),
+        ("package§0020a;", "package§0009a;", "§0020", "§0009"),
+        (
+            "//a§000apackage b;",
+            "//a\npackage b;",
+            "§000a",
+            "package b;",
+        ),
+        (
+            "package§000d§000aa;",
+            "package§000da;",
+            "§000d§000a",
+            "§000d",
+        ),
+        // Not at the end of the file, where no SUB is.
+        ("package§000a§0020a;", "package§000aa;", "§0020", "a"),
+    ] {
+        let difference = Err((left.to_owned(), right.to_owned()));
+        assert_eq!(check(before, after), difference, "{before:?} and {after:?}");
+    }
+    for (before, after) in [
+        // The spaces beside it are layout.
+        ("package \t§0020 a;", "package§0020\na;"),
+        ("package§000c\u{C}a;", "package§000c a;"),
+        // Half of a line terminator goes with the half that is a byte.
+        ("package a;§000d\n", "package a;\n"),
+        ("package a;\r§000a", "package a;\n"),
+        // So does the SUB that ends the file.
+        ("package a;§001a", "package a;\n"),
+        ("package a;\u{1A}", "package a;\n"),
+        ("package a;§0020§001a", "package a;§0020\n"),
+    ] {
+        assert_eq!(check(before, after), Ok(()), "{before:?} and {after:?}");
+    }
+}
+
+#[test]
+fn a_file_or_a_result_with_a_syntax_error_or_of_another_version_is_a_difference() {
+    let parsed = |text, version| parse(&source(text), version).unwrap().tree;
+
+    let right = parsed("class A { }", VERSION);
+    let wrong = parsed("class A { ", VERSION);
+    assert_eq!(kept(&right, &wrong), Err(Difference::SyntaxError));
+    assert_eq!(kept(&wrong, &right), Err(Difference::SyntaxError));
+    // The two have the same nodes and tokens.
+    let apart = parsed("class A { int a = b > > c; }", VERSION);
+    let shift = parsed("class A { int a = b >> c; }", VERSION);
+    assert_eq!(kept(&apart, &shift), Err(Difference::SyntaxError));
+    assert_eq!(kept(&shift, &apart), Err(Difference::SyntaxError));
+    let older = parsed("class A { }", JavaVersion::OLDEST);
+    assert_eq!(kept(&right, &older), Err(Difference::Version));
+}
+
+/// A tree made by hand. Each step is a kind of node to open, a kind of token to take, or `None` to
+/// close the innermost node.
+fn built(text: &str, steps: &[Option<SyntaxKind>]) -> SyntaxTree {
+    let text = source(text);
+    let mut builder = TreeBuilder::new(Arc::clone(&text), lex(&text, VERSION), VERSION);
+    for step in steps {
+        match step {
+            Some(kind) if kind.is_node() => builder.start_node(*kind),
+            Some(kind) => builder.token(*kind),
+            None => builder.finish_node(),
+        }
+    }
+    builder.finish().unwrap()
+}
+
+/// No text gives these trees, because the parser reads the same tokens one way. They show that the
+/// nodes are compared too.
+#[test]
+fn the_same_tokens_in_other_nodes_are_a_difference() {
+    use SyntaxKind::{
+        CompilationUnit, Eof, FieldDecl, Identifier, IntKw, MethodDecl, Name, PackageDecl,
+        PackageKw, PrimitiveType, Semi,
+    };
+    let is_refused = |one: &SyntaxTree, other: &SyntaxTree| {
+        let first = |tree: &SyntaxTree| tree.root().first_child().unwrap().range();
+        let difference = Difference::Changed {
+            before: first(one),
+            after: first(other),
+        };
+        assert_eq!(kept(one, other), Err(difference));
+        assert_eq!(kept(one, one), Ok(()));
+    };
+    let package = |end: [Option<SyntaxKind>; 2]| {
+        let start = [CompilationUnit, PackageDecl, PackageKw, Name, Identifier].map(Some);
+        let after_name = [&start[..], &[None, Some(Semi)], &end, &[Some(Eof), None]];
+        built("package a;;", &after_name.concat())
+    };
+    is_refused(&package([None, Some(Semi)]), &package([Some(Semi), None]));
+    let declaration = |kind| {
+        let start = [CompilationUnit, kind, PrimitiveType, IntKw].map(Some);
+        let end = [None, Some(Semi), None, Some(Eof), None];
+        built("int;", &[&start[..], &end].concat())
+    };
+    is_refused(&declaration(FieldDecl), &declaration(MethodDecl));
+}
+
+/// Something of each area of the language.
+const SOURCE: &str = r#"
+/* a */ @B(c = {1, 2}) package d.e; // f
+
+import static g.h.*;
+import i.J; ;
+
+/** k */
+public final @L class M<N extends O & P> extends Q<? super R[]> implements S, T {
+  static int u = 1, v[] = {2, 3};;
+  M() throws V { this(1); }
+  <W> void x(final int y, Z... z) { ; ; }
+  abstract int a() /* b */ ;
+  { }
+  void c() {
+    int d = -1 + +2 - (3 * 4) >> 5 >>> 6; d >>>= 7; d++; ++d;
+    e: for (int f = 0, g = 1; f < g; f++, g--) { break e; }
+    for (var h : i) continue;
+    if (j) k(); else if (l) m(); else { n(o, p); }
+    while (q) do r(); while (s);
+    try (t; var u = v) { } catch (W | X y) { } finally { }
+    switch (z) { case 1, 2: a(); default: }
+    int b = switch (c) { case D(int e, _) when f -> 1; default -> { yield 2; } };
+    g = h ? (I) j : k[1][2].l.m().new N(3) { };
+    o = p instanceof Q r && (s, t) -> { } == u::v | (w) -> 'x' + "y";
+    assert a : """
+      b
+      """;
+    synchronized (c) { return; }
+  }
+  sealed interface A permits B { } non-sealed class B { }
+  enum C { @D E, F(1) { }, ; int g; } record H(int i) { H { } }
+  @interface J { int k() default 1; }
+}
+"#;
+
+/// The texts of the tokens of [`SOURCE`], and whether each is whitespace.
+fn pieces() -> Vec<(String, bool)> {
+    let tree = tree(SOURCE).unwrap();
+    let is_space = |kind| matches!(kind, SyntaxKind::Whitespace | SyntaxKind::LineTerminator);
+    let tokens = tree.tokens();
+    tokens
+        .map(|token| (token.text().to_owned(), is_space(token.kind())))
+        .collect()
+}
+
+#[test]
+fn a_token_or_a_comment_that_is_gone_doubled_or_moved_is_never_taken() {
+    let pieces = pieces();
+    let before = tree(SOURCE).unwrap();
+    let words: Vec<&str> = pieces.iter().map(|(text, _)| text.as_str()).collect();
+    let mut tried = 0;
+    let mut try_one = |words: &[&str], what: &str| {
+        if let Ok(after) = tree(&words.concat()) {
+            tried += 1;
+            assert!(kept(&before, &after).is_err(), "{what}");
+        }
+    };
+    let written: Vec<usize> = (0..words.len())
+        // The end of the file has no text.
+        .filter(|&at| !pieces[at].1 && !words[at].is_empty())
+        .collect();
+    for (&at, &next) in written.iter().zip(&written[1..]) {
+        let word = words[at];
+        let mut changed = words.clone();
+        changed[at] = " ";
+        try_one(&changed, &format!("{word} is gone"));
+        let doubled = format!("{word}\n{word}");
+        changed[at] = &doubled;
+        try_one(&changed, &format!("{word} is doubled"));
+        if word != words[next] {
+            let (first, second) = (format!("{}\n", words[next]), format!("{word}\n"));
+            (changed[at], changed[next]) = (&first, &second);
+            try_one(&changed, &format!("{word} is after {first}"));
+        }
+    }
+    // Most of the changes are no Java.
+    assert!(tried > 100, "{tried}");
+}
+
+#[test]
+fn whitespace_that_changed_everywhere_is_taken() {
+    let text: String = pieces()
+        .iter()
+        .map(|(text, is_space)| if *is_space { "\r\n \t" } else { text })
+        .collect();
+    assert_ne!(text, SOURCE);
+    assert_eq!(check(SOURCE, &text), Ok(()));
+}

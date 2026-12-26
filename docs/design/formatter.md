@@ -550,8 +550,10 @@ pub fn kept(before: &Tree, after: &Tree, settings: &FormatterSettings) -> Result
 The check of property 5 is the crate `ferrocup_java_format_check`. No other design document covers
 it, so its design is here. A change to it is a high-risk change, as the maintainer decided, because
 a mistake in it lets a changed program through. It takes the tree of the input and the tree of the
-result, and its caller parses the result. It depends on `ferrocup_text`, `ferrocup_java_syntax`,
-`ferrocup_java_doc` and `ferrocup_config`.
+result, and its caller parses the result. It depends on `ferrocup_text`, `ferrocup_java_lexer`,
+`ferrocup_java_syntax`, `ferrocup_java_doc` and `ferrocup_config`. It needs the lexer for the
+reading of Unicode escapes alone. Proposed; not yet approved by the maintainer: that the check
+depends on the lexer.
 
 Neither crate uses the other. The check is above the formatter in the architecture document's table,
 so it cannot depend on the formatter, and the formatter does not depend on the check. That boundary
@@ -561,18 +563,23 @@ documentation comment parsers and the settings.
 
 It works in three steps:
 
-1. **The result must be sound.** A syntax error in `after` is a difference. There is one exception.
-   A rewrite is made even where it nests the result deeper than the parser reads, as the maintainer
-   decided. When `after` has the error for that, `kept` cannot compare the two, and says so with an
-   answer of its own, which is neither yes nor a difference. A test accepts that answer only for an
-   input written to give it. The fuzz target skips it, and the check over the corpus counts it as a
-   failure.
+1. **The result must be sound.** A syntax error in `after` is a difference, and so is one in
+   `before`, whose tree could be that of another program. `kept` sees the ones that a tree marks.
+   The parser's list has the rest, and the caller, which has that list, takes any other error there
+   for a difference too. Two trees that were read as two Java versions are a difference as well.
+   There is one exception. A rewrite is made even where it nests the result deeper than the parser
+   reads, as the maintainer decided. When `after` has the error for that, `kept` cannot compare the
+   two, and says so with an answer of its own, which is neither yes nor a difference. A test accepts
+   that answer only for an input written to give it. The fuzz target skips it, and the check over
+   the corpus counts it as a failure.
 2. **Each tree is reduced to a list,** in the order of the file: every node with its kind and the
    number of entries beneath it, every token with its kind and text, and every comment. Whitespace
    is left out, and so is every line terminator token that is written out, as the design document
    for the lexer defines that, even one that is half escape. A whitespace token that holds a Unicode
-   escape is kept, and so is an escaped line terminator token. Comparing nodes as well as tokens
-   catches what tokens alone cannot, such as two `>` that the result's layout turned into a shift.
+   escape is kept, without the plain whitespace at either end of it, and so is an escaped line
+   terminator token. A Ctrl-Z that ends the file is left out, however it is written. Comparing nodes
+   as well as tokens catches tokens that are read another way. A shift that the result's layout
+   pulled apart is a syntax error of the result.
 3. **The allowances are applied to both lists by the same functions, and the lists are compared.**
    An allowance rewrites a list into a normal form: each run of modifiers sorted with its comments
    left in place, each chain of neighbouring string literals made one, the import declarations
