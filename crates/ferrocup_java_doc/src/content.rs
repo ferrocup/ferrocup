@@ -96,7 +96,7 @@ impl Content {
             strip_blank_lines(&mut items);
         }
         if readings.has(Reading::SharedIndentation) {
-            strip_indentation(&mut items);
+            strip_indentation(&mut items, content > open);
         }
         Some(Self {
             open: frame,
@@ -278,11 +278,17 @@ fn strip_blank_lines(items: &mut Vec<Item>) {
 }
 
 /// Puts the white space that every line starts with into the margins. A line that is all white space
-/// does not count, and loses as much of it as it has. The first line starts after its blanks, and
-/// what it loses becomes blanks, which are no content at the start of a comment.
-fn strip_indentation(items: &mut Vec<Item>) {
+/// does not count, and loses as much of it as it has. The first line starts after its blanks, unless
+/// asterisks are before them, and what it loses becomes blanks, which are no content at the start of
+/// a comment.
+fn strip_indentation(items: &mut Vec<Item>, is_after_asterisks: bool) {
     let is_line_end = |item: &Item| item.value == '\n';
-    let blanks = items.iter().take_while(|item| is_blank(item.value)).count();
+    let blanks = items.iter().take_while(|item| is_blank(item.value));
+    let blanks = if is_after_asterisks {
+        0
+    } else {
+        blanks.count()
+    };
     let lines = items.get(blanks..).unwrap_or_default().split(is_line_end);
     let indentations =
         lines.filter_map(|line| line.iter().position(|item| !is_indentation(item.value)));
@@ -365,6 +371,11 @@ mod tests {
             ("/** a\n    \n *    \n   b*/", " a\n\n    \n   b"),
             ("/** a\n * * */", " a\n"),
             ("/** * * */", ""),
+            ("/** * a\n *   b\n * c*/", " a\n  b\nc"),
+            ("/** *  a\n *  b\n *   c*/", "  a\nb\n c"),
+            ("/** ** a\n *  b*/", " a\n b"),
+            ("/** *a\n *  b*/", "a\n  b"),
+            ("/***  a\n *  b*/", "  a\n  b"),
             ("/**\n * \u{A0}a\n *    b*/", "\n\u{A0}a\n   b"),
             ("/**\n * \u{2007}a\n *    b*/", "\n\u{2007}a\n   b"),
         ] {

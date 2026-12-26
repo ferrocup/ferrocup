@@ -41,6 +41,7 @@ SpaceAfterTheFirstSentence
   code-in-pre: 8x1 11x1 17x1 21x1 24x1 25x1 26x1 27x1
   ends-of-first-sentences: 8x8 11x8 15x8 16x8 17x8 21x8 25x8 27x8
   first-sentences: 8x1 11x1 15x1 16x1 17x1 21x1 25x1 27x1
+  margin-of-the-first-line: 8x1 11x1 17x1 21x1 25x1 27x1
 TextAfterAnEscapedTag
   braces-in-labels: 23x1 25x1 27x1
   escaped-tags-in-values: 21x14 22x14 23x15 25x15 27x15
