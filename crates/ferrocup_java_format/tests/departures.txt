@@ -32,6 +32,7 @@ comment-before-brace    comments/long-after-constant
 markdown-line-break     rewrites-off/markdown-line-break
 annotation-after-keyword       annotations/type-use-after-a-keyword
 annotation-argument-comment    annotations/comment-after-an-argument
+module-comment-indent          modules/end-comment
 blank-line-between-fields      members/lines-between-fields
 array-brackets                 types/array-brackets
 bound-after-a-long-one         types/bound-after-a-long-one

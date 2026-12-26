@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use ferrocup_java_syntax::SyntaxElement;
+use ferrocup_java_syntax::{SyntaxElement, SyntaxToken};
 
 use super::{Breaks, Formatter};
 use crate::imports::ImportSection;
@@ -88,6 +88,45 @@ impl<'t> Formatter<'t> {
             self.owed = self.owed.min(Breaks::Line);
         }
         self.document();
+    }
+
+    /// Adds the comments before a token that are on the line of the code before them. A documentation
+    /// comment is none.
+    pub(crate) fn comments_on_line(&mut self, token: SyntaxToken<'t>) {
+        self.comments_while(token, |f, comment| {
+            f.breaks_at(comment.id().get()) == Breaks::None
+        });
+    }
+
+    /// Adds those, and the ones that the code after them follows on their line, which go to the line
+    /// before.
+    pub(crate) fn comments_joined(&mut self, token: SyntaxToken<'t>) {
+        self.comments_while(token, |f, comment| {
+            f.breaks_at(comment.id().get()) == Breaks::None || f.goes_with_what_follows(comment)
+        });
+    }
+
+    /// Adds the next comments before a token that are no documentation, while the line does not end
+    /// and `is_added` says so.
+    fn comments_while(
+        &mut self,
+        token: SyntaxToken<'t>,
+        is_added: impl Fn(&Self, SyntaxToken<'t>) -> bool,
+    ) {
+        while self.owed == Breaks::None
+            && let Some(comment) = self.peek_comment()
+            && comment.token < token.id()
+            && !self.is_documentation(comment.token)
+            && let Some(comment) = self.tree.token(comment.token)
+            && is_added(self, comment)
+        {
+            self.pass_to(comment.id().get().saturating_add(1));
+        }
+    }
+
+    /// The width of a continuation.
+    pub(crate) fn continuation(&self) -> usize {
+        usize::from(self.settings.indent_width).saturating_mul(2)
     }
 
     /// Adds a part of the file by itself, wherever it stands: `contents`, and what is left of the

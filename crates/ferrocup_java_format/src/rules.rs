@@ -11,6 +11,8 @@ mod imports;
 mod lists;
 mod literals;
 mod members;
+mod modules;
+mod names;
 mod operators;
 mod statements;
 mod switch_and_try;
@@ -115,17 +117,16 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::PrefixExpr => operators::prefix,
         Kind::ParenExpr => operators::parentheses,
         Kind::LiteralExpr => literals::literal,
-        // The kinds that no layout is described for.
-        Kind::ModuleDecl
-        | Kind::ModuleBody
-        | Kind::RequiresDirective
+        Kind::ModuleDecl => modules::module,
+        Kind::ModuleBody => modules::body,
+        Kind::RequiresDirective
         | Kind::ExportsDirective
         | Kind::OpensDirective
-        | Kind::ToClause
         | Kind::UsesDirective
-        | Kind::ProvidesDirective
-        | Kind::WithClause
-        | Kind::ArrayInitializer
+        | Kind::ProvidesDirective => modules::directive,
+        Kind::ToClause | Kind::WithClause => modules::clause,
+        // The kinds that no layout is described for.
+        Kind::ArrayInitializer
         | Kind::CaseDefault
         | Kind::TypePattern
         | Kind::RecordPattern

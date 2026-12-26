@@ -1183,7 +1183,21 @@ These rules apply when `format-doc-comments` is `true`. A traditional comment is
 - Each directive is on a line of its own. Directives keep their order, unless the rewrite that sorts
   them is on. One blank line stands between two directives of different kinds, and none between two
   of the same kind (§3.5.1; tool, for input that is not in the guide's order).
-- The names after `to` and after `with` go one to a line at a continuation (tool).
+- The names after `to` and after `with` go one to a line at a continuation, also when there is one
+  (tool).
+- A name that does not fit breaks before a `.` (§4.5.1, item 1). When there are several, it breaks
+  before every one, but for those that so little is before that a break saves nothing: at an indent
+  of 2, the first when four characters or fewer are before it. At a wider indent the widths up to
+  each of the first dots, added up, may be a continuation and one more (tool).
+- When a part of such a name is written like the name of a type, what goes up to it, the nested
+  types after it and one part more fill the lines instead, and only the dots after them break
+  together. A part is written like that when its first letter is uppercase and it has a lowercase
+  letter or is one character long. It does not count after a part such as `aB`, or after one such as
+  `AB` that a part in lowercase follows (tool).
+- A comment after the `{` stays on its line, with no empty line after it (tool). One before a
+  directive or before the `}` is indented as a directive is, and an empty line that the file has
+  beside it stays.
+- Where a comment breaks the line of a directive, what is after it is at a continuation (§4.5.2).
 
 ### Departures from google-java-format
 
@@ -1216,6 +1230,7 @@ while the maintainer was away. It is not decided, and goes if the maintainer ref
 | `markdown-line-break`         | Two spaces that end a line of a `///` comment, from Java 23                                                                                                         | The spaces removed                                                                                    | The spaces kept                                                                                              | They are a line break in Markdown, so javadoc would write other documentation. The maintainer decided                                                  |
 | `annotation-after-keyword`    | A `Nullable` or a `NonNull` that the tool takes for a part of a type, after a keyword of a class or a constructor                                                   | A line break before the annotation and one after it                                                   | `public @Nullable class A`, as for any other annotation                                                      | It looks like a slip, because no type is after the annotation                                                                                          |
 | `annotation-argument-comment` | A `//` comment after the only argument of an annotation                                                                                                             | `@A(1 // b`, and the `)` at the start of the next line                                                | The argument and the `)` each on a line at a continuation                                                    | The tool does that when there are several arguments, and in a call                                                                                     |
+| `module-comment-indent`       | A comment before the `}` of a module, or one inside a directive that ends its line                                                                                  | The comment, or the rest of the directive, not indented                                               | A comment indented as a directive is, and the rest of the directive at a continuation                        | Proposed; not yet approved by the maintainer. The guide indents both (§4.2, §4.5.2 and §4.8.6.1), and the tool does so in the body of a class          |
 | `blank-line-between-fields`   | A blank line between two fields that each declare several variables                                                                                                 | The blank line removed                                                                                | The blank line kept                                                                                          | The guide leaves such a line to the author (§4.6.1), and the tool keeps it between any other two fields                                                |
 | `array-brackets`              | An array type whose type arguments do not fit                                                                                                                       | The `[]` on a line of its own, and the type arguments indented further                                | The `[]` right after the `>`                                                                                 | Proposed; not yet approved by the maintainer. The brackets belong to the type, and a line of their own makes them harder to see                        |
 | `bound-after-a-long-one`      | Bounds joined by `&` where one takes several lines                                                                                                                  | The `&` after it on a new line, also when it fits                                                     | The `&` on the line of the `>`, when it fits                                                                 | Proposed; not yet approved by the maintainer. One rule for each bound                                                                                  |
@@ -1356,9 +1371,9 @@ designed in the design document for the formatter. What the style asks of them i
   version reads differently, and a line that could start with `@deprecated`.
 - The same google-java-format, run on the inputs in `crates/ferrocup_java_format/tests/cases/`, with
   each result kept beside its input. They confirm the **(tool)** rules under "The file", and those
-  under "Comments", "Type declarations", "Members", "Annotations and modifiers", "Types and lists",
-  "Blocks and local variables", "Control flow", "Switch and try" and "Operators", but for the value
-  of an array. The other **(tool)** rules are not confirmed.
+  under "Comments", "Type declarations", "Members", "Modules", "Annotations and modifiers", "Types
+  and lists", "Blocks and local variables", "Control flow", "Switch and try" and "Operators", but
+  for the value of an array. The other **(tool)** rules are not confirmed.
 
 ## Open questions
 
