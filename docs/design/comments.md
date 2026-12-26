@@ -98,7 +98,7 @@ For each comment, in the order of the file:
      `foo(); // why`, `{ // why`, `f(a /* why */)`. The start of the file is no element, so a
      comment on the first line of a file trails nothing. A comment after one that leads does not
      trail either: in `int x; /** y */ // z`, with `int y;` on the next line, both lead the
-     declaration of `y`. Proposed; not yet approved by the maintainer.
+     declaration of `y`. The maintainer decided it.
    - **Leading the following element,** when one follows that is not an edge.
    - **Trailing the preceding element** otherwise: a comment on a line of its own after the last
      statement of a block.
@@ -308,7 +308,7 @@ version itself agrees with Ferrocup.
   `public static /** a */ void m() {}` as a whole file, the javac of JDK 25 to 27 gives `a` to the
   method, when no documentation comment is before the `public`. The comment has to be between the
   last modifier or annotation and what follows. In a class body, and for a class, it gives nothing.
-  Ferrocup treats them all alike, and gives nothing. Proposed; not yet approved by the maintainer.
+  Ferrocup treats them all alike, and gives nothing, as the maintainer decided.
 - **`/**/`.** javac gives it to the declaration after it, as a documentation comment. By the grammar
   of section 3.7 of the Java Language Specification it is a `/* */` comment with nothing between its
   `/*` and its `*/`. The maintainer decided that Ferrocup reads it so, and the lexer gives it as a
