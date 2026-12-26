@@ -443,3 +443,276 @@ fn whitespace_that_changed_everywhere_is_taken() {
     assert_ne!(text, SOURCE);
     assert_eq!(check(SOURCE, &text), Ok(()));
 }
+
+/// What the check says of two files of a version, with some options.
+fn check_at(version: JavaVersion, before: &str, after: &str, settings: &FormatterSettings) -> bool {
+    let trees = [before, after].map(|text| {
+        let parsed = parse(&source(text), version).unwrap();
+        assert_eq!(parsed.errors, [], "{text}");
+        parsed.tree
+    });
+    kept(&trees[0], &trees[1], settings).is_ok()
+}
+
+#[test]
+fn imports_in_another_order_are_taken_while_the_option_is_on() {
+    let is_off = FormatterSettings {
+        sort_imports: false,
+        ..FormatterSettings::default()
+    };
+    for (before, after) in [
+        (
+            "import b.B; import a.A; class C { A a; B b; }",
+            "import a.A; import b.B; class C { A a; B b; }",
+        ),
+        // The comments that go with an import.
+        (
+            "package p; // p\n// b\nimport b.*; /* c */ // d\n\n// a\nimport a./*e*/ *; /** f */ ;",
+            "package p; // p\n// a\nimport a./*e*/ *;\n// b\nimport b.*; /* c */ // d\n/** f */ ;",
+        ),
+        (
+            "/* head */\n\n/* b */ import b.*; import a.*;",
+            "/* head */\n\nimport a.*; /* b */ import b.*;",
+        ),
+    ] {
+        assert!(
+            check_at(
+                JavaVersion::JAVA_26,
+                before,
+                after,
+                &FormatterSettings::default()
+            ),
+            "{before}"
+        );
+        assert!(
+            !check_at(JavaVersion::JAVA_26, before, after, &is_off),
+            "{before}"
+        );
+    }
+}
+
+#[test]
+fn imports_in_an_order_that_may_change_something_are_a_difference() {
+    for (before, after) in [
+        // A comment that went with another import, or with none, or that left the head.
+        (
+            "import b.*; // b\nimport a.*;",
+            "import a.*; // b\nimport b.*;",
+        ),
+        (
+            "import b.*;\n// a\nimport a.*;",
+            "import a.*;\n// a\nimport b.*;",
+        ),
+        (
+            "import b.*;\nimport a.*;\n// c\n",
+            "import a.*;\n// c\nimport b.*;",
+        ),
+        (
+            "/* head */\n\nimport b.*; import a.*;",
+            "import a.*; /* head */ import b.*;",
+        ),
+        // A documentation comment that has come to document the class.
+        (
+            "import b.*;\n/** a */ import a.*; class C { }",
+            "import a.*; import b.*;\n/** a */ class C { }",
+        ),
+        (
+            "import b.*; import a.*; /** a */ class C { }",
+            "/** a */ import a.*; import b.*; class C { }",
+        ),
+        // The first of two repeated imports that is gone.
+        (
+            "import q.H.I; import q.*; import q.H.§0049; class C { I i; }",
+            "import q.*; import q.H.§0049; class C { I i; }",
+        ),
+        // Another order that is not the style's.
+        ("import a.*; import b.*;", "import b.*; import a.*;"),
+        (
+            "import static a.B.*; import a.*;",
+            "import a.*; import static a.B.*;",
+        ),
+        // A region, and what goes with no import.
+        (
+            "import b.*; import a.*; // @formatter:off\n",
+            "import a.*; // @formatter:off\nimport b.*;",
+        ),
+        ("import b.*; ; import a.*;", "import a.*; ; import b.*;"),
+        (
+            "import b.*;§0020 import a.*;",
+            "import a.*;§0020 import b.*;",
+        ),
+        ("import§0020b.*; import a.*;", "import a.*; import§0020b.*;"),
+    ] {
+        assert!(
+            !check_at(
+                JavaVersion::JAVA_17,
+                before,
+                after,
+                &FormatterSettings::default()
+            ),
+            "{before}"
+        );
+    }
+}
+
+#[test]
+fn imports_at_java_8_keep_what_is_before_one_of_a_member() {
+    let class = "class C { A a; B b; D d; I i; } class c { }";
+    for (before, after, is_taken) in [
+        ("import q.B; import q.A;", "import q.A; import q.B;", true),
+        ("import q.B; import q.*;", "import q.*; import q.B;", true),
+        (
+            "import static r.H.*; import q.B; import q.A;",
+            "import static r.H.*; import q.A; import q.B;",
+            true,
+        ),
+        (
+            "import q.B; import static r.H.*;",
+            "import static r.H.*; import q.B;",
+            false,
+        ),
+        (
+            "import static r.H.*; import static r.G.*;",
+            "import static r.G.*; import static r.H.*;",
+            false,
+        ),
+        (
+            "import r.H.*; import q.B;",
+            "import q.B; import r.H.*;",
+            false,
+        ),
+        (
+            "import r.H.I; import q.B;",
+            "import q.B; import r.H.I;",
+            false,
+        ),
+        (
+            "import q.B; import p.c.D;",
+            "import p.c.D; import q.B;",
+            false,
+        ),
+        (
+            "import static p.C.*; import q.B; import q.A;",
+            "import static p.C.*; import q.A; import q.B;",
+            false,
+        ),
+        // One that is gone, which nothing uses.
+        ("import r.H.X; import q.B;", "import q.B;", false),
+        ("import static r.H.x; import q.B;", "import q.B;", false),
+        ("import p.c.X; import q.B;", "import q.B;", false),
+        ("import q.B; import r.H.X;", "import q.B;", true),
+        ("import r.X; import q.B;", "import q.B;", true),
+        (
+            "import r.H.I; import r.H.I; import q.B;",
+            "import r.H.I; import q.B;",
+            true,
+        ),
+    ] {
+        let [before, after] =
+            [before, after].map(|imports| format!("package p; {imports} {class}"));
+        let settings = FormatterSettings::default();
+        assert_eq!(
+            check_at(JavaVersion::JAVA_8, &before, &after, &settings),
+            is_taken,
+            "{before}"
+        );
+        assert!(
+            check_at(JavaVersion::JAVA_9, &before, &after, &settings),
+            "{before}"
+        );
+    }
+}
+
+#[test]
+fn an_import_that_is_gone_is_taken_only_when_it_adds_nothing() {
+    let is_off = FormatterSettings {
+        remove_unused_imports: false,
+        ..FormatterSettings::default()
+    };
+    // The import, and what is after it.
+    for (import, rest) in [
+        ("import a.A;", "class C { }"),
+        ("import static a.B.A;", "class C { }"),
+        (
+            "import a.A;",
+            "class A { int A = a.A + b(); int c() { A: while (d) break A; } }",
+        ),
+        ("import a.A;", "class C { B c = d::A; }"),
+        ("import a.A;", "// A\nclass C { String a = \"A\"; }"),
+        ("import p.A;", "class C extends A { }"),
+        ("import p.*;", "class C extends A { }"),
+        ("import java.lang.*;", "class C extends A { }"),
+        ("import a.*;", "import a.*; class C extends A { }"),
+        (
+            "import module a.b;",
+            "import module a.b; class C extends A { }",
+        ),
+        ("import a.A;", "import a.A; class C extends A { }"),
+        ("import/*b*/a.A;//c\n", "import a.B; class C extends B { }"),
+    ] {
+        let kept_comments = if import.contains("/*b*/") {
+            "/*b*/ //c\n"
+        } else {
+            ""
+        };
+        let before = format!("package p; {import} {rest}");
+        let after = format!("package p; {kept_comments} {rest}");
+        assert!(
+            check_at(
+                JavaVersion::JAVA_26,
+                &before,
+                &after,
+                &FormatterSettings::default()
+            ),
+            "{before}"
+        );
+        assert!(
+            !check_at(JavaVersion::JAVA_26, &before, &after, &is_off),
+            "{before}"
+        );
+    }
+    for (import, rest) in [
+        ("import a.A;", "class C extends A { }"),
+        ("import a.A;", "class C extends §0041 { }"),
+        ("import a.§0041;", "class C extends A { }"),
+        ("import a.A;", "class C { A.B c; }"),
+        ("import a.A;", "@A class C { }"),
+        ("import a.A;", "/** {@link A} */ class C { }"),
+        ("import a.A;", "/** {@link §0041#b} */ class C { }"),
+        ("import a.A;", "/// [A]\nclass C { }"),
+        ("import static a.B.A;", "class C { int c = A(); }"),
+        ("import static a.B.*;", "class C { }"),
+        ("import static p.A;", "class C extends A { }"),
+        ("import a.*;", "class C { }"),
+        ("import module a.b;", "class C { }"),
+        ("import java.lang.String;", "class C { String a; }"),
+        ("import java.lang.annotation.*;", "class C { }"),
+        ("import p.q.A;", "class C extends A { }"),
+        // Characters of a name that are no letters, and one that is ignored in it.
+        ("import a.€b;", "/** {@link €b} */ class C { }"),
+        (
+            "import a.e\u{301}b;",
+            "/** {@link e\u{301}b} */ class C { }",
+        ),
+        ("import a.b\u{AD}c;", "/** {@link bc} */ class C { }"),
+        // An escape in the import, which goes too.
+        ("import§0020a.A;", "class C { }"),
+        // A comment that is gone too, and one that would document the class.
+        ("import a./*b*/A;", "class C { }"),
+        ("/** @deprecated */ import a.A;", "class C { }"),
+        ("// @formatter:off\nimport a.A;", "class C { }"),
+    ] {
+        let before = format!("package p;\n{import} {rest}");
+        let (left, _) = import.rsplit_once("import").unwrap();
+        let after = format!("package p;\n{left} {rest}");
+        assert!(
+            !check_at(
+                JavaVersion::JAVA_26,
+                &before,
+                &after,
+                &FormatterSettings::default()
+            ),
+            "{before}"
+        );
+    }
+}

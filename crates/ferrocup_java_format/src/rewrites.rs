@@ -48,6 +48,10 @@ pub(crate) fn made(text: &str) -> MadeText {
 /// each changes, and why it is safe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RewriteKind {
+    /// Imports in the style's order, each with the comments that go with it.
+    Imports,
+    /// An import that is removed. The comments in it stay.
+    UnusedImport,
     /// A run of keyword modifiers in the style's order. A comment among them keeps its place.
     Modifiers,
     /// A redundant semicolon that is removed.
@@ -77,6 +81,14 @@ impl RewriteKind {
                 .then(|| inside.filter(|&token| role(tokens, token) == Role::Text))
         };
         match self {
+            Self::Imports => are_declarations(tokens, range, |kind| kind == SyntaxKind::ImportKw),
+            Self::UnusedImport => {
+                let mut code = range.clone().filter_map(|token| code(tokens, token));
+                tokens.kind(range.start) == Some(SyntaxKind::ImportKw)
+                    && code.position(|kind| kind == SyntaxKind::Semi).is_some()
+                    && tokens.kind(range.end.saturating_sub(1)) == Some(SyntaxKind::Semi)
+                    && code.next().is_none()
+            }
             Self::Modifiers => range.clone().all(|token| {
                 role(tokens, token) != Role::Text
                     || tokens
@@ -114,7 +126,8 @@ impl RewriteKind {
     /// Whether this rewrite is there to leave out the tokens of a kind.
     pub(crate) fn removes(self, kind: SyntaxKind) -> bool {
         match self {
-            Self::Modifiers | Self::Braces => false,
+            Self::Imports | Self::Modifiers | Self::Braces => false,
+            Self::UnusedImport => !is_comment(kind),
             Self::Semicolon => kind == SyntaxKind::Semi,
             Self::AnnotationParentheses | Self::LambdaParentheses => {
                 matches!(kind, SyntaxKind::LParen | SyntaxKind::RParen)
@@ -129,7 +142,9 @@ impl RewriteKind {
         match self {
             Self::Braces => 2,
             Self::LongSuffix | Self::LineCommentSpace => 1,
-            Self::Modifiers
+            Self::Imports
+            | Self::UnusedImport
+            | Self::Modifiers
             | Self::Semicolon
             | Self::AnnotationParentheses
             | Self::LambdaParentheses => 0,
@@ -137,8 +152,25 @@ impl RewriteKind {
     }
 }
 
+/// Whether each token that is after a `;`, or is the first, starts a declaration as `starts` says,
+/// and the last is a `;`. Comments apart.
+fn are_declarations(
+    tokens: &(impl Tokens + ?Sized),
+    range: &Range<u32>,
+    starts: impl Fn(SyntaxKind) -> bool,
+) -> bool {
+    let mut previous = SyntaxKind::Semi;
+    for kind in range.clone().filter_map(|token| code(tokens, token)) {
+        if previous == SyntaxKind::Semi && !starts(kind) {
+            return false;
+        }
+        previous = kind;
+    }
+    previous == SyntaxKind::Semi && !range.is_empty()
+}
+
 /// The kind of a token that is neither whitespace nor a comment.
-fn code(tokens: &(impl Tokens + ?Sized), token: u32) -> Option<SyntaxKind> {
+pub(crate) fn code(tokens: &(impl Tokens + ?Sized), token: u32) -> Option<SyntaxKind> {
     tokens
         .kind(token)
         .filter(|&kind| role(tokens, token) == Role::Text && !is_comment(kind))

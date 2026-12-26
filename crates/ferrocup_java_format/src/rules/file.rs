@@ -4,6 +4,7 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use super::declarations::Lines;
+use super::imports;
 use super::{add, children, first_token};
 use crate::document::IndentKind;
 use crate::formatter::{EmptyLine, Formatter};
@@ -11,7 +12,19 @@ use crate::formatter::{EmptyLine, Formatter};
 /// Lays out a file, with an empty line between its parts.
 pub(super) fn compilation_unit<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let mut lines = Lines::of_file(node);
+    let section = f.take_import_section();
+    let mut unplaced = section.as_ref();
     for child in children(node) {
+        if child.kind() == SyntaxKind::ImportDecl && section.is_some() {
+            // All of them are added with the first.
+            if let Some(section) = unplaced.take() {
+                imports::section(f, &mut lines, child, section);
+            }
+            continue;
+        }
+        if f.is_removed(child) {
+            continue;
+        }
         if child.kind() != SyntaxKind::Eof {
             lines.start(f, child);
         }

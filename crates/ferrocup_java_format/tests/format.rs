@@ -74,8 +74,8 @@ fn a_comment_stays_between_the_tokens_it_is_between() {
             "package // a\n    b // c\n    . // d\n    e; /* f */ // g\n",
         ),
         (
-            "/* a */ import b.c; /* c */ /** d */ class E { }",
-            "/* a */ import b.c; /* c */\n\n/** d */\nclass E {}\n",
+            "/* a */ import b.c; /* c */ /** d */ class E extends c { }",
+            "/* a */ import b.c; /* c */\n\n/** d */\nclass E extends c {}\n",
         ),
         ("//a\n\n\n//b\n;//c", "// a\n\n// b\n; // c\n"),
     ] {

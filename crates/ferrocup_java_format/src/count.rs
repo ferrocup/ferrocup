@@ -8,6 +8,7 @@ use std::ops::Range;
 use ferrocup_java_syntax::SyntaxKind;
 
 use crate::error::InternalError;
+use crate::parts::Parts;
 use crate::rewrites::{MadeText, RewriteKind, is_modifier};
 use crate::tokens::{Role, Tokens, is_comment, is_later_part, role};
 
@@ -37,6 +38,8 @@ enum Added {
         /// The last token that was added.
         last: Option<u32>,
     },
+    /// The tokens of whole declarations, in any order of those.
+    Parts(Parts),
 }
 
 /// The count.
@@ -139,6 +142,7 @@ impl<'t, T: Tokens + ?Sized> Count<'t, T> {
                     count: 0,
                     last: None,
                 },
+                RewriteKind::Imports => Added::Parts(Parts::new(tokens.clone())),
                 _ => Added::InOrder { next: tokens.start },
             },
             tokens,
@@ -236,6 +240,7 @@ impl Frame {
                 }
                 Ok(())
             }
+            Added::Parts(parts) => parts.add(tokens, range),
         }
     }
 
@@ -249,6 +254,7 @@ impl Frame {
                     return Err(InternalError::TokenMissing { token });
                 }
             }
+            Added::Parts(parts) => parts.finish(tokens)?,
         }
         if self.kind.is_some_and(|kind| self.made != kind.makes()) {
             return Err(InternalError::MadeTextMissing);

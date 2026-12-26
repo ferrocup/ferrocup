@@ -4,6 +4,8 @@
 //! whitespace there that is written as a Unicode escape, are added by [`Formatter::token`], each in
 //! its place. So no rule can forget one, and none can come before or after another token than it did.
 
+mod parts;
+
 use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
@@ -14,6 +16,7 @@ use ferrocup_java_syntax::{
 
 use crate::document::{Document, DocumentBuilder, EmptyLineId, GroupId, IndentKind};
 use crate::error::InternalError;
+use crate::imports::Imports;
 use crate::rewrites::{RewriteKind, spaced_comment};
 use crate::rules;
 use crate::tokens::{
@@ -71,6 +74,7 @@ pub(crate) struct Formatter<'t> {
     tree: &'t SyntaxTree,
     settings: &'t FormatterSettings,
     comments: CommentMap,
+    imports: Imports<'t>,
     document: DocumentBuilder<'t, SyntaxTree>,
     /// The first token of any kind that is not passed yet.
     next: u32,
@@ -91,6 +95,11 @@ pub(crate) struct Formatter<'t> {
     of_type: Vec<&'static str>,
     /// The group that decides about the empty lines around the field that ended last.
     field_group: Option<GroupId>,
+    /// The end of the tokens that are added by themselves, while some are. A comment after it is not
+    /// added with them, and an empty line among them goes.
+    part_end: Option<u32>,
+    /// The end of the import that is left out, while only a part of it is passed.
+    removal_end: Option<u32>,
 }
 
 impl<'t> Formatter<'t> {
@@ -99,6 +108,7 @@ impl<'t> Formatter<'t> {
             tree,
             settings,
             comments: CommentMap::new(tree),
+            imports: Imports::plan(tree, settings),
             document: DocumentBuilder::new(tree),
             next: 0,
             next_comment: 0,
@@ -109,6 +119,8 @@ impl<'t> Formatter<'t> {
             follows_opening: false,
             of_type: rules::imported_of_type(tree),
             field_group: None,
+            part_end: None,
+            removal_end: None,
         }
     }
 
@@ -208,6 +220,13 @@ impl<'t> Formatter<'t> {
     fn pass_to(&mut self, end: u32) {
         while self.next < end {
             let index = self.next;
+            if let Some(removed) = self.removed_at(index) {
+                self.start_removal(removed);
+            }
+            if let Some(removal_end) = self.removal_end {
+                self.remove_up_to(end, removal_end);
+                continue;
+            }
             // What the grammar reads is left out here, which the count of the document then finds.
             match role(self.tree, index) {
                 Role::Escaped => self.document.token(index),
@@ -258,6 +277,7 @@ impl<'t> Formatter<'t> {
         while self.owed == Breaks::None
             && let Some(comment) = self.peek_comment()
             && !self.starts_a_list(comment)
+            && self.part_end.is_none_or(|end| comment.token.get() < end)
         {
             let is_trailing = comment.placement == Placement::Trailing
                 && self.ends_with(comment.element, token)
@@ -430,14 +450,19 @@ impl<'t> Formatter<'t> {
     fn text_before(&self, comment: SyntaxToken<'t>) -> Option<SyntaxToken<'t>> {
         let previous = SyntaxToken::previous;
         std::iter::successors(previous(comment), |token| previous(*token))
-            .find(|token| role(self.tree, token.id().get()) == Role::Text)
+            .find(|token| self.is_text(token.id().get()))
     }
 
     /// The token after a comment that is text, another comment included.
     fn text_after(&self, comment: SyntaxToken<'t>) -> Option<SyntaxToken<'t>> {
         let next = SyntaxToken::next;
         std::iter::successors(next(comment), |token| next(*token))
-            .find(|token| role(self.tree, token.id().get()) == Role::Text)
+            .find(|token| self.is_text(token.id().get()))
+    }
+
+    /// Whether the token at `index` is text of the result.
+    fn is_text(&self, index: u32) -> bool {
+        role(self.tree, index) == Role::Text && !self.is_left_out(index)
     }
 
     /// Whether a comment is right after a `(`, a `.` or the `<` of a list, which has the space after the
@@ -577,7 +602,8 @@ impl<'t> Formatter<'t> {
 
     /// Whether nothing that is written stands between the last token and `token`.
     fn has_only_layout_to(&self, token: TokenId) -> bool {
-        (self.next..token.get()).all(|index| role(self.tree, index) == Role::Layout)
+        (self.next..token.get())
+            .all(|index| role(self.tree, index) == Role::Layout || self.is_left_out(index))
     }
 
     /// Adds a group around what `contents` adds. Gives the group, and what `contents` gives.
@@ -663,6 +689,7 @@ impl<'t> Formatter<'t> {
         while breaks == Breaks::None
             && let Some(comment) = self.peek_comment()
             && comment.token < token.id()
+            && self.has_only_layout_to(comment.token)
             && !self.is_documentation(comment.token)
         {
             self.pass_to(comment.token.get().saturating_add(1));
@@ -682,6 +709,8 @@ impl<'t> Formatter<'t> {
                 self.hard_line();
             }
         }
+        // What is left of an import that is left out is in one container with what was passed.
+        self.end_removal();
     }
 
     /// Leaves a line empty at the line break before this when `group` is broken.
@@ -757,9 +786,9 @@ impl<'t> Formatter<'t> {
     /// The line breaks in the file in the whitespace that the token at `index` is in or after.
     ///
     /// Those on the two sides of an escape do not add up, because the escape goes to the end of the
-    /// line before.
+    /// line before. Nor do those on the two sides of an import that is left out.
     fn breaks_at(&self, index: u32) -> Breaks {
-        let is_space = |index: &u32| self.is_space(*index);
+        let is_space = |index: &u32| self.is_space(*index) || self.is_left_out(*index);
         let before = (0..index).rev().take_while(is_space).count();
         let start = index.saturating_sub(u32::try_from(before).unwrap_or(index));
         let mut most: u32 = 0;
@@ -772,7 +801,12 @@ impl<'t> Formatter<'t> {
             }
             most = most.max(count);
         }
-        Breaks::of(most)
+        let most = Breaks::of(most);
+        if self.part_end.is_some() {
+            most.min(Breaks::Line)
+        } else {
+            most
+        }
     }
 }
 

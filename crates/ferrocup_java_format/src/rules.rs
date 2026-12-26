@@ -7,6 +7,7 @@ mod annotations;
 mod control_flow;
 mod declarations;
 mod file;
+mod imports;
 mod lists;
 mod members;
 mod operators;

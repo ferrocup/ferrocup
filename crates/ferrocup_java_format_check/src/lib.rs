@@ -7,6 +7,8 @@
 //! The design document is `docs/design/formatter.md`.
 
 mod entries;
+mod imports;
+mod regions;
 
 use std::fmt;
 
@@ -57,7 +59,10 @@ impl std::error::Error for Difference {}
 /// Ctrl-Z that ends a file. In a comment and in a text block, the line endings may differ, and the
 /// spaces before one or between one and an escaped line feed. The later lines of a comment may have
 /// moved together, and a `//` may have got a space after it, where `docs/design/format-style.md` has
-/// one. Everything else has to be the same too, in the same order.
+/// one.
+///
+/// While their options are on, the imports may be in another order, each with its comments, and one
+/// that adds nothing may be gone. Everything else has to be the same too, in the same order.
 ///
 /// A tree does not show every error of its file. The caller has the list that the parser gives with
 /// each tree. It never formats a file with an error, and takes a result with one for a difference
@@ -78,7 +83,9 @@ pub fn kept(
     if before.has_errors() || after.has_errors() {
         return Err(Difference::SyntaxError);
     }
-    let (before, after) = (entries(before, settings), entries(after, settings));
+    let (before_tree, after_tree) = (before, after);
+    let (mut before, after) = (entries(before, settings), entries(after, settings));
+    imports::allow((before_tree, &mut before), (after_tree, &after), settings);
     let pairs = || before.iter().zip(&after);
     // Both lists end in the end of the file, which is nowhere else, so when one is longer, a pair
     // before that differs. A node around a difference has another number of entries too, and says

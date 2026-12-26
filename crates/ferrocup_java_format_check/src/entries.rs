@@ -10,9 +10,9 @@ use ferrocup_text::TextRange;
 /// A node, or a token that is no layout. A comment is a token.
 #[derive(Clone, Debug)]
 pub(crate) struct Entry<'t> {
-    kind: SyntaxKind,
+    pub(crate) kind: SyntaxKind,
     /// The text of a token, in the form that is compared. It is empty for a node.
-    text: Cow<'t, str>,
+    pub(crate) text: Cow<'t, str>,
     /// How many of the entries after this one are inside the node.
     pub(crate) beneath: usize,
     pub(crate) range: TextRange,

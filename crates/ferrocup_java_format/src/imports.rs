@@ -1,0 +1,602 @@
+//! The plan for the imports of a file: which are left out, and in what order the others are.
+//!
+//! `docs/design/format-style.md` has the rules, and why they are safe, under "Sorting imports" and
+//! "Removing unused imports". All of the plan is decided before the layout, from what the file with
+//! its imports rewritten has as well, so that rewriting it again changes nothing.
+
+use std::collections::HashSet;
+use std::ops::Range;
+
+use ferrocup_config::FormatterSettings;
+use ferrocup_java_lexer::{TokenKind, UnitValue, name_text, units};
+use ferrocup_java_syntax::ast::{ImportDecl, Name, PackageDecl, TypedNode};
+use ferrocup_java_syntax::{
+    SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree, TokenId,
+};
+
+use crate::regions::{Regions, is_marker};
+use crate::tokens::{Role, is_comment, is_doc_block, role};
+
+/// What the two rewrites of the imports do with a file.
+#[derive(Debug, Default)]
+pub(crate) struct Imports<'t> {
+    /// The tokens of each import that is left out, in the order of the file.
+    removed: Vec<Range<u32>>,
+    section: Option<ImportSection<'t>>,
+}
+
+/// The imports of a file that stay, when they are put in order.
+#[derive(Debug)]
+pub(crate) struct ImportSection<'t> {
+    /// The tokens from the first import, or a comment that goes with it, to the last.
+    pub(crate) tokens: Range<u32>,
+    /// The imports, in the order that they get.
+    pub(crate) imports: Vec<PlacedImport<'t>>,
+    /// Whether that is not the order of the file.
+    pub(crate) is_reordered: bool,
+}
+
+/// An import that stays.
+#[derive(Debug)]
+pub(crate) struct PlacedImport<'t> {
+    pub(crate) node: SyntaxNode<'t>,
+    pub(crate) group: ImportGroup,
+    /// Its tokens and those of the comments that go with it. Imports that are left out can be among
+    /// them, before it.
+    pub(crate) tokens: Range<u32>,
+}
+
+impl PlacedImport<'_> {
+    /// Whether a comment that goes with the import is before it.
+    pub(crate) fn has_comment_before(&self) -> bool {
+        let tree = self.node.tree();
+        let mut before = self.tokens.start..self.node.first_token().id().get();
+        before.any(|index| {
+            let token = tree.token(TokenId::new(index));
+            token.is_some_and(|token| is_comment(token.kind()))
+        })
+    }
+}
+
+/// The groups of the imports, in their order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum ImportGroup {
+    Static,
+    Module,
+    Other,
+}
+
+/// What an import says.
+#[derive(Debug)]
+struct Import<'t> {
+    node: SyntaxNode<'t>,
+    group: ImportGroup,
+    /// The name, up to a `.*`.
+    name: String,
+    is_wildcard: bool,
+}
+
+impl<'t> Import<'t> {
+    fn of(import: ImportDecl<'t>) -> Self {
+        let group = if import.static_kw().is_some() {
+            ImportGroup::Static
+        } else if import.module_kw().is_some() {
+            ImportGroup::Module
+        } else {
+            ImportGroup::Other
+        };
+        Self {
+            node: import.syntax(),
+            group,
+            name: import.name().map_or_default(full_name),
+            is_wildcard: import.star().is_some(),
+        }
+    }
+
+    fn tokens(&self) -> Range<u32> {
+        tokens_of(self.node)
+    }
+
+    /// The text that the imports of a group are in the order of.
+    fn sorted_by(&self) -> String {
+        let end = if self.is_wildcard { ".*" } else { "" };
+        format!("{}{end}", self.name)
+    }
+
+    /// The name that the import gives a meaning to, when it is of a single type or member.
+    fn single_name(&self) -> Option<&str> {
+        let is_single = !self.is_wildcard && self.group != ImportGroup::Module;
+        is_single.then(|| self.name.rsplit('.').next()).flatten()
+    }
+
+    /// Whether the import is of the file's own package, or of all of `java.lang`, which each file
+    /// has without it (JLS 7.3, 7.5.2).
+    fn adds_nothing(&self, package: Option<&str>) -> bool {
+        self.group == ImportGroup::Other
+            && if self.is_wildcard {
+                self.name == "java.lang" || package == Some(self.name.as_str())
+            } else {
+                let qualifier = self.name.rsplit_once('.').map(|(qualifier, _)| qualifier);
+                qualifier.is_some() && qualifier == package
+            }
+    }
+}
+
+impl<'t> Imports<'t> {
+    /// Plans what to do with the imports of a file.
+    pub(crate) fn plan(tree: &'t SyntaxTree, settings: &FormatterSettings) -> Self {
+        if !settings.sort_imports && !settings.remove_unused_imports {
+            return Self::default();
+        }
+        let file = tree.root();
+        let imports: Vec<Import<'t>> = file
+            .children()
+            .filter_map(ImportDecl::cast)
+            .map(Import::of)
+            .collect();
+        let (Some(first), Some(last)) = (imports.first(), imports.last()) else {
+            return Self::default();
+        };
+        let start = section_start(tree, first.tokens().start);
+        let end = after_comments_on_line(tree, last.tokens().end);
+        if !can_change(tree, settings, start..end) {
+            return Self::default();
+        }
+        let members = (tree.version().number() == 8).then(|| MemberImports::of(file));
+        let (removed, stay) = if settings.remove_unused_imports {
+            let Some(parted) = split_removed(tree, imports, start, members.as_ref()) else {
+                return Self::default();
+            };
+            parted
+        } else {
+            (Vec::new(), imports)
+        };
+        Self {
+            removed: removed.iter().map(Import::tokens).collect(),
+            section: (settings.sort_imports
+                && members
+                    .as_ref()
+                    .is_none_or(|members| can_sort_at_8(members, &stay)))
+            .then(|| ImportSection::sorted(tree, stay, start))
+            .flatten(),
+        }
+    }
+
+    /// The tokens of each import that is left out, in the order of the file.
+    pub(crate) fn removed(&self) -> &[Range<u32>] {
+        &self.removed
+    }
+
+    /// The imports that stay, when they are put in order. It is given once.
+    pub(crate) fn take_section(&mut self) -> Option<ImportSection<'t>> {
+        self.section.take()
+    }
+}
+
+impl<'t> ImportSection<'t> {
+    /// Puts some imports of a file in order. `start` is where the comments that go with the first of
+    /// the file start.
+    fn sorted(tree: &SyntaxTree, imports: Vec<Import<'t>>, start: u32) -> Option<Self> {
+        let mut end = start;
+        let mut placed: Vec<(String, PlacedImport<'t>)> = imports
+            .into_iter()
+            .map(|import| {
+                let before = end;
+                end = after_comments_on_line(tree, import.tokens().end);
+                let placed = PlacedImport {
+                    node: import.node,
+                    group: import.group,
+                    tokens: before..end,
+                };
+                (import.sorted_by(), placed)
+            })
+            .collect();
+        let is_before = |(name, one): &(String, PlacedImport<'t>),
+                         (other_name, other): &(String, PlacedImport<'t>)| {
+            (one.group, name) <= (other.group, other_name)
+        };
+        let is_reordered = !placed.is_sorted_by(is_before);
+        placed.sort_by(|(name, one), (other_name, other)| {
+            (one.group, name).cmp(&(other.group, other_name))
+        });
+        (!placed.is_empty()).then(|| Self {
+            tokens: start..end,
+            imports: placed.into_iter().map(|(_, import)| import).collect(),
+            is_reordered,
+        })
+    }
+}
+
+/// Whether the imports, which have these tokens with their comments, can be rewritten at all.
+///
+/// They are left as written when a region with formatting turned off, or a marker of one, is among
+/// them. They are as well when a `;` that is a declaration of its own is among them, or whitespace
+/// that is written as a Unicode escape is there or after them, because each is kept and goes with no
+/// import.
+fn can_change(tree: &SyntaxTree, settings: &FormatterSettings, section: Range<u32>) -> bool {
+    let mut tokens = section
+        .clone()
+        .filter_map(|index| tree.token(TokenId::new(index)));
+    let is_declaration = |token: SyntaxToken<'_>| {
+        token.kind() == SyntaxKind::Semi && token.parent().kind() == SyntaxKind::CompilationUnit
+    };
+    if tokens.any(|token| is_marker(token, settings) || is_declaration(token)) {
+        return false;
+    }
+    if Regions::of(tree, settings).touch(&section) {
+        return false;
+    }
+    let after =
+        (section.end..tree.token_count()).take_while(|&index| role(tree, index) != Role::Text);
+    !section
+        .chain(after)
+        .any(|index| role(tree, index) == Role::Escaped)
+}
+
+/// Whether the javac of Java 8 reads the imports the same once they are in order.
+///
+/// Each import that [`MemberImports`] has keeps the same imports before it. Nothing is moved at all
+/// when a static import is of a type that the file declares, or of a member of one.
+fn can_sort_at_8(members: &MemberImports, imports: &[Import<'_>]) -> bool {
+    let is_static = |import: &Import<'_>| import.group == ImportGroup::Static;
+    if imports
+        .iter()
+        .any(|import| is_static(import) && members.is_of_own(import))
+    {
+        return false;
+    }
+    let mut sorted: Vec<(usize, &Import<'_>)> = imports.iter().enumerate().collect();
+    sorted.sort_by_cached_key(|(_, import)| (import.group, import.sorted_by()));
+    // One more than the highest place in the file of the imports so far.
+    let mut reached = 0;
+    sorted
+        .into_iter()
+        .enumerate()
+        .all(|(place, (written, import))| {
+            let has_same_before = written == place && reached <= place;
+            reached = reached.max(written.saturating_add(1));
+            has_same_before || !members.has(import)
+        })
+}
+
+/// The imports for which the javac of Java 8 may read the members of a type.
+///
+/// It does so as soon as it reads the import, and then reads what the type extends too. When that
+/// leads back to the file, only the imports before that one are known there. So another import that
+/// comes before it, or no longer does, can change what a name means.
+#[derive(Debug)]
+struct MemberImports {
+    /// The types that the file declares, by their full names.
+    own: HashSet<String>,
+}
+
+impl MemberImports {
+    fn of(file: SyntaxNode<'_>) -> Self {
+        let package = package_name(file);
+        let names = file.children().filter_map(declared_type);
+        let own = names.map(|name| match &package {
+            Some(package) => format!("{package}.{name}"),
+            None => name,
+        });
+        Self { own: own.collect() }
+    }
+
+    fn has(&self, import: &Import<'_>) -> bool {
+        self.is_of_own(import) || may_read_members(import)
+    }
+
+    /// Whether an import is of a type that the file declares, or of a member of one.
+    fn is_of_own(&self, import: &Import<'_>) -> bool {
+        let name = import.name.as_str();
+        let starts = name
+            .match_indices('.')
+            .filter_map(|(dot, _)| name.get(..dot));
+        starts.chain([name]).any(|start| self.own.contains(start))
+    }
+}
+
+/// Whether an import may be of a member of a type: a static one, or one with a word before the last
+/// `.` that does not start as the name of a package does.
+///
+/// Whether a word names a type is written in another file. So this goes by how names are written,
+/// and takes a type whose name starts with a lowercase letter for a package.
+fn may_read_members(import: &Import<'_>) -> bool {
+    let qualifier = if import.is_wildcard {
+        Some(import.name.as_str())
+    } else {
+        import.name.rsplit_once('.').map(|(qualifier, _)| qualifier)
+    };
+    import.group == ImportGroup::Static
+        || qualifier.is_some_and(|qualifier| {
+            let mut words = qualifier.split('.');
+            words.any(|word| !word.starts_with(|first: char| first.is_ascii_lowercase()))
+        })
+}
+
+/// The name of a type that a file declares.
+fn declared_type(declaration: SyntaxNode<'_>) -> Option<String> {
+    let is_type = matches!(
+        declaration.kind(),
+        SyntaxKind::ClassDecl
+            | SyntaxKind::InterfaceDecl
+            | SyntaxKind::EnumDecl
+            | SyntaxKind::RecordDecl
+            | SyntaxKind::AnnotationInterfaceDecl
+    );
+    let name = declaration
+        .children_with_tokens()
+        .filter_map(SyntaxElement::token)
+        .find(|token| token.lexer_kind() == TokenKind::Identifier && is_declared(*token));
+    name.filter(|_| is_type).map(text_of_name)
+}
+
+/// Parts the imports of a file into those that are left out and those that stay.
+///
+/// It is `None` when a documentation comment would come to document what is after the imports, because
+/// no import that stays is after the comment any more. All imports are then left as written. `start`
+/// is where the comments that go with the first import start. At Java 8, `members` says which imports
+/// stay, though nothing uses them, while one that stays is after them.
+fn split_removed<'t>(
+    tree: &'t SyntaxTree,
+    imports: Vec<Import<'t>>,
+    start: u32,
+    members: Option<&MemberImports>,
+) -> Option<(Vec<Import<'t>>, Vec<Import<'t>>)> {
+    let package = package_name(tree.root());
+    let mut uses = None;
+    let mut seen = HashSet::new();
+    let adds_nothing: Vec<bool> = imports
+        .iter()
+        .map(|import| {
+            !seen.insert((import.group, import.sorted_by()))
+                || import.adds_nothing(package.as_deref())
+        })
+        .collect();
+    let end = imports.last().map_or(start, |import| import.tokens().end);
+    // The end of the last import that stays.
+    let mut after_last = None;
+    let (mut removed, mut stay) = (Vec::new(), Vec::new());
+    for (import, adds_nothing) in imports.into_iter().zip(adds_nothing).rev() {
+        let mut is_unused = || {
+            import.single_name().is_some_and(|name| {
+                let uses: &HashSet<String> = uses.get_or_insert_with(|| used_names(tree));
+                !uses.contains(name)
+            })
+        };
+        let is_needed = after_last.is_some() && members.is_some_and(|members| members.has(&import));
+        if adds_nothing || (!is_needed && is_unused()) {
+            removed.push(import);
+        } else {
+            after_last = after_last.or(Some(import.tokens().end));
+            stay.push(import);
+        }
+    }
+    removed.reverse();
+    stay.reverse();
+    let after_last = after_last.unwrap_or_else(|| first_after_code(tree, start));
+    (!has_documentation(tree, after_last..end)).then_some((removed, stay))
+}
+
+/// Whether a documentation comment is among some tokens.
+fn has_documentation(tree: &SyntaxTree, mut tokens: Range<u32>) -> bool {
+    tokens.any(|index| {
+        let token = tree.token(TokenId::new(index));
+        token.is_some_and(|token| is_documentation(token.kind()))
+    })
+}
+
+/// The names that a file may look up in its imports: each identifier outside them that
+/// [`is_looked_up`], and each word of a documentation comment.
+///
+/// A documentation comment uses an import with the types that its references name. Nothing here reads
+/// it as one, so any word of it counts, which only keeps an import.
+fn used_names(tree: &SyntaxTree) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let mut imports = tree
+        .root()
+        .children()
+        .filter(|child| child.kind() == SyntaxKind::ImportDecl)
+        .map(tokens_of)
+        .peekable();
+    for token in tree.tokens() {
+        let index = token.id().get();
+        while imports.next_if(|import| import.end <= index).is_some() {}
+        let is_in_import = imports.peek().is_some_and(|import| import.contains(&index));
+        match token.kind() {
+            SyntaxKind::DocComment | SyntaxKind::DocLineComment => add_words(token, &mut names),
+            _ if !is_in_import && is_name(token) && is_looked_up(token) => {
+                names.insert(text_of_name(token));
+            }
+            _ => {}
+        }
+    }
+    names
+}
+
+/// Adds each word of a comment. A character that can be ignored in a name, or a backslash of
+/// Markdown, ends a word and does not, both.
+fn add_words(comment: SyntaxToken<'_>, names: &mut HashSet<String>) {
+    let text: String = units(comment.tree().text(), comment.range())
+        .into_iter()
+        .flatten()
+        .map(|unit| match unit.value {
+            UnitValue::Character(character) => character,
+            UnitValue::Surrogate(_) => ' ',
+        })
+        .collect();
+    let is_plain = |character: char| character.is_ascii_alphanumeric() || "_$".contains(character);
+    let is_part = |character: char| is_plain(character) || character.is_alphanumeric();
+    let is_doubtful =
+        |character: char| character == '\\' || (!character.is_ascii() && !is_part(character));
+    let joined: String = text.chars().filter(|&each| !is_doubtful(each)).collect();
+    // A letter of a name outside ASCII can be none of a word here, such as a currency sign.
+    let whole = text.split(|character: char| character.is_ascii() && !is_plain(character));
+    let words = text.split(|character| !is_part(character));
+    let joined = joined.split(|character| !is_part(character));
+    let version = comment.tree().version();
+    names.extend(
+        whole
+            .clone()
+            .map(|word| name_text(word, version).into_owned()),
+    );
+    names.extend(whole.chain(words).chain(joined).map(str::to_owned));
+}
+
+/// Whether a token is a word that can be a name.
+fn is_name(token: SyntaxToken<'_>) -> bool {
+    matches!(
+        token.kind(),
+        SyntaxKind::Identifier | SyntaxKind::Underscore
+    )
+}
+
+/// Whether a name can be found in an import. One that is declared, a label, and a name after a `.` or
+/// a `::` are found elsewhere (JLS 6.5.2, 14.7, 15.13).
+fn is_looked_up(name: SyntaxToken<'_>) -> bool {
+    !is_declared(name) && !is_selected(name)
+}
+
+/// Whether a name is the one that a declaration gives, or a label.
+fn is_declared(name: SyntaxToken<'_>) -> bool {
+    use SyntaxKind as Kind;
+    matches!(
+        name.parent().kind(),
+        Kind::ClassDecl
+            | Kind::InterfaceDecl
+            | Kind::EnumDecl
+            | Kind::RecordDecl
+            | Kind::AnnotationInterfaceDecl
+            | Kind::TypeParameter
+            | Kind::VariableDeclarator
+            | Kind::MethodDecl
+            | Kind::ConstructorDecl
+            | Kind::CompactConstructorDecl
+            | Kind::Parameter
+            | Kind::EnumConstant
+            | Kind::RecordComponent
+            | Kind::TypePattern
+            | Kind::CatchParameter
+            | Kind::InferredParameter
+            | Kind::LabeledStmt
+            | Kind::BreakStmt
+            | Kind::ContinueStmt
+    )
+}
+
+/// Whether a name is after a `.` or a `::`, with nothing between but type arguments.
+fn is_selected(name: SyntaxToken<'_>) -> bool {
+    let is_sign =
+        |token: SyntaxToken<'_>| matches!(token.kind(), SyntaxKind::Dot | SyntaxKind::ColonColon);
+    let Some(before) = previous_code(name) else {
+        return false;
+    };
+    let arguments = Some(before.parent())
+        .filter(|node| node.kind() == SyntaxKind::TypeArguments && node.last_token() == before);
+    is_sign(before)
+        || arguments
+            .and_then(|arguments| previous_code(arguments.first_token()))
+            .is_some_and(is_sign)
+}
+
+/// The token before another that the grammar reads.
+fn previous_code(token: SyntaxToken<'_>) -> Option<SyntaxToken<'_>> {
+    std::iter::successors(token.previous(), |token| token.previous())
+        .find(|token| !token.is_skipped())
+}
+
+/// The name of the package that a file declares.
+fn package_name(file: SyntaxNode<'_>) -> Option<String> {
+    let package = file.children().find_map(PackageDecl::cast)?;
+    package.name().map(full_name)
+}
+
+/// A name with its dots, as names are compared.
+fn full_name(name: Name<'_>) -> String {
+    let parts: Vec<String> = name.parts().map(text_of_name).collect();
+    parts.join(".")
+}
+
+/// The text of a word of a name, as names are compared.
+fn text_of_name(name: SyntaxToken<'_>) -> String {
+    name_text(name.text(), name.tree().version()).into_owned()
+}
+
+/// The indexes of the tokens of a node.
+fn tokens_of(node: SyntaxNode<'_>) -> Range<u32> {
+    node.first_token().id().get()..node.last_token().id().get().saturating_add(1)
+}
+
+/// The first token of those that go with the first import, which starts at `import`: the comments
+/// before it, up to an empty line, to an escape of whitespace or to what is on the line of the code
+/// before.
+///
+/// A documentation comment goes with none, because the layout takes the empty line after it out, and
+/// then nothing says that it is one at the head of the file.
+fn section_start(tree: &SyntaxTree, import: u32) -> u32 {
+    let floor = match first_after_code(tree, import) {
+        0 => 0,
+        // One that starts with a further `*`, or with `///`, is on the line of the code too.
+        code => comments_on_line(tree, code, |token| is_doc_block(token.kind(), token.text())),
+    };
+    let mut start = import;
+    let mut breaks = 0;
+    for index in (floor..import).rev() {
+        if role(tree, index) == Role::Escaped {
+            break;
+        }
+        match tree.token(TokenId::new(index)).map(SyntaxToken::kind) {
+            Some(SyntaxKind::LineTerminator) => breaks += 1,
+            Some(kind) if is_documentation(kind) => break,
+            Some(kind) if is_comment(kind) => {
+                start = index;
+                breaks = 0;
+            }
+            _ => {}
+        }
+        if breaks > 1 {
+            break;
+        }
+    }
+    start
+}
+
+/// The index after the last token before `index` that the grammar reads.
+fn first_after_code(tree: &SyntaxTree, index: u32) -> u32 {
+    let mut before = (0..index).rev();
+    before
+        .find(|&index| {
+            let token = tree.token(TokenId::new(index));
+            token.is_some_and(|token| !token.is_skipped())
+        })
+        .map_or(0, |code| code.saturating_add(1))
+}
+
+/// The index after the comments that go with the import that ends before `index`, on its line.
+///
+/// A documentation comment is none of them, because it may document what follows.
+fn after_comments_on_line(tree: &SyntaxTree, index: u32) -> u32 {
+    comments_on_line(tree, index, |token| is_documentation(token.kind()))
+}
+
+/// The index after the comments that follow the token before `index` on its line, up to one that
+/// `ends` them. It is `index` when there is none.
+fn comments_on_line(tree: &SyntaxTree, index: u32, ends: impl Fn(SyntaxToken<'_>) -> bool) -> u32 {
+    let mut end = index;
+    for index in index..tree.token_count() {
+        let Some(token) = tree.token(TokenId::new(index)) else {
+            break;
+        };
+        match token.kind() {
+            SyntaxKind::Whitespace => {}
+            // One that is an escape ends no line of the file.
+            SyntaxKind::LineTerminator if role(tree, index) == Role::Escaped => {}
+            kind if is_comment(kind) && !ends(token) => end = index.saturating_add(1),
+            _ => break,
+        }
+    }
+    end
+}
+
+const fn is_documentation(kind: SyntaxKind) -> bool {
+    matches!(kind, SyntaxKind::DocComment | SyntaxKind::DocLineComment)
+}
