@@ -785,7 +785,16 @@ rule here covers, the tool is run, and the rule is written here in the change th
   because it does not use them (§3.3.1.1).
 - The file ends with one line ending, and has no blank line at its start or its end (tool). A file
   that holds nothing but whitespace becomes one line ending, and an empty file stays empty (tool).
-- Two top-level declarations have one blank line between them (tool).
+- Two top-level declarations have one blank line between them (tool). Two fields in no class keep
+  the blank line that the input has or has not between them, as two fields of a class do.
+- Imports that are not sorted keep their order, and the blank lines between them, at most one
+  (tool).
+- A `;` that is a declaration of its own is on a line of its own, with no blank line before it, but
+  for one that the input has after a field (tool). After the `}` of an enum or of an annotation type
+  it is on the line of the `}` (tool). What follows it is laid out as if the `;` were not there.
+  After a `;` with no declaration before it there is a blank line, but in a file that is a class of
+  its own, which is one with a field or a method in no class. There the input's choice is kept
+  (tool).
 
 #### Comments
 
@@ -799,6 +808,13 @@ rule here covers, the tool is run, and the rule is written here in the change th
 - The line breaks before and after a comment are those of the input, with at most one blank line
   (tool). The guide allows a comment before any line break (§4.8.6).
 - A comment at the end of a line counts toward the length of the line (tool).
+- A block comment that follows code has a space before it. It has one after it where the two tokens
+  around it would have a space or a line break between them, so `a /* b */;` has none (tool). After
+  a `(`, a `.` or a `<` the space is after the comment and not before it (tool). One that starts a
+  line has a space after it, but before the `;` that ends something.
+- Where a line break comes between two declarations, a comment that follows the first on its line
+  stays on that line, with the second on the next (tool). A documentation comment goes to the
+  second.
 
 #### Type declarations
 
@@ -1146,8 +1162,10 @@ designed in the design document for the formatter. What the style asks of them i
   three line endings, a long switch label and wildcard imports. Later runs cover text blocks whose
   lines start with different whitespace and whose closing delimiter follows content, the order of
   imports with `--aosp`, imports named only where the four exceptions say, code that an older Java
-  version reads differently, and a line that could start with `@deprecated`. The other **(tool)**
-  rules are not confirmed.
+  version reads differently, and a line that could start with `@deprecated`.
+- The same google-java-format, run on the inputs in `crates/ferrocup_java_format/tests/cases/`, with
+  each result kept beside its input. They confirm the **(tool)** rules under "The file", but for the
+  order of imports. The other **(tool)** rules are not confirmed.
 
 ## Open questions
 

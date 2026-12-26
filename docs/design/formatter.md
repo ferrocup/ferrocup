@@ -308,10 +308,11 @@ area lays out, such as a list between brackets or a comment, is in a module they
 - **A kind that is copied** is written as it stands in the input, as copied text. So the formatter
   gives a whole, safe result for every tree before every rule exists, and the checks below run on
   whole files from the first rule on.
-- **A rule keeps no state.** What a rule needs from elsewhere in the file is held by the builder.
+- **A rule keeps no state.** What a rule needs from elsewhere in the file is held by the formatter
+  of that file, which is what a rule adds its tokens to. It holds the builder.
 - **A rule may judge by spelling.** The formatter has no types, so where the style tells a type from
   a variable by how a name is written, the rule does too, and the style records it.
-- **Blank lines.** The tree does not say how many lines lie between two tokens. The builder counts
+- **Blank lines.** The tree does not say how many lines lie between two tokens. The formatter counts
   the line terminator tokens there that are written out, as the design document for the lexer
   defines that, leaving out the escaped ones, and the style says where that count is kept.
 

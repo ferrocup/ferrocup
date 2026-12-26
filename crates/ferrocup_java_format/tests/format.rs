@@ -41,7 +41,7 @@ fn formatted(text: &str, line_ending: LineEnding) -> String {
 }
 
 #[test]
-fn a_file_is_copied_from_its_first_text_to_its_last() {
+fn a_file_starts_with_its_first_text_and_ends_after_its_last() {
     for (text, result) in [
         ("", ""),
         (" \n\t\n", "\n"),
@@ -57,6 +57,27 @@ fn a_file_is_copied_from_its_first_text_to_its_last() {
         ),
         ("class A { }\u{1A}", "class A { }\n"),
         ("class A { }§001a", "class A { }\n"),
+    ] {
+        assert_eq!(formatted(text, LineEnding::Lf), result, "{text:?}");
+    }
+}
+
+#[test]
+fn a_comment_stays_between_the_tokens_it_is_between() {
+    for (text, result) in [
+        (
+            "package/*a*/ b/*c*/./*d*/ e;",
+            "package /*a*/ b /*c*/./*d*/ e;\n",
+        ),
+        (
+            "package // a\n b // c\n . // d\n\n e; /* f */ // g",
+            "package // a\nb // c\n. // d\n\ne; /* f */ // g\n",
+        ),
+        (
+            "/* a */ import b.c; /* c */ /** d */ class E { }",
+            "/* a */ import b.c; /* c */\n\n/** d */ class E { }\n",
+        ),
+        ("//a\n\n\n//b\n;//c", "//a\n\n//b\n; //c\n"),
     ] {
         assert_eq!(formatted(text, LineEnding::Lf), result, "{text:?}");
     }
@@ -82,6 +103,14 @@ fn an_escape_stays() {
         "//a§000a",
         "§0020 §000a class A { } §0020 \n §0009",
         "package§0020a§000a;",
+        "import a§000a.b; §0020 //c§000aclass D { }",
+        "//a§000a§0020//b§000d/*c*/§0009\n\n§0020;",
+        "/*a*/§0020\n§0020package b;",
+        "/*a*/ §000aclass A { }",
+        "/*a*/§000a class A { }",
+        "package /*a*/ §000ap /*b*/§0020;",
+        "import a.b; //c§000a/*d*/\nclass A { }",
+        "class A { } //b§000a//c\nclass D { }",
         // The line ending would be one terminator with the escape.
         "/*\n§000a*/",
         "/*§000d\r\n*/",

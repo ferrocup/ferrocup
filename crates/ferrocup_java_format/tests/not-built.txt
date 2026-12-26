@@ -10,7 +10,6 @@ comments/space-after-slashes
 comments/trailing-spaces
 comments/under-a-comment
 file/blank-lines
-file/comments-only
 imports/block-comment
 imports/groups
 indent-4/nested

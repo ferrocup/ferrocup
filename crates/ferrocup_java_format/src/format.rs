@@ -4,11 +4,10 @@ use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxTree;
 use ferrocup_text::TextEdit;
 
-use crate::document::DocumentBuilder;
 use crate::edits::Printed;
 use crate::error::FormatError;
+use crate::formatter::Formatter;
 use crate::printer::{PrintOptions, print};
-use crate::rules;
 
 /// The edits that lay out the file that `tree` is of. They are in order, and there is none when the
 /// file is formatted already.
@@ -41,8 +40,8 @@ pub fn print_tree(tree: &SyntaxTree, settings: &FormatterSettings) -> Result<Pri
     if tree.has_errors() {
         return Err(FormatError::SyntaxError);
     }
-    let mut builder = DocumentBuilder::new(tree);
-    rules::node(&mut builder, tree.root());
-    let document = builder.finish()?;
+    let mut formatter = Formatter::new(tree);
+    formatter.node(tree.root());
+    let document = formatter.finish()?;
     Ok(print(&document, tree, PrintOptions::from(settings))?)
 }

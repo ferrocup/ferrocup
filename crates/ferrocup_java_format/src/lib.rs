@@ -18,6 +18,7 @@ mod document;
 mod edits;
 mod error;
 mod format;
+mod formatter;
 mod lines;
 mod printer;
 mod rewrites;

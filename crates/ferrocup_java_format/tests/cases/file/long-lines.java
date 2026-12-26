@@ -1,0 +1,2 @@
+package a_long_name_of_a_part_of_a_package.another_long_name_of_a_part_of_a_package.the_last_of_them;
+class A {}

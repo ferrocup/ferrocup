@@ -1,25 +1,22 @@
 //! The layout rules, one for each kind of node.
 //!
-//! A rule is given a node and adds it to the document: its tokens, its children and the whitespace
+//! A rule is given a node and adds it to the layout: its tokens, its children and the whitespace
 //! between them. It keeps no state.
 
-use std::ops::Range;
+mod declarations;
+mod file;
 
-use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxTree};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
-use crate::document::DocumentBuilder;
-use crate::tokens::{Role, role};
+use crate::formatter::Formatter;
 
-/// The builder of the document of a syntax tree.
-pub(crate) type Builder<'t> = DocumentBuilder<'t, SyntaxTree>;
+type Rule = for<'f, 't> fn(&'f mut Formatter<'t>, SyntaxNode<'t>);
 
-type Rule = for<'b, 't> fn(&'b mut Builder<'t>, SyntaxNode<'t>);
-
-/// Adds a node to the document, by the rule of its kind.
-pub(crate) fn node<'t>(builder: &mut Builder<'t>, node: SyntaxNode<'t>) {
+/// Adds a node to the layout, by the rule of its kind.
+pub(crate) fn node<'t>(formatter: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     // Every kind of node has one. Without it, the tokens of the node are missing in the count.
     if let Some(rule) = rule(node.kind()) {
-        rule(builder, node);
+        rule(formatter, node);
     }
 }
 
@@ -31,11 +28,12 @@ pub(crate) fn node<'t>(builder: &mut Builder<'t>, node: SyntaxNode<'t>) {
 const fn rule(kind: SyntaxKind) -> Option<Rule> {
     use SyntaxKind as Kind;
     let rule: Rule = match kind {
-        Kind::CompilationUnit => file,
+        Kind::CompilationUnit => file::compilation_unit,
+        Kind::PackageDecl => file::package,
+        Kind::ImportDecl => file::import,
+        Kind::Name => file::name,
         // The kinds that no layout is described for.
-        Kind::PackageDecl
-        | Kind::ImportDecl
-        | Kind::ModuleDecl
+        Kind::ModuleDecl
         | Kind::ModuleBody
         | Kind::RequiresDirective
         | Kind::ExportsDirective
@@ -44,7 +42,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::UsesDirective
         | Kind::ProvidesDirective
         | Kind::WithClause
-        | Kind::Name
         | Kind::Modifiers
         | Kind::ClassDecl
         | Kind::InterfaceDecl
@@ -178,36 +175,31 @@ const _: () = {
 };
 
 /// Adds a node as it stands in the file.
-fn copied<'t>(builder: &mut Builder<'t>, node: SyntaxNode<'t>) {
+fn copied<'t>(formatter: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let (first, last) = (node.first_token().id(), node.last_token().id());
-    builder.copy(first.get()..last.get().saturating_add(1));
+    formatter.copy(first.get()..last.get().saturating_add(1));
 }
 
-/// Adds the whole file as it stands, from its first text to its last.
-///
-/// The root is the one node that can start or end in whitespace. What of it is an escape is written
-/// before and after the text.
-fn file<'t>(builder: &mut Builder<'t>, node: SyntaxNode<'t>) {
-    let tree = node.tree();
-    let is_text = |&token: &u32| role(tree, token) == Role::Text;
-    let tokens = 0..tree.token_count();
-    let first = tokens.clone().find(is_text);
-    let last = tokens.clone().rev().find(is_text);
-    // Without a text, all of it is after the text.
-    let text = match first.zip(last) {
-        Some((first, last)) => first..last.saturating_add(1),
-        None => 0..0,
-    };
-    let escapes = |tokens: Range<u32>, builder: &mut Builder<'t>| {
-        for token in tokens.filter(|&token| role(tree, token) == Role::Escaped) {
-            builder.token(token);
-        }
-    };
-    escapes(0..text.start, builder);
-    if !text.is_empty() {
-        builder.copy(text.clone());
+/// The children of a node: its nodes, and its tokens that the grammar reads.
+fn children(node: SyntaxNode<'_>) -> impl Iterator<Item = SyntaxElement<'_>> {
+    node.children_with_tokens()
+        .filter(|child| child.token().is_none_or(|token| !token.is_skipped()))
+}
+
+/// Adds a child: a token, or a node by the rule of its kind.
+fn add<'t>(formatter: &mut Formatter<'t>, child: SyntaxElement<'t>) {
+    match child {
+        SyntaxElement::Node(node) => formatter.node(node),
+        SyntaxElement::Token(token) => formatter.token(token),
     }
-    escapes(text.end..tokens.end, builder);
+}
+
+/// The first token of a child.
+fn first_token(child: SyntaxElement<'_>) -> SyntaxToken<'_> {
+    match child {
+        SyntaxElement::Node(node) => node.first_token(),
+        SyntaxElement::Token(token) => token,
+    }
 }
 
 #[cfg(test)]
@@ -222,6 +214,7 @@ mod tests {
 
     use super::*;
     use crate::printer::{PrintOptions, print};
+    use crate::tokens::{Role, role};
 
     /// Something of each area of the language.
     const SOURCE: &str = r#"@A(b = {1}) package c.d;
@@ -243,36 +236,36 @@ import static e.F.*;
 }
 "#;
 
-    /// Each kind of node is copied from inside its file as well as a whole file is.
+    /// Each kind of node adds its own tokens and nothing else, with the rest of the file copied around
+    /// it.
     #[test]
-    fn a_node_that_is_copied_is_its_own_text() {
+    fn a_node_adds_its_own_tokens() {
         let text = Arc::new(SourceText::from_string(SOURCE.to_owned()).unwrap());
         let parsed = parse(&text, JavaVersion::NEWEST).unwrap();
         assert_eq!(parsed.errors, []);
         let settings = FormatterSettings::default();
         let options = PrintOptions::from(&settings);
+        let is_text = |&token: &u32| role(&parsed.tree, token) == Role::Text;
+        let end = parsed.tree.token_count();
         let mut kinds = BTreeSet::new();
         for node in parsed.tree.nodes().skip(1) {
             kinds.insert(format!("{:?}", node.kind()));
             // The rest of the file is copied around the node, so that the count comes out.
-            let mut builder = Builder::new(&parsed.tree);
-            let (first, last) = (node.first_token().id().get(), node.last_token().id().get());
-            let is_text = |&token: &u32| role(&parsed.tree, token) == Role::Text;
-            let before = (0..first).rfind(is_text);
-            let after = (last + 1..parsed.tree.token_count()).find(is_text);
-            if let Some(before) = before {
-                builder.copy(0..before + 1);
-                builder.hard_line();
+            let mut formatter = Formatter::new(&parsed.tree);
+            let first = node.first_token().id().get();
+            if let Some(before) = (0..first).rfind(is_text) {
+                formatter.copy(0..before + 1);
+                formatter.hard_line();
             }
-            super::node(&mut builder, node);
-            if let Some(after) = after {
-                builder.hard_line();
-                let end = (0..parsed.tree.token_count()).rfind(is_text).unwrap();
-                builder.copy(after..end + 1);
+            formatter.node(node);
+            if let Some(after) = (formatter.next()..end).find(is_text) {
+                formatter.hard_line();
+                formatter.copy(after..(0..end).rfind(is_text).unwrap() + 1);
             }
-            let printed = print(&builder.finish().unwrap(), &parsed.tree, options).unwrap();
-            let own = node.text();
-            assert!(printed.text().contains(own), "{:?}: {own}", node.kind());
+            let document = formatter.finish().unwrap();
+            let printed = print(&document, &parsed.tree, options).unwrap();
+            let words = |text: &str| text.replace(char::is_whitespace, "");
+            assert_eq!(words(printed.text()), words(SOURCE), "{:?}", node.kind());
         }
         assert!(kinds.len() > 90, "{}", kinds.len());
     }
