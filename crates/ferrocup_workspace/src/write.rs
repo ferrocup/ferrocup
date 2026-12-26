@@ -143,15 +143,16 @@ fn held(file: &mut impl Opened, before: &[u8], after: &[u8]) -> Result<Held, Wri
     if len != length(before) && len != length(after) {
         return Ok(Held::Other);
     }
+    // One byte more than the longer text shows a file that grew since its length was asked. One
+    // more than that length is too few: a file that had the length of the shorter text then, and
+    // now holds the longer one and more, would pass for the longer one.
+    let most = length(before).max(length(after)).saturating_add(1);
     let mut bytes = Vec::new();
-    let room = usize::try_from(len).unwrap_or(usize::MAX);
+    let room = usize::try_from(most).unwrap_or(usize::MAX);
     bytes
         .try_reserve_exact(room)
         .map_err(|_| WriteFailure::Other)?;
-    // One byte more shows a file that grew since.
-    file.take(len.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(failed)?;
+    file.take(most).read_to_end(&mut bytes).map_err(failed)?;
     Ok(if bytes == before {
         Held::Before
     } else if bytes == after {
@@ -224,6 +225,19 @@ mod tests {
         step: usize,
         /// How many steps have failed.
         failed: &'a mut usize,
+        /// What the file answers when it is asked for its length.
+        says_len: SaysLen,
+    }
+
+    /// What a file answers when it is asked for its length.
+    #[derive(Clone, Copy)]
+    enum SaysLen {
+        /// The length that it has.
+        Truth,
+        /// A length that it had before.
+        Was(usize),
+        /// Nothing, as what is no file does.
+        NoFile,
     }
 
     impl Fails<'_> {
@@ -271,7 +285,11 @@ mod tests {
 
     impl Opened for Fails<'_> {
         fn len(&self) -> io::Result<Option<u64>> {
-            Ok(Some(length(self.file.get_ref())))
+            Ok(match self.says_len {
+                SaysLen::Truth => Some(length(self.file.get_ref())),
+                SaysLen::Was(len) => Some(u64::try_from(len).unwrap()),
+                SaysLen::NoFile => None,
+            })
         }
 
         fn set_len(&mut self, len: u64) -> io::Result<()> {
@@ -308,10 +326,64 @@ mod tests {
             fail_at,
             step: 0,
             failed: &mut failed,
+            says_len: SaysLen::Truth,
         };
         let before = SourceText::from_string(before.to_owned()).unwrap();
         let result = Workspace::new(None).write_opened(&before, after, || Ok(file));
         (result, String::from_utf8(held).unwrap(), failed)
+    }
+
+    /// Writes into a file that holds `holds`, and that answers `says_len` when it is asked for its
+    /// length. It gives the result, and what the file then holds.
+    fn write_into(
+        holds: &str,
+        says_len: SaysLen,
+        before: &str,
+        after: &str,
+    ) -> (Result<Written, WriteError>, String) {
+        let mut held = holds.as_bytes().to_vec();
+        let mut failed = 0;
+        let file = Fails {
+            file: Cursor::new(&mut held),
+            fail_at: Vec::new(),
+            step: 0,
+            failed: &mut failed,
+            says_len,
+        };
+        let before = SourceText::from_string(before.to_owned()).unwrap();
+        let result = Workspace::new(None).write_opened(&before, after, || Ok(file));
+        (result, String::from_utf8(held).unwrap())
+    }
+
+    #[test]
+    fn a_file_that_grew_while_it_was_checked_is_left_alone() {
+        // The file had the length of one of the texts when it was asked, and holds more when it is
+        // read. Texts that are one byte apart are those where a read of one byte past that length
+        // ends right after the longer text.
+        for (before, after) in [
+            ("abc\n\n", "abc\n"),
+            ("abc\n", "abc\n\n"),
+            ("abcdef", "xyz"),
+            ("abc", "uvwxyz"),
+            ("", "x"),
+            ("x", ""),
+        ] {
+            for start in [before, after] {
+                for said in [before.len(), after.len()] {
+                    let grown = format!("{start}saved since");
+                    let (result, held) = write_into(&grown, SaysLen::Was(said), before, after);
+                    let expected = (Err(WriteError::ChangedSinceRead), grown.as_str());
+                    assert_eq!((result, held.as_str()), expected, "{before:?} to {after:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_no_file_once_it_is_open_is_not_written() {
+        let (result, held) = write_into("abc", SaysLen::NoFile, "abc", "uvwxyz");
+        let error = WriteError::Failed(WriteFailure::WrongKind);
+        assert_eq!((result, held.as_str()), (Err(error), "abc"));
     }
 
     #[test]
@@ -415,6 +487,7 @@ mod tests {
             fail_at: Vec::new(),
             step: 0,
             failed,
+            says_len: SaysLen::Truth,
         };
         let first_file = file(&mut first, first_failed);
         let second_file = file(&mut second, second_failed);
