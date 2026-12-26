@@ -20,6 +20,17 @@ N 1 42 69 MARKDOWN
 N 1 69 78 CODE
 N 2 76 77 TEXT
 N 1 78 126 MARKDOWN
+M 0 18 23 Paragraph
+M 1 18 23 Text
+M 0 40 112 BulletList
+M 1 40 112 ListItem
+M 2 44 45 Paragraph
+M 3 44 45 Text
+M 2 66 78 Paragraph
+M 3 69 78 Text
+M 2 99 112 IndentedCodeBlock
+M 0 121 126 Paragraph
+M 1 121 126 Text
 D
 N 0 148 215 DOC_COMMENT
 N 1 148 153 MARKDOWN
@@ -27,28 +38,79 @@ N 1 170 192 MARKDOWN
 N 1 192 201 CODE
 N 2 199 200 TEXT
 N 1 201 215 MARKDOWN
+M 0 148 153 Paragraph
+M 1 148 153 Text
+M 0 170 201 BulletList
+M 1 170 201 ListItem
+M 2 172 175 Heading
+M 3 174 175 Text
+M 2 188 201 IndentedCodeBlock
+M 0 210 215 Paragraph
+M 1 210 215 Text
 D
 N 0 237 306 DOC_COMMENT
 N 1 237 242 MARKDOWN
 N 1 261 306 MARKDOWN
+M 0 237 242 Paragraph
+M 1 237 242 Text
+M 0 259 292 BulletList
+M 1 259 292 ListItem
+M 2 263 266 Heading
+M 3 265 266 Text
+M 2 279 292 IndentedCodeBlock
+M 0 301 306 Paragraph
+M 1 301 306 Text
 D
 N 0 328 415 DOC_COMMENT
 N 1 328 333 MARKDOWN
 N 1 350 415 MARKDOWN
+M 0 328 333 Paragraph
+M 1 328 333 Text
+M 0 350 355 BulletList
+M 1 350 355 ListItem
+M 2 352 355 FencedCodeBlock
+M 0 364 386 Paragraph
+M 1 367 368 Text
+M 1 - - SoftLineBreak
+M 1 380 386 Text
+M 0 395 415 FencedCodeBlock
 D
 N 0 437 515 DOC_COMMENT
 N 1 437 442 MARKDOWN
 N 1 461 515 MARKDOWN
+M 0 437 442 Paragraph
+M 1 437 442 Text
+M 0 459 501 BulletList
+M 1 459 501 ListItem
+M 2 463 501 FencedCodeBlock
+M 0 510 515 Paragraph
+M 1 510 515 Text
 D
 N 0 537 585 DOC_COMMENT
 N 1 537 542 MARKDOWN
 N 1 561 585 PARAM
 N 2 568 569 IDENTIFIER
 N 2 570 585 MARKDOWN
+M 0 537 542 Paragraph
+M 1 537 542 Text
+M 0 570 585 Paragraph
+M 1 570 571 Text
+M 1 - - SoftLineBreak
+M 1 580 585 Text
 D
 N 0 607 657 DOC_COMMENT
 N 1 607 612 MARKDOWN
 N 1 629 657 MARKDOWN
+M 0 607 612 Paragraph
+M 1 607 612 Text
+M 0 629 657 BulletList
+M 1 629 657 ListItem
+M 2 631 657 BulletList
+M 3 631 657 ListItem
+M 4 633 657 Paragraph
+M 5 633 643 Text
+M 5 - - SoftLineBreak
+M 5 652 657 Text
 D
 N 0 679 788 DOC_COMMENT
 N 1 679 684 MARKDOWN
@@ -56,6 +118,17 @@ N 1 701 731 MARKDOWN
 N 1 731 740 CODE
 N 2 738 739 TEXT
 N 1 740 788 MARKDOWN
+M 0 679 684 Paragraph
+M 1 679 684 Text
+M 0 701 774 OrderedList
+M 1 701 774 ListItem
+M 2 704 707 BulletList
+M 3 704 707 ListItem
+M 4 706 707 Paragraph
+M 5 706 707 Text
+M 2 727 774 IndentedCodeBlock
+M 0 783 788 Paragraph
+M 1 783 788 Text
 J 27.0.1.1+4 Eclipse Adoptium
 V 27
 F ok markdown-tabs-in-lists.java
@@ -66,6 +139,17 @@ N 1 42 69 MARKDOWN
 N 1 69 78 CODE
 N 2 76 77 TEXT
 N 1 78 126 MARKDOWN
+M 0 18 23 Paragraph
+M 1 18 23 Text
+M 0 40 112 BulletList
+M 1 40 112 ListItem
+M 2 44 45 Paragraph
+M 3 44 45 Text
+M 2 66 78 Paragraph
+M 3 69 78 Text
+M 2 99 112 IndentedCodeBlock
+M 0 121 126 Paragraph
+M 1 121 126 Text
 D
 N 0 148 215 DOC_COMMENT
 N 1 148 153 MARKDOWN
@@ -73,28 +157,79 @@ N 1 170 192 MARKDOWN
 N 1 192 201 CODE
 N 2 199 200 TEXT
 N 1 201 215 MARKDOWN
+M 0 148 153 Paragraph
+M 1 148 153 Text
+M 0 170 201 BulletList
+M 1 170 201 ListItem
+M 2 172 175 Heading
+M 3 174 175 Text
+M 2 188 201 IndentedCodeBlock
+M 0 210 215 Paragraph
+M 1 210 215 Text
 D
 N 0 237 306 DOC_COMMENT
 N 1 237 242 MARKDOWN
 N 1 261 306 MARKDOWN
+M 0 237 242 Paragraph
+M 1 237 242 Text
+M 0 259 292 BulletList
+M 1 259 292 ListItem
+M 2 263 266 Heading
+M 3 265 266 Text
+M 2 279 292 IndentedCodeBlock
+M 0 301 306 Paragraph
+M 1 301 306 Text
 D
 N 0 328 415 DOC_COMMENT
 N 1 328 333 MARKDOWN
 N 1 350 415 MARKDOWN
+M 0 328 333 Paragraph
+M 1 328 333 Text
+M 0 350 355 BulletList
+M 1 350 355 ListItem
+M 2 352 355 FencedCodeBlock
+M 0 364 386 Paragraph
+M 1 367 368 Text
+M 1 - - SoftLineBreak
+M 1 380 386 Text
+M 0 395 415 FencedCodeBlock
 D
 N 0 437 515 DOC_COMMENT
 N 1 437 442 MARKDOWN
 N 1 461 515 MARKDOWN
+M 0 437 442 Paragraph
+M 1 437 442 Text
+M 0 459 501 BulletList
+M 1 459 501 ListItem
+M 2 463 501 FencedCodeBlock
+M 0 510 515 Paragraph
+M 1 510 515 Text
 D
 N 0 537 585 DOC_COMMENT
 N 1 537 542 MARKDOWN
 N 1 561 585 PARAM
 N 2 568 569 IDENTIFIER
 N 2 570 585 MARKDOWN
+M 0 537 542 Paragraph
+M 1 537 542 Text
+M 0 570 585 Paragraph
+M 1 570 571 Text
+M 1 - - SoftLineBreak
+M 1 580 585 Text
 D
 N 0 607 657 DOC_COMMENT
 N 1 607 612 MARKDOWN
 N 1 629 657 MARKDOWN
+M 0 607 612 Paragraph
+M 1 607 612 Text
+M 0 629 657 BulletList
+M 1 629 657 ListItem
+M 2 631 657 BulletList
+M 3 631 657 ListItem
+M 4 633 657 Paragraph
+M 5 633 643 Text
+M 5 - - SoftLineBreak
+M 5 652 657 Text
 D
 N 0 679 788 DOC_COMMENT
 N 1 679 684 MARKDOWN
@@ -102,3 +237,14 @@ N 1 701 731 MARKDOWN
 N 1 731 740 CODE
 N 2 738 739 TEXT
 N 1 740 788 MARKDOWN
+M 0 679 684 Paragraph
+M 1 679 684 Text
+M 0 701 774 OrderedList
+M 1 701 774 ListItem
+M 2 704 707 BulletList
+M 3 704 707 ListItem
+M 4 706 707 Paragraph
+M 5 706 707 Text
+M 2 727 774 IndentedCodeBlock
+M 0 783 788 Paragraph
+M 1 783 788 Text

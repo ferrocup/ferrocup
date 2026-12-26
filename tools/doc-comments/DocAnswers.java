@@ -1,6 +1,7 @@
 import com.sun.source.doctree.AttributeTree;
 import com.sun.source.doctree.DocCommentTree;
 import com.sun.source.doctree.DocTree;
+import com.sun.source.doctree.LinkTree;
 import com.sun.source.doctree.LiteralTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.Tree;
@@ -47,6 +48,7 @@ import javax.tools.ToolProvider;
  * F (status) (path)               one for each file: ok, error, not-utf8, unreadable or crashed:(class)
  * D                               a documentation comment, followed by its tree
  * N (depth) (start) (end) (kind)  a node, before what it holds
+ * L (signature)                   what a link in Markdown refers to, before its own record
  * </pre>
  *
  * <p>A file that the parser refuses has no other record. It is written in the Java of version 8, so
@@ -227,6 +229,10 @@ public final class DocAnswers {
             if (tree != null) {
                 long start = positions.getStartPosition(unit, comment, tree);
                 long end = positions.getEndPosition(unit, comment, tree);
+                if (start == Diagnostic.NOPOS && tree instanceof LinkTree) {
+                    String signature = ((LinkTree) tree).getReference().getSignature();
+                    records.add("L " + signature.replaceAll("\\s+", " "));
+                }
                 records.add(
                         "N " + depth + " " + offsets.of(start) + " " + offsets.of(end)
                                 + " " + tree.getKind().name());

@@ -11,13 +11,15 @@ pub(crate) fn check_promises(comment: &DocComment, range: TextRange) -> Result<(
     prop_assert_eq!(check(comment), Ok(()));
     let mut end = range.start();
     let mut written = String::new();
+    let is_markdown = comment.source().as_str()[range.to_usize()].starts_with("//");
     for piece in comment.pieces() {
         prop_assert_eq!(piece.range().start(), end);
         prop_assert!(!piece.text().is_empty());
         end = piece.range().end();
         written.push_str(piece.text());
         // Text that is read as white space would be missed by nothing else.
-        let is_space = |c: char| c.is_whitespace() || c == '*';
+        let is_star = |c| c == '*' && !is_markdown && piece.kind() == PieceKind::Margin;
+        let is_space = |c: char| c.is_whitespace() || is_star(c);
         let is_frame = match piece.kind() {
             PieceKind::Margin | PieceKind::Whitespace | PieceKind::LineBreak => {
                 piece.text().contains("\\u") || piece.text().chars().all(is_space)

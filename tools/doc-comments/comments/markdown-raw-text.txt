@@ -16,51 +16,145 @@ F ok markdown-raw-text.java
 D
 N 0 18 77 DOC_COMMENT
 N 1 18 77 MARKDOWN
+M 0 18 77 Paragraph
+M 1 18 38 Text
+M 1 38 41 HtmlInline
+M 1 41 42 Text
+M 1 42 46 HtmlInline
+M 1 46 50 Text
+M 1 50 60 HtmlInline
+M 1 60 61 Text
+M 1 61 76 HtmlInline
+M 1 76 77 Text
 D
 N 0 99 110 DOC_COMMENT
 N 1 99 110 MARKDOWN
+M 0 99 110 BlockQuote
+M 1 101 110 Paragraph
+M 2 101 110 Text
 D
 N 0 132 203 DOC_COMMENT
 N 1 132 203 MARKDOWN
+M 0 132 203 Paragraph
+M 1 132 179 Text
+M 1 179 202 Link
+M 2 180 181 Text
+M 1 202 203 Text
+L String
+L String#length()
 D
 N 0 225 269 DOC_COMMENT
 N 1 225 269 MARKDOWN
+M 0 225 269 Paragraph
+M 1 225 228 Emphasis
+M 2 226 227 Text
+M 1 228 229 Text
+M 1 229 234 StrongEmphasis
+M 2 231 232 Text
+M 1 234 241 Text
+M 1 241 248 Image
+M 2 243 244 Text
+M 1 248 249 Text
+M 1 249 269 Link
+M 2 250 268 Text
 D
 N 0 291 354 DOC_COMMENT
 N 1 291 329 MARKDOWN
 N 1 329 338 CODE
 N 2 336 337 TEXT
 N 1 338 354 MARKDOWN
+M 0 291 354 TableBlock
+M 1 291 300 TableHead
+M 2 291 300 TableRow
+M 3 292 295 TableCell
+M 4 293 294 Text
+M 3 296 299 TableCell
+M 4 297 298 Text
+M 1 327 354 TableBody
+M 2 327 354 TableRow
+M 3 328 339 TableCell
+M 4 329 338 Text
+M 3 340 353 TableCell
+M 4 341 352 Code
 D
 N 0 376 413 DOC_COMMENT
 N 1 376 403 MARKDOWN
 N 1 403 412 CODE
 N 2 410 411 TEXT
 N 1 412 413 MARKDOWN
+M 0 376 382 LinkReferenceDefinition
+M 0 391 413 LinkReferenceDefinition
 J 27.0.1.1+4 Eclipse Adoptium
 V 27
 F ok markdown-raw-text.java
 D
 N 0 18 77 DOC_COMMENT
 N 1 18 77 MARKDOWN
+M 0 18 77 Paragraph
+M 1 18 38 Text
+M 1 38 41 HtmlInline
+M 1 41 42 Text
+M 1 42 46 HtmlInline
+M 1 46 50 Text
+M 1 50 60 HtmlInline
+M 1 60 61 Text
+M 1 61 76 HtmlInline
+M 1 76 77 Text
 D
 N 0 99 110 DOC_COMMENT
 N 1 99 110 MARKDOWN
+M 0 99 110 BlockQuote
+M 1 101 110 Paragraph
+M 2 101 110 Text
 D
 N 0 132 203 DOC_COMMENT
 N 1 132 203 MARKDOWN
+M 0 132 203 Paragraph
+M 1 132 179 Text
+M 1 179 202 Link
+M 2 180 181 Text
+M 1 202 203 Text
+L String
+L String#length()
 D
 N 0 225 269 DOC_COMMENT
 N 1 225 269 MARKDOWN
+M 0 225 269 Paragraph
+M 1 225 228 Emphasis
+M 2 226 227 Text
+M 1 228 229 Text
+M 1 229 234 StrongEmphasis
+M 2 231 232 Text
+M 1 234 241 Text
+M 1 241 248 Image
+M 2 243 244 Text
+M 1 248 249 Text
+M 1 249 269 Link
+M 2 250 268 Text
 D
 N 0 291 354 DOC_COMMENT
 N 1 291 329 MARKDOWN
 N 1 329 338 CODE
 N 2 336 337 TEXT
 N 1 338 354 MARKDOWN
+M 0 291 354 TableBlock
+M 1 291 300 TableHead
+M 2 291 300 TableRow
+M 3 292 295 TableCell
+M 4 293 294 Text
+M 3 296 299 TableCell
+M 4 297 298 Text
+M 1 327 354 TableBody
+M 2 327 354 TableRow
+M 3 328 339 TableCell
+M 4 329 338 Text
+M 3 340 353 TableCell
+M 4 341 352 Code
 D
 N 0 376 413 DOC_COMMENT
 N 1 376 403 MARKDOWN
 N 1 403 412 CODE
 N 2 410 411 TEXT
 N 1 412 413 MARKDOWN
+M 0 376 382 LinkReferenceDefinition
+M 0 391 413 LinkReferenceDefinition

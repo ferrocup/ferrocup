@@ -1,0 +1,144 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok markdown-starts.java
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok markdown-starts.java
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok markdown-starts.java
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok markdown-starts.java
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok markdown-starts.java
+D
+N 0 33 36 DOC_COMMENT
+N 1 33 36 MARKDOWN
+M 0 33 36 Heading
+M 1 35 36 Text
+D
+N 0 62 91 DOC_COMMENT
+N 1 62 91 RETURN
+N 2 76 91 MARKDOWN
+M 0 76 79 Heading
+M 1 78 79 Text
+M 0 88 91 Paragraph
+M 1 88 91 Text
+D
+N 0 123 138 DOC_COMMENT
+N 1 123 125 MARKDOWN
+N 1 135 138 MARKDOWN
+M 0 123 138 Paragraph
+M 1 124 125 Text
+M 1 - - SoftLineBreak
+M 1 135 138 Emphasis
+M 2 136 137 Text
+D
+N 0 171 176 DOC_COMMENT
+N 1 171 176 MARKDOWN
+M 0 172 176 Paragraph
+M 1 172 176 Text
+D
+N 0 209 227 DOC_COMMENT
+N 1 209 227 MARKDOWN
+M 0 210 227 BulletList
+M 1 210 227 ListItem
+M 2 212 213 Paragraph
+M 3 212 213 Text
+M 2 224 227 BulletList
+M 3 224 227 ListItem
+M 4 226 227 Paragraph
+M 5 226 227 Text
+D
+N 0 261 284 DOC_COMMENT
+N 1 261 265 MARKDOWN
+N 1 266 284 MARKDOWN
+M 0 262 284 OrderedList
+M 1 262 284 ListItem
+M 2 266 267 Paragraph
+M 3 266 267 Text
+M 2 281 284 BulletList
+M 3 281 284 ListItem
+M 4 283 284 Paragraph
+M 5 283 284 Text
+D
+N 0 310 329 DOC_COMMENT
+N 1 310 329 MARKDOWN
+M 0 310 329 Paragraph
+M 1 310 329 Text
+L a
+L f()
+D
+N 0 355 379 DOC_COMMENT
+N 1 355 379 MARKDOWN
+M 0 355 379 Paragraph
+M 1 355 379 Text
+L String
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok markdown-starts.java
+D
+N 0 33 36 DOC_COMMENT
+N 1 33 36 MARKDOWN
+M 0 33 36 Heading
+M 1 35 36 Text
+D
+N 0 62 91 DOC_COMMENT
+N 1 62 91 RETURN
+N 2 76 91 MARKDOWN
+M 0 76 79 Heading
+M 1 78 79 Text
+M 0 88 91 Paragraph
+M 1 88 91 Text
+D
+N 0 123 138 DOC_COMMENT
+N 1 123 125 MARKDOWN
+N 1 135 138 MARKDOWN
+M 0 123 138 Paragraph
+M 1 124 125 Text
+M 1 - - SoftLineBreak
+M 1 135 138 Emphasis
+M 2 136 137 Text
+D
+N 0 171 176 DOC_COMMENT
+N 1 171 176 MARKDOWN
+M 0 172 176 Paragraph
+M 1 172 176 Text
+D
+N 0 209 227 DOC_COMMENT
+N 1 209 227 MARKDOWN
+M 0 210 227 BulletList
+M 1 210 227 ListItem
+M 2 212 213 Paragraph
+M 3 212 213 Text
+M 2 224 227 BulletList
+M 3 224 227 ListItem
+M 4 226 227 Paragraph
+M 5 226 227 Text
+D
+N 0 261 284 DOC_COMMENT
+N 1 261 265 MARKDOWN
+N 1 266 284 MARKDOWN
+M 0 262 284 OrderedList
+M 1 262 284 ListItem
+M 2 266 267 Paragraph
+M 3 266 267 Text
+M 2 281 284 BulletList
+M 3 281 284 ListItem
+M 4 283 284 Paragraph
+M 5 283 284 Text
+D
+N 0 310 329 DOC_COMMENT
+N 1 310 329 MARKDOWN
+M 0 310 329 Paragraph
+M 1 310 329 Text
+L a
+L f()
+D
+N 0 355 379 DOC_COMMENT
+N 1 355 379 MARKDOWN
+M 0 355 379 Paragraph
+M 1 355 379 Text
+L String

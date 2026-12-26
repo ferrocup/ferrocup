@@ -20,12 +20,37 @@ N 1 40 89 MARKDOWN
 N 1 89 100 CODE
 N 2 96 99 TEXT
 N 1 100 105 MARKDOWN
+M 0 18 23 Paragraph
+M 1 18 23 Text
+M 0 40 105 BulletList
+M 1 40 55 ListItem
+M 2 42 55 BulletList
+M 3 42 55 ListItem
+M 4 44 55 Paragraph
+M 5 44 55 Text
+M 1 64 105 ListItem
+M 2 66 105 BulletList
+M 3 66 105 ListItem
+M 4 68 105 Paragraph
+M 5 68 78 Text
+M 5 - - SoftLineBreak
+M 5 89 105 Text
 D
 N 0 127 171 DOC_COMMENT
 N 1 127 132 MARKDOWN
 N 1 149 160 MARKDOWN
 N 1 160 171 CODE
 N 2 167 170 TEXT
+M 0 127 132 Paragraph
+M 1 127 132 Text
+M 0 149 171 BulletList
+M 1 149 171 ListItem
+M 2 151 171 BulletList
+M 3 151 171 ListItem
+M 4 153 171 BulletList
+M 5 153 171 ListItem
+M 6 155 171 Paragraph
+M 7 155 171 Text
 J 27.0.1.1+4 Eclipse Adoptium
 V 27
 F ok markdown-nested-lists-of-one-width.java
@@ -36,9 +61,34 @@ N 1 40 89 MARKDOWN
 N 1 89 100 CODE
 N 2 96 99 TEXT
 N 1 100 105 MARKDOWN
+M 0 18 23 Paragraph
+M 1 18 23 Text
+M 0 40 105 BulletList
+M 1 40 55 ListItem
+M 2 42 55 BulletList
+M 3 42 55 ListItem
+M 4 44 55 Paragraph
+M 5 44 55 Text
+M 1 64 105 ListItem
+M 2 66 105 BulletList
+M 3 66 105 ListItem
+M 4 68 105 Paragraph
+M 5 68 78 Text
+M 5 - - SoftLineBreak
+M 5 89 105 Text
 D
 N 0 127 171 DOC_COMMENT
 N 1 127 132 MARKDOWN
 N 1 149 160 MARKDOWN
 N 1 160 171 CODE
 N 2 167 170 TEXT
+M 0 127 132 Paragraph
+M 1 127 132 Text
+M 0 149 171 BulletList
+M 1 149 171 ListItem
+M 2 151 171 BulletList
+M 3 151 171 ListItem
+M 4 153 171 BulletList
+M 5 153 171 ListItem
+M 6 155 171 Paragraph
+M 7 155 171 Text

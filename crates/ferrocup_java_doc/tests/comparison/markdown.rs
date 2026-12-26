@@ -9,7 +9,7 @@ use crate::differences::{Difference, lost, show};
 use crate::records::offsets;
 
 /// Where the bytes of a comment are that are more than white space and what the form takes off a line.
-fn content(comment: &DocComment) -> BTreeSet<usize> {
+pub(crate) fn content(comment: &DocComment) -> BTreeSet<usize> {
     let pieces = comment.root().descendants().flat_map(DocNode::pieces);
     let content = pieces.filter(|piece| {
         !matches!(
@@ -112,7 +112,7 @@ fn ends_at_a_tag(our: Record<'_>, their: Record<'_>, text: &str) -> bool {
 }
 
 /// A record without the white space around it, or none when there is nothing else in it.
-fn trim<'a>(record: Record<'a>, content: &BTreeSet<usize>) -> Option<Record<'a>> {
+pub(crate) fn trim<'a>(record: Record<'a>, content: &BTreeSet<usize>) -> Option<Record<'a>> {
     let mut inside = content.range(record.start?..record.end?.max(record.start?));
     let start = *inside.next()?;
     let end = inside.next_back().unwrap_or(&start) + 1;

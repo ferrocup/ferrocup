@@ -91,7 +91,7 @@ The change that designs or builds a part of Ferrocup adds its area here.
   the list of known differences.
   [The design document for the comparison](../design/javac-comparison.md) describes them. It also
   covers the comparison of the documentation comment parsers with the JDK: its comparing code, its
-  Java program and its list of known differences, which
+  Java programs and its list of known differences, which
   [the design document for documentation comments](../design/doc-comments.md) describes.
 - **Why:** this is the check behind property 3, so a mistake in it hides a real difference and
   nothing else shows it. The comparison of the documentation comment parsers is the one outside

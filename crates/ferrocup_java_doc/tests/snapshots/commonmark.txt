@@ -1093,6 +1093,15 @@
     Heading "a\\\n ==="
     marks: ===
 
+"///\n\n # a"
+    Heading "# a"
+    marks: #
+
+"///\n # a\n ==="
+    Heading "# a"
+    Paragraph "==="
+    marks: #
+
 ## commonmark-html-blocks
 
 "/// <div>\n *a*\n\n *b*"
@@ -2274,6 +2283,41 @@
     Paragraph "a"
     marks: >
 
+"/// > - a\n b"
+    BlockQuote "> - a\n b"
+      List "- a\n b"
+        ListItem "- a\n b"
+          Paragraph "a\n b"
+    marks: > -
+
+"/// > - a\n bb"
+    BlockQuote "> - a\n bb"
+      List "- a\n bb"
+        ListItem "- a\n bb"
+          Paragraph "a\n bb"
+    marks: > -
+
+"/// > - a\n bbb"
+    BlockQuote "> - a\n bbb"
+      List "- a\n bbb"
+        ListItem "- a\n bbb"
+          Paragraph "a\n bbb"
+    marks: > -
+
+"/// > - a\n b\n bb"
+    BlockQuote "> - a\n b\n bb"
+      List "- a\n b\n bb"
+        ListItem "- a\n b\n bb"
+          Paragraph "a\n b\n bb"
+    marks: > -
+
+"/// > > > a\n bbbb"
+    BlockQuote "> > > a\n bbbb"
+      BlockQuote "> > a\n bbbb"
+        BlockQuote "> a\n bbbb"
+          Paragraph "a\n bbbb"
+    marks: > > >
+
 ## commonmark-references
 
 "/// [String] [String][] [the text][String]"
@@ -2852,4 +2896,23 @@
       TableRow "|"
       TableRow "c"
     marks: | -|-
+
+"/// |\\|\\|{@code x}*b*|\n |-|"
+    Table "|\\|\\|{@code x}*b*|\n |-|"
+      TableRow "|\\|\\|{@code x}*b*|"
+        TableCell "\\|\\|{@code x}*b*"
+          BackslashEscape "\\|"
+          BackslashEscape "\\|"
+          InlineTag "{@code x}"
+          Emphasis "*b*"
+    marks: | \ \ {@ } * * | |-|
+
+"/// |\\|𝒳\\|*b*|\n |-|"
+    Table "|\\|𝒳\\|*b*|\n |-|"
+      TableRow "|\\|𝒳\\|*b*|"
+        TableCell "\\|𝒳\\|*b*"
+          BackslashEscape "\\|"
+          BackslashEscape "\\|"
+          Emphasis "*b*"
+    marks: | \ \ * * | |-|
 

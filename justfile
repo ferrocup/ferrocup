@@ -255,9 +255,21 @@ run-doc-answers version folder list answers: && (check-build version answers)
     set -- -cp "$classes"
     [ "$version" -ne 8 ] || set -- -cp "$classes:$jdk/lib/tools.jar"
     "$jdk/bin/javac" "$@" -d "$classes" tools/doc-comments/DocAnswers.java
-    # With all of its modules, a JDK from 23 gives a link in Markdown no place.
-    [ "$version" -lt 23 ] || set -- "$@" --limit-modules jdk.compiler
-    "$jdk/bin/java" "$@" DocAnswers "{{ folder }}" "{{ list }}" > "{{ answers }}"
+    if [ "$version" -lt 23 ]; then
+        "$jdk/bin/java" "$@" DocAnswers "{{ folder }}" "{{ list }}" > "{{ answers }}"
+        exit
+    fi
+    # With all of its modules, a JDK from 23 gives a link in Markdown no place, but what it refers to.
+    out=target/doc-comments/markdown-$version
+    "$jdk/bin/java" "$@" DocAnswers "{{ folder }}" "{{ list }}" > "$out-links"
+    "$jdk/bin/java" "$@" --limit-modules jdk.compiler \
+        DocAnswers "{{ folder }}" "{{ list }}" > "$out"
+    exported=--add-exports=jdk.internal.md/jdk.internal.org.commonmark
+    set -- "$@" --add-modules jdk.internal.md "$exported.node=ALL-UNNAMED" \
+        "$exported.parser=ALL-UNNAMED" "$exported.ext.gfm.tables=ALL-UNNAMED" \
+        "$exported=ALL-UNNAMED"
+    "$jdk/bin/javac" "$@" -d "$classes" tools/doc-comments/MarkdownAnswers.java
+    "$jdk/bin/java" "$@" MarkdownAnswers "{{ folder }}" "$out" "$out-links" > "{{ answers }}"
 
 # The JDK's own javac reads the files of a list, which are in a folder, and the answers go to a file.
 [private]

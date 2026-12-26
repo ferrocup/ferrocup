@@ -86,6 +86,7 @@ CarriageReturn
   carriage-returns-in-tags: 11x3 15x3
   line-breaks: 8x3 11x3 15x3
 SpaceAroundMarkdown
+  commonmark-headings: 25x4 27x4
   markdown-at-signs-after-a-backtick: 25x3 27x3
   markdown-block-tags: 24x5 25x5 27x5
   markdown-block-tags-in-lists: 25x1 27x1
@@ -94,3 +95,9 @@ SpaceAroundMarkdown
   markdown-frame: 24x4 25x4 27x4
   markdown-indented-code: 24x4 25x4 27x4
   markdown-indented-code-in-lists: 24x2 25x2 27x2
+  markdown-starts: 25x6 27x6
+ContainerOfALazyLine
+  commonmark-quotes: 25x5 27x5
+  markdown-items-in-items: 25x2 27x2
+PlaceAfterAPipe
+  commonmark-tables: 25x3 27x3

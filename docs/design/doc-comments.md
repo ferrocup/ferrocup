@@ -490,8 +490,10 @@ is not compared with the JDK: its round trip is still checked, and it is counted
   comments, entities, escapes, erroneous nodes, and text.
 - **Markdown comments, layer 1: every node of the JDK's tree,** by kind, range and depth: the runs
   of Markdown text, and the tags with their parts.
-- **Markdown comments, links to program elements:** the range of each reference that the JDK makes
-  from a Markdown link, and whether the link is plain.
+- **Markdown comments, links to program elements:** what each reference that the JDK makes from a
+  Markdown link refers to, in order. White space is not compared. The JDK gives such a link no
+  place, and whether it calls the link plain is not in Ferrocup's tree. Proposed; not yet approved
+  by the maintainer.
 - **Markdown comments, layer 2** is not in the JDK's public tree. The next section says how it is
   compared.
 
@@ -624,25 +626,75 @@ From JDK 23, which is where Markdown comments start, the JDK holds a CommonMark 
 `--add-exports` on text written for this document, it gave a tree of blocks and inlines, pipe tables
 included, each with the line, column and length of its source.
 
-The program builds each description's Markdown text from the JDK's own `MARKDOWN` nodes, with one
-placeholder character where each inline tag stands. The nodes are those of the run with
-`--limit-modules jdk.compiler`, where a link stays raw text. That run must not load
-`jdk.internal.md`: with the module added to it, the JDK gave the same tree as with its usual
-modules. So the text is parsed in a third run, with the JDK's usual modules. The split was tried on
-JDK 23.0.2, 25.0.1 and 27.0.1.1, and it holds. The content of a `MARKDOWN` node was the file's text
-from the node's start to its end with the margin of each later line taken off, so each line of the
-content was found at the end of its line of the file, and each character of a description's text has
-a place in the file. The third run parsed the texts, and every source span the parser gave, put back
-through those places, was the file's own text. The third run hands the text to that parser, and
-prints each node with its kind and its lines, columns and lengths. Ferrocup's side turns its layer 2
-into the same records. What Ferrocup knows of that parser comes from the names and signatures
-`javap` prints and from running it, never from its source. `javap` is never run with `-c`, or with
-any other option that shows the code of a method.
+The nodes of a description are those of the run with `--limit-modules jdk.compiler`, where a link
+stays raw text. That run must not load `jdk.internal.md`: with the module added to it, the JDK gave
+the same tree as with its usual modules. So a second program, `MarkdownAnswers.java`, reads what the
+two runs printed, in a third run with the JDK's usual modules. It takes each description's text from
+the file, at the places of its nodes. It leaves out the margin of each line, translates Unicode
+escapes, and has U+FFFC where a tag stands. Where the JDK starts a node before the content of its
+line, or inside a Unicode escape, the text starts at the first content after that. It hands that
+text to the JDK's parser, and prints each node with its kind and its place in the file.
+
+Ferrocup's side turns its layer 2 into the same records, and compares every block and inline by
+kind, depth and range. This is left out:
+
+- White space at the ends of a node, a cell with nothing in it, and the place of a hard break, which
+  that parser gives none.
+- Text, and with it what an escape or an entity stands for. That parser has no node for either.
+- A link that refers to a program element, and what the parser reads in it. It knows nothing of
+  program elements, so what is around such a link may be read otherwise too. The references are
+  compared as said above.
+- The level of a heading, and the kind and the first number of a list.
+- Whether a link is an address between `<` and `>`, and which bytes are marks. A snapshot of
+  Ferrocup's own nodes and marks holds both.
+- The Markdown of a comment that `LostAfterAnInlineTag` applies to.
+
+What Ferrocup knows of that parser comes from the names and signatures `javap` prints and from
+running it, never from its source. `javap` is never run with `-c`, or with any other option that
+shows the code of a method.
 
 What this compares is CommonMark as the JDK's parser reads it, set up by the program. It is not
 `javadoc` from end to end: how `javadoc` sets that parser up, and what it puts where a tag stands,
-is not visible from outside. A hand-written comment for each kind of block and inline is also run
-through `javadoc` itself when the comparison is built, to confirm that the two agree on it.
+is not visible from outside. When the comparison was built, a hand-written comment for each kind of
+block and inline was also run through `javadoc` 27 itself, and its HTML had each as this says. So
+were links around a link to a program element.
+
+**Two differences are listed,** both places. Proposed; not yet approved by the maintainer:
+
+- `ContainerOfALazyLine`: when the last line of a paragraph has not the marks of a quote, a list or
+  an item around it (section 5.1), and is as long as what is before that container on its first
+  line, the parser ends the container a line early, as in `> - a` with `bb` under it. Its paragraph
+  has the line, and so has a container that the line is longer or shorter for. The rule takes one
+  such line, with no white space at its end. The JDK does the same in more places, which fail the
+  comparison.
+- `PlaceAfterAPipe`: a place in a cell is a character too early for each `\|` before it. Where that
+  is in the middle of a character outside the Basic Multilingual Plane, the comparison fails.
+
+**These readings of the JDK's parser are not followed and not listed.** Proposed; not yet approved
+by the maintainer. Ferrocup follows the specification in each but the last two, and each fails the
+comparison, so that one in the corpus would be found. They were seen in some 140,000 comments made
+at random from the parts of Markdown, of which fewer than 1 in 200 parted. The list may not be
+complete:
+
+- It has a hard break too many after a line that ended in one, when a later line of the paragraph
+  ends in a mark or an inline, as in two spaces after `a`, then `*b*`, then `c` (section 6.7).
+- A fence of backticks with a `~` right after it, and one of tildes with a backtick there, is text
+  to it (section 4.5).
+- A line of `=` and then `-` under a paragraph is an underline to it, as `=-` (section 4.3).
+- `a <!A>`, `a <!A1 b>` and `a <??>` are text to it, and so is a block that starts with `<!a`
+  (sections 4.6 and 6.6).
+- An address with an unclosed `(` is one to it in a definition, as in `[a]: b(`, and so is one with
+  white space or a title after it in a link, as in `[a]((b "c")` (section 6.3).
+- It takes a second definition on the line of the first, as in `[a]: b [c]: d` (section 4.7).
+- When the line after a definition starts like a title and is none, it has that line in the place of
+  the definition, and in none of what follows (section 4.7).
+- The last line of a quote, with nothing but white space after its `>`, is in the place of an item
+  or of code in the quote.
+- `[A]: x\]` at the end of a comment gives a link to `A`.
+- After a `{@@` at the end of a line the JDK loses the end of the line, so the lines after it may be
+  read otherwise: a fence there starts no code.
+- A tag may be in what is after a `##`, as in `[A##{@code b}]`. Ferrocup departs from the JDK on
+  purpose: it has no tag in a reference.
 
 | Alternative                                 | What it costs                                                                                                                                         |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -34,7 +34,7 @@ tools/stable/         the workspace for stable Rust, which holds the tools that 
                       and the tool that fetches the corpus
 tools/nightly/        the workspace for nightly Rust, which holds what the fuzz targets are built in
 tools/javac/          the Java program that prints what a JDK's javac reads from a file
-tools/doc-comments/   the Java program that prints how a JDK reads documentation comments, and the
+tools/doc-comments/   the Java programs that print how a JDK reads documentation comments, and the
                       hand-written comments with the JDKs' recorded answers
 tools/jdks.txt        the build of the JDK that answers for each Java version in a check
 docs/product.md       what Ferrocup promises, and to whom

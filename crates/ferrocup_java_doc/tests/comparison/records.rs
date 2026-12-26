@@ -362,6 +362,59 @@ fn trimmed(node: DocNode<'_>) -> usize {
     last.expect("a node is not white space alone") - start
 }
 
+/// Whether what both sides are compared without is white space, or the frame of the comment. Text that
+/// Ferrocup reads as that would be missed by nothing else.
+pub(crate) fn check_frame(comment: &DocComment) -> Result<(), String> {
+    let first = comment.root().pieces().next().map(DocPiece::kind);
+    let is_markdown = first == Some(PieceKind::LineMarker);
+    for piece in comment.pieces() {
+        let text = piece.text();
+        let is_right = match piece.kind() {
+            PieceKind::Margin | PieceKind::Whitespace | PieceKind::LineBreak => {
+                let is_star = |c| c == '*' && !is_markdown && piece.kind() == PieceKind::Margin;
+                let mut text = translated(text).chars().collect::<Vec<_>>();
+                text.retain(|c| !c.is_whitespace() && !is_star(*c));
+                text.is_empty()
+            }
+            PieceKind::LineMarker => text == "///",
+            _ => true,
+        };
+        if !is_right {
+            return Err(format!("{text:?} is {:?}", piece.kind()));
+        }
+    }
+    Ok(())
+}
+
+/// The text with each Unicode escape translated (JLS 3.3).
+pub(crate) fn translated(text: &str) -> String {
+    let mut translated = String::new();
+    let mut rest = text;
+    while let Some(next) = rest.chars().next() {
+        let after = rest
+            .strip_prefix("\\u")
+            .map(|after| after.trim_start_matches('u'));
+        let digits = after.and_then(|after| after.split_at_checked(4));
+        let value = digits.and_then(|(digits, _)| u32::from_str_radix(digits, 16).ok());
+        let value = value.and_then(char::from_u32);
+        if let (Some(value), Some((_, after))) = (value, digits) {
+            translated.push(value);
+            rest = after;
+        } else {
+            translated.push(next);
+            rest = &rest[next.len_utf8()..];
+            // A backslash after another one starts no escape.
+            if next == '\\'
+                && let Some(after) = rest.strip_prefix('\\')
+            {
+                translated.push('\\');
+                rest = after;
+            }
+        }
+    }
+    translated
+}
+
 pub(crate) fn offsets(range: TextRange) -> (usize, usize) {
     (range.start().to_usize(), range.end().to_usize())
 }

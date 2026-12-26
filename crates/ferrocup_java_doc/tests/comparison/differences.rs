@@ -69,6 +69,12 @@ pub(crate) enum Difference {
     /// comment, it and the comment start too early. Text may end with the white space before a block tag,
     /// or before that in front of an inline tag. Text may be white space alone.
     SpaceAroundMarkdown,
+    /// The JDK's Markdown parser ends a quote, a list and an item before a line that goes on with a
+    /// paragraph in it and has not the marks of the container.
+    ContainerOfALazyLine,
+    /// The JDK's Markdown parser gives a place in a cell of a table a character too early for each
+    /// `\|` before it.
+    PlaceAfterAPipe,
 }
 
 impl Difference {
@@ -92,6 +98,8 @@ impl Difference {
         Self::InsideAUnicodeEscape,
         Self::CarriageReturn,
         Self::SpaceAroundMarkdown,
+        Self::ContainerOfALazyLine,
+        Self::PlaceAfterAPipe,
     ];
 }
 

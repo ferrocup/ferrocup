@@ -17,6 +17,8 @@ D
 N 0 18 37 DOC_COMMENT
 N 1 18 23 MARKDOWN
 N 1 32 37 ERRONEOUS
+M 0 18 23 Paragraph
+M 1 18 23 Text
 J 27.0.1.1+4 Eclipse Adoptium
 V 27
 F ok markdown-inline-tag-as-a-block-tag.java
@@ -24,3 +26,5 @@ D
 N 0 18 37 DOC_COMMENT
 N 1 18 23 MARKDOWN
 N 1 32 37 ERRONEOUS
+M 0 18 23 Paragraph
+M 1 18 23 Text

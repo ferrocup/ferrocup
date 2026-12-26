@@ -121,30 +121,37 @@ fn compare(
             Err(error) => return Err(error.to_string()),
         };
         check(&comment).map_err(|error| error.to_string())?;
+        records::check_frame(&comment)?;
         let ours = records::records(&comment, answer.version);
         // The JDK's tree has the comment that it starts in. One with nothing in it starts nowhere.
         let (start, end) = records::offsets(comment.range());
-        let their = theirs.next_if(
-            |records| match records.first().and_then(|first| first.start) {
-                Some(place) => (start..end).contains(&place),
-                None => ours.is_empty(),
-            },
-        );
+        let their =
+            theirs.next_if(
+                |their| match their.records.first().and_then(|first| first.start) {
+                    Some(place) => (start..end).contains(&place),
+                    None => ours.is_empty(),
+                },
+            );
         let Some(their) = their else {
             return Err(format!(
                 "the JDK has no tree for {:?}",
                 &text.as_str()[start..end]
             ));
         };
-        if ours.is_empty() && their.len() == 1 && their[0].kind == "DOC_COMMENT" {
+        if ours.is_empty() && their.records.len() == 1 && their.records[0].kind == "DOC_COMMENT" {
             continue;
         }
         let version = answer.version.number();
-        let their = their.clone();
+        let nodes = their.records.clone();
         applied.extend(if is_markdown(text, tokens[0]) {
-            markdown::compare(ours, their, &comment, version, text.as_str())?
+            let mut applied = markdown::compare(ours, nodes, &comment, version, text.as_str())?;
+            // What the JDK loses of a comment is not there to compare.
+            if !applied.contains(&Difference::LostAfterAnInlineTag) {
+                applied.extend(commonmark::compare(&comment, their, text.as_str())?);
+            }
+            applied
         } else {
-            differences::compare(ours, their, version, text.as_str())?
+            differences::compare(ours, nodes, version, text.as_str())?
         });
         compared += 1;
     }
@@ -232,7 +239,21 @@ fn an_answer_that_is_changed_is_a_difference() {
             let has_nodes = lines
                 .get(index + 1)
                 .is_some_and(|next| next.starts_with("N 1 "));
-            if !line.starts_with("N ") || (line.starts_with("N 0 ") && !has_nodes) {
+            if line.starts_with("L ") {
+                assert!(differs(&with(&[])), "{name}: without {line}");
+                assert!(differs(&with(&["L Other"])), "{name}: {line}");
+                continue;
+            }
+            let is_node = line.starts_with("N ") && (!line.starts_with("N 0 ") || has_nodes);
+            // What the JDK's parser gives beside these is not compared.
+            let text = ["Text", "SoftLineBreak", "TableHead", "TableBody"];
+            let is_markdown = line.starts_with("M ") && !text.iter().any(|it| line.ends_with(it));
+            // The type arguments of `[List<String>]` are HTML to that parser, which is not compared.
+            // Neither is a cell with nothing in it, nor a comment that the JDK loses the end of.
+            let is_left_out = line.ends_with(" - - TableCell")
+                || (name == "markdown-inline-tag-as-a-block-tag" && is_markdown)
+                || name == "commonmark-references" && line.ends_with(" HtmlInline");
+            if is_left_out || (!is_node && !is_markdown) {
                 continue;
             }
             let (record, kind) = line.rsplit_once(' ').expect(line);

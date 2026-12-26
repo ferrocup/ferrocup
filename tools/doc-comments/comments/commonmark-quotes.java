@@ -93,4 +93,25 @@ interface A {
     /// > <div>
     /// a
     int a24 = 0;
+
+    /// > - a
+    /// b
+    int a25 = 0;
+
+    /// > - a
+    /// bb
+    int a26 = 0;
+
+    /// > - a
+    /// bbb
+    int a27 = 0;
+
+    /// > - a
+    /// b
+    /// bb
+    int a28 = 0;
+
+    /// > > > a
+    /// bbbb
+    int a29 = 0;
 }

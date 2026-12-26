@@ -1,12 +1,24 @@
-//! What `tools/doc-comments/DocAnswers.java` printed. The design document describes each record.
+//! What `DocAnswers.java` and `MarkdownAnswers.java` in `tools/doc-comments` printed. They describe
+//! each record.
 
 use ferrocup_java_version::JavaVersion;
 
 /// What the JDK of one version gives for one file.
 pub(crate) struct Answer<'a> {
     pub(crate) version: JavaVersion,
-    /// The tree of each documentation comment that the JDK gave one for.
-    pub(crate) comments: Vec<Vec<Record<'a>>>,
+    /// Each documentation comment that the JDK gave a tree for.
+    pub(crate) comments: Vec<Comment<'a>>,
+}
+
+/// What the JDK gives for one comment.
+#[derive(Default)]
+pub(crate) struct Comment<'a> {
+    pub(crate) records: Vec<Record<'a>>,
+    /// The nodes of the JDK's own Markdown parser, for each description of a Markdown comment. A
+    /// node of depth 0 is a block of a description.
+    pub(crate) markdown: Vec<Record<'a>>,
+    /// What each link that the JDK makes from Markdown refers to.
+    pub(crate) links: Vec<&'a str>,
 }
 
 /// A node of a tree, in the JDK's terms. A place is an offset in the file's bytes.
@@ -37,15 +49,29 @@ pub(crate) fn read(text: &str) -> Vec<Answer<'_>> {
                 version: version.expect(line),
                 comments: Vec::new(),
             }),
-            ["D"] => answers.last_mut().expect(line).comments.push(Vec::new()),
-            ["N", depth, start, end, kind] => {
+            ["D"] => answers
+                .last_mut()
+                .expect(line)
+                .comments
+                .push(Comment::default()),
+            [letter @ ("N" | "M"), depth, start, end, kind] => {
                 let comments = &mut answers.last_mut().expect(line).comments;
-                comments.last_mut().expect(line).push(Record {
+                let comment = comments.last_mut().expect(line);
+                let records = match letter {
+                    "N" => &mut comment.records,
+                    _ => &mut comment.markdown,
+                };
+                records.push(Record {
                     depth: depth.parse().expect(line),
                     start: position(start),
                     end: position(end),
                     kind,
                 });
+            }
+            ["L", ..] => {
+                let comments = &mut answers.last_mut().expect(line).comments;
+                let links = &mut comments.last_mut().expect(line).links;
+                links.push(&line["L ".len()..]);
             }
             _ => panic!("{line:?} is no record"),
         }
