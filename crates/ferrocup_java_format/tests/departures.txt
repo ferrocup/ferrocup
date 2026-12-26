@@ -19,6 +19,9 @@ switch-label            switch-and-try/switch-label
 guide-rewrites          guide-rewrites/long-suffix
 guide-rewrites          guide-rewrites/long-in-expression
 guide-rewrites          guide-rewrites/module-directives
+guide-rewrites          guide-rewrites/braces
+guide-rewrites          guide-rewrites/braces-comments
+guide-rewrites          guide-rewrites/braces-in-a-region
 text-block-whitespace   not-built
 java-lang-import        imports/java-lang
 doc-comment-owner       imports/doc-comment-owner

@@ -119,6 +119,39 @@ const LISTS: [(&str, &str); 7] = [
     ("class Z { void z() { switch (a) { case 1:", "} } }"),
 ];
 
+/// Parts of statements, of which some are whole and most start one that another can end.
+const STATEMENTS: [&str; 29] = [
+    "if (!(a instanceof B c))",
+    "while (!(a instanceof B(C d)))",
+    "e: do",
+    "if (a)",
+    "if (a)",
+    "if (a)",
+    "if (a) { b(); }",
+    "else",
+    "else",
+    "else",
+    "else if (b)",
+    "while (a)",
+    "for (;;)",
+    "for (int c : d)",
+    "do",
+    "do",
+    "while (b);",
+    "while (b);",
+    "a();",
+    "a();",
+    "a();",
+    ";",
+    ";",
+    "{ }",
+    "{ b(); }",
+    "e:",
+    "int f;",
+    "switch (a) { case 1: if (b) c(); default: if (b) ; }",
+    "g = new H() { void i() { if (a) b(); else c(); } };",
+];
+
 /// The tree of a file, or `None` when it has a syntax error.
 fn tree(text: String) -> Option<SyntaxTree> {
     let text = Arc::new(SourceText::from_string(text).unwrap());
@@ -199,5 +232,22 @@ proptest! {
             ..FormatterSettings::default()
         };
         check(&[start, before, &items, end].concat(), &settings)?;
+    }
+
+    #[test]
+    fn any_statements_are_put_in_braces_once(
+        before in prop::sample::select(&BETWEEN[..]),
+        statements in mixed(&STATEMENTS, 9),
+        add_braces in prop::bool::weighted(0.9),
+        remove_redundant_semicolons in prop::bool::weighted(0.8),
+        line_width in prop::sample::select(&WIDTHS[..]),
+    ) {
+        let settings = FormatterSettings {
+            add_braces,
+            remove_redundant_semicolons,
+            line_width,
+            ..FormatterSettings::default()
+        };
+        check(&["class Z { void z() {", before, &statements, "} }"].concat(), &settings)?;
     }
 }

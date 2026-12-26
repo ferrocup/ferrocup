@@ -49,6 +49,11 @@ pub(crate) fn uppercase_long(literal: &str) -> Option<MadeText> {
     Some(MadeText::new(format!("{digits}L")))
 }
 
+/// The braces around a statement.
+pub(crate) fn braces() -> [MadeText; 2] {
+    ["{", "}"].map(MadeText::new)
+}
+
 /// Text for the tests of other modules.
 #[cfg(test)]
 pub(crate) fn made(text: &str) -> MadeText {

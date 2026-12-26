@@ -19,8 +19,8 @@ use std::thread;
 
 use ferrocup_config::{FormatterSettings, LineEnding};
 use ferrocup_java_format::{format, print_tree};
-use ferrocup_java_format_check::kept;
-use ferrocup_java_parser::{STACK_SIZE, parse};
+use ferrocup_java_format_check::{Difference, kept};
+use ferrocup_java_parser::{STACK_SIZE, SyntaxErrorKind, parse};
 use ferrocup_java_syntax::SyntaxTree;
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, apply_edits};
@@ -47,7 +47,7 @@ fuzz_target!(|data: &[u8]| {
 });
 
 /// What the pieces of a file are put into, so that most files are valid.
-const FRAMES: [(&str, &str); 51] = [
+const FRAMES: [(&str, &str); 53] = [
     ("", ""),
     ("/*", "*/"),
     ("/**", "*/ class A { }"),
@@ -79,6 +79,8 @@ const FRAMES: [(&str, &str); 51] = [
     ("class A { static { @A ", " a; } }"),
     ("class A { { if (a) ", " else a(); } }"),
     ("class A { { while (a) { ", " } } }"),
+    ("class A { { while (a) ", " if (b) ; } }"),
+    ("class A { { for (;;) if (a) b(); ", " int c; } }"),
     ("class A { { do ", " while (a); } }"),
     ("class A { { for (", ") a(); } }"),
     ("class A { { a: return ", "; } }"),
@@ -161,7 +163,20 @@ fn check_formatter(text: &Arc<SourceText>, version: JavaVersion, settings: &Form
     assert_eq!(result, printed.text());
 
     let result = Arc::new(SourceText::from_string(result).expect("the result is a file"));
-    let after = tree(&result, version).expect("the result has no syntax error");
+    let after = parse(&result, version).expect("the parser describes a right tree");
+    // New braces can nest the result deeper than the parser reads.
+    if settings.add_braces
+        && let [error] = after.errors.as_slice()
+        && error.kind == SyntaxErrorKind::TooDeep
+    {
+        assert_eq!(
+            kept(&before, &after.tree, settings),
+            Err(Difference::TooDeep)
+        );
+        return;
+    }
+    assert!(after.errors.is_empty(), "the result has no syntax error");
+    let after = after.tree;
     assert_eq!(kept(&before, &after, settings), Ok(()));
     assert_eq!(format(&after, settings), Ok(Vec::new()));
 }

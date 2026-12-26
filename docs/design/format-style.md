@@ -749,9 +749,33 @@ rewrites leave alone.
   approved by the maintainer.
 - **Braces (§4.1.1).** The body of an `if`, an `else`, a `for`, a `do` or a `while` that is not a
   block is put in braces. An `else` followed directly by `if` stays as it is, and an empty statement
-  that is a body becomes `{}`. The braces follow the tree, so an `else` stays with the `if` it
-  belonged to (section 14.5), and a block that holds one statement completes as that statement does
-  (section 14.2), so a pattern variable keeps its scope (section 6.3.2).
+  that is a body becomes `{}`, or a `{` and a `}` on two lines where an empty block in the file has
+  them so. The statement after a label is no body, nor is a lambda's. The braces follow the tree, so
+  an `else` stays with the `if` it belonged to (section 14.5), and a block that holds one statement
+  completes as that statement does (section 14.2), so a pattern variable that a statement introduces
+  is still introduced (section 6.3.2), with the exception below. A declaration cannot be such a body
+  (section 14.5), so nothing loses its scope. The result is laid out as if the braces had been in
+  the file, but an empty line between the header and the body goes. The comments beside the body go
+  where these say:
+  - Every comment between the header and the body goes into the braces. One on the line of the
+    header is after the `{` if it is a `//` comment, and otherwise on a line of its own.
+  - A comment after the body on its line goes into the braces with it, also when code is after the
+    comment. A documentation comment does not, because it can be of a declaration after it. Nor does
+    a `//` comment that a line terminator written as a Unicode escape ends, because the two stay
+    together. Any other comment stays after the `}`, such as one on the lines before an `else`.
+
+  The body of a `do` stays as it is when it is an `if` or a loop with a pattern anywhere in its
+  header, or in that of an `else if`, or has such a body under a label or another `do`. javac 17 to
+  27 let the variable of the pattern out of such a body, although section 6.3.2 does not, so that it
+  is in scope in the condition of the `do` and after it. With the braces,
+  `do if (!(o() instanceof String v)) return; while (b()); a(v);` calls `a` with a field `v`, or
+  does not compile. Around other bodies with a pattern, javac can number the local variables of a
+  class file differently, or arrange its jumps in another way, for the same program. This is
+  proposed, and not yet approved by the maintainer.
+
+  A body stays as it is when a region with formatting turned off touches it or one of those
+  comments. Where the comments go is proposed, and not yet approved by the maintainer.
+
 - **One variable in a declaration, and no C-style arrays (§4.8.2.1, §4.8.3.2).** A declaration of a
   field or of a local variable that declares several variables becomes one declaration for each, in
   order, with the modifiers, the annotations and the type written again. Brackets after the name of

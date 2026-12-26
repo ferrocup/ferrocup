@@ -9,7 +9,7 @@ use std::sync::Arc;
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_format_check::{Difference, kept};
 use ferrocup_java_lexer::lex;
-use ferrocup_java_parser::parse;
+use ferrocup_java_parser::{STACK_SIZE, parse};
 use ferrocup_java_syntax::{SyntaxKind, SyntaxTree, TreeBuilder};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
@@ -769,6 +769,201 @@ fn semicolons_that_add_nothing_may_be_gone_while_the_option_is_on() {
     ] {
         assert!(!check_at(version, &before, &after, &default), "{before}");
     }
+}
+
+#[test]
+fn braces_may_be_new_around_the_body_of_a_statement_while_the_option_is_on() {
+    let is_off = FormatterSettings {
+        add_braces: false,
+        ..FormatterSettings::default()
+    };
+    let default = FormatterSettings::default();
+    let method = |statements: &str| format!("class A {{ void a() {{ {statements} }} }}");
+    for (before, after) in [
+        ("if (b) c();", "if (b) { c(); }"),
+        ("if (b) c(); else d();", "if (b) { c(); } else { d(); }"),
+        (
+            "if (b) c(); else if (d) e();",
+            "if (b) { c(); } else if (d) { e(); }",
+        ),
+        (
+            "if (b) if (c) d(); else e();",
+            "if (b) { if (c) { d(); } else { e(); } }",
+        ),
+        ("while (b) c();", "while (b) { c(); }"),
+        ("do b(); while (c);", "do { b(); } while (c);"),
+        ("for (;;) b();", "for (;;) { b(); }"),
+        ("for (B c : d) e();", "for (B c : d) { e(); }"),
+        ("if (b) ; else ;", "if (b) { } else { }"),
+        ("while (b) ; c();", "while (b) { } c();"),
+        (
+            "while (b) while (c) ; d();",
+            "while (b) { while (c) { } } d();",
+        ),
+        // The comments before the statement, and those after it on its line, go with it.
+        (
+            "if (b) /* c */ d(); /* e */ f();",
+            "if (b) { /* c */ d(); /* e */ } f();",
+        ),
+        (
+            "if (b) // c\n d(); // e\n f();",
+            "if (b) { // c\n d(); // e\n } f();",
+        ),
+        (
+            "if (b) if (c) d(); // e\n",
+            "if (b) { if (c) { d(); // e\n } }",
+        ),
+        ("while (b) /* c */ ; // d\n", "while (b) { /* c */ // d\n }"),
+        ("if (b) c();; // d\n", "if (b) { c(); // d\n }"),
+        (
+            "switch (b) { case 1: if (c) d(); // e\n }",
+            "switch (b) { case 1: if (c) { d(); // e\n } }",
+        ),
+        (
+            "do if (!(b instanceof C d)) return; while (e);",
+            "do if (!(b instanceof C d)) { return; } while (e);",
+        ),
+        (
+            "do b(c instanceof D e); while (f);",
+            "do { b(c instanceof D e); } while (f);",
+        ),
+        (
+            "if (b) if (c) d(); /* e */ /* f */ g();",
+            "if (b) { if (c) { d(); /* e */ /* f */ } } g();",
+        ),
+        // One of two is still a change that keeps the program.
+        ("if (b) c(); else d();", "if (b) { c(); } else d();"),
+    ] {
+        let (before, after) = (method(before), method(after));
+        assert!(check_at(VERSION, &before, &after, &default), "{before}");
+        assert!(!check_at(VERSION, &before, &after, &is_off), "{before}");
+        assert!(!check_at(VERSION, &after, &before, &default), "{after}");
+    }
+}
+
+#[test]
+fn braces_may_be_new_nowhere_else() {
+    let default = FormatterSettings::default();
+    let method = |statements: &str| format!("class A {{ void a() {{ {statements} }} }}");
+    for (before, after) in [
+        // Another statement is in them.
+        ("if (b) c(); d();", "if (b) { c(); d(); }"),
+        ("if (b) c();", "if (b) { }"),
+        ("if (b) ;", "if (b) { ; }"),
+        ("if (b) c(); else d();", "if (b) { d(); } else { c(); }"),
+        (
+            "if (b) if (c) d(); else e();",
+            "if (b) { if (c) { d(); } } else { e(); }",
+        ),
+        (
+            "if (b) c(); else if (d) e();",
+            "if (b) { c(); } else { if (d) { e(); } }",
+        ),
+        ("if (b) c();", "if (b) { { c(); } }"),
+        // They are around something else.
+        ("b();", "{ b(); }"),
+        ("b: c();", "b: { c(); }"),
+        // A comment that is not on the line, or can be of what comes next, stays where it is.
+        ("if (b) c();\n// d\n", "if (b) { c(); // d\n }"),
+        ("if (b) c(); // d\n// e\n", "if (b) { c(); // d\n// e\n }"),
+        (
+            "if (b) c(); /** d */ int e;",
+            "if (b) { c(); /** d */ } int e;",
+        ),
+        (
+            "if (b) c(); /*** d */ int e;",
+            "if (b) { c(); /*** d */ } int e;",
+        ),
+        ("if (b) /* c */ d();", "if (b) /* c */ { d(); }"),
+        ("if (b) /* c */ d();", "if (b) { d(); /* c */ }"),
+        ("if (b) c(); // d\n", "if (b) { c(); }"),
+        // The first is with the inner statement, and the second is not on the line or is of what follows.
+        (
+            "if (b) if (c) d(); /* e */ /** f */ int g;",
+            "if (b) { if (c) { d(); /* e */ } /** f */ } int g;",
+        ),
+        (
+            "if (b) if (c) d(); // e\n // f\n g();",
+            "if (b) { if (c) { d(); // e\n } // f\n } g();",
+        ),
+        (
+            "if (b) if (c) d(); /* e */ /* @formatter:off */ f();",
+            "if (b) { if (c) { d(); /* e */ } /* @formatter:off */ } f();",
+        ),
+        // A pattern variable can be in scope after the body of a `do`.
+        (
+            "do if (!(b instanceof C d)) return; while (e);",
+            "do { if (!(b instanceof C d)) { return; } } while (e);",
+        ),
+        (
+            "do f: while (!(b instanceof C(D d))) g(); while (e);",
+            "do { f: while (!(b instanceof C(D d))) { g(); } } while (e);",
+        ),
+        (
+            "do do g(); while (!(b instanceof C d)); while (e);",
+            "do { do { g(); } while (!(b instanceof C d)); } while (e);",
+        ),
+        // Formatting is off.
+        (
+            "/* @formatter:off */ if (b) c();",
+            "/* @formatter:off */ if (b) { c(); }",
+        ),
+        (
+            "if (b) while (c) { /* @formatter:off */ }",
+            "if (b) { while (c) { /* @formatter:off */ } }",
+        ),
+    ] {
+        let (before, after) = (method(before), method(after));
+        assert!(!check_at(VERSION, &before, &after, &default), "{before}");
+    }
+}
+
+/// The parser reads no deeper than a limit, which new braces can pass.
+#[test]
+fn a_result_that_is_nested_too_deeply_has_an_answer_of_its_own() {
+    let check = || {
+        let nested = |open: &str, close: &str, levels: usize| {
+            let (open, close) = (open.repeat(levels), close.repeat(levels));
+            format!("class A {{ void a() {{ {open} b(); {close} }} }}")
+        };
+        let default = FormatterSettings::default();
+        let is_off = FormatterSettings {
+            add_braces: false,
+            ..FormatterSettings::default()
+        };
+        let read = |text: String| parse(&source(&text), VERSION).unwrap();
+        let mut answers = Vec::new();
+        for levels in (50..2_000).step_by(50) {
+            let before = read(nested("if (c)", "", levels));
+            if !before.errors.is_empty() {
+                break;
+            }
+            let after = read(nested("if (c) {", "}", levels)).tree;
+            answers.push(kept(&before.tree, &after, &default));
+            let is_right = matches!(
+                kept(&before.tree, &after, &is_off),
+                Err(Difference::Changed { .. } | Difference::SyntaxError)
+            );
+            assert!(is_right);
+        }
+        assert_eq!(answers.first(), Some(&Ok(())));
+        assert_eq!(answers.last(), Some(&Err(Difference::TooDeep)));
+        answers.dedup();
+        assert_eq!(answers.len(), 2);
+        // Another error is none of these.
+        let before = read(nested("if (c)", "", 1)).tree;
+        for text in [
+            "class A { void a() { if (c) { b(; } }",
+            "class A { ) }",
+            "class A { int",
+        ] {
+            let after = read(text.to_owned()).tree;
+            let answer = kept(&before, &after, &default);
+            assert_eq!(answer, Err(Difference::SyntaxError), "{text}");
+        }
+    };
+    let thread = std::thread::Builder::new().stack_size(STACK_SIZE);
+    thread.spawn(check).unwrap().join().unwrap();
 }
 
 #[test]

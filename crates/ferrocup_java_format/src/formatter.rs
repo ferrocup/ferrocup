@@ -4,6 +4,7 @@
 //! whitespace there that is written as a Unicode escape, are added by [`Formatter::token`], each in
 //! its place. So no rule can forget one, and none can come before or after another token than it did.
 
+mod braces;
 mod modifiers;
 mod parts;
 
@@ -15,6 +16,7 @@ use ferrocup_java_syntax::{
     TokenId,
 };
 
+use crate::braces::Braces;
 use crate::document::{Document, DocumentBuilder, EmptyLineId, GroupId, IndentKind};
 use crate::error::InternalError;
 use crate::imports::Imports;
@@ -80,6 +82,8 @@ pub(crate) struct Formatter<'t> {
     imports: Imports<'t>,
     /// The tokens that are left out.
     removals: Removals,
+    /// The statements that are put in braces.
+    braces: Braces,
     /// Where formatting is turned off.
     regions: Regions,
     document: DocumentBuilder<'t, SyntaxTree>,
@@ -109,6 +113,8 @@ pub(crate) struct Formatter<'t> {
     most_breaks: Breaks,
     /// The end of what is left out, while only a part of it is passed.
     removal_end: Option<u32>,
+    /// The end of what is in the braces that are open, of those that are not in the file.
+    braces_end: u32,
 }
 
 impl<'t> Formatter<'t> {
@@ -117,6 +123,7 @@ impl<'t> Formatter<'t> {
         let removals = Removals::plan(tree, settings, &regions);
         let imports = Imports::plan(tree, settings, &regions, &removals);
         // The comments of an import that is left out go where the plan of the imports says.
+        let braces = Braces::plan(tree, settings, &regions, &removals);
         let comments = CommentMap::without(tree, removals.tokens());
         let removals = removals.with_imports(tree, imports.removed());
         Self {
@@ -125,6 +132,7 @@ impl<'t> Formatter<'t> {
             comments,
             imports,
             removals,
+            braces,
             regions,
             document: DocumentBuilder::new(tree),
             next: 0,
@@ -139,6 +147,7 @@ impl<'t> Formatter<'t> {
             part: None,
             most_breaks: Breaks::Blank,
             removal_end: None,
+            braces_end: u32::MAX,
         }
     }
 
@@ -272,7 +281,7 @@ impl<'t> Formatter<'t> {
     /// is left out there is no text.
     fn pass_escapes(&mut self) {
         loop {
-            while self.is_space(self.next) {
+            while self.next < self.braces_end && self.is_space(self.next) {
                 if role(self.tree, self.next) == Role::Escaped {
                     self.document.token(self.next);
                 }
@@ -312,6 +321,11 @@ impl<'t> Formatter<'t> {
         while self.owed == Breaks::None
             && let Some(comment) = self.peek_comment()
             && !self.starts_a_list(comment)
+            && comment.token.get() < self.braces_end
+            // One before a statement that is put in braces is in them.
+            && !self
+                .braces
+                .open_between(Some(token.get()), comment.token.get())
             && self
                 .part
                 .as_ref()
@@ -540,11 +554,15 @@ impl<'t> Formatter<'t> {
 
     /// Whether a comment is right after the bracket that starts a list or a block.
     fn is_after_bracket(&self, comment: SyntaxToken<'t>) -> bool {
-        self.text_before(comment)
-            .is_some_and(|before| match before.kind() {
-                SyntaxKind::LParen | SyntaxKind::LBracket | SyntaxKind::LBrace => true,
-                _ => starts_type_list(before),
-            })
+        let before = self.text_before(comment);
+        let previous = before.map(|before| before.id().get());
+        if self.braces.open_between(previous, comment.id().get()) {
+            return true;
+        }
+        before.is_some_and(|before| match before.kind() {
+            SyntaxKind::LParen | SyntaxKind::LBracket | SyntaxKind::LBrace => true,
+            _ => starts_type_list(before),
+        })
     }
 
     fn is_after_comment(&self, comment: SyntaxToken<'t>) -> bool {
@@ -816,9 +834,14 @@ impl<'t> Formatter<'t> {
     ///
     /// A line comment after the `{` stays on its line, and any other goes to a line of its own.
     pub(crate) fn first_line_before(&mut self, token: SyntaxToken<'t>, empty: EmptyLine) {
+        self.first_line_up_to(token.id().get(), empty);
+    }
+
+    /// The same for what goes on up to the token at `end`.
+    fn first_line_up_to(&mut self, end: u32, empty: EmptyLine) {
         let next = self
             .peek_comment()
-            .filter(|comment| comment.token < token.id());
+            .filter(|comment| comment.token.get() < end);
         let is_line_comment = |comment: Comment| {
             let kind = self.tree.token(comment.token).map(SyntaxToken::kind);
             is_line_comment(kind)
@@ -837,7 +860,7 @@ impl<'t> Formatter<'t> {
             self.hard_line();
         }
         while let Some(comment) = self.peek_comment()
-            && comment.token < token.id()
+            && comment.token.get() < end
             && self.breaks_at(comment.token.get()) == Breaks::None
         {
             self.pass_to(comment.token.get().saturating_add(1));
@@ -856,7 +879,8 @@ impl<'t> Formatter<'t> {
     /// Those on the two sides of an escape do not add up, because the escape goes to the end of the
     /// line before. Nor do those on the two sides of what is left out.
     fn breaks_at(&self, index: u32) -> Breaks {
-        let is_space = |index: &u32| self.is_space(*index) || self.is_left_out(*index);
+        // The `;` of a body that becomes `{}` parts them as the `}` does.
+        let is_space = |index: &u32| self.is_space(*index) || self.removals.has(self.tree, *index);
         let before = (0..index).rev().take_while(is_space).count();
         let start = index.saturating_sub(u32::try_from(before).unwrap_or(index));
         let mut most: u32 = 0;

@@ -8,7 +8,9 @@ use std::ops::Range;
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxKind;
 
+use crate::braces::inside;
 use crate::entries::Entry;
+use crate::items::{is_beside, is_escape, is_kind, items};
 
 /// Takes out of `before`, the entries of a file, what `after`, those of the result, does not have and
 /// the style lets go.
@@ -30,17 +32,7 @@ pub(crate) fn allow(
         if settings.remove_redundant_semicolons {
             gone.extend(semicolons(before, node, &items, after, &others));
         }
-        // The imports have rules of their own, and hold neither.
-        let nodes = |entries: &[Entry<'_>], items: Vec<Range<usize>>| -> Vec<usize> {
-            let nodes = items.into_iter().filter(|item| {
-                item.len() > 1
-                    && !is_semicolon(entries, item)
-                    && !is_kind(entries, item.start, SyntaxKind::ImportDecl)
-            });
-            nodes.map(|item| item.start).collect()
-        };
-        let (nodes, others) = (nodes(before, items), nodes(after, others));
-        pairs.extend(nodes.into_iter().zip(others));
+        pairs.extend(inside(before, node, after, other));
     }
     gone.sort_by_key(|range| range.start);
     take_out(before, &gone);
@@ -84,37 +76,6 @@ fn take_out(entries: &mut Vec<Entry<'_>>, gone: &[Range<usize>]) {
             group.beneath -= after;
         }
     }
-}
-
-/// What is right in a node, each with all that is in it: the nodes and the tokens, comments and
-/// whitespace apart.
-fn items(entries: &[Entry<'_>], node: usize) -> Vec<Range<usize>> {
-    let end = entries.get(node).map_or(0, |node| node.beneath) + node + 1;
-    let mut items = Vec::new();
-    let mut start = node + 1;
-    while let Some(entry) = entries.get(start).filter(|_| start < end) {
-        let item = start..start + entry.beneath + 1;
-        start = item.end;
-        if !is_beside(entry) {
-            items.push(item);
-        }
-    }
-    items
-}
-
-/// Whether an entry is whitespace, which is listed only when it is an escape.
-fn is_escape(entries: &[Entry<'_>], index: usize) -> bool {
-    is_kind(entries, index, SyntaxKind::Whitespace)
-        || is_kind(entries, index, SyntaxKind::LineTerminator)
-}
-
-/// Whether an entry is a comment, or whitespace that is an escape.
-fn is_beside(entry: &Entry<'_>) -> bool {
-    entry.kind.is_comment() || is_escape(std::slice::from_ref(entry), 0)
-}
-
-fn is_kind(entries: &[Entry<'_>], index: usize, kind: SyntaxKind) -> bool {
-    entries.get(index).is_some_and(|entry| entry.kind == kind)
 }
 
 /// Whether an item is a `;` that is a declaration or a statement of its own, or that ends the constants

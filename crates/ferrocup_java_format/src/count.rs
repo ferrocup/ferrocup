@@ -288,12 +288,15 @@ impl Frame {
     }
 
     /// Whether a token is the semicolon of a statement that is nothing else, and is put in braces.
-    /// The two braces are then an empty block in its place.
+    /// The two braces are then an empty block in its place. Others can be after it, before a comment that
+    /// goes into the braces, and each of them is a rewrite of its own.
     fn is_empty_statement(&self, tokens: &(impl Tokens + ?Sized), token: u32) -> bool {
         self.kind == Some(RewriteKind::Braces)
             && tokens.kind(token) == Some(SyntaxKind::Semi)
             && (self.tokens.start..token).all(|token| is_nothing(tokens, token))
-            && (token.saturating_add(1)..self.tokens.end).all(|token| is_nothing(tokens, token))
+            && (token.saturating_add(1)..self.tokens.end).all(|token| {
+                is_nothing(tokens, token) || tokens.kind(token) == Some(SyntaxKind::Semi)
+            })
     }
 }
 

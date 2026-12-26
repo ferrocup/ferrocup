@@ -6,17 +6,20 @@
 //!
 //! The design document is `docs/design/formatter.md`.
 
+mod braces;
 mod directives;
 mod entries;
 mod imports;
+mod items;
 mod modifiers;
 mod regions;
 mod removals;
 
 use std::fmt;
+use std::iter::successors;
 
 use ferrocup_config::FormatterSettings;
-use ferrocup_java_syntax::SyntaxTree;
+use ferrocup_java_syntax::{SyntaxKind, SyntaxTree};
 use ferrocup_text::TextRange;
 
 use entries::entries;
@@ -28,6 +31,10 @@ pub enum Difference {
     Version,
     /// The file or the result has a syntax error that its tree shows.
     SyntaxError,
+    /// The result ends in one error that is deeper than anything in the file, as it does when new braces
+    /// nest it deeper than the parser reads, so the two cannot be compared. Another error can be as deep.
+    /// The caller has to see from the parser's errors that it is this one.
+    TooDeep,
     /// A node, a token or a comment is not the same. This is the first.
     Changed {
         /// Where it is in the file.
@@ -42,6 +49,7 @@ impl fmt::Display for Difference {
         match self {
             Self::Version => f.write_str("the two were read as two versions of Java"),
             Self::SyntaxError => f.write_str("the file or the result has a syntax error"),
+            Self::TooDeep => f.write_str("the result is nested too deeply to be read"),
             Self::Changed { before, after } => {
                 write!(
                     f,
@@ -69,7 +77,8 @@ impl std::error::Error for Difference {}
 /// its comments. Keyword modifiers with no annotation between them may be in the style's order, with
 /// the comments among them where they were. The suffix of a `long` literal may have become `L`.
 /// Semicolons that declare and do nothing may be gone, and the empty parentheses of an annotation.
-/// Everything else has to be the same too, in the same order.
+/// The statement that an `if`, an `else` or a loop is for may be in braces, with the comments before it
+/// and those after it on its line. Everything else has to be the same too, in the same order.
 ///
 /// A tree does not show every error of its file. The caller has the list that the parser gives with
 /// each tree. It never formats a file with an error, and takes a result with one for a difference
@@ -88,11 +97,17 @@ pub fn kept(
     }
     // The tree of a file with an error can have the nodes and the tokens of another program.
     if before.has_errors() || after.has_errors() {
-        return Err(Difference::SyntaxError);
+        let is_too_deep = !before.has_errors() && settings.add_braces && is_too_deep(before, after);
+        return Err(if is_too_deep {
+            Difference::TooDeep
+        } else {
+            Difference::SyntaxError
+        });
     }
     let (before_tree, after_tree) = (before, after);
     let (mut before, after) = (entries(before, settings), entries(after, settings));
     removals::allow(&mut before, &after, settings);
+    braces::allow(before_tree, &mut before, &after, settings);
     imports::allow((before_tree, &mut before), (after_tree, &after), settings);
     directives::allow(before_tree, &mut before, &after, settings);
     modifiers::allow(&mut before, &after, settings);
@@ -110,4 +125,33 @@ pub fn kept(
         }),
         None => Ok(()),
     }
+}
+
+/// Whether the parser stopped in the result because of how deep it is nested.
+///
+/// It then puts the rest of the file into one error node, on a level that it lets nothing else reach. So
+/// that node is deeper than any of the file, which the parser did read. An error of another kind can look
+/// the same.
+fn is_too_deep(before: &SyntaxTree, after: &SyntaxTree) -> bool {
+    let mut errors = after
+        .nodes()
+        .filter(|node| node.kind() == SyntaxKind::Error);
+    let (Some(error), None) = (errors.next(), errors.next()) else {
+        return false;
+    };
+    let depth = successors(error.parent(), |node| node.parent()).count();
+    let mut open = Vec::new();
+    let mut deepest = 0;
+    for node in before.nodes() {
+        while open
+            .pop_if(|last| *last < node.first_token().id())
+            .is_some()
+        {}
+        deepest = deepest.max(open.len());
+        open.push(node.last_token().id());
+    }
+    let mut read = after.tokens().filter(|token| !token.is_skipped());
+    let rest = successors(error.last_token().next(), |token| token.next());
+    let mut rest = rest.filter(|token| !token.is_skipped());
+    depth > deepest && rest.next() == read.next_back()
 }

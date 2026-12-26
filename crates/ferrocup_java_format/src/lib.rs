@@ -13,6 +13,7 @@
 //!
 //! The design document is `docs/design/formatter.md`.
 
+mod braces;
 mod count;
 mod directives;
 mod document;

@@ -12,9 +12,9 @@ use crate::document::IndentKind;
 use crate::formatter::{EmptyLine, Formatter};
 
 /// How the braces of a block are laid out, which depends on what it belongs to.
-struct BlockStyle {
+pub(super) struct BlockStyle {
     /// Whether the braces of an empty block are on one line.
-    is_kept_together: bool,
+    pub(super) is_kept_together: bool,
     /// Whether an empty line after the `{` stays.
     first_line: EmptyLine,
     /// Whether an empty line before the `}` stays.
@@ -22,7 +22,8 @@ struct BlockStyle {
 }
 
 impl BlockStyle {
-    fn of(block: SyntaxNode<'_>) -> Self {
+    /// The style of a block, or of a statement that is put in braces.
+    pub(super) fn of(block: SyntaxNode<'_>) -> Self {
         let (is_kept_together, first_line) = match block.parent().map(SyntaxNode::kind) {
             Some(
                 SyntaxKind::MethodDecl

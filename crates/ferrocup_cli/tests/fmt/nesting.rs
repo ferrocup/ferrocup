@@ -75,3 +75,27 @@ fn code_is_formatted_at_the_limit_of_nesting_and_reported_past_it() {
         assert_eq!((output.status.code(), output.stdout), (Some(3), Vec::new()));
     }
 }
+
+/// New braces can nest a file deeper than the parser follows it. The maintainer decided that it is
+/// written all the same, and the next run then reports it and leaves it as it is.
+#[test]
+fn braces_are_added_also_where_they_pass_the_limit_of_nesting() {
+    let code = ["class A { { ", "if (a) ", "", "b(); } }"];
+    let text = nested(code, deepest(code));
+    let project = Project::new(&[("A.java", text.as_str())]);
+    let ran = project.run(&[]);
+    assert_eq!(ran.exit, 0, "{}", ran.stderr);
+    let result = project.text("A.java");
+    let words = |text: &str| text.replace(char::is_whitespace, "");
+    let braces = |text: &str| words(text).replace(['{', '}'], "");
+    assert_eq!(braces(&result), braces(&text));
+    assert_eq!(
+        words(&result).matches("if(a){").count(),
+        words(&text).matches("if(a)").count()
+    );
+
+    let ran = project.run(&[]);
+    assert_eq!(ran.exit, 3, "{}", ran.stderr);
+    assert!(ran.stderr.contains("nested too deeply"), "{}", ran.stderr);
+    assert_eq!(project.text("A.java"), result);
+}

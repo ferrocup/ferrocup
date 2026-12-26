@@ -287,6 +287,7 @@ import static e.F.*;
         assert_eq!(parsed.errors, []);
         let settings = FormatterSettings {
             remove_redundant_semicolons: false,
+            add_braces: false,
             ..FormatterSettings::default()
         };
         let options = PrintOptions::from(&settings);

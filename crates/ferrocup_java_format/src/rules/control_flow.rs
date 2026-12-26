@@ -4,6 +4,7 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use super::annotations::Modifiers;
+use super::statements::BlockStyle;
 use super::variables::variables;
 use super::{add, children, first_token, separated};
 use crate::document::IndentKind;
@@ -28,17 +29,19 @@ pub(super) fn if_statement<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                     f.space();
                 }
                 f.node(clause);
-                follows_block = ends_in_block(clause);
+                follows_block = clause
+                    .children()
+                    .last()
+                    .is_some_and(|body| is_block(f, body));
             }
             SyntaxElement::Node(statement) => body(f, statement),
         }
     }
 }
 
-/// Whether the last child of a clause is a block.
-fn ends_in_block(clause: SyntaxNode<'_>) -> bool {
-    let last = clause.children().last();
-    last.is_some_and(|last| last.kind() == SyntaxKind::Block)
+/// Whether a statement is a block, or becomes one.
+fn is_block<'t>(f: &Formatter<'t>, statement: SyntaxNode<'t>) -> bool {
+    statement.kind() == SyntaxKind::Block || f.new_braces(statement).is_some()
 }
 
 /// Lays out an `if (a) b();` or a `while (a) b();`.
@@ -61,8 +64,13 @@ pub(super) fn with_condition<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 /// Adds the statement that a header is for.
 ///
 /// A block is on the line of the header. So is any other statement if it fits there on one line, and
-/// otherwise it starts the next line. An empty one always does.
+/// otherwise it starts the next line. An empty one always does. One that is put in braces is a block.
 fn body<'t>(f: &mut Formatter<'t>, statement: SyntaxNode<'t>) {
+    if let Some(tokens) = f.new_braces(statement) {
+        f.space();
+        let is_kept_together = BlockStyle::of(statement).is_kept_together;
+        return f.in_braces(statement, tokens, is_kept_together);
+    }
     match statement.kind() {
         SyntaxKind::Block => {
             f.space();
@@ -106,7 +114,7 @@ pub(super) fn do_statement<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     for part in parts {
         match part {
             SyntaxElement::Token(token) if token.kind() == SyntaxKind::WhileKw => {
-                if statement.kind() == SyntaxKind::Block {
+                if is_block(f, statement) {
                     f.space();
                 } else if is_body {
                     f.line();

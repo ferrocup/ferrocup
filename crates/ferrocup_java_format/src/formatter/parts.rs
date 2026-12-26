@@ -51,7 +51,8 @@ impl<'t> Formatter<'t> {
             return false;
         }
         let found = self.removals.starting_at(self.next);
-        let is_in_part = |end| self.part.as_ref().is_none_or(|part| end <= part.end);
+        let is_in_part =
+            |end| end <= self.braces_end && self.part.as_ref().is_none_or(|part| end <= part.end);
         let Some((tokens, kind)) = found
             .filter(|(tokens, kind)| *kind != RewriteKind::UnusedImport && is_in_part(tokens.end))
         else {
@@ -96,7 +97,7 @@ impl<'t> Formatter<'t> {
 
     /// Whether the token at `index` is left out. A comment is none.
     pub(super) fn is_left_out(&self, index: u32) -> bool {
-        self.removals.has(self.tree, index)
+        self.removals.has(self.tree, index) || self.braces.leave_out(index)
     }
 
     /// Whether a node ends with `token`, but for what is left out.

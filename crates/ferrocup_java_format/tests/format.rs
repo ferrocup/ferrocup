@@ -196,6 +196,77 @@ fn a_token_that_adds_nothing_stays_where_the_style_says() {
 }
 
 #[test]
+fn the_empty_lines_around_a_body_are_those_around_its_braces() {
+    for (text, result) in [
+        ("while (b)\n\n;\nc();", "while (b) {}\n    c();"),
+        ("while (b);\n\nc();", "while (b) {}\n\n    c();"),
+        (
+            "while (b) // c\n\n;\nd();",
+            "while (b) { // c\n    }\n    d();",
+        ),
+        (
+            "while (b)\n; // c\nd();",
+            "while (b) { // c\n    }\n    d();",
+        ),
+        (
+            "if (b)\n\nc();\nd();",
+            "if (b) {\n      c();\n    }\n    d();",
+        ),
+        (
+            "if (b)\n// c\n\nd();",
+            "if (b) {\n      // c\n\n      d();\n    }",
+        ),
+    ] {
+        let method = |body: &str| format!("class A {{\n  void a() {{\n    {body}\n  }}\n}}\n");
+        assert_eq!(formatted(&method(text), LineEnding::Lf), method(result));
+    }
+}
+
+/// javac lets a pattern variable out of the body of a `do` that is no block (JLS 6.3.2 does not).
+#[test]
+fn a_body_of_a_do_that_introduces_a_variable_stays_without_braces() {
+    for (text, result) in [
+        (
+            "do if (!(b instanceof C d)) return; while (e(d));",
+            "do\n      if (!(b instanceof C d)) {\n        return;\n      }\n    while (e(d));",
+        ),
+        (
+            "do e(b instanceof C d); while (f);",
+            "do {\n      e(b instanceof C d);\n    } while (f);",
+        ),
+    ] {
+        let method = |body: &str| format!("class A {{\n  void a() {{\n    {body}\n  }}\n}}\n");
+        assert_eq!(formatted(&method(text), LineEnding::Lf), method(result));
+    }
+}
+
+/// An escape goes with what is before it, and the braces of a second run are in the same place. A space
+/// keeps an escaped carriage return and the line feed after it apart, which would be one line ending.
+#[test]
+fn braces_are_added_beside_escapes() {
+    for (text, result) in [
+        ("if (b) c();§0020", "if (b) {\n      c();\n    }§0020"),
+        ("if (b)§0020c();", "if (b)§0020 {\n      c();\n    }"),
+        (
+            "if (b) c(); //d §000dc();",
+            "if (b) {\n      c();\n    } // d §000d \n    c();",
+        ),
+        (
+            "if (b) //d §000dc();",
+            "if (b) { // d §000d \n      c();\n    }",
+        ),
+        (
+            "while (b)§0020;§0020/* c */",
+            "while (b)§0020 {§0020\n      /* c */\n    }",
+        ),
+    ] {
+        let method =
+            |statement: &str| format!("class A {{\n  void a() {{\n    {statement}\n  }}\n}}\n");
+        assert_eq!(formatted(&method(text), LineEnding::Lf), method(result));
+    }
+}
+
+#[test]
 fn a_semicolon_is_no_longer_there_for_what_is_beside_it() {
     for (text, result) in [
         (";", "\n"),
