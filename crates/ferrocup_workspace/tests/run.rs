@@ -205,12 +205,12 @@ fn a_panic_in_the_items_is_one_outcome_and_ends_the_run() {
 fn a_panic_in_the_handling_of_an_outcome_reaches_the_caller() {
     in_time(|| {
         let result = std::panic::catch_unwind(|| {
-            // More items than outcomes may wait, so that a thread would wait for ever.
+            // The items have no end, so a thread that went on after the panic would never stop.
             run(
-                0..100_000,
+                0_u64..,
                 threads(4),
                 STACK,
-                |item: i32| item,
+                |item: u64| item,
                 || {},
                 |_| panic!("the handling"),
             )
