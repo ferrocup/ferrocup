@@ -130,6 +130,13 @@ pub(crate) enum Difference {
     /// come right before the name, as in `(A<B> c[]) -> d`. JLS 15.27.1 has them, and javac takes the
     /// same after a modifier, and for a later parameter.
     BracketsAfterALambdaParameter,
+    /// javac's parser takes brackets after the first parameter of a lambda without types, as in
+    /// `(a[], b) -> c`, when another parameter comes after it. Its tree has an array without the type
+    /// of its elements. No production has them (JLS 15.27.1).
+    BracketsWithoutAName,
+    /// The javac of Java 21 to 27 refuses a file whose first declaration is a record with a `;` before it, as
+    /// in `; record A() {}`. JLS 7.3 and 7.6 have it, and javac takes a class there, and a record later.
+    RecordAfterASemicolon,
     /// Three runs of backslashes that some versions of javac count in another way to find where a
     /// Unicode escape starts (JLS 3.3). `docs/design/lexer.md` has which, and Ferrocup counts as the
     /// newest edition says. The maintainer decided it.
@@ -187,6 +194,8 @@ impl Difference {
         Self::PrimitivePatternInSwitch,
         Self::InferredWithAnnotatedBrackets,
         Self::BracketsAfterALambdaParameter,
+        Self::BracketsWithoutAName,
+        Self::RecordAfterASemicolon,
         Self::CountOfBackslashes,
         Self::LargeCharacterLiteral,
         Self::EmptyStringWithEscapedQuote,
@@ -233,6 +242,8 @@ impl Difference {
             Self::PrimitivePatternInSwitch => "primitive-pattern-in-a-switch",
             Self::InferredWithAnnotatedBrackets => "inferred-with-annotated-brackets",
             Self::BracketsAfterALambdaParameter => "brackets-after-a-lambda-parameter",
+            Self::BracketsWithoutAName => "brackets-without-a-name",
+            Self::RecordAfterASemicolon => "record-after-a-semicolon",
             Self::CountOfBackslashes => "count-of-backslashes",
             Self::LargeCharacterLiteral => "large-character-literal",
             Self::EmptyStringWithEscapedQuote => "empty-string-with-an-escaped-quote",
@@ -331,7 +342,9 @@ impl Difference {
             | Self::ComparisonAfterALabel
             | Self::DefaultInitializer
             | Self::PrimitiveTypeTest
-            | Self::PrimitivePatternInSwitch => self.shown_by_its_reading(),
+            | Self::PrimitivePatternInSwitch
+            | Self::BracketsWithoutAName
+            | Self::RecordAfterASemicolon => self.shown_by_its_reading(),
             Self::ExponentAlone => &[("large-exponent-of-a-small-number", 8..=8, 1)],
         }
     }
@@ -441,6 +454,20 @@ impl Difference {
                 ("lambda-with-a-selected-name", 8..=8, 1),
                 ("lambda-with-a-selected-name", 11..=27, 1),
                 ("lambda-with-a-selected-name-alone", 11..=20, 1),
+            ],
+            Self::BracketsWithoutAName => &[
+                // Each parameter has an error of Ferrocup's.
+                ("brackets-without-a-name", 8..=27, 7),
+                // The word cannot name a type from some version on, which is one more.
+                ("brackets-without-a-name-after-var", 8..=9, 2),
+                ("brackets-without-a-name-after-var", 10..=27, 3),
+                ("brackets-without-a-name-after-record", 8..=14, 2),
+                ("brackets-without-a-name-after-record", 17..=27, 3),
+            ],
+            Self::RecordAfterASemicolon => &[
+                ("record-after-a-semicolon", 21..=27, 1),
+                ("record-after-an-import-and-semicolons", 21..=27, 1),
+                ("record-after-a-package-and-a-semicolon", 21..=27, 1),
             ],
             _ => &[],
         }

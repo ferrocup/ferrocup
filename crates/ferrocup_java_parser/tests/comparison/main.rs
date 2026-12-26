@@ -37,7 +37,7 @@ use ferrocup_java_parser::{
     Construct, Expected, Parsed, PreviewConstruct, Rule, SyntaxError, SyntaxErrorKind, parse,
 };
 use ferrocup_java_syntax::ast::{FieldDecl, TypedNode as _};
-use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
@@ -260,6 +260,85 @@ fn has_late_brackets(parameters: SyntaxNode<'_>) -> bool {
     })
 }
 
+/// Whether the first declaration of a file is a record with a `;` before it, and the only error of javac is at
+/// the first such `;`. When an import comes after that `;`, the error is about the import, and is right.
+fn is_record_after_a_semicolon(text: &SourceText, tree: &SyntaxTree, answer: &Answer<'_>) -> bool {
+    let is_import = |kind| matches!(kind, SyntaxKind::PackageDecl | SyntaxKind::ImportDecl);
+    let mut children = tree.root().children().peekable();
+    let mut last_import = None;
+    while let Some(import) = children.next_if(|node| is_import(node.kind())) {
+        last_import = Some(import);
+    }
+    let first = children.next();
+    let Some(record) = first.filter(|node| node.kind() == SyntaxKind::RecordDecl) else {
+        return false;
+    };
+    let mut tokens = tree
+        .root()
+        .children_with_tokens()
+        .filter_map(|child| match child {
+            SyntaxElement::Token(token) if token.kind() == SyntaxKind::Semi => Some(token.range()),
+            _ => None,
+        });
+    let first = tokens.find(|semicolon| semicolon.start() < record.range().start());
+    answer.version >= JavaVersion::JAVA_21
+        && answer.errors == ["compiler.err.extraneous.semicolon"]
+        && first.is_some_and(|semicolon| {
+            if last_import.is_some_and(|import| import.range().start() > semicolon.start()) {
+                return false;
+            }
+            let (start, _) = javac_range(text, semicolon, answer.version);
+            answer.first_error == Some(start)
+        })
+}
+
+/// Whether an error is about brackets after the first parameter of a lambda, where all are names and
+/// another one follows, as in `(a[], b) -> c`. Ferrocup reads the first as a type.
+fn is_brackets_without_a_name(tree: &SyntaxTree, error: &SyntaxError) -> bool {
+    let mut lambdas = tree.root().descendants();
+    lambdas.any(|node| {
+        let mut parameters = node.children();
+        let first = parameters.next();
+        let Some(first) = first.filter(|_| node.kind() == SyntaxKind::LambdaParameters) else {
+            return false;
+        };
+        let others: Vec<_> = parameters.collect();
+        let is_name = |other: &SyntaxNode<'_>| other.kind() == SyntaxKind::InferredParameter;
+        let are_names = !others.is_empty() && others.iter().all(is_name);
+        // The type is all that the first has, and it is one name with brackets.
+        let mut parts = first.children();
+        let type_ = parts
+            .next()
+            .filter(|type_| type_.kind() == SyntaxKind::ArrayType);
+        let Some(type_) = type_.filter(|_| parts.next().is_none()) else {
+            return false;
+        };
+        let mut parts = type_.children();
+        let Some(name) = parts.next().filter(|name| name.tokens().count() == 1) else {
+            return false;
+        };
+        let has_name_alone = name.kind() == SyntaxKind::ClassType
+            && first.kind() == SyntaxKind::Parameter
+            && parts.all(|part| part.kind() == SyntaxKind::Dimension);
+        let is_it = match error.kind {
+            SyntaxErrorKind::Expected {
+                expected: Expected::Name,
+                found: None,
+            } => error.range.start() == first.range().end(),
+            SyntaxErrorKind::Invalid(Rule::InferredWithBrackets | Rule::RestrictedTypeName(_)) => {
+                error.range == name.range()
+            }
+            // What the others are does not go with a type.
+            SyntaxErrorKind::Invalid(Rule::MixedLambdaParameters) => {
+                let mut starts = others.iter().map(|other| other.range().start());
+                starts.any(|start| start == error.range.start())
+            }
+            _ => false,
+        };
+        are_names && has_name_alone && is_it
+    })
+}
+
 /// The difference that makes javac refuse a file which Ferrocup accepts.
 fn refused_by_javac_alone(
     text: &SourceText,
@@ -298,6 +377,9 @@ fn refused_by_javac_alone(
     }
     if fields_outside_a_class(source, tree, answer) {
         return Some(Difference::FieldsOutsideAClass);
+    }
+    if is_record_after_a_semicolon(source, tree, answer) {
+        return Some(Difference::RecordAfterASemicolon);
     }
     let codes = [
         "compiler.err.expected",
@@ -369,6 +451,9 @@ fn reads_another_way(errors: &[SyntaxError]) -> bool {
 
 /// The difference that an error is, in a file that javac accepts.
 fn taken(tree: &SyntaxTree, error: &SyntaxError) -> Option<Difference> {
+    if is_brackets_without_a_name(tree, error) {
+        return Some(Difference::BracketsWithoutAName);
+    }
     let start = error.range.start();
     let at = |kind| {
         let mut nodes = tree.root().descendants();
@@ -878,6 +963,43 @@ fn every_input_is_read_as_the_javac_of_each_version_reads_it() {
         }
     }
     assert_eq!(shown, expected);
+}
+
+/// The error of javac is the same for both, and Ferrocup has to report the one before an import.
+#[test]
+fn a_semicolon_before_an_import_is_not_the_one_before_a_record() {
+    let is_listed = |text: &str| {
+        let at = text.find(" ;").expect("a `;` with a space before it") + 1;
+        let answer = Answer {
+            jdk: "",
+            version: JavaVersion::JAVA_21,
+            status: Status::Error,
+            errors: vec!["compiler.err.extraneous.semicolon"],
+            first_error: u32::try_from(at).ok(),
+            tokens: Vec::new(),
+            trees: Vec::new(),
+            documented: Vec::new(),
+        };
+        let source = Arc::new(SourceText::from_string(text.to_owned()).expect("a short text"));
+        let parsed = parse(&source, answer.version).expect("a tree");
+        is_record_after_a_semicolon(&source, &parsed.tree, &answer)
+    };
+    for text in [
+        " ; record A() {}",
+        "import a.B; ; record A() {}",
+        "package a; ; ; record A() {}",
+    ] {
+        assert!(is_listed(text), "{text}");
+    }
+    for text in [
+        " ; import c.D; record A() {}",
+        " ; import c.D; ; record A() {}",
+        "import a.B; ; import c.D; record A() {}",
+        "package a; ; import c.D; record A() {}",
+        " ; class A {}",
+    ] {
+        assert!(!is_listed(text), "{text}");
+    }
 }
 
 /// Without this, a comparison that sees nothing would pass every test above.

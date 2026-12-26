@@ -1,0 +1,116 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error record-after-a-semicolon.java
+E - 9 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error record-after-a-semicolon.java
+E - 9 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok record-after-a-semicolon.java
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
+N 0 0 15 COMPILATION_UNIT
+N 1 0 1 EMPTY_STATEMENT
+N 1 2 15 RECORD
+N 2 - - MODIFIERS
+J 20.0.2+9 Eclipse Adoptium
+V 20
+F ok record-after-a-semicolon.java
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
+N 0 0 15 COMPILATION_UNIT
+N 1 0 1 EMPTY_STATEMENT
+N 1 2 15 RECORD
+N 2 - - MODIFIERS
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error record-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 22.0.2+9 Eclipse Adoptium
+V 22
+F error record-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 24.0.2+12 Eclipse Adoptium
+V 24
+F error record-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error record-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 26.0.2.1+1 Eclipse Adoptium
+V 26
+F error record-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error record-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+T 0 1 SEMI
+T 2 8 IDENTIFIER
+T 9 10 IDENTIFIER
+T 10 11 LPAREN
+T 11 12 RPAREN
+T 13 14 LBRACE
+T 14 15 RBRACE
