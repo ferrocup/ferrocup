@@ -3,3 +3,4 @@
 
 # These files are compared byte for byte, line endings included.
 crates/ferrocup_java_parser/tests/javac/*.java -text
+tools/doc-comments/comments/*.java -text

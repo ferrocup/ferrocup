@@ -77,36 +77,18 @@ check-generated:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar -- --check
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_unicode -- --check
 
-# The versions at which each hand-written input is compared with javac. An input may have more.
+# The versions at which each hand-written input is compared with a JDK. An input may have more.
 compared_versions := "8 11 17 21 25 27"
+
+# The hand-written inputs of the two comparisons with a JDK. Each has its recorded answers beside it.
+javac_inputs := "crates/ferrocup_java_parser/tests/javac"
+doc_inputs := "tools/doc-comments/comments"
 
 # Each JDK is found as GitHub's Java setup action leaves it: `JAVA_HOME_21_X64` or
 # `JAVA_HOME_21_ARM64` holds the folder of the JDK for Java 21. `tools/jdks.txt` has the builds.
 
 # Compare Ferrocup with the javac of each version on the hand-written inputs, which needs JDKs
-javac: javac-answers
-    #!/bin/sh
-    set -eu
-    inputs=crates/ferrocup_java_parser/tests/javac
-    status=0
-    count=0
-    for fresh in target/javac/recorded/*.txt; do
-        name=$(basename "$fresh" .txt)
-        # An input that is gone may have left a file from an earlier run.
-        [ -e "$inputs/$name.java" ] || continue
-        count=$((count + 1))
-        diff -u "$inputs/$name.txt" "$fresh" || status=1
-    done
-    for recorded in "$inputs"/*.txt; do
-        if [ ! -e "${recorded%.txt}.java" ]; then
-            echo "$recorded has no input" >&2
-            status=1
-        fi
-    done
-    echo "$count inputs were compared with their recorded answers"
-    # A run that compared nothing has not passed.
-    [ "$count" -gt 0 ] || exit 1
-    [ "$status" -eq 0 ] || exit 1
+javac: javac-answers (compare-recorded javac_inputs "target/javac/recorded")
     # The recorded answers are javac's, so the default test compares Ferrocup with javac.
     cargo test --locked --package ferrocup_java_parser --test comparison -- --nocapture
 
@@ -150,22 +132,33 @@ javac-corpus:
 
 # Record what javac gives for each input, and at more versions for one, as in `name "15 16"`
 record-javac input="" versions="": (javac-answers input versions)
-    #!/bin/sh
-    set -eu
-    inputs=crates/ferrocup_java_parser/tests/javac
-    for input in "$inputs"/*.java; do
-        name=$(basename "$input" .java)
-        cp "target/javac/recorded/$name.txt" "$inputs/$name.txt"
-    done
+    cp target/javac/recorded/*.txt {{ javac_inputs }}
 
-# Each version's own javac reads the inputs, and target/javac/recorded gets one file for each input.
 [private]
-javac-answers input="" versions="":
+javac-answers input="" versions="": (answers "run-javac" javac_inputs "target/javac" input versions)
+
+# Check that the JDK of each version still reads the hand-written documentation comments as recorded
+doc-comments: doc-answers (compare-recorded doc_inputs "target/doc-comments/recorded")
+
+# Record how the JDKs read those comments, and at more versions for one file, as in `name "15 16"`
+record-doc-comments input="" versions="": (doc-answers input versions)
+    cp target/doc-comments/recorded/*.txt {{ doc_inputs }}
+
+# A file that a JDK refuses has no comments to compare, and each of these is made to be read.
+[private]
+doc-answers input="" versions="": (answers "run-doc-answers" doc_inputs "target/doc-comments" input versions)
+    @! grep "^F " target/doc-comments/recorded/*.txt | grep -v ":F ok "
+
+# The JDK of each version reads the inputs, and the folder `recorded` gets one file for each input.
+[private]
+answers run inputs out input versions:
     #!/bin/sh
     set -eu
-    inputs=crates/ferrocup_java_parser/tests/javac
-    out=target/javac
+    inputs={{ inputs }}
+    out={{ out }}
     mkdir -p "$out/recorded"
+    # An input that is gone may have left a file from an earlier run.
+    rm -f "$out"/recorded/*.txt
     for input in "$inputs"/*.java; do
         : > "$out/recorded/$(basename "$input" .java).txt"
     done
@@ -194,7 +187,7 @@ javac-answers input="" versions="":
             echo "$name.java" >> "$list"
         done
         [ -s "$list" ] || continue
-        "{{ just_executable() }}" run-javac "$version" "$inputs" "$list" "$out/answers-$version"
+        "{{ just_executable() }}" {{ run }} "$version" "$inputs" "$list" "$out/answers-$version"
         # The records of the JDK and of the version stand before those of each input.
         awk -v out="$out/recorded/" '
             NR <= 2 { head = head $0 "\n"; next }
@@ -204,18 +197,75 @@ javac-answers input="" versions="":
         echo "Java $version: $(wc -l < "$list" | tr -d ' ') inputs"
     done < tools/jdks.txt
 
-# The JDK's own javac reads the files of a list, which are in a folder, and the answers go to a file.
+# The recorded answers beside the inputs are what the JDKs gave just now.
 [private]
-run-javac version folder list answers:
+compare-recorded inputs fresh:
+    #!/bin/sh
+    set -eu
+    status=0
+    count=0
+    for fresh in "{{ fresh }}"/*.txt; do
+        count=$((count + 1))
+        diff -u "{{ inputs }}/$(basename "$fresh")" "$fresh" || status=1
+    done
+    for recorded in "{{ inputs }}"/*.txt; do
+        if [ ! -e "${recorded%.txt}.java" ]; then
+            echo "$recorded has no input" >&2
+            status=1
+        fi
+    done
+    echo "$count inputs were compared with their recorded answers"
+    # A run that compared nothing has not passed.
+    [ "$count" -gt 0 ] || exit 1
+    [ "$status" -eq 0 ] || exit 1
+
+# The folder of the JDK for a version, as GitHub's Java setup action leaves it.
+[private]
+jdk version:
+    #!/bin/sh
+    set -eu
+    jdk=${JAVA_HOME_{{ version }}_X64:-${JAVA_HOME_{{ version }}_ARM64:-}}
+    if [ -z "$jdk" ]; then
+        echo "set JAVA_HOME_{{ version }}_X64 or JAVA_HOME_{{ version }}_ARM64 to a JDK {{ version }}" >&2
+        exit 1
+    fi
+    echo "$jdk"
+
+# Answers must come from the build that tools/jdks.txt names for the version.
+[private]
+check-build version answers:
+    #!/bin/sh
+    set -eu
+    build=$(sed -n "s/^{{ version }} //p" tools/jdks.txt)
+    if [ "$(head -n 1 "{{ answers }}")" != "J $build" ]; then
+        head -n 1 "{{ answers }}" >&2
+        echo "is not the JDK {{ version }} of tools/jdks.txt, which is: $build" >&2
+        exit 1
+    fi
+
+# The JDK reads the documentation comments of the files of a list, which are in a folder.
+[private]
+run-doc-answers version folder list answers: && (check-build version answers)
     #!/bin/sh
     set -eu
     version={{ version }}
-    build=$(sed -n "s/^$version //p" tools/jdks.txt)
-    jdk=${JAVA_HOME_{{ version }}_X64:-${JAVA_HOME_{{ version }}_ARM64:-}}
-    if [ -z "$jdk" ]; then
-        echo "set JAVA_HOME_${version}_X64 or JAVA_HOME_${version}_ARM64 to a JDK $version" >&2
-        exit 1
-    fi
+    jdk=$("{{ just_executable() }}" jdk "$version")
+    classes=target/doc-comments/classes-$version
+    mkdir -p "$classes"
+    set -- -cp "$classes"
+    [ "$version" -ne 8 ] || set -- -cp "$classes:$jdk/lib/tools.jar"
+    "$jdk/bin/javac" "$@" -d "$classes" tools/doc-comments/DocAnswers.java
+    # With all of its modules, a JDK from 23 gives a link in Markdown no place.
+    [ "$version" -lt 23 ] || set -- "$@" --limit-modules jdk.compiler
+    "$jdk/bin/java" "$@" DocAnswers "{{ folder }}" "{{ list }}" > "{{ answers }}"
+
+# The JDK's own javac reads the files of a list, which are in a folder, and the answers go to a file.
+[private]
+run-javac version folder list answers: && (check-build version answers)
+    #!/bin/sh
+    set -eu
+    version={{ version }}
+    jdk=$("{{ just_executable() }}" jdk "$version")
     classes=target/javac/classes-$version
     exported=--add-exports=jdk.compiler/com.sun.tools.javac
     mkdir -p "$classes"
@@ -232,11 +282,6 @@ run-javac version folder list answers:
     "$jdk/bin/javac" "$@" -d "$classes" \
         tools/javac/JavacAnswers.java "tools/javac/$range/CommentRange.java"
     "$jdk/bin/java" "$@" JavacAnswers "{{ folder }}" "{{ list }}" > "{{ answers }}"
-    if [ "$(head -n 1 "{{ answers }}")" != "J $build" ]; then
-        head -n 1 "{{ answers }}" >&2
-        echo "is not the JDK $version of tools/jdks.txt, which is: $build" >&2
-        exit 1
-    fi
 
 # Check the table of identifier characters against the JDK of every version, which needs JDKs
 identifiers:

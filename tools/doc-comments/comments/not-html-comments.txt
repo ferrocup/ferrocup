@@ -1,0 +1,64 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok not-html-comments.java
+D
+N 0 22 52 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 - COMMENT
+N 1 50 52 TEXT
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok not-html-comments.java
+D
+N 0 22 52 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 - COMMENT
+N 1 50 52 TEXT
+J 14.0.2+12 Azul Systems, Inc.
+V 14
+F ok not-html-comments.java
+D
+N 0 22 52 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 50 COMMENT
+N 1 50 52 TEXT
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F ok not-html-comments.java
+D
+N 0 22 52 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 50 COMMENT
+N 1 50 52 TEXT
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok not-html-comments.java
+D
+N 0 22 52 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 50 COMMENT
+N 1 50 52 TEXT
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok not-html-comments.java
+D
+N 0 22 52 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 50 COMMENT
+N 1 50 52 TEXT
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok not-html-comments.java
+D
+N 0 22 52 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 50 COMMENT
+N 1 50 52 TEXT
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok not-html-comments.java
+D
+N 0 22 52 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 50 COMMENT
+N 1 50 52 TEXT

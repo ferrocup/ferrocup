@@ -288,19 +288,23 @@ Its size is a constant of the test, with a first value of 256 KiB that is not fi
 
 ### How the parsers are compared with the JDK
 
-A small Java program in `tools/`, one source file with no dependency and no build tool, reads Java
-files on a pinned JDK and prints the tree of each documentation comment that the JDK gives one for.
-It is written in the Java of version 8, so that each JDK compiles the one source. A trial for this
-document compiled and ran such a program on JDK 1.8.0_502, 11.0.32, 17.0.17, 21.0.11, 23.0.2, 25.0.1
-and 27.0.1.1. JDK 27 warned that the form of the position call that all seven have is to be removed,
-so a later JDK may need a second small file for it. For this it uses the JDK's public interface
-alone: it parses each file, and for each declaration asks for the tree of its documentation comment
-and for the position of each node in it. Running the JDK showed that this needs the parse and no
-later step.
+A small Java program, `tools/doc-comments/DocAnswers.java`, one source file with no dependency and
+no build tool, reads Java files on a pinned JDK and prints the tree of each documentation comment
+that the JDK gives one for. It is written in the Java of version 8, so that each JDK compiles the
+one source. A trial for this document compiled and ran such a program on JDK 1.8.0_502, 11.0.32,
+17.0.17, 21.0.11, 23.0.2, 25.0.1 and 27.0.1.1. JDK 27 warned that the form of the position call that
+all seven have is to be removed, so a later JDK may need a second small file for it. For this it
+uses the JDK's public interface alone: it parses each file, and for each declaration asks for the
+tree of its documentation comment and for the position of each node in it. Running the JDK showed
+that this needs the parse and no later step.
 
 As in the comparison with javac, the program reads and decodes each file itself, turns every
 position into a byte offset, and prints plain text with one record on a line. A record is a node of
 the JDK's tree: its depth, its range and the name of its kind.
+
+**The hand-written comments** are in Java files in `tools/doc-comments/comments`, each with the
+answers of the JDKs beside it, as the comparison with javac has them. A file is read by the JDK of
+each of the six versions, and by that of any other version its answers name.
 
 **The comparison runs at the six versions of the comparison with javac, each on its own JDK,** as
 the maintainer decided. No JDK is told to act as an older version. Before Java 23 a run of `///`
@@ -309,37 +313,50 @@ alone, but for the hand-written comments of a reading that changes between two J
 compared at the version on each side. A file that javac's parser rejects at a version is left out
 there and counted, and so is one that Ferrocup refuses before it is lexed.
 
-**The JDK's reading of a comment changes with the JDK.** One file of comments written for this
-document gave these trees on the seven JDKs of the trial. The last row is about a Markdown comment,
-and was seen on JDK 23, 24, 25 and 27:
+**The JDK's reading of a comment changes with the JDK.** The hand-written comments were read by the
+JDK of every version from 8 to 27, and each change below was seen at the version it names. What the
+last row says of a Markdown comment was seen on JDK 23, 24, 25 and 27 alone:
 
-| In the comment                                                       | What the JDK's tree gives                                                            |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `{@index}`, `{@summary}` and `@hidden`                               | An unknown tag on JDK 8. A tag of its own kind from JDK 11                           |
-| `{@systemProperty}`                                                  | An unknown inline tag on JDK 8 and 11. A tag of its own kind from JDK 17             |
-| `{@return}` as an inline tag                                         | An erroneous node on JDK 8 and 11. A tag from JDK 17                                 |
-| A `>` that closes nothing                                            | An erroneous node on JDK 8 and 11. Text from JDK 17                                  |
-| `{@snippet}` and `@spec`                                             | An unknown tag on JDK 8, 11 and 17. A tag of its own kind from JDK 21                |
-| `{@@`, and `@*` at the start of a line                               | Erroneous nodes on JDK 8, 11 and 17. Escapes from JDK 21                             |
-| Where the body of a `{@snippet}` starts                              | One character later on JDK 25 and 27 than on JDK 21 and 23                           |
-| An inline tag in an indented code block that ends a Markdown comment | Not raw text on JDK 23: the description ended before the block. Raw text from JDK 24 |
+| From | What the JDK's tree gives from there on, and what it gave before                                                                                                                                                                                                                                                                                |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 9    | A tag of its own kind for `{@index}`, `@hidden`, `@provides` and `@uses`, which were unknown tags. A `-` can be in the name of a tag or of an attribute, and a `:` in that of a tag: a tag's name ended before one, and an element with such an attribute was erroneous                                                                         |
+| 10   | A tag of its own kind for `{@summary}`. A node for `<!doctype>`, which was an erroneous `<` and text                                                                                                                                                                                                                                            |
+| 12   | A tag of its own kind for `{@systemProperty}`                                                                                                                                                                                                                                                                                                   |
+| 15   | Text for a `>` that closes nothing, which was an erroneous node. A module in a reference, such as `a/b.C`, which was erroneous. An `@` at the start of a line inside a tag that holds raw text, such as `{@code}` or an unknown tag, is text there. It ended the tag, which was erroneous                                                       |
+| 16   | A tag for `{@return}`, and an unknown tag for the name of any other block tag in braces, which were erroneous. A text node for the white space between two elements in a tag's label, which was left out. An asterisk right after the name of a tag is text of the tag, and was in no node                                                      |
+| 17   | An inline tag inside the label of a `{@link}`, `{@linkplain}`, `{@index}` or `{@summary}`, which was text. A `{@` that starts no tag is erroneous there and the next `}` closes the label's tag, where it was text and its braces were counted                                                                                                  |
+| 18   | A tag of its own kind for `{@snippet}`                                                                                                                                                                                                                                                                                                          |
+| 20   | A tag of its own kind for `@spec`. A reference with `##` and an anchor, which was erroneous. A format before the reference of `{@value}`, which was erroneous. Text for `<![CDATA[` to `]]>`, and an erroneous node that starts with `<!` rather than with `<` alone. A member in `@throws` is erroneous, where it was a reference              |
+| 21   | Escapes for `{@@`, and for `@@` and `@*` at the start of a line and `@/` after `*`, which were erroneous nodes and text. An `@` at the start of a line inside a label does not end the tag, and one after a `{` in the quoted string of `@see` does not end that. An `@` right after the name of a block tag is text of it, and started another |
+| 22   | A reference in `{@inheritDoc}`, which was erroneous                                                                                                                                                                                                                                                                                             |
+| 23   | The `{` of a `{@@` in the label of a tag counts as a brace. It was an erroneous `{@`                                                                                                                                                                                                                                                            |
+| 24   | An `@` at the start of a line inside the quoted value of an attribute is part of the value. It started a block tag. In a Markdown comment that ends in an indented code block, an inline tag in that block is raw text, where JDK 23 ended the description before the block                                                                     |
 
-No JDK between two of the seven was run, so the version at which each reading changes is known only
-to lie between two of them. The check of the identifier tables already needs a JDK of every version,
-and the same JDKs say where each change falls. The maintainer decided that Ferrocup's parser follows
-the JDK of the file's version in each of these. So each row becomes a table in the parser, of the
-reading and the version it starts at, and a hand-written comment for the row is compared at the
-version before the change and at its own.
+One reading follows the build and not the version. `{@link A#b(@C int)}`, with an annotation in the
+parameter, is a reference on the pinned JDKs of 8, 9, 10, 12, 14 and 16, and erroneous on those of
+11, 13, 15 and every version from 17.
+
+The maintainer decided that Ferrocup's parser follows the JDK of the file's version in each of
+these. So each row becomes a table in the parser, of the reading and the version it starts at, and a
+hand-written comment for the row is compared at the version before the change and at its own.
 
 One consequence reaches the formatter. In a file read as Java 17, `{@snippet}` is an unknown inline
 tag, and its body is that tag's text. The maintainer decided that the formatter copies the text of
 an unknown inline tag as written, which the design document for the formatter's style records.
 
-**An older JDK gives fewer positions.** JDK 8 and 11 gave no range for an end element, an entity, an
-HTML comment or an attribute. JDK 17 gave an attribute with a quoted value a range one character
-short, and one with no value none. JDK 11 and 17 gave `@hidden` no range. A node that the JDK gives
-no range is compared by its kind and its depth, and a range that the JDK gives wrongly is a listed
-difference.
+**The JDK's positions are not all right,** and an older JDK gives fewer:
+
+- **No end:** before JDK 14 an end element, an entity, an HTML comment and an attribute, before 18
+  an attribute with no value and `@hidden`, and on every JDK a `<!doctype>` and an attribute whose
+  value is empty. A node that ends with such a node has no end either.
+- **A wrong range:** from 14 to 17 an attribute with a quoted value ends one character short. On
+  every JDK a `<!doctype>` starts after that word. Before 9 the text of a label that starts with a
+  `{` starts after it. Before 16 a node that starts or ends at a Unicode escape does so inside the
+  escape, and one that ends before a carriage return and a line feed has the carriage return in it.
+  From 16 the white space between some elements in a description is an empty range.
+
+A start or an end that the JDK gives is compared, one that it does not give is left out of the
+comparison, and one that it gives wrongly is a listed difference.
 
 **Which comments are compared.** The JDK gives a tree only for a comment it has attached to a
 declaration. It was seen to give one for a package, a class, a local class, a method, a field and an
@@ -368,7 +385,7 @@ the JDK's side but this:
   sentence ends follows rules that a caller of the JDK can change, and no reader of Ferrocup's tree
   needs it. So text nodes that follow one another with only white space and margins between them are
   one record, from the start of the first to the end of the last.
-- **A comment with nothing in it is left out.** The JDK gives it a tree with no positions.
+- **A comment with nothing in it is left out.** The JDK's tree of it has no nodes under its root.
 
 **On a JDK from 23, the program is run twice on each file.** Run with the JDK's usual modules, the
 JDK was seen to turn a Markdown link to a program element into a link node that has no start, and to
@@ -397,7 +414,7 @@ program or to this list is a high-risk change in the same way, as the maintainer
 an identifier, a hand-written comment that shows it, the reason, and a rule that recognizes it from
 what the two sides say. A new entry needs the maintainer's yes.
 
-**Why the public tree and not `javadoc`'s HTML:** the tree has a position for every node, so a
+**Why the public tree and not `javadoc`'s HTML:** the tree has a position for each node, so a
 difference names the bytes it is about. HTML has none, and comparing it would need a renderer on
 Ferrocup's side that nothing else uses.
 
@@ -514,6 +531,8 @@ comparison with javac, which owns the corpus.
   probe, written in the Java of version 8 on the public interface alone, was compiled by each JDK's
   own `javac`. It printed the tree of each documentation comment of one file written for this
   document, and the seven outputs were compared.
+- The behavior of the JDK of every version from 8 to 27, the builds that `tools/jdks.txt` names,
+  each run as itself on the hand-written comments. Their source was not read.
 - The behavior of Temurin 23.0.2, Corretto 25.0.1 and Temurin 27.0.1.1, each run for this document
   by two more probes on three files written for it. The first, on the public interface alone and
   with `--limit-modules jdk.compiler`, wrote the Markdown text of each description with the place of

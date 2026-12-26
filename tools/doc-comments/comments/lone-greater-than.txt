@@ -1,0 +1,69 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F ok lone-greater-than.java
+D
+N 0 22 37 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 25 ERRONEOUS
+N 1 25 29 TEXT
+N 1 29 30 ERRONEOUS
+N 1 30 33 TEXT
+N 1 33 34 ERRONEOUS
+N 1 34 36 TEXT
+N 1 36 37 ERRONEOUS
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok lone-greater-than.java
+D
+N 0 22 37 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 25 ERRONEOUS
+N 1 25 29 TEXT
+N 1 29 30 ERRONEOUS
+N 1 30 33 TEXT
+N 1 33 34 ERRONEOUS
+N 1 34 36 TEXT
+N 1 36 37 ERRONEOUS
+J 14.0.2+12 Azul Systems, Inc.
+V 14
+F ok lone-greater-than.java
+D
+N 0 22 37 DOC_COMMENT
+N 1 22 24 TEXT
+N 1 24 25 ERRONEOUS
+N 1 25 29 TEXT
+N 1 29 30 ERRONEOUS
+N 1 30 33 TEXT
+N 1 33 34 ERRONEOUS
+N 1 34 36 TEXT
+N 1 36 37 ERRONEOUS
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F ok lone-greater-than.java
+D
+N 0 22 37 DOC_COMMENT
+N 1 22 37 TEXT
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok lone-greater-than.java
+D
+N 0 22 37 DOC_COMMENT
+N 1 22 37 TEXT
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok lone-greater-than.java
+D
+N 0 22 37 DOC_COMMENT
+N 1 22 37 TEXT
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok lone-greater-than.java
+D
+N 0 22 37 DOC_COMMENT
+N 1 22 37 TEXT
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok lone-greater-than.java
+D
+N 0 22 37 DOC_COMMENT
+N 1 22 37 TEXT
