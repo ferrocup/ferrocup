@@ -1001,7 +1001,8 @@ rule here covers, the tool is run, and the rule is written here in the change th
   one has an argument, those before the first keyword go one to a line, and the rest to the next
   (tool). A single one is on the line of the variable if the whole fits there.
 - A `;` that a comment puts on a line of its own is at the indentation of the statement. After the
-  declaration of one local variable it is at a continuation (tool).
+  declaration of one local variable, and in a `break` and a `continue`, it is at a continuation, and
+  so is a label there (tool).
 
 #### Control flow
 
@@ -1009,16 +1010,29 @@ rule here covers, the tool is run, and the rule is written here in the change th
   `else`, `catch`, `finally` or `while` after it on its line (§4.6.2, item 2), and before a `{`
   (§4.6.2, item 3).
 - `else`, `catch`, `finally` and a `do` statement's `while` follow their `}` on its line (§4.1.2).
+- An `else` after a body without braces starts a line, and so does the `while` of a `do` after one
+  (tool). When a `do` is itself such a body, its `while` starts a line only if the whole `do` does
+  not fit on the line of the header (tool).
 - Braces are added only by the rewrite that adds them. With `add-braces = false`, a body without
-  braces follows its header on the same line if it fits, and otherwise starts the next line at +1
-  indent (tool).
+  braces follows its header on the same line if it fits there on one line, and otherwise starts the
+  next line at +1 indent (tool). An empty statement always starts the next line (tool). After a `//`
+  comment that ends the header's line the body is at +1 indent too, which is a listed departure.
+- The parentheses of an `if`, a `while` and a `do` have no line break of their own after the `(` or
+  before the `)`. What a `synchronized` locks goes to the next line at a continuation when it does
+  not fit (tool).
 - A `for` header that does not fit breaks after each `;`, all together, with the later parts at a
-  continuation (tool). An enhanced `for` breaks after its `:` (§4.5.1, item 2), which has a space on
-  both sides (§4.6.2, item 4).
+  continuation (tool). A part that is left out leaves its `;`, and one space stands after each `;`,
+  also before the `)` (tool). What the first part declares or sets goes one to a line, at a
+  continuation from the later parts, when it does not fit (tool). The updates are filled, with a
+  further continuation (tool), but not when a comment is among them.
+- An enhanced `for` breaks before the name of its variable when that does not fit (tool), and after
+  its `:` (§4.5.1, item 2), which has a space on both sides (§4.6.2, item 4).
+- The annotations of a variable in a header are on its line (tool), also when the variable does not
+  fit, which is a listed departure.
 - A label is on a line of its own, with its statement on the next line at the same indentation
   (tool).
 - `return`, `throw` and `yield` are followed by their expression after one space, and break only
-  inside it. An `assert` breaks before its `:` (tool).
+  inside it. An `assert` breaks before its `:`, at a continuation (tool).
 
 #### Switch and try
 
@@ -1148,9 +1162,11 @@ while the maintainer was away. It is not decided, and goes if the maintainer ref
 | `argument-width`              | Short arguments that the input writes without the spaces of the layout, such as `a?b:cd`                                                                       | Filled lines when each is at most nine columns wide in the input, so that the result depends on how the input is written | Filled lines when each is at most nine columns wide as it is laid out                        | Proposed; not yet approved by the maintainer. The same code gets the same layout, and a second run changes nothing                                     |
 | `array-brackets`              | An array type whose type arguments do not fit                                                                                                                  | The `[]` on a line of its own, and the type arguments indented further                                                   | The `[]` right after the `>`                                                                 | Proposed; not yet approved by the maintainer. The brackets belong to the type, and a line of their own makes them harder to see                        |
 | `bound-after-a-long-one`      | Bounds joined by `&` where one takes several lines                                                                                                             | The `&` after it on a new line, also when it fits                                                                        | The `&` on the line of the `>`, when it fits                                                 | Proposed; not yet approved by the maintainer. One rule for each bound                                                                                  |
-| `comment-among-arguments`     | A block comment among short arguments that do not fit on a line                                                                                                | The lines filled                                                                                                         | One argument to a line                                                                       | Proposed; not yet approved by the maintainer. A filled list with such a comment could change on a second run                                           |
+| `comment-among-arguments`     | A block comment among short arguments, or a comment among the updates of a `for`, that do not fit on a line                                                    | The lines filled                                                                                                         | One argument to a line                                                                       | Proposed; not yet approved by the maintainer. A filled list with such a comment could change on a second run                                           |
 | `unusual-names`               | A qualified type that does not fit, whose names do not follow Java's conventions, such as a class named `URL`                                                  | A line for each name, or other breaks, by the case of the letters                                                        | As many names to a line as fit, as for any other type                                        | Proposed; not yet approved by the maintainer. The layout does not depend on how a name is spelled                                                      |
-| `moved-empty-line`            | An empty line between two empty statements, or in the braces of an empty method                                                                                | The empty line removed, and one added at a later place, such as before a comment or a `}`                                | The empty line kept between the statements, and removed from the braces                      | Proposed; not yet approved by the maintainer. An empty line stays where its author put it, or goes                                                     |
+| `moved-empty-line`            | An empty line between two empty statements, or in the braces of an empty block that become `{}`                                                                | The empty line removed, and one added at a later place, such as before a comment or a `}`                                | The empty line kept between the statements, and removed from the braces                      | Proposed; not yet approved by the maintainer. An empty line stays where its author put it, or goes                                                     |
+| `annotation-in-a-header`      | A variable with an annotation in the parentheses of a `for`, when it does not fit                                                                              | A line break after the annotation, with the type at the indentation of the `for` or at a continuation                    | The annotation and the type on one line, and the name on the next                            | Proposed; not yet approved by the maintainer. The next line stays a continuation of the header                                                         |
+| `body-after-a-comment`        | A body without braces, after a `//` comment on the line of its header, while `add-braces` is off                                                               | The body at the indentation of its header                                                                                | The body at +1 indent                                                                        | Proposed; not yet approved by the maintainer. At the other place it reads as a statement of its own                                                    |
 
 - **A departure has one of five reasons:** following the tool would break property 4; following it
   would break property 5 or change what the documentation tool shows; the tool refuses a file that
@@ -1282,8 +1298,8 @@ designed in the design document for the formatter. What the style asks of them i
 - The same google-java-format, run on the inputs in `crates/ferrocup_java_format/tests/cases/`, with
   each result kept beside its input. They confirm the **(tool)** rules under "The file", but for the
   order of imports, and those under "Comments", "Type declarations", "Members", "Annotations and
-  modifiers", "Types and lists" and "Blocks and local variables", but for the value of an array and
-  the types of a `catch`. The other **(tool)** rules are not confirmed.
+  modifiers", "Types and lists", "Blocks and local variables" and "Control flow", but for the value
+  of an array and the types of a `catch`. The other **(tool)** rules are not confirmed.
 
 ## Open questions
 

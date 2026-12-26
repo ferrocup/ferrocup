@@ -7,5 +7,4 @@ comments/under-a-comment
 file/blank-lines
 imports/block-comment
 imports/groups
-indent-4/nested
 line-width-60/arguments

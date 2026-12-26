@@ -125,17 +125,17 @@ pub(super) fn class_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         add(f, child);
     }
     lines.finish(f);
-    end_body(f, close, lines.is_empty(), EmptyLine::Never);
+    end_body(f, close, lines.is_empty(), [EmptyLine::Never; 2]);
 }
 
 /// Ends the indent of a body and adds its `}`, on a line of its own unless nothing is in the body.
 ///
-/// `first_line` is for a comment that is alone in the body.
+/// The empty lines are the one before a comment that is alone in the body, and the one before the `}`.
 pub(super) fn end_body<'t>(
     f: &mut Formatter<'t>,
     close: SyntaxToken<'t>,
     is_empty: bool,
-    first_line: EmptyLine,
+    [first_line, last_line]: [EmptyLine; 2],
 ) {
     let has_comments = f.has_comments_before(close);
     if has_comments {
@@ -148,7 +148,7 @@ pub(super) fn end_body<'t>(
     }
     f.end();
     if has_comments || !is_empty {
-        f.line_break_before(close, EmptyLine::Never);
+        f.line_break_before(close, last_line);
     }
     f.token(close);
 }
@@ -184,7 +184,7 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     if let Some(mut members) = members {
         members.finish(f);
     }
-    end_body(f, close, previous.is_none(), EmptyLine::Never);
+    end_body(f, close, previous.is_none(), [EmptyLine::Never; 2]);
 }
 
 /// Lays out an enum constant.

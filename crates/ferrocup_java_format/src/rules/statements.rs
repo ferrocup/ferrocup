@@ -4,35 +4,49 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use super::annotations::Modifiers;
+use super::control_flow::{goes_on_after, is_one_of_several};
 use super::type_declarations::end_body;
 use super::variables::variables;
 use super::{add, children, first_token};
 use crate::document::IndentKind;
 use crate::formatter::{EmptyLine, Formatter};
 
-/// How a block starts, which depends on what it belongs to.
+/// How the braces of a block are laid out, which depends on what it belongs to.
 struct BlockStyle {
     /// Whether the braces of an empty block are on one line.
     is_kept_together: bool,
     /// Whether an empty line after the `{` stays.
     first_line: EmptyLine,
+    /// Whether an empty line before the `}` stays.
+    last_line: EmptyLine,
 }
 
 impl BlockStyle {
     fn of(block: SyntaxNode<'_>) -> Self {
-        match block.parent().map(SyntaxNode::kind) {
+        let (is_kept_together, first_line) = match block.parent().map(SyntaxNode::kind) {
             Some(
                 SyntaxKind::MethodDecl
                 | SyntaxKind::ConstructorDecl
-                | SyntaxKind::CompactConstructorDecl,
-            ) => Self {
-                is_kept_together: true,
-                first_line: EmptyLine::AsInFile,
-            },
-            _ => Self {
-                is_kept_together: false,
-                first_line: EmptyLine::Never,
-            },
+                | SyntaxKind::CompactConstructorDecl
+                | SyntaxKind::WhileStmt
+                | SyntaxKind::DoStmt
+                | SyntaxKind::ForStmt
+                | SyntaxKind::ForEachStmt,
+            ) => (true, EmptyLine::AsInFile),
+            Some(SyntaxKind::IfStmt | SyntaxKind::IfClause) => {
+                (!is_one_of_several(block), EmptyLine::AsInFile)
+            }
+            _ => (false, EmptyLine::Never),
+        };
+        let last_line = if goes_on_after(block) {
+            EmptyLine::AsInFile
+        } else {
+            EmptyLine::Never
+        };
+        Self {
+            is_kept_together,
+            first_line,
+            last_line,
         }
     }
 }
@@ -59,10 +73,10 @@ pub(super) fn block<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     }
     if is_empty && !style.is_kept_together && !f.has_comments_before(close) {
         f.end();
-        f.hard_line();
+        f.line_break_before(close, style.first_line);
         f.token(close);
     } else {
-        end_body(f, close, is_empty, style.first_line);
+        end_body(f, close, is_empty, [style.first_line, style.last_line]);
     }
 }
 

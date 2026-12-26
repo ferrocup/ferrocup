@@ -464,15 +464,22 @@ impl<'t> Formatter<'t> {
 
     /// Whether a comment is before the `;` that ends something.
     fn is_before_end(&self, comment: SyntaxToken<'t>) -> bool {
-        // One that is a declaration or a member of its own is no end.
-        let lists = [
-            SyntaxKind::CompilationUnit,
-            SyntaxKind::ClassBody,
-            SyntaxKind::EnumBody,
-        ];
-        self.text_after(comment).is_some_and(|token| {
-            token.kind() == SyntaxKind::Semi && !lists.contains(&token.parent().kind())
-        })
+        let ends = |token: SyntaxToken<'t>| match token.parent().kind() {
+            // One that is a declaration, a member or a statement of its own is no end.
+            SyntaxKind::CompilationUnit
+            | SyntaxKind::ClassBody
+            | SyntaxKind::EnumBody
+            | SyntaxKind::EmptyStmt => false,
+            // The parts between those of a `for` can be left out.
+            SyntaxKind::ForStmt => {
+                let mut before = std::iter::successors(token.previous(), |token| token.previous());
+                let before = before.find(|token| !token.is_skipped());
+                before.is_none_or(|before| before.parent() != token.parent())
+            }
+            _ => true,
+        };
+        self.text_after(comment)
+            .is_some_and(|token| token.kind() == SyntaxKind::Semi && ends(token))
     }
 
     /// The document, once the line breaks after the last comment are in it.

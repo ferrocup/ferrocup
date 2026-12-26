@@ -4,6 +4,7 @@
 //! between them. It keeps no state.
 
 mod annotations;
+mod control_flow;
 mod declarations;
 mod file;
 mod lists;
@@ -82,6 +83,18 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::Block => statements::block,
         Kind::EmptyStmt | Kind::ExprStmt => statements::simple,
         Kind::LocalVariableStmt => statements::local_variables,
+        Kind::LocalVariableDecl => control_flow::variables_in_header,
+        Kind::IfStmt => control_flow::if_statement,
+        Kind::IfClause | Kind::WhileStmt => control_flow::with_condition,
+        Kind::DoStmt => control_flow::do_statement,
+        Kind::ForStmt => control_flow::for_statement,
+        Kind::ExprList => control_flow::expressions,
+        Kind::ForEachStmt => control_flow::for_each,
+        Kind::LabeledStmt => control_flow::labeled,
+        Kind::BreakStmt | Kind::ContinueStmt => control_flow::jump_to_label,
+        Kind::YieldStmt | Kind::ReturnStmt | Kind::ThrowStmt => control_flow::jump,
+        Kind::AssertStmt => control_flow::assertion,
+        Kind::SynchronizedStmt => control_flow::synchronized,
         // The kinds that no layout is described for.
         Kind::ModuleDecl
         | Kind::ModuleBody
@@ -93,11 +106,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::ProvidesDirective
         | Kind::WithClause
         | Kind::ArrayInitializer
-        | Kind::LocalVariableDecl
-        | Kind::LabeledStmt
-        | Kind::IfStmt
-        | Kind::IfClause
-        | Kind::AssertStmt
         | Kind::SwitchStmt
         | Kind::SwitchBlock
         | Kind::SwitchGroup
@@ -109,17 +117,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::RecordPattern
         | Kind::ComponentPatterns
         | Kind::UnnamedPattern
-        | Kind::WhileStmt
-        | Kind::DoStmt
-        | Kind::ForStmt
-        | Kind::ExprList
-        | Kind::ForEachStmt
-        | Kind::BreakStmt
-        | Kind::ContinueStmt
-        | Kind::YieldStmt
-        | Kind::ReturnStmt
-        | Kind::ThrowStmt
-        | Kind::SynchronizedStmt
         | Kind::TryStmt
         | Kind::Resources
         | Kind::CatchClause
