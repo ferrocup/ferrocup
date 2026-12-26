@@ -1,0 +1,68 @@
+# Runs the VS Code extension in a real VS Code, on each platform Ferrocup supports. It is not one of the
+# default checks, because it downloads VS Code.
+name: Real editor
+
+on:
+  pull_request:
+    paths:
+      - .gitattributes
+      - .github/workflows/editor.yml
+      - Cargo.lock
+      - Cargo.toml
+      - crates/**
+      - editors/vscode/**
+      - justfile
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - rust-toolchain.toml
+  workflow_dispatch:
+
+# Each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: editor-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  editor:
+    name: VS Code (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        # On Windows this is Git Bash, whose `sh` runs the recipes.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain and its components are the ones rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      # The version is the one docs/agents/rust.md names.
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: just@1.36.0
+          fallback: none
+      # The version of pnpm is the one package.json names.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.12.1
+          package-manager-cache: false
+      - run: just setup
+      # Linux has no display, and VS Code needs one.
+      - if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum just test-in-editor
+      - if: runner.os != 'Linux'
+        run: just test-in-editor
