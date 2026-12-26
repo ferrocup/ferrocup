@@ -25,6 +25,7 @@ ferrocup_java_lexer = { path = "crates/ferrocup_java_lexer" }
 ferrocup_java_parser = { path = "crates/ferrocup_java_parser" }
 ferrocup_java_syntax = { path = "crates/ferrocup_java_syntax" }
 ferrocup_java_version = { path = "crates/ferrocup_java_version" }
+ferrocup_lsp = { path = "crates/ferrocup_lsp" }
 ferrocup_text = { path = "crates/ferrocup_text" }
 ferrocup_workspace = { path = "crates/ferrocup_workspace" }
 

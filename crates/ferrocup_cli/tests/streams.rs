@@ -8,12 +8,14 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, Cursor, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use expect_test::{Expect, expect};
 use ferrocup_cli::{Failures, Output, run};
+use ferrocup_lsp::write_message;
 
 /// A stream that fails each write, or only the flush, and counts what was tried.
 struct Failing {
@@ -54,6 +56,17 @@ impl Write for Failing {
     }
 }
 
+/// An input that nothing more comes from, and that does not end.
+struct Waits;
+
+impl Read for Waits {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        loop {
+            thread::park();
+        }
+    }
+}
+
 /// Makes a project with these files, and gives its folder, which the test removes.
 fn project(files: &[(&str, &str)]) -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -76,7 +89,7 @@ fn project(files: &[(&str, &str)]) -> PathBuf {
 fn ferr(argument: &str, stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
     run(
         [OsString::from(argument)],
-        &mut io::empty(),
+        io::empty(),
         &mut Output::new(stdout, stderr),
         &Failures::default(),
     )
@@ -159,12 +172,12 @@ fn a_standard_output_that_keeps_nothing_is_success() {
 
 #[test]
 fn the_help_of_a_command_that_cannot_be_written_has_the_code_of_the_command() {
-    for (command, code) in [("config", 3), ("fmt", 4)] {
+    for (command, code) in [("config", 3), ("fmt", 4), ("lsp", 3)] {
         let mut stdout = Failing::each_write(ErrorKind::StorageFull);
         let mut stderr = Vec::new();
         let exit = run(
             [command.into(), "--help".into()],
-            &mut io::empty(),
+            io::empty(),
             &mut Output::new(&mut stdout, &mut stderr),
             &Failures::default(),
         );
@@ -185,7 +198,7 @@ fn only_a_terminal_gets_color_and_only_when_no_color_does_not_turn_it_off() {
         assert_eq!(
             run(
                 ["--fast".into()],
-                &mut io::empty(),
+                io::empty(),
                 &mut output,
                 &Failures::default()
             )
@@ -218,7 +231,7 @@ fn a_result_has_no_color_on_a_terminal_either() {
     assert_eq!(
         run(
             ["--help".into()],
-            &mut io::empty(),
+            io::empty(),
             &mut output,
             &Failures::default()
         )
@@ -236,7 +249,7 @@ fn a_check_whose_list_cannot_be_written_stops_and_says_so_once() {
     let mut stderr = Vec::new();
     let exit = run(
         ["fmt".into(), "--check".into(), folder.clone().into()],
-        &mut io::empty(),
+        io::empty(),
         &mut Output::new(&mut stdout, &mut stderr),
         &Failures::default(),
     );
@@ -250,7 +263,11 @@ fn a_check_whose_list_cannot_be_written_stops_and_says_so_once() {
 }
 
 /// Runs `ferr fmt --stdin-filepath` for `name` in a project, and gives the exit code and the reports.
-fn fmt_stdin(name: &str, stdin: &mut dyn Read, stdout: &mut dyn Write) -> (u8, String) {
+fn fmt_stdin(
+    name: &str,
+    stdin: impl Read + Send + 'static,
+    stdout: &mut dyn Write,
+) -> (u8, String) {
     let folder = project(&[]);
     let mut stderr = Vec::new();
     let path = folder.join(name).into_os_string();
@@ -269,7 +286,7 @@ fn a_formatted_text_that_cannot_be_written_gives_the_code_of_output() {
     // The second is left out, and its text would come back as it is.
     for name in ["A.java", "notes.txt"] {
         let mut stdout = Failing::each_write(ErrorKind::StorageFull);
-        let (exit, stderr) = fmt_stdin(name, &mut &b"class A {}"[..], &mut stdout);
+        let (exit, stderr) = fmt_stdin(name, &b"class A {}"[..], &mut stdout);
         assert_eq!((exit, stdout.writes), (4, 1), "{name}");
         assert_eq!(
             stderr,
@@ -287,10 +304,31 @@ fn standard_input_that_fails_after_a_part_of_the_text_gives_no_output() {
         }
     }
     let mut stdout = Vec::new();
-    let mut stdin = b"class A {}".chain(Fails);
-    let (exit, stderr) = fmt_stdin("A.java", &mut stdin, &mut stdout);
+    let stdin = b"class A {}".chain(Fails);
+    let (exit, stderr) = fmt_stdin("A.java", stdin, &mut stdout);
     assert_eq!((exit, stdout.as_slice()), (3, &b""[..]));
     assert_eq!(stderr, "error: Ferrocup could not read standard input\n");
+}
+
+#[test]
+fn a_language_server_whose_editor_reads_no_more_says_so() {
+    let mut input = Vec::new();
+    write_message(&mut input, br#"{"id":1,"method":"initialize"}"#).unwrap();
+    let mut stdout = Failing::each_write(ErrorKind::BrokenPipe);
+    let mut stderr = Vec::new();
+    // It would wait for more, so the end of the input is not why it stops.
+    let input = Cursor::new(input).chain(Waits);
+    let exit = run(
+        ["lsp".into()],
+        input,
+        &mut Output::new(&mut stdout, &mut stderr),
+        &Failures::default(),
+    );
+    assert_eq!((exit.number(), stdout.writes), (3, 1));
+    assert_eq!(
+        String::from_utf8(stderr).unwrap(),
+        "error: a message to the editor could not be written\n"
+    );
 }
 
 /// Only one handler can be registered in a process, so the second run finds that it can't.
@@ -303,7 +341,7 @@ fn a_run_that_cannot_catch_an_interrupt_touches_no_file() {
         let mut stderr = Vec::new();
         let exit = run(
             ["fmt".into(), folder.clone().into()],
-            &mut io::empty(),
+            io::empty(),
             &mut Output::new(&mut io::sink(), &mut stderr),
             &Failures::default(),
         );

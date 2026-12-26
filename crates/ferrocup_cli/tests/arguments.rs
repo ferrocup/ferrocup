@@ -20,7 +20,7 @@ fn ferr(arguments: impl IntoIterator<Item = OsString>) -> (u8, String, String) {
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     let exit = run(
         arguments,
-        &mut io::empty(),
+        io::empty(),
         &mut Output::new(&mut stdout, &mut stderr),
         &Failures::default(),
     );

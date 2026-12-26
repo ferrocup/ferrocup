@@ -76,6 +76,7 @@ fn main() -> ExitCode {
     a_panic_that_is_taken_out_of_the_list_changes_nothing();
     a_panic_during_a_panic_reports_the_first_before_the_abort();
     a_panic_whose_message_panics_ends_without_a_report();
+    a_panic_of_the_thread_that_reads_ends_the_language_server();
     a_run_that_does_not_fail_keeps_its_exit_code();
     output_that_a_run_did_not_flush_is_written_when_it_ends();
     output_that_could_not_be_written_when_the_run_ended_is_a_failure();
@@ -116,6 +117,15 @@ impl Display for PanicsWhenShown {
     }
 }
 
+/// Panics when it is read.
+struct PanicsWhenRead;
+
+impl Read for PanicsWhenRead {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        panic!("the input panicked");
+    }
+}
+
 /// The program that fails.
 fn fail(case: &str) -> ExitCode {
     if let Some(ended) = fail_with_a_stream_made_here(case) {
@@ -138,6 +148,9 @@ fn fail(case: &str) -> ExitCode {
             "not flushed" => output
                 .result(b"some output\n")
                 .expect("output that is held back"),
+            "language server" => {
+                return ferrocup_cli::run(["lsp".into()], PanicsWhenRead, output, failures);
+            }
             "handed over" => failures.hand_over("two edits overlap"),
             "panics when handed over" => failures.hand_over(PanicsWhenHandedOver),
             "caught" => on_a_thread_twice(failures, Failures::caught),
@@ -180,12 +193,7 @@ fn fail_with_a_stream_made_here(case: &str) -> Option<ExitCode> {
     let exit = guard(&mut output, io::stderr(), |output, failures| match case {
         // `ferr --help` flushes its result itself, and reports a flush that fails.
         "flushed by the run" | "flushed by the run, then panics" => {
-            let exit = ferrocup_cli::run(
-                [OsString::from("--help")],
-                &mut io::empty(),
-                output,
-                failures,
-            );
+            let exit = ferrocup_cli::run([OsString::from("--help")], io::empty(), output, failures);
             assert_ne!(case, "flushed by the run, then panics", "after the flush");
             exit
         }
@@ -407,6 +415,17 @@ fn a_panic_whose_message_panics_ends_without_a_report() {
     // How the process ends and what Rust prints for the abort are the platform's.
     assert_ne!(exit, Some(0));
     assert!(!stderr.contains("Ferrocup failed"), "{stderr}");
+}
+
+fn a_panic_of_the_thread_that_reads_ends_the_language_server() {
+    check(
+        "language server",
+        &expect![[r#"
+        error: Ferrocup failed, and that is a bug in Ferrocup
+          = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: the input panicked
+          = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
+    "#]],
+    );
 }
 
 fn a_run_that_does_not_fail_keeps_its_exit_code() {

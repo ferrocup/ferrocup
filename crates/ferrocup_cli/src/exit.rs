@@ -97,6 +97,20 @@ exit_codes! {
     }
 }
 
+exit_codes! {
+    /// The exit codes of `ferr lsp`, besides success, which is a server that was stopped after a
+    /// `shutdown`. The same table gives the number of each, and `docs/design/language-server.md` says
+    /// what each covers.
+    LspExit, tested by the_exit_codes_of_lsp_are_numbered_from_1 {
+        /// The server was stopped without a `shutdown`. The protocol gives this number.
+        WithoutShutdown = 1,
+        /// The arguments can't be used.
+        ArgumentsRefused = 2,
+        /// A message could not be read or written, or the help could not be written.
+        StreamBroken = 3,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

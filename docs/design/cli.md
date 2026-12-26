@@ -128,6 +128,7 @@ Usage: ferr [COMMAND]
 Commands:
   config  Show the settings for a path, and what leaves it out
   fmt     Format Java files
+  lsp     Run the language server, which an editor starts
 
 Options:
   -h, --help     Print this help
@@ -215,8 +216,8 @@ streams and hands them to it.
 A rule in the lint settings forbids `std::io::stdout`, `std::io::stderr` and the printing macros
 everywhere in the workspace. `main` is the one exception, with the reason written beside it.
 
-The language server writes through streams that the layer lends it. Whether it needs more than that
-is for its own design document.
+The language server writes through streams that the layer lends it: standard output itself, which it
+flushes after each message, and the part of the layer that writes diagnostics to standard error.
 
 **Why:** one layer is the only way to promise that standard output holds a result and nothing else,
 which a script that reads the result depends on. One thread means a file's report cannot be split by
@@ -342,7 +343,9 @@ Two rules follow from the one list:
 - **The shared mistakes,** already worded: an unknown option, an option given a value it does not
   take, an option without the value it needs, an option given twice, an argument too many, and
   `--help` in the wrong place. Each is a diagnostic about no file.
-- **The output layer,** and standard input for the command that reads it.
+- **The output layer,** and standard input for the command that reads it. The input is handed over
+  whole, because the language server reads it on a thread of its own, which can still wait for more
+  when the command has ended.
 - **A type for its exit codes,** as above.
 - **The guard,** a way to hand over an error that should not be possible, and a way to take out of
   the frame's list a panic that the command caught and handled itself.

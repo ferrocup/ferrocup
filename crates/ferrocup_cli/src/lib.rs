@@ -18,6 +18,7 @@ mod failure;
 mod fmt;
 mod help;
 mod interrupt;
+mod lsp;
 mod output;
 mod path;
 
@@ -38,10 +39,11 @@ const VERSION: &str = concat!("ferr ", env!("CARGO_PKG_VERSION"), "\n");
 
 /// Runs `ferr` with `arguments`, which leave out the program's own name. A failure of Ferrocup's own
 /// that is no panic goes into `failures`. `input` is standard input, which is read only when the
-/// arguments ask for it.
+/// arguments ask for it. The language server reads it on a thread of its own, which may still wait for
+/// more when this returns.
 pub fn run(
     arguments: impl IntoIterator<Item = OsString>,
-    input: &mut dyn Read,
+    input: impl Read + Send + 'static,
     output: &mut Output<'_>,
     failures: &Failures,
 ) -> Exit {

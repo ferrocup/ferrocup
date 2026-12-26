@@ -24,6 +24,11 @@ pub struct Output<'a> {
     /// failed. The error of a flush or a write went to whoever asked for it, so after either
     /// nothing is left for the frame to flush.
     not_flushed: bool,
+    errors: Errors<'a>,
+}
+
+/// The part of the layer that writes to standard error.
+pub(crate) struct Errors<'a> {
     stderr: &'a mut dyn Write,
     /// Whether the colored parts of a diagnostic are colored.
     color: bool,
@@ -41,9 +46,11 @@ impl<'a> Output<'a> {
             stdout,
             held_back: Vec::new(),
             not_flushed: false,
-            stderr,
-            color: false,
-            has_error_text: false,
+            errors: Errors {
+                stderr,
+                color: false,
+                has_error_text: false,
+            },
         }
     }
 
@@ -53,7 +60,7 @@ impl<'a> Output<'a> {
     /// is ignored.
     #[must_use]
     pub fn with_color(mut self, on_a_terminal: bool, no_color: Option<&OsStr>) -> Self {
-        self.color = on_a_terminal && no_color.is_none_or(OsStr::is_empty);
+        self.errors.color = on_a_terminal && no_color.is_none_or(OsStr::is_empty);
         self
     }
 
@@ -99,6 +106,27 @@ impl<'a> Output<'a> {
         result
     }
 
+    /// Lends standard output, for a command that writes to it itself and flushes what it wrote, with the
+    /// part of the layer that writes to standard error. What was held back is handed on first.
+    pub(crate) fn lend(&mut self) -> io::Result<(&mut (dyn Write + 'a), &mut Errors<'a>)> {
+        self.hand_on()?;
+        Ok((&mut *self.stdout, &mut self.errors))
+    }
+
+    /// Writes the diagnostics of one subject, as [`Errors::diagnostics`] does.
+    pub(crate) fn diagnostics(&mut self, shown: &Shown) {
+        self.errors.diagnostics(shown);
+    }
+
+    /// Writes the last line of a run to standard error, which says for a person what was done. An
+    /// empty line separates it from the diagnostics before it, and from the report of a failure of
+    /// Ferrocup's own after it.
+    pub(crate) fn summary(&mut self, line: &str) {
+        self.errors.text(format!("{line}\n"));
+    }
+}
+
+impl Errors<'_> {
     /// Writes the diagnostics of one subject to standard error, in one piece. An empty line separates
     /// them from those of the subject before. A failure is ignored,
     /// because there is nowhere left to report it.
@@ -108,17 +136,10 @@ impl<'a> Output<'a> {
         } else {
             shown.text.clone()
         };
-        self.error_text(text);
+        self.text(text);
     }
 
-    /// Writes the last line of a run to standard error, which says for a person what was done. An
-    /// empty line separates it from the diagnostics before it, and from the report of a failure of
-    /// Ferrocup's own after it.
-    pub(crate) fn summary(&mut self, line: &str) {
-        self.error_text(format!("{line}\n"));
-    }
-
-    fn error_text(&mut self, mut text: String) {
+    fn text(&mut self, mut text: String) {
         if self.has_error_text {
             text.insert(0, '\n');
         }

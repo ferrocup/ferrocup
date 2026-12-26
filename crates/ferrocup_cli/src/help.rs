@@ -66,3 +66,14 @@ Options:
                       says which settings apply, and nothing needs to be there
   -h, --help          Print this help
 ";
+
+/// What `ferr lsp --help` prints.
+pub(crate) const LSP: &str = "\
+Runs the language server on standard input and standard output. An editor starts it.
+
+Usage: ferr lsp [--stdio]
+
+Options:
+      --stdio  Changes nothing: it is taken because many editors pass it
+  -h, --help   Print this help
+";

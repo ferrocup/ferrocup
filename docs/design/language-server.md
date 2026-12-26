@@ -618,11 +618,11 @@ interrupted. It ends with the process.
 
 The product document gives the codes of `ferr lsp`. This document adds what each one covers:
 
-| Code | What it covers                                                                                                                                        |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | The server was stopped after a `shutdown`: by `exit`, or by the end of the input                                                                      |
-| 1    | The server was stopped without a `shutdown`: by `exit`, or by the end of the input                                                                    |
-| 3    | The stream of messages is broken when a frame could not be read, or a write to standard output failed. Help that could not be written is such a write |
+| Code | What it covers                                                                                                                                                                                                                     |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | The server was stopped after a `shutdown`: by `exit`, or by the end of the input                                                                                                                                                   |
+| 1    | The server was stopped without a `shutdown`: by `exit`, or by the end of the input                                                                                                                                                 |
+| 3    | The stream of messages is broken when a frame could not be read, or a write to standard output failed. Help that could not be written is such a write. The same code is given when the system does not start the thread that reads |
 
 Code 1 is taken by the protocol, so a mistake in the arguments cannot have the number it has from
 `ferr` with no command.
@@ -632,7 +632,20 @@ Code 1 is taken by the protocol, so a mistake in the arguments cannot have the n
 `ferr lsp` takes no arguments. It accepts `--stdio`, which changes nothing, because language clients
 commonly pass it. Whether the client library of the VS Code extension passes it is to be confirmed
 by running it. `ferr lsp --help` prints help, and ends with code 3 when the help could not be
-written. Any other argument is a mistake, with code 2.
+written. Any other argument is a mistake, with code 2, and so is a second `--stdio`, as an option
+given twice is for every command.
+
+What the help says is proposed; not yet approved by the maintainer:
+
+```text
+Runs the language server on standard input and standard output. An editor starts it.
+
+Usage: ferr lsp [--stdio]
+
+Options:
+      --stdio  Changes nothing: it is taken because many editors pass it
+  -h, --help   Print this help
+```
 
 The command hands `serve` the process's standard input and output, sends each diagnostic through the
 one layer that all of `ferr`'s output goes through, to standard error, and turns `Stopped` into the
