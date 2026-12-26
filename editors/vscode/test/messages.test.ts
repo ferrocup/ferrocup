@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PathProblem } from "../src/binary.ts";
-import { isHandled, noAnswerMessage, pathMessage, protocolMessage } from "../src/messages.ts";
+import {
+  endText,
+  isHandled,
+  noAnswerMessage,
+  pathMessage,
+  protocolMessage,
+} from "../src/messages.ts";
 
 test("each problem with the path has its words and its buttons", () => {
   const message = (problem: PathProblem) => pathMessage(problem, "linux");
@@ -31,7 +37,7 @@ test("on Windows the example is a path of Windows", () => {
 test("a program that does not answer is named by its path", () => {
   assert.deepEqual(noAnswerMessage("/bin/ls"), {
     text: 'ferrocup.path is "/bin/ls", and that program did not answer as ferr lsp does.',
-    buttons: ["Open Setting", "Show Log"],
+    buttons: ["Open Setting", "Restart Server", "Show Log"],
   });
 });
 
@@ -48,6 +54,13 @@ test("a server that the extension does not work with is named with what it repor
     protocolMessage("/a/other", {}, [1]).text,
     `The Ferrocup extension cannot use "/a/other". It reports no version of Ferrocup's protocol, and the extension works with version 1.`,
   );
+});
+
+test("the end of a server is put in words", () => {
+  assert.equal(endText(0, null), "ended with exit code 0: it was shut down");
+  assert.equal(endText(101, null), "ended with exit code 101: Ferrocup itself failed");
+  assert.equal(endText(42, null), "ended with exit code 42");
+  assert.equal(endText(null, "SIGKILL"), "was ended by SIGKILL");
 });
 
 test("Ferrocup handles Java files and ferrocup.toml files on disk", () => {

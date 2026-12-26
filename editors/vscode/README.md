@@ -15,4 +15,6 @@ line ending that `ferrocup.toml` sets. The problems of an open `ferrocup.toml` s
 
 ## Commands
 
+- **Ferrocup: Restart Server** starts `ferr` afresh, such as after you built a new one at the same
+  path. A server that stops by itself is started again without it, unless it keeps stopping.
 - **Ferrocup: Show Log** opens the log. It says which `ferr` runs, and why a file was left as it is.

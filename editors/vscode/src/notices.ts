@@ -25,6 +25,11 @@ export class Notices {
     await this.showAgain(message);
   }
 
+  /** Forgets what was shown, so that a person who asked for another try is told how it went. */
+  forget(): void {
+    this.#shown.clear();
+  }
+
   /** Shows a message, whatever was shown before, and acts on its button. */
   async showAgain(message: Message): Promise<void> {
     const button = await this.#editor.show(message);

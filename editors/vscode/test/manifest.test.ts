@@ -52,7 +52,10 @@ test("the commands are these, each under the name of the extension", () => {
       command,
       `${category}: ${title}`,
     ]),
-    [["ferrocup.showLog", "Ferrocup: Show Log"]],
+    [
+      ["ferrocup.restartServer", "Ferrocup: Restart Server"],
+      ["ferrocup.showLog", "Ferrocup: Show Log"],
+    ],
   );
 });
 

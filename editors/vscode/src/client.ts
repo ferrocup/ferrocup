@@ -60,6 +60,8 @@ export function connect(
         steps.broken(error);
         return { action: ErrorAction.Continue, handled: true };
       },
+      // Never the client's own restart: a late failure of the old connection would be taken for one of
+      // the new. A new server gets a new client.
       closed: () => {
         steps.closed();
         return { action: CloseAction.DoNotRestart, handled: true };
@@ -85,8 +87,7 @@ export function connect(
       },
     },
   };
-  // A function that starts the program is called for every start, and the client starts nothing by
-  // itself.
+  // With a function that starts the program, the client starts nothing by itself.
   const client = new QuietClient("ferrocup", "Ferrocup", () => steps.launch(), options);
   client.onDidChangeState(({ newState }) => {
     if (newState === State.Running) {

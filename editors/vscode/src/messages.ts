@@ -4,7 +4,7 @@ import type { PathProblem } from "./binary.ts";
 import { PROTOCOL_VERSIONS, type Reported } from "./protocol.ts";
 
 /** A button of a notification. */
-export type Button = "Open Setting" | "Show Log";
+export type Button = "Open Setting" | "Restart Server" | "Show Log";
 
 export interface Message {
   readonly text: string;
@@ -44,8 +44,32 @@ export function pathMessage(problem: PathProblem, platform: NodeJS.Platform): Me
 export function noAnswerMessage(path: string): Message {
   return {
     text: `ferrocup.path is "${path}", and that program did not answer as ferr lsp does.`,
-    buttons: ["Open Setting", "Show Log"],
+    buttons: ["Open Setting", "Restart Server", "Show Log"],
   };
+}
+
+/** What a person is told when a server stopped too often to be started again. */
+export function stoppedMessage(path: string): Message {
+  return {
+    text: `The Ferrocup server at "${path}" keeps stopping, so it is not started again.`,
+    buttons: ["Restart Server", "Show Log"],
+  };
+}
+
+/** How a server ended, for the log. The product document has the exit codes of `ferr lsp`. */
+export function endText(code: number | null, signal: string | null): string {
+  if (code === null) {
+    return `was ended by ${signal}`;
+  }
+  const meanings: Readonly<Record<number, string>> = {
+    0: "it was shut down",
+    1: "it was stopped without a shutdown",
+    2: "it can't use its arguments",
+    3: "the stream of messages was broken",
+    101: "Ferrocup itself failed",
+  };
+  const meaning = meanings[code];
+  return `ended with exit code ${code}${meaning === undefined ? "" : `: ${meaning}`}`;
 }
 
 /** What a person is told when the extension does not work with the server that `ferr` started. */

@@ -1,24 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Service } from "../src/service.ts";
+import { STOPS, STOPS_TIME, Service } from "../src/service.ts";
 
 /** A service whose servers end when `end` is called for them. */
 function session() {
   const story: string[] = [];
   const ends: (() => void)[] = [];
-  const state = { isOpen: true };
+  const losses: (() => void)[] = [];
+  const state = { isOpen: true, now: 0 };
   const service = new Service({
     isHandledFileOpen: () => state.isOpen,
-    create: (path) => ({
-      start: () => void story.push(`start ${path}`),
-      stop: () => {
-        story.push(`stop ${path}`);
-        return new Promise<void>((resolve) => ends.push(resolve));
-      },
-    }),
+    now: () => state.now,
+    gaveUp: (path) => void story.push(`gave up ${path}`),
+    create: (path, lost) => {
+      losses.push(lost);
+      return {
+        start: () => void story.push(`start ${path}`),
+        stop: () => {
+          story.push(`stop ${path}`);
+          return new Promise<void>((resolve) => ends.push(resolve));
+        },
+      };
+    },
   });
-  return { service, story, ends, state };
+  /** The newest server stops by itself. */
+  const lose = (): void => losses.at(-1)?.();
+  return { service, story, ends, state, losses, lose };
 }
 
 test("a server starts once a file that Ferrocup handles is open, and once only", async () => {
@@ -80,4 +88,55 @@ test("the same path set again gives a new server", async () => {
   ends[0]?.();
   await change;
   assert.deepEqual(story, ["start /a", "stop /a", "start /a"]);
+});
+
+test("a server that stops by itself is started again, until it stopped five times", async () => {
+  const { service, story, ends, lose } = session();
+  await service.use("/a");
+  for (let stop = 1; stop < STOPS; stop += 1) {
+    lose();
+    assert.deepEqual(story.splice(0), stop === 1 ? ["start /a", "start /a"] : ["start /a"]);
+  }
+  lose();
+  service.startIfNeeded();
+  assert.deepEqual(story.splice(0), ["gave up /a"]);
+  // A person who asks for it gets a new one, with a new count.
+  const change = service.use("/a");
+  ends[0]?.();
+  await change;
+  lose();
+  assert.deepEqual(story, ["stop /a", "start /a", "start /a"]);
+});
+
+test("stops that are further apart are not counted together", async () => {
+  const { service, story, state, lose } = session();
+  await service.use("/a");
+  for (let stop = 0; stop < 3 * STOPS; stop += 1) {
+    lose();
+    state.now += STOPS_TIME / (STOPS - 1) + 1;
+  }
+  assert.deepEqual(story, Array(3 * STOPS + 1).fill("start /a"));
+});
+
+test("a server that stops by itself while it is replaced brings nothing back", async () => {
+  const { service, story, ends, losses } = session();
+  await service.use("/a");
+  const change = service.use("/b");
+  losses[0]?.();
+  assert.deepEqual(story.splice(0), ["start /a", "stop /a"]);
+  ends[0]?.();
+  await change;
+  losses[0]?.();
+  assert.deepEqual(story, ["start /b"]);
+});
+
+test("a server that stops while no file is open is started with the next one", async () => {
+  const { service, story, state, lose } = session();
+  await service.use("/a");
+  state.isOpen = false;
+  lose();
+  assert.deepEqual(story.splice(0), ["start /a"]);
+  state.isOpen = true;
+  service.startIfNeeded();
+  assert.deepEqual(story, ["start /a"]);
 });

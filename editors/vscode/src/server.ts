@@ -2,7 +2,13 @@
 // speaks the protocol, and calls the functions here at each step.
 
 import type { Process } from "./launch.ts";
-import { type Message, noAnswerMessage, pathMessage, protocolMessage } from "./messages.ts";
+import {
+  type Message,
+  endText,
+  noAnswerMessage,
+  pathMessage,
+  protocolMessage,
+} from "./messages.ts";
 import { isSupported, reported } from "./protocol.ts";
 
 /** How long a program has to answer `initialize`, in milliseconds. */
@@ -38,6 +44,8 @@ export interface ServerOptions {
   readonly connect: (steps: Steps) => Client;
   /** Shows a message, once for each cause. */
   readonly tell: (cause: string, message: Message) => void;
+  /** Called when a server that was in use stopped without being asked, once its program has ended. */
+  readonly lost: () => void;
   readonly info: (text: string) => void;
   readonly error: (text: string) => void;
 }
@@ -114,6 +122,11 @@ export class Server {
     });
   }
 
+  /** A method's narrowing would not see that a stop came while it waited, so this is a getter. */
+  get #isOver(): boolean {
+    return this.#state === "over";
+  }
+
   #over(): void {
     this.#state = "over";
     clearTimeout(this.#timer);
@@ -125,7 +138,7 @@ export class Server {
     try {
       child = await launch(path);
     } catch (error) {
-      if (this.#state !== "over") {
+      if (!this.#isOver) {
         this.#over();
         const problem = { kind: "cannotRun", path, reason: reasonOf(error) } as const;
         this.#tell(`cannotRun ${path}`, pathMessage(problem, platform));
@@ -133,7 +146,10 @@ export class Server {
       throw error;
     }
     this.#process = child;
-    if (this.#state === "over") {
+    child.once("exit", (code, signal) =>
+      info(`The server, process ${child.pid}, ${endText(code, signal)}`),
+    );
+    if (this.#isOver) {
       this.#kill();
       throw new Error("The server was stopped while it was started.");
     }
@@ -167,9 +183,10 @@ export class Server {
   #notOpened(error: unknown): void {
     if (this.#state === "used") {
       // The client could not finish after a good answer. It has given the server up, and says no more.
-      this.#over();
+      // The program often ended right after it answered, and the client may see that before `closed`.
       this.#options.error(`The client could not use the server: ${reasonOf(error)}`);
-      this.#kill();
+      this.#process?.kill();
+      this.#lose();
       return;
     }
     if (this.#state !== "opening") {
@@ -194,11 +211,17 @@ export class Server {
     if (this.#state === "opening") {
       this.#notOpened("the program ended");
     } else if (this.#state === "used") {
-      this.#over();
-      this.#options.error("The server stopped without being asked");
+      this.#lose();
     } else {
       this.#over();
     }
+  }
+
+  #lose(): void {
+    this.#over();
+    this.#options.error("The server stopped without being asked");
+    // A program can close its streams and still run, and there are never two.
+    void this.#ended().then(() => this.#options.lost());
   }
 
   #tell(cause: string, message: Message): void {

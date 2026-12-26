@@ -1,5 +1,10 @@
 // Which server runs: the one of the path that is set, once a file that Ferrocup handles is open.
 
+/** A server that stopped by itself this many times is not started again, */
+export const STOPS = 5;
+/** when all of them were within this time, in milliseconds. */
+export const STOPS_TIME = 3 * 60 * 1000;
+
 /** What the service needs of a server. */
 export interface Running {
   start(): void;
@@ -8,7 +13,12 @@ export interface Running {
 }
 
 export interface ServiceOptions<S extends Running> {
-  readonly create: (path: string) => S;
+  /** Makes a server, which calls `lost` when it stopped without being asked and has ended. */
+  readonly create: (path: string, lost: () => void) => S;
+  /** Called when the server stopped too often to be started again. */
+  readonly gaveUp: (path: string) => void;
+  /** The time, in milliseconds from any fixed point. */
+  readonly now: () => number;
   /** Whether a file that Ferrocup handles is open. */
   readonly isHandledFileOpen: () => boolean;
 }
@@ -19,6 +29,8 @@ export class Service<S extends Running> {
   #server: S | undefined;
   /** Every stop there was. No server is started before it is done, so that two never run at once. */
   #stopped: Promise<void> = Promise.resolve();
+  /** When the servers of this path stopped by themselves. */
+  #losses: number[] = [];
   /** The number of stops that are not done. */
   #stopping = 0;
 
@@ -36,6 +48,7 @@ export class Service<S extends Running> {
     this.#path = path;
     const server = this.#server;
     this.#server = undefined;
+    this.#losses = [];
     if (server !== undefined) {
       this.#stopping += 1;
       this.#stopped = Promise.all([this.#stopped, server.stop()]).then(() => {
@@ -54,8 +67,25 @@ export class Service<S extends Running> {
       this.#stopping === 0 &&
       this.#options.isHandledFileOpen()
     ) {
-      this.#server = this.#options.create(this.#path);
-      this.#server.start();
+      const path = this.#path;
+      const server: S = this.#options.create(path, () => this.#lost(server, path));
+      this.#server = server;
+      server.start();
     }
+  }
+
+  #lost(server: S, path: string): void {
+    if (server !== this.#server) {
+      return;
+    }
+    const now = this.#options.now();
+    this.#losses = [...this.#losses.filter((then) => now - then <= STOPS_TIME), now];
+    if (this.#losses.length >= STOPS) {
+      // It stays the server there is, so that nothing starts another one but `use`.
+      this.#options.gaveUp(path);
+      return;
+    }
+    this.#server = undefined;
+    this.startIfNeeded();
   }
 }

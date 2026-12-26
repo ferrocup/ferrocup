@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 import { connect } from "./client.ts";
 import { Finder } from "./finder.ts";
 import { launch } from "./launch.ts";
-import { isHandled } from "./messages.ts";
+import { isHandled, stoppedMessage } from "./messages.ts";
 import { Notices } from "./notices.ts";
 import { Server } from "./server.ts";
 import { Service } from "./service.ts";
@@ -32,6 +32,8 @@ export function activate(context: vscode.ExtensionContext): void {
     press: async (button) => {
       if (button === "Open Setting") {
         await vscode.commands.executeCommand("workbench.action.openSettings", "ferrocup.path");
+      } else if (button === "Restart Server") {
+        await vscode.commands.executeCommand("ferrocup.restartServer");
       } else {
         log.show();
       }
@@ -39,7 +41,13 @@ export function activate(context: vscode.ExtensionContext): void {
   });
   const service = new Service({
     isHandledFileOpen,
-    create: (path) => {
+    now: () => performance.now(),
+    gaveUp: (path) => {
+      const message = stoppedMessage(path);
+      log.error(message.text);
+      run(notices.showAgain(message));
+    },
+    create: (path, lost) => {
       const server: Server = new Server({
         path,
         platform: process.platform,
@@ -48,10 +56,11 @@ export function activate(context: vscode.ExtensionContext): void {
           connect(
             steps,
             () => server.isUsed,
-            (message) => run(notices.showAgain(message)),
+            (message) => run(notices.show(`server ${message.text}`, message)),
             log,
           ),
         tell: (cause, message) => run(notices.show(cause, message)),
+        lost,
         info,
         error,
       });
@@ -81,6 +90,11 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   context.subscriptions.push(
     finder,
+    vscode.commands.registerCommand("ferrocup.restartServer", async () => {
+      notices.forget();
+      // The path is read afresh, and the server there is gives way to a new one.
+      await finder.look();
+    }),
     vscode.commands.registerCommand("ferrocup.showLog", () => log.show()),
     vscode.workspace.onDidOpenTextDocument(() => {
       service.startIfNeeded();

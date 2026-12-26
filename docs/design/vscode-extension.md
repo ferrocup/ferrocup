@@ -158,7 +158,7 @@ What the extension says when it cannot start the server:
 | Is not an absolute path                                                        | The value, and that it must be absolute, with the same button                                                                         |
 | Names nothing, or something that is not a file                                 | The path, and that no file is there, with the same button                                                                             |
 | Names a file that cannot be run                                                | The path and the system's reason, with the same button and one for the log                                                            |
-| Names a program that does not answer as `ferr lsp` does                        | The path, and that the program did not answer the opening exchange, with both buttons                                                 |
+| Names a program that does not answer as `ferr lsp` does                        | The path, and that the program did not answer the opening exchange, with both buttons and Restart Server                              |
 | Names a `ferr` that speaks a protocol version the extension does not work with | The path, the version of `ferr`, the protocol version it reported and the ones the extension works with, with both buttons            |
 
 Whether a file can be run is asked of the system before it is started. On Windows that says nothing,
@@ -361,17 +361,23 @@ the version is read again when a document opens.
 
 - **A server that stops without being asked is started again.** After five stops within three
   minutes the extension stops trying and says so once, with a button that restarts it. The
-  maintainer decided both numbers. If the client library has such a rule of its own for when to try
-  again, that rule is used and its numbers are written here.
-- **Every start goes through the extension's own start path,** a start after a stop included. The
-  client library may decide when to try again. It never starts the program by itself: it is handed
-  the extension's function that starts the server, and that function runs each time. That the
-  library calls it for a restart of its own is to be confirmed by running it. If it does not, the
-  extension restarts the server itself and the library's rule is turned off. So whatever the
-  extension does before a start is done before every start. The design document for the check of a
-  download needs this, so that its check can run before each start once downloads exist.
+  maintainer decided both numbers. The extension counts the stops itself, afresh for each path and
+  for each Restart Server. The client library has a rule with the same numbers, which is not used:
+  it starts the new server on the same client, and a late failure of the old connection is then
+  taken for a failure of the new one. In a test, a server that ended right after its answer was now
+  and then left stopped for that reason. _(That the extension counts is proposed; not yet approved
+  by the maintainer.)_
+- **Every start goes through the extension's own start path,** a start after a stop included, with a
+  client of its own. The library never starts the program by itself. So whatever the extension does
+  before a start is done before every start. The design document for the check of a download needs
+  this, so that its check can run before each start once downloads exist.
 - **A server that the extension stopped is not started again by this rule.** That is one that
-  reported a protocol version the extension does not work with, and a program that never answered.
+  reported a protocol version the extension does not work with, and a program that never answered. A
+  server that ends before it has answered counts as the second, also when it stopped before and was
+  started again. In rare cases that is said of a server that ended right after its answer: the
+  client library hands on the end first and drops the answer. The notice has the button Restart
+  Server for that. _(What counts as the second, and the button, are proposed; not yet approved by
+  the maintainer.)_
 - **The exit code is written to the log,** with what the product document says it means.
 - **When the window closes or the extension is turned off,** the client is stopped, which is to send
   the shutdown and the exit, so the server ends with code 0. The test in a real VS Code confirms the
@@ -383,6 +389,9 @@ the version is read again when a document opens.
 | ------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------ |
 | Ferrocup: Restart Server | `ferrocup.restartServer` | Stops every server, reads the setting and each version afresh, and starts what the open documents need |
 | Ferrocup: Show Log       | `ferrocup.showLog`       | Opens the output channel                                                                               |
+
+A person who restarts the server is told again of what is still wrong, though it was shown before.
+_(Proposed; not yet approved by the maintainer.)_
 
 Restart Server is the way back after the extension stopped trying, and after a developer builds a
 new `ferr` at the same path. An identifier is permanent once a person binds a key to it. Until the

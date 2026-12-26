@@ -62,6 +62,7 @@ function session(start?: () => Promise<Process>) {
       };
     },
     tell: (cause, { text }) => void story.push(`told: ${cause}: ${text}`),
+    lost: () => void story.push("lost"),
     info: () => {},
     error: () => {},
   });
@@ -150,27 +151,36 @@ test("a file that the system does not run is told of with the reason", async () 
   ]);
 });
 
-test("a server that ended by itself is not started again by a stop", async () => {
-  const { server, steps, child, story, held } = session();
+test("a server that stopped by itself is lost once its program has ended", async () => {
+  const { server, steps, child, story } = session();
   server.start();
   await settle();
   steps.opened(answer(1));
-  child.end(101);
+  // It closed its streams, and still runs.
   steps.closed();
   assert.ok(!server.isUsed);
-  await server.stop();
-  assert.equal(held.starts, 1);
+  await settle();
   assert.deepEqual(story, []);
+  child.end(101);
+  await settle();
+  assert.deepEqual(story, ["lost"]);
+  steps.notOpened(new Error("a late failure"));
+  steps.closed();
+  await server.stop();
+  assert.deepEqual(story, ["lost"]);
 });
 
-test("a server that the client gives up after its answer is ended, and is not used", async () => {
-  const { server, steps, child, held } = session();
+test("a server that the client gives up after its answer is ended, and is lost", async () => {
+  const { server, steps, child, held, story } = session();
   server.start();
   await settle();
   steps.opened(answer(1));
   steps.notOpened(new Error("a registration failed"));
   assert.ok(!server.isUsed);
   assert.deepEqual(child.kills, ["SIGTERM"]);
+  steps.closed();
+  await settle();
+  assert.deepEqual(story, ["lost"]);
   await server.stop();
   assert.equal(held.starts, 1);
 });
