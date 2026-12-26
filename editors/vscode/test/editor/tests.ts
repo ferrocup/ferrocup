@@ -4,14 +4,23 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { globSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  globSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import * as path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import * as vscode from "vscode";
 
 import { notifications, press } from "./page.ts";
-import { fakeServer } from "./fake-server.ts";
+import { FAKE_VERSION, fakeServer } from "./fake-server.ts";
 
 /** What `run.ts` hands to the tests. */
 export interface Task {
@@ -26,6 +35,8 @@ export interface Task {
   readonly cases: string;
   /** The version for `ferrocup-version`. */
   readonly version: string;
+  /** The cache directory, in a session with installed copies. */
+  readonly cache: string;
   /** The file for the result. */
   readonly result: string;
 }
@@ -53,12 +64,13 @@ async function test(name: string, body: () => Promise<void>): Promise<void> {
   }
 }
 
-/** Waits until `get` gives something, and fails after 20 seconds. */
+/** Waits until `get` gives something, and fails after some seconds. */
 async function until<T>(
   what: string,
   get: () => T | undefined | Promise<T | undefined>,
+  seconds = 20,
 ): Promise<T> {
-  for (const end = Date.now() + 20_000; ; await sleep(50)) {
+  for (const end = Date.now() + seconds * 1000; ; await sleep(50)) {
     const value = await get();
     if (value !== undefined && value !== false) {
       return value;
@@ -106,11 +118,26 @@ function write(name: string, text: string): string {
   return file;
 }
 
-const settings = (lines = ""): string =>
-  `ferrocup-version = "${task.version}"\njava-version = 27\n\n[formatter]\n${lines}`;
+const settings = (lines = "", version = task.version): string =>
+  `ferrocup-version = "${version}"\njava-version = 27\n\n[formatter]\n${lines}`;
 
 async function open(file: string): Promise<vscode.TextEditor> {
   return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
+}
+
+/** Opens a file whose text is not formatted, and waits until a server formats it. */
+async function openServed(file: string): Promise<vscode.TextEditor> {
+  const editor = await open(file);
+  const { uri } = editor.document;
+  await until(`a formatter for ${file}`, async () => {
+    const edits = await vscode.commands.executeCommand<vscode.TextEdit[] | undefined>(
+      "vscode.executeFormatDocumentProvider",
+      uri,
+      { tabSize: 4, insertSpaces: true },
+    );
+    return (edits ?? []).length > 0;
+  });
+  return editor;
 }
 
 const format = (): Thenable<unknown> =>
@@ -180,12 +207,12 @@ async function compare(files: readonly string[], name: string): Promise<{ change
 async function main(): Promise<number> {
   const first = write("First.java", "class First {}\n");
   write("ferrocup.toml", settings());
-  await test("without a path a person is told once, and no server starts", async () => {
+  await test("without a path and without a key a person is told once, and no server starts", async () => {
     await open(first);
     await until("the message", async () => (await shown()).length > 0);
     const texts = await shown();
     assert.equal(texts.length, 1, texts.join("\n"));
-    assert.match(texts[0] ?? "", /^Ferrocup needs the path of ferr/);
+    assert.match(texts[0] ?? "", /^This build of the Ferrocup extension carries no key/);
     // VS Code shows a message once however often it is asked to while the message is there. So the
     // message is taken away, as a person does who has read it, and it must not come back.
     await vscode.commands.executeCommand("notifications.clearAll");
@@ -577,6 +604,163 @@ async function other(): Promise<undefined> {
   });
 }
 
+/** Each project names the version that it runs, and the copies of two versions are installed. */
+async function versions(): Promise<number> {
+  const target = readdirSync(path.join(task.cache, "ferr", task.version))[0] ?? "";
+  const own = (text: string): string => {
+    const file = write("one/Expected.java", text);
+    return formatWithFerr([file], withFerr("versions"))[0] ?? "";
+  };
+  const text = "class A {\n}\n\n\n";
+  write("one/ferrocup.toml", settings());
+  const expected = own(text);
+  assert.notEqual(expected, text);
+
+  await test("a file is formatted by the version that its project names", async () => {
+    const file = write("one/A.java", text);
+    await openServed(file);
+    assert.equal(await formatAndSave(file), expected);
+    assert.match(log(), new RegExp(`Started ".*${task.version}.*ferr(\\.exe)?" lsp`));
+    assert.deepEqual(await shown(), []);
+  });
+
+  await test("a project with no version to read is told of once, and starts nothing", async () => {
+    const before = started().length;
+    write("none/ferrocup.toml", "java-version = 21\n");
+    for (const name of ["A", "B"]) {
+      const { document } = await open(write(`none/${name}.java`, text));
+      await format();
+      assert.equal(document.getText(), text);
+    }
+    const texts = (await shown()).filter((message) => /Ferrocup can't read/.test(message));
+    assert.equal(texts.length, 1, texts.join("\n"));
+    assert.match(texts[0] ?? "", /none.*ferrocup-version = "/);
+    assert.equal(started().length, before);
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  });
+
+  // The other version is a script, and Windows runs no script as a program.
+  if (process.platform === "win32") {
+    tests.push({ name: "left out on Windows: two versions in one window" });
+    await open(path.join(task.project, "one/A.java"));
+    return newServer();
+  }
+  const copy = path.join(task.cache, "ferr", FAKE_VERSION, target);
+  writeFileSync(path.join(copy, "plan.json"), JSON.stringify({ insert: "// fake\n" }));
+  const heard = (): string[] =>
+    globSync("heard-*", { cwd: copy }).flatMap((name) =>
+      readFileSync(path.join(copy, name), "utf8").trim().split("\n"),
+    );
+  const isFake = (pid: number): boolean => existsSync(path.join(copy, `heard-${pid}`));
+  // Characters that mean something in a pattern stand for themselves here.
+  const folder = "two/a [b] {c,d}!";
+  let fake = 0;
+
+  await test("two versions run in one window, and each formats its own files alone", async () => {
+    write("two/ferrocup.toml", settings("", FAKE_VERSION));
+    const one = path.join(task.project, "one/A.java");
+    writeFileSync(one, text);
+    const two = write(`${folder}/A.java`, text);
+    const three = write("two/B.java", text);
+    await open(one);
+    const real = started().at(-1);
+    await openServed(two);
+    fake = await newServer(real);
+    assert.ok(isFake(fake));
+    // Both servers run now, and the order of the files changes which one was used last.
+    for (const [file, wanted] of [
+      [one, expected],
+      [two, `// fake\n${text}`],
+      [three, `// fake\n${text}`],
+    ] as const) {
+      const { document } = await openServed(file);
+      await format();
+      assert.equal(document.getText(), wanted, file);
+      await document.save();
+    }
+    assert.ok(!heard().some((line) => line.includes("/one/")), heard().join("\n"));
+    assert.equal(heard().filter((line) => /didOpen.*two/.test(line)).length, 2);
+    assert.deepEqual(await shown(), []);
+    assert.equal(new Set(started()).size, 2);
+  });
+
+  await test("the open files move when a saved `ferrocup.toml` names another version", async () => {
+    const { document } = await open(path.join(task.project, folder, "A.java"));
+    write("two/ferrocup.toml", settings());
+    // The system may take its time to say that a file changed on the disk.
+    await until(
+      "the end of the server that has no file left",
+      () => log().includes(`process ${fake}, ended with exit code 0`),
+      60,
+    );
+    assert.equal(heard().filter((line) => /didClose.*two/.test(line)).length, 2);
+    await openServed(document.fileName);
+    await format();
+    assert.equal(document.getText(), own(`// fake\n${text}`));
+    await document.save();
+    // And back, saved in the editor, which starts a new one.
+    const last = started().at(-1);
+    const toml = await open(path.join(task.project, "two/ferrocup.toml"));
+    const all = toml.document.validateRange(new vscode.Range(0, 0, 1000, 0));
+    await toml.edit((builder) => builder.replace(all, settings("", FAKE_VERSION)));
+    await sleep(500);
+    assert.equal(started().at(-1), last, "text that is not saved does not count");
+    await toml.document.save();
+    fake = await newServer(last);
+    assert.ok(isFake(fake));
+    // The tab of the file may have closed, so its text is read afresh.
+    const { document: again } = await openServed(document.fileName);
+    await format();
+    assert.match(again.getText(), /^\/\/ fake\n\/\/ fake\n/);
+    await again.save();
+  });
+
+  await test("a file above the open folder is read again when a document opens", async () => {
+    const above = path.join(path.dirname(task.project), "ferrocup.toml");
+    writeFileSync(above, settings());
+    const file = write("Above.java", text);
+    await openServed(file);
+    assert.equal(await formatAndSave(file), expected);
+    await open(file);
+    writeFileSync(above, settings("", FAKE_VERSION));
+    await sleep(3000);
+    const isSeen = log().split(`"${above}" names version ${FAKE_VERSION}`).length > 1;
+    tests.push({ name: `a change above the open folder is ${isSeen ? "" : "not "}seen at once` });
+    await open(write("Above2.java", text));
+    await until("the new version", () =>
+      log().includes(`"${above}" names version ${FAKE_VERSION}`),
+    );
+    const { document } = await openServed(path.join(task.project, "Above2.java"));
+    await format();
+    assert.match(document.getText(), /^\/\/ fake\n/);
+    await vscode.commands.executeCommand("workbench.action.files.saveAll");
+  });
+
+  await test("a copy that was changed is not started, and is moved aside", async () => {
+    appendFileSync(path.join(copy, "ferr"), "\n// changed\n");
+    const before = started().length;
+    process.kill(fake, "SIGKILL");
+    await until("the message", async () => (await shown()).length > 0);
+    assert.match((await shown()).join("\n"), /^The installed copy of .* is not the one that was/);
+    assert.ok(!existsSync(copy));
+    assert.equal(started().length, before);
+    // The other version goes on.
+    const one = path.join(task.project, "one/A.java");
+    writeFileSync(one, text);
+    await openServed(one);
+    assert.equal(await formatAndSave(one), expected);
+  });
+
+  await test("no server was ever asked for a file that is not its own", async () => {
+    assert.doesNotMatch(log(), /is not open/);
+  });
+
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  await open(path.join(task.project, "one/A.java"));
+  await vscode.commands.executeCommand("ferrocup.restartServer");
+  return newServer(started().at(-1));
+}
+
 async function killed(): Promise<number> {
   let server = 0;
   await test("a server starts for an open file", async () => {
@@ -591,7 +775,7 @@ async function killed(): Promise<number> {
 export async function run(): Promise<void> {
   let server: number | undefined;
   try {
-    const session = { main, other, killed }[task.session];
+    const session = { main, other, versions, killed }[task.session];
     assert.ok(session);
     server = await session();
   } catch (error) {

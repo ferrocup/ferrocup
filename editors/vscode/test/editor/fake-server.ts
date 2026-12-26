@@ -1,5 +1,8 @@
 // A language server that fails in the ways the tests ask for. It is a script of its own, which `ferr`'s
-// place in the settings then names. `plan.json` beside it says how it fails, and may change while it runs.
+// place in the settings then names, or an installed copy. `plan.json` beside it says how it fails, and may change while it runs.
+
+/** The version that the fake server is installed as. */
+export const FAKE_VERSION = "9.9.9";
 
 /** The text of the script, for the Node at a path. */
 export const fakeServer = (node: string): string => `#!${node}
@@ -17,7 +20,7 @@ fs.appendFileSync(starts, process.pid + "\\n");
 const count = fs.readFileSync(starts, "utf8").trim().split("\\n").length;
 
 function handle({ id, method, params }) {
-  fs.appendFileSync(path.join(__dirname, "heard-" + process.pid), method + "\\n");
+  fs.appendFileSync(path.join(__dirname, "heard-" + process.pid), [method, params?.textDocument?.uri].join(" ").trim() + "\\n");
   if (method === "initialize") {
     const options = JSON.stringify(params.initializationOptions) ?? "none";
     fs.writeFileSync(path.join(__dirname, "options"), options);
@@ -28,14 +31,16 @@ function handle({ id, method, params }) {
     };
     send({ id, result: { capabilities, serverInfo: { name: "ferrocup", version: "0.0.0" } } });
   } else if (method === "textDocument/formatting") {
-    const { error, log, show } = plan();
+    const { error, log, show, insert } = plan();
+    const start = { line: 0, character: 0 };
+    const edits = insert ? [{ range: { start, end: start }, newText: insert }] : [];
     if (log) {
       send({ method: "window/logMessage", params: { type: 1, message: log } });
     }
     if (show) {
       send({ method: "window/showMessage", params: { type: 1, message: show } });
     }
-    send(error ? { id, error: { code: error, message: "the fake error " + error } } : { id, result: [] });
+    send(error ? { id, error: { code: error, message: "the fake error " + error } } : { id, result: edits });
   } else if (method === "initialized" && count <= (plan().crashes ?? 0)) {
     process.exit(101);
   } else if (method === "exit") {

@@ -18,8 +18,8 @@ file comes from the server, so the extension is no second source of a result. Wh
 does to a file's text and to an edit is listed below.
 
 It does decide one thing that matters: which program runs on a person's machine. That is where a
-mistake here is costly, and it is why the only way to name the program in this milestone is a path
-the person types.
+mistake here is costly. So the program is a release whose signature it checked, or one at a path
+that the person typed.
 
 ## Already decided
 
@@ -71,13 +71,12 @@ It does these things: reads its settings, reads the version a project names and 
 that version, starts a server for each version, checks the version of the protocol the server
 speaks, sets the line endings of the edits it hands on and of the document, restarts a server when
 asked or when it stops, shows where its words went, and stops each server when the window closes.
-Reading the version, and getting and choosing a `ferr` by it, begin in milestone 6. In milestone 5
-the setting for the path names the one `ferr`.
 
 It never does these:
 
 - **It never searches the search path,** and never looks for `ferr` in a folder of the project.
-- **It never downloads anything** in milestone 5, and uses the network for nothing.
+- **It never uses the network** but to download a `ferr`, as the design document for the check of a
+  download describes.
 - **It never reads more of `ferrocup.toml` than the line that names the version,** and has no
   setting about formatting. Every such setting comes from `ferrocup.toml`, through the server.
 - **It never formats anything itself.** It changes one thing in the edits the server sends, their
@@ -130,12 +129,11 @@ are not are listed under "Open questions".
 
 The usual way is the cache that every client tool of Ferrocup shares. The extension runs the build
 of the version the project names from there, and downloads and checks it when it is not there, as
-the design document for the check of a download describes. That arrives in milestone 6.
+the design document for the check of a download describes.
 
 One setting names a binary by its path instead. It is for the cases the usual way does not fit: a
 `ferr` that a person built themself, a machine that must not download, a platform with no published
-build, and the test in a real VS Code. In milestone 5 nothing is downloaded yet, so until milestone
-6 the setting is the only way to give the extension a `ferr`. It is `ferrocup.path`.
+build, and the test in a real VS Code. It is `ferrocup.path`.
 
 - **Its value is an absolute path to the `ferr` binary.** On Windows that includes `.exe`.
 - **A workspace cannot set it.** The setting's scope is `machine`, which VS Code describes as a
@@ -151,16 +149,15 @@ build, and the test in a real VS Code. In milestone 5 nothing is downloaded yet,
 - **The path is used as it is.** No link is resolved, and nothing is copied.
 - **When the setting changes,** the server is stopped and started with the new value.
 
-What the extension says when it cannot start the server:
+What the extension says when it cannot start the server at that path:
 
-| The setting                                                                    | What the person sees, once for each value                                                                                             |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Is not set, in milestone 5                                                     | Ferrocup needs the path of `ferr`, with a button that opens the setting. From milestone 6 the extension gets the build from the cache |
-| Is not an absolute path                                                        | The value, and that it must be absolute, with the same button                                                                         |
-| Names nothing, or something that is not a file                                 | The path, and that no file is there, with the same button                                                                             |
-| Names a file that cannot be run                                                | The path and the system's reason, with the same button and one for the log                                                            |
-| Names a program that does not answer as `ferr lsp` does                        | The path, and that the program did not answer the opening exchange, with both buttons and Restart Server                              |
-| Names a `ferr` that speaks a protocol version the extension does not work with | The path, the version of `ferr`, the protocol version it reported and the ones the extension works with, with both buttons            |
+| The setting                                                                    | What the person sees, once for each value                                                                                  |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Is not an absolute path                                                        | The value, and that it must be absolute, with a button that opens the setting                                              |
+| Names nothing, or something that is not a file                                 | The path, and that no file is there, with the same button                                                                  |
+| Names a file that cannot be run                                                | The path and the system's reason, with the same button and one for the log                                                 |
+| Names a program that does not answer as `ferr lsp` does                        | The path, and that the program did not answer the opening exchange, with both buttons and Restart Server                   |
+| Names a `ferr` that speaks a protocol version the extension does not work with | The path, the version of `ferr`, the protocol version it reported and the ones the extension works with, with both buttons |
 
 Whether a file can be run is asked of the system before it is started. On Windows that says nothing,
 so there only starting it shows it. For the other cases the table does not name:
@@ -179,9 +176,7 @@ repository and is thought to set VS Code's settings for the machine inside the c
 value would count as the person's own there. The repository chooses what is in that container
 anyway, and the person is asked before it is opened. The test in a real VS Code does not cover it.
 
-In milestone 5, the message for a setting that is not set appears only once a Java file or a
-`ferrocup.toml` is open, so a person who installed the extension and uses it in one project is not
-asked in every window.
+When the setting is not set, nothing is said about it. Each project then names the version to run.
 
 ### The version of the protocol is checked in the opening exchange
 
@@ -277,14 +272,32 @@ message shows the one form of the line.
 every Java file and every `ferrocup.toml` goes to the one server. `ferr` itself then reports a
 version that is missing, badly written or not its own.
 
+**What a person is told of a version.** Each is shown once for its version, in words that name it,
+and each that no download would change names the setting for the path as the other way:
+
+| What stops the version                                                  | What the person sees besides                                                        |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| No copy of it is installed                                              | That it is the version the project names                                            |
+| The installed copy fails its check                                      | Where the copy was moved, or why it could not be and what to close                  |
+| The installed copy cannot be read, or cannot be run                     | The system's reason                                                                 |
+| The program does not answer as `ferr lsp` does                          | Its path                                                                            |
+| The extension carries no key, or a release has no build for the machine | Nothing. It is the same for every version, so it is shown once and not for each one |
+| The system names no folder for caches                                   | The same                                                                            |
+
+**The folder in the message** for a file to which no `ferrocup.toml` applies is the open folder that
+the file is in, and the file's own folder when no open one holds it. A project of Java has a folder
+for each package, and a message for each of them would be the same one many times. The log has every
+folder. (Proposed; not yet approved by the maintainer.)
+
 **When the version changes while documents are open,** the maintainer decided what happens. The
 saved `ferrocup.toml` counts, and not the text in the editor, as it does for every setting. When a
 saved file names another version, or a `ferrocup.toml` is made or deleted, the extension finds the
 version again for each open document. A document whose version changed is closed on its old server
 and opened on one of the new version, which is started if there is none. A server with no document
-left is stopped. The extension asks VS Code to watch files named `ferrocup.toml`. Whether that
-covers a file above the open folders is to be confirmed by running it, and until a change is seen
-the version is read again when a document opens.
+left is stopped. The extension asks VS Code to watch files named `ferrocup.toml`. That does not
+cover a file above the open folders, as VS Code 1.150.0 on macOS showed. The version is read again
+when a document opens and when a `ferrocup.toml` is saved in the window, so a change up there that
+another program made counts from the next document that is opened.
 
 ### Starting the server
 
@@ -297,8 +310,14 @@ the version is read again when a document opens.
 - **The command is the path, with the one argument `lsp`,** started with no shell, over standard
   input and output. The extension's own function starts it, so the client library adds no argument.
 - **The server starts once a file it is sent is open,** so a window whose workspace only holds a
-  `ferrocup.toml` runs none. It then runs until the window closes or the setting changes. A server
-  that is replaced has ended before the next one starts, so there are never two formatters.
+  `ferrocup.toml` runs none. It then runs until the window closes, the setting changes or no
+  document is left for it. When the setting changes, every server has ended before the next one
+  starts, so there are never two formatters.
+- **A server with no document left is stopped when the versions are next looked for,** and not at
+  the moment its last document closes. They are looked for when a document opens and when a
+  `ferrocup.toml` changes. A file that takes another's place in a tab closes that one first, so
+  stopping at once would stop and start the server for each file that a person looks at. With the
+  setting for the path set, the one server stays. (Proposed; not yet approved by the maintainer.)
 - **A server has 2 seconds to answer the shutdown and 2 more to end,** and is killed after that. One
   that has not answered the opening exchange yet is ended at once: it holds no document.
 - **The server needs no folder.** It does not use its current folder, so a window with several
@@ -312,10 +331,14 @@ the version is read again when a document opens.
   server asks to be registered for every Java file. With two versions open VS Code would hold two
   formatters of one extension for each file, and could ask the server that was never sent it. So the
   extension narrows each server's registration to the documents that are sent to it, and keeps it so
-  as documents open, close and move. From milestone 7 the same holds for diagnostics and code
-  actions. How the client library lets a registration be narrowed is confirmed by running it. If it
-  does not, the extension must register one formatter and pass each request on, which departs from
-  the point above and is asked first.
+  as documents open and move. From milestone 7 the same holds for diagnostics and code actions.
+- **A registration is for the files right in one folder.** All of them have the same closest
+  `ferrocup.toml`, and so the same version. The client library is given no document to register for
+  at first, and registers and takes back one folder at a time, as it does when a server asks for it.
+  It then opens the folder's open documents on the server, or closes them there. A document is taken
+  back from its old server before the new one gets it. The pattern names the folder as a place and
+  not as text, so a `[` in its path stands for itself. The server also asks for its registrations
+  itself, after it started, and those are narrowed the same way.
 - **The extension sets the document's line ending when it formats,** as the maintainer decided. It
   does so in three steps on the server's answer to a request to format.
   1. It reads the configured line ending from the answer: the first line ending in the new text of
@@ -351,11 +374,12 @@ the version is read again when a document opens.
   client library sends the last two there.
 - **The channel never opens by itself.** A file with a syntax error writes a line at every save, and
   a panel that opened each time would be worse than the problem.
-- **A notice pops up only for what stops Ferrocup for every file:** a path that cannot be used, a
-  server that keeps stopping, and the two things the server itself asks to show. Each is shown once
-  for its cause, with a button that opens the log. The client library shows notices of its own, such
-  as for a server that did not start or a request that failed. They go to the log alone. What the
-  server asks to show is shown by the extension, because the library gives it no button.
+- **A notice pops up only for what stops Ferrocup for every file of a project:** a path that cannot
+  be used, a version that cannot be read or cannot be run, a server that keeps stopping, and the two
+  things the server itself asks to show. Each is shown once for its cause, with a button that opens
+  the log. The client library shows notices of its own, such as for a server that did not start or a
+  request that failed. They go to the log alone. What the server asks to show is shown by the
+  extension, because the library gives it no button.
 - **The problems of `ferrocup.toml`** are shown by VS Code as it shows any problem, on the file and
   in its list of problems. The extension does nothing for that.
 
@@ -363,15 +387,15 @@ the version is read again when a document opens.
 
 - **A server that stops without being asked is started again.** After five stops within three
   minutes the extension stops trying and says so once, with a button that restarts it. The
-  maintainer decided both numbers. The extension counts the stops itself, afresh for each path and
-  for each Restart Server. The client library has a rule with the same numbers, which is not used:
-  it starts the new server on the same client, and a late failure of the old connection is then
-  taken for a failure of the new one. In a test, a server that ended right after its answer was now
-  and then left stopped for that reason.
+  maintainer decided both numbers. The extension counts the stops itself, afresh for each path or
+  version and for each Restart Server. The client library has a rule with the same numbers, which is
+  not used: it starts the new server on the same client, and a late failure of the old connection is
+  then taken for a failure of the new one. In a test, a server that ended right after its answer was
+  now and then left stopped for that reason.
 - **Every start goes through the extension's own start path,** a start after a stop included, with a
   client of its own. The library never starts the program by itself. So whatever the extension does
   before a start is done before every start. The design document for the check of a download needs
-  this, so that its check can run before each start once downloads exist.
+  this, because its check runs before each start.
 - **A server that the extension stopped is not started again by this rule.** That is one that
   reported a protocol version the extension does not work with, and a program that never answered. A
   server that ends before it has answered counts as the second, also when it stopped before and was
@@ -400,8 +424,8 @@ first release both can change, as "The name and the publisher" says.
 
 The extension works in a workspace that the person has not trusted, and says so in its manifest.
 
-**Why:** in milestone 5 nothing in a workspace can choose what the extension runs, because the path
-comes from the person's own settings. `ferr lsp` reads the workspace's `ferrocup.toml` and
+**Why:** nothing in a workspace can choose a program that the extension runs by its path, because
+the path comes from the person's own settings. `ferr lsp` reads the workspace's `ferrocup.toml` and
 `.gitignore` files as data, runs nothing from them, writes no file and uses no network. A build that
 the extension downloads is another matter. The maintainer decided, in the design document for the
 check of a download, that it is treated the same as in a trusted workspace: nothing in a workspace
@@ -476,7 +500,10 @@ One test program runs the extension inside a real VS Code and compares what is s
 `ferr fmt` gives.
 
 - **`ferr` is built locally first,** with Cargo, from the same commit. The test sets the path
-  setting to that binary, so nothing is downloaded and no signature is checked.
+  setting to that binary, so nothing is downloaded and no signature is checked. One session sets no
+  path. It runs a build of the extension with another key and another cache directory, where the
+  test installed two versions, each signed with that key: this `ferr`, and a script that answers as
+  a server does. Windows runs no script as a program, so what needs two versions is left out there.
 - **VS Code is fetched, at the oldest version the manifest allows,** the first time the test runs,
   and is never committed. That is why the test is a check that is asked for and not a default test.
 - **It touches nothing of the developer's own, but for one file on macOS.** VS Code runs with a
@@ -508,10 +535,10 @@ Beyond the comparison, the same program checks, in the real editor:
 | Format on save gives the bytes of `ferr fmt` for the same file. Format Selection gives them for the same file and lines, on a file that is already in the configured line ending. With several selections, each is formatted, also when two are in one statement                                                           | They are other paths through VS Code to the same server                                                           |
 | A file with a syntax error is unchanged after Format Document, and nothing is marked on its text                                                                                                                                                                                                                           | The product document's promise, as the editor shows it                                                            |
 | A mistake typed into `ferrocup.toml`, not saved, appears in VS Code's list of problems, and goes when it is undone or the file is closed                                                                                                                                                                                   | The milestone's second promise                                                                                    |
-| With the setting not set, no server starts and the message is shown once                                                                                                                                                                                                                                                   | The message and its button are VS Code's                                                                          |
+| With the setting not set, in a build with no key, no server starts and the message is shown once                                                                                                                                                                                                                           | The message and its button are VS Code's                                                                          |
 | A value of the setting in the workspace's settings is not used                                                                                                                                                                                                                                                             | It rests on what VS Code does with the setting's scope                                                            |
 | Restart Server gives a new server process                                                                                                                                                                                                                                                                                  | The command is registered with VS Code                                                                            |
-| From milestone 6: with two projects of different versions in one window, each Java file is formatted by the server of its own version. When one project's saved version changes, its open files are formatted by the new one                                                                                               | It rests on how VS Code picks a formatter, and on the client library                                              |
+| With two projects of different versions in one window, each Java file is formatted by the server of its own version. When one project's saved version changes, its open files are formatted by the new one                                                                                                                 | It rests on how VS Code picks a formatter, and on the client library                                              |
 | A server that is killed is started again, and after the fifth stop the message is shown once                                                                                                                                                                                                                               | It rests on the client library                                                                                    |
 | With a build of the extension that holds another protocol version, the server is stopped, nothing is formatted, and the message is shown once                                                                                                                                                                              | It rests on the client library handing the extension the server's answer to the opening exchange                  |
 | The number of workers that is set arrives at the server, and nothing does when it is not set                                                                                                                                                                                                                               | The client library sends it                                                                                       |

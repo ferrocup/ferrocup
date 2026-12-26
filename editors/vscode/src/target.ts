@@ -99,6 +99,8 @@ export function readReport(reporter: Reporter | undefined): unknown {
 /** The build that a session uses. It is worked out once, so that every step uses the same one. */
 export class SessionTarget {
   #current: Target | undefined;
+  /** Whether a glibc build of any version opened a session, so that the system can load them. */
+  #isProven = false;
 
   constructor(machine: Machine) {
     this.#current = targetFor(machine);
@@ -110,11 +112,23 @@ export class SessionTarget {
   }
 
   /**
+   * Called when a build for `target` opened a session. When that is a glibc build, one that did not
+   * start before it had another reason, so the session goes back to the glibc builds.
+   */
+  opened(target: Target): void {
+    if (isGlibc(target)) {
+      this.#isProven = true;
+      this.#current = target;
+    }
+  }
+
+  /**
    * Turns to the musl build for the rest of the session, once the glibc build of `target` did not
-   * start. Gives whether there is now another build to use than `target`.
+   * start. Gives whether there is now another build to use than `target`. When a glibc build of any
+   * version opened a session, the system is not why this one did not.
    */
   didNotStart(target: Target): boolean {
-    if (target === this.#current && isGlibc(target)) {
+    if (target === this.#current && isGlibc(target) && !this.#isProven) {
       this.#current =
         target === "x86_64-unknown-linux-gnu"
           ? "x86_64-unknown-linux-musl"

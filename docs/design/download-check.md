@@ -9,10 +9,9 @@ right and this one changes.
 
 ## What it is for
 
-The extension runs a program on a person's machine. Until this is built, the only program it runs is
-one the person named by its path. With it, the extension can fetch a build itself, so it has to be
-able to tell a real release of Ferrocup from anything else, without a network service and without
-trusting the place the file came from.
+The extension runs a program on a person's machine. When the person named none by its path, the
+extension fetches a build itself, so it has to be able to tell a real release of Ferrocup from
+anything else, without a network service and without trusting the place the file came from.
 
 The design document for the VS Code extension covers everything else the extension does: its
 settings, how it starts `ferr lsp`, and what it shows. The design document for a release covers how
@@ -108,8 +107,10 @@ On Linux the extension has to pick the glibc build or the musl build:
 - In every other case, one it cannot read included, it picks the musl build.
 - If the glibc build then does not start, the extension uses the musl build for the rest of the
   session, and offers to download it if it is not installed. It finds out from the first start of
-  the server: a build that the system cannot load ends at once, before the opening exchange. No
-  binary is run to ask for its version, as the maintainer decided.
+  the server: a build that the system cannot load ends at once, before the opening exchange. Once a
+  glibc build of any version opened a session, also after another one did not start, the system can
+  load them, and a later one that ends at once has another reason. No binary is run to ask for its
+  version, as the maintainer decided.
 
 **Why both conditions:** an editor's runtime can run on a glibc of its own that is not the system's.
 The version it reports is the one `ferr` would get only when both were started by the same loader.

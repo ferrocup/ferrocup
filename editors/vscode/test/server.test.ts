@@ -6,7 +6,7 @@ import * as path from "node:path";
 import { after, test } from "node:test";
 
 import { type Process, launch } from "../src/launch.ts";
-import { ENDING_LIMIT, Server, type Steps } from "../src/server.ts";
+import { ENDING_LIMIT, OPENING_LIMIT, Server, type Steps } from "../src/server.ts";
 
 const answer = (protocolVersion: number) => ({
   capabilities: { experimental: { protocolVersion } },
@@ -40,13 +40,13 @@ class FakeProcess extends EventEmitter {
 }
 
 /** A server whose client does what the language client does, and whose program is a fake one. */
-function session(start?: () => Promise<Process>) {
+function session(start?: (isWanted: () => boolean) => Promise<Process>) {
   const story: string[] = [];
   const child = new FakeProcess();
+  /** Whether a program that did not answer ended by itself. */
+  const ends: boolean[] = [];
   const held: { steps?: Steps; starts: number } = { starts: 0 };
   const server = new Server({
-    path: "/ferr",
-    platform: "linux",
     launch: start ?? (async () => child as unknown as Process),
     connect: (steps) => {
       held.steps = steps;
@@ -59,20 +59,31 @@ function session(start?: () => Promise<Process>) {
           story.push("shutdown");
           child.end(0);
         },
+        refresh: () => void story.push("refresh"),
       };
     },
-    tell: (cause, { text }) => void story.push(`told: ${cause}: ${text}`),
+    opened: () => void story.push("opened"),
+    failed: (problem) => {
+      const { kind } = problem;
+      story.push(kind);
+      if (kind === "notLaunched") {
+        story.push(String(problem.error));
+      } else if (kind === "protocol") {
+        story.push(JSON.stringify(problem.reported));
+      } else {
+        void problem.endedItself.then((isSo) => ends.push(isSo));
+      }
+    },
     lost: () => void story.push("lost"),
     info: () => {},
     error: () => {},
   });
   const steps = held.steps;
   assert.ok(steps);
-  return { server, steps, child, story, held };
+  return { server, steps, child, story, held, ends };
 }
 
-const noAnswer =
-  'told: noAnswer /ferr: ferrocup.path is "/ferr", and that program did not answer as ferr lsp does.';
+const noAnswer = "noAnswer";
 
 test("a server is used once it reported a version the extension works with", async () => {
   const { server, steps, child, story } = session();
@@ -83,7 +94,7 @@ test("a server is used once it reported a version the extension works with", asy
   assert.ok(server.isUsed);
   await server.stop();
   assert.ok(!server.isUsed);
-  assert.deepEqual(story, ["shutdown"]);
+  assert.deepEqual(story, ["opened", "shutdown"]);
   assert.deepEqual(child.kills, []);
 });
 
@@ -95,11 +106,10 @@ test("a server that reports another version is never used, and is shut down", as
   assert.ok(!server.isUsed);
   await settle();
   // Nobody else has to stop it.
-  assert.equal(story.length, 2);
-  assert.match(story[0] ?? "", /^told: protocol \/ferr 9 1\.2\.3: .* speaks version 9 /);
-  assert.equal(story[1], "shutdown");
+  const all = ["protocol", '{"protocolVersion":9,"ferr":"1.2.3"}', "shutdown"];
+  assert.deepEqual(story, all);
   await server.stop();
-  assert.equal(story.length, 2);
+  assert.deepEqual(story, all);
   assert.deepEqual(child.kills, []);
 });
 
@@ -112,7 +122,7 @@ test("a program that answered in time is left alone when the limit has passed", 
   steps.opened(answer(1));
   t.mock.timers.tick(60_000);
   assert.ok(server.isUsed);
-  assert.deepEqual(story, []);
+  assert.deepEqual(story, ["opened"]);
   assert.deepEqual(child.kills, []);
 });
 
@@ -157,15 +167,57 @@ test("a program that ends, or answers with an error, before it opens did not ans
   }
 });
 
+test("a program that ended by itself is told from one that was ended", async (t) => {
+  // As the system's loader does, when it can't load a program.
+  const gone = session();
+  gone.server.start();
+  await settle();
+  gone.child.end(1);
+  gone.steps.closed();
+  await settle();
+  assert.deepEqual(gone.ends, [true]);
+
+  const wrong = session();
+  wrong.server.start();
+  await settle();
+  wrong.steps.notOpened(new Error("InvalidParams"));
+  await settle();
+  assert.deepEqual(wrong.ends, [false]);
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const late = session();
+  late.child.kill = () => (late.child.end(1), true);
+  late.server.start();
+  await settle();
+  t.mock.timers.tick(OPENING_LIMIT);
+  await settle();
+  assert.deepEqual(late.ends, [false]);
+});
+
+test("only a server that is used hears that its documents changed", async () => {
+  const { server, steps, story } = session();
+  server.refresh();
+  server.start();
+  await settle();
+  server.refresh();
+  assert.ok(server.isAlive);
+  steps.opened(answer(1));
+  server.refresh();
+  assert.deepEqual(story, ["opened", "refresh"]);
+  await server.stop();
+  server.refresh();
+  assert.ok(!server.isAlive);
+  assert.deepEqual(story, ["opened", "refresh", "shutdown"]);
+});
+
 test("a file that the system does not run is told of with the reason", async () => {
   const { server, story } = session(async () => {
     throw new Error("spawn EACCES");
   });
   server.start();
   await settle();
-  assert.deepEqual(story, [
-    'told: cannotRun /ferr: ferrocup.path is "/ferr", which cannot be run: spawn EACCES',
-  ]);
+  assert.deepEqual(story, ["notLaunched", "Error: spawn EACCES"]);
+  assert.ok(!server.isAlive);
 });
 
 test("a server that stopped by itself is lost once its program has ended", async () => {
@@ -173,6 +225,7 @@ test("a server that stopped by itself is lost once its program has ended", async
   server.start();
   await settle();
   steps.opened(answer(1));
+  assert.deepEqual(story.splice(0), ["opened"]);
   // It closed its streams, and still runs.
   steps.closed();
   assert.ok(!server.isUsed);
@@ -192,6 +245,7 @@ test("a server that the client gives up after its answer is ended, and is lost",
   server.start();
   await settle();
   steps.opened(answer(1));
+  assert.deepEqual(story.splice(0), ["opened"]);
   steps.notOpened(new Error("a registration failed"));
   assert.ok(!server.isUsed);
   assert.deepEqual(child.kills, ["SIGTERM"]);
@@ -218,10 +272,30 @@ test("a server that is stopped before its program runs is ended once it does", a
     () => new Promise((resolve) => waiting.push(() => resolve(child as unknown as Process))),
   );
   server.start();
-  await server.stop();
-  waiting[0]?.();
+  let isStopped = false;
+  const stop = server.stop().then(() => (isStopped = true));
   await settle();
+  assert.ok(!isStopped, "a start that is on its way is waited for");
+  waiting[0]?.();
+  await stop;
   assert.deepEqual(child.kills, ["SIGTERM"]);
+  assert.deepEqual(story, []);
+});
+
+test("a start that takes a while can ask whether it is still wanted", async () => {
+  const answers: boolean[] = [];
+  const checked = Promise.withResolvers<void>();
+  const { server, story } = session(async (isWanted) => {
+    answers.push(isWanted());
+    await checked.promise;
+    answers.push(isWanted());
+    throw new Error("not started");
+  });
+  server.start();
+  const stop = server.stop();
+  checked.resolve();
+  await stop;
+  assert.deepEqual(answers, [true, false]);
   assert.deepEqual(story, []);
 });
 

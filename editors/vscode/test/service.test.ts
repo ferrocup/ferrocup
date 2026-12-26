@@ -8,14 +8,18 @@ function session() {
   const story: string[] = [];
   const ends: (() => void)[] = [];
   const losses: (() => void)[] = [];
-  const state = { isOpen: true, now: 0 };
+  const state = { isOpen: true, now: 0, isAlive: true };
   const service = new Service({
-    isHandledFileOpen: () => state.isOpen,
+    isNeeded: () => state.isOpen,
     now: () => state.now,
     gaveUp: (path) => void story.push(`gave up ${path}`),
     create: (path, lost) => {
       losses.push(lost);
       return {
+        get isAlive() {
+          return state.isAlive;
+        },
+        refresh: () => void story.push(`refresh ${path}`),
         start: () => void story.push(`start ${path}`),
         stop: () => {
           story.push(`stop ${path}`);
@@ -157,4 +161,52 @@ test("a server that stops while no file is open is started with the next one", a
   state.isOpen = true;
   service.startIfNeeded();
   assert.deepEqual(story, ["start /a"]);
+});
+
+test("a server that no document needs any more is stopped, and started when one does", async () => {
+  const { service, story, ends, state } = session();
+  await service.use("/a");
+  await service.update();
+  assert.deepEqual(story.splice(0), ["start /a", "refresh /a"]);
+  state.isOpen = false;
+  const change = service.update();
+  assert.deepEqual(story.splice(0), ["refresh /a", "stop /a"]);
+  // A document comes back while the server ends.
+  state.isOpen = true;
+  void service.update();
+  assert.deepEqual(story, []);
+  ends[0]?.();
+  await change;
+  assert.deepEqual(story, ["start /a"]);
+});
+
+test("a server that failed is not started again when its documents come and go", async () => {
+  const { service, story, state, ends } = session();
+  await service.use("/a");
+  state.isAlive = false;
+  state.isOpen = false;
+  await service.update();
+  state.isOpen = true;
+  await service.update();
+  assert.deepEqual(story.splice(0), ["start /a", "refresh /a", "refresh /a"]);
+  // It is when a project names the version afresh.
+  const change = service.update(true);
+  ends[0]?.();
+  await change;
+  assert.deepEqual(story.splice(0), ["stop /a", "start /a"]);
+  state.isAlive = true;
+  await service.update(true);
+  assert.deepEqual(story, ["refresh /a"]);
+});
+
+test("another try gives a new server, but not once the program is not to run", async () => {
+  const { service, story, ends } = session();
+  await service.use("/a");
+  const change = service.retry();
+  ends[0]?.();
+  await change;
+  assert.deepEqual(story.splice(0), ["start /a", "stop /a", "start /a"]);
+  service.wait();
+  await service.retry();
+  assert.deepEqual(story, []);
 });

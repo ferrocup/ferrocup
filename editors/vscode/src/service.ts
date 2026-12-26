@@ -1,4 +1,4 @@
-// Which server runs: the one of the program that is set, once a file that Ferrocup handles is open.
+// Which server of a program runs, and when: once a file is open that it is for.
 
 /** A server that stopped by itself this many times is not started again, */
 export const STOPS = 5;
@@ -7,7 +7,11 @@ export const STOPS_TIME = 3 * 60 * 1000;
 
 /** What the service needs of a server. */
 export interface Running {
+  /** Whether it opens a session or is used. One that failed, or that was stopped, is not. */
+  readonly isAlive: boolean;
   start(): void;
+  /** The documents that are its own may have changed. */
+  refresh(): void;
   /** Done once the server has ended. */
   stop(): Promise<void>;
 }
@@ -19,8 +23,8 @@ export interface ServiceOptions<S extends Running, P> {
   readonly gaveUp: (program: P) => void;
   /** The time, in milliseconds from any fixed point. */
   readonly now: () => number;
-  /** Whether a file that Ferrocup handles is open. */
-  readonly isHandledFileOpen: () => boolean;
+  /** Whether a file that the server is for is open. */
+  readonly isNeeded: () => boolean;
 }
 
 /** `P` is what says which program to start, and how. */
@@ -50,6 +54,19 @@ export class Service<S extends Running, P> {
     const server = this.#server;
     this.#server = undefined;
     this.#losses = [];
+    await this.#end(server);
+    this.startIfNeeded();
+  }
+
+  /** Tries again after a failure, unless the program is not to run any more. */
+  async retry(): Promise<void> {
+    if (this.#program !== undefined) {
+      await this.use(this.#program);
+    }
+  }
+
+  /** Stops `server`, when there is one. Done once no server runs. */
+  async #end(server: S | undefined): Promise<void> {
     if (server !== undefined) {
       this.#stopping += 1;
       this.#stopped = Promise.all([this.#stopped, server.stop()]).then(() => {
@@ -57,6 +74,29 @@ export class Service<S extends Running, P> {
       });
     }
     await this.#stopped;
+  }
+
+  /** Tells the server that documents are not its own any more. */
+  letGo(): void {
+    this.#server?.refresh();
+  }
+
+  /**
+   * Starts the server when it is needed, and stops it when it is not. Called when its documents may
+   * have changed. A server that failed stays the one there is, so that only `use` tries again, unless
+   * `isNew` says that the program was asked for afresh.
+   */
+  async update(isNew = false): Promise<void> {
+    const server = this.#server;
+    if (isNew && server !== undefined && !server.isAlive) {
+      await this.retry();
+      return;
+    }
+    server?.refresh();
+    if (server !== undefined && server.isAlive && !this.#options.isNeeded()) {
+      this.#server = undefined;
+      await this.#end(server);
+    }
     this.startIfNeeded();
   }
 
@@ -66,7 +106,7 @@ export class Service<S extends Running, P> {
       this.#program !== undefined &&
       this.#server === undefined &&
       this.#stopping === 0 &&
-      this.#options.isHandledFileOpen()
+      this.#options.isNeeded()
     ) {
       const program = this.#program;
       const server: S = this.#options.create(program, () => this.#lost(server, program));

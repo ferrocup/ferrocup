@@ -2,14 +2,8 @@
 // speaks the protocol, and calls the functions here at each step.
 
 import type { Process } from "./launch.ts";
-import {
-  type Message,
-  endText,
-  noAnswerMessage,
-  pathMessage,
-  protocolMessage,
-} from "./messages.ts";
-import { isSupported, reported } from "./protocol.ts";
+import { endText } from "./messages.ts";
+import { type Reported, isSupported, reported } from "./protocol.ts";
 
 /** How long a program has to answer `initialize`, in milliseconds. */
 export const OPENING_LIMIT = 10_000;
@@ -21,7 +15,21 @@ export interface Client {
   start(): Promise<void>;
   /** Sends the shutdown and the exit, when the client is running. It starts nothing. */
   stop(): Promise<void>;
+  /** The documents that are the server's own may have changed. */
+  refresh(): void;
 }
+
+/** Why a server is not used. It is not started again by itself. */
+export type Problem =
+  /** The program did not start. `error` is what `launch` failed with. */
+  | { readonly kind: "notLaunched"; readonly error: unknown }
+  /**
+   * The program did not open a session as `ferr lsp` does. `endedItself` says, once the program has
+   * ended, whether it did so before it was told to.
+   */
+  | { readonly kind: "noAnswer"; readonly endedItself: Promise<boolean> }
+  /** The extension does not work with what the server reported. */
+  | { readonly kind: "protocol"; readonly reported: Reported };
 
 /** What the language client calls. */
 export interface Steps {
@@ -38,12 +46,16 @@ export interface Steps {
 }
 
 export interface ServerOptions {
-  readonly path: string;
-  readonly platform: NodeJS.Platform;
-  readonly launch: (path: string) => Promise<Process>;
+  /**
+   * Starts the program. What must be done before each start is done here. When that takes a while,
+   * `isWanted` says at its end whether the program is still to be started.
+   */
+  readonly launch: (isWanted: () => boolean) => Promise<Process>;
   readonly connect: (steps: Steps) => Client;
-  /** Shows a message, once for each cause. */
-  readonly tell: (cause: string, message: Message) => void;
+  /** Called when the server is not used, unless it was stopped. */
+  readonly failed: (problem: Problem) => void;
+  /** Called when the server is used from now on. */
+  readonly opened?: () => void;
   /** Called when a server that was in use stopped without being asked, once its program has ended. */
   readonly lost: () => void;
   readonly info: (text: string) => void;
@@ -54,6 +66,8 @@ export class Server {
   readonly #options: ServerOptions;
   readonly #client: Client;
   #process: Process | undefined;
+  /** The start that is on its way, or was. */
+  #launching: Promise<Process> | undefined;
   #timer: NodeJS.Timeout | undefined;
   /** A server that is `refused` runs until it was told to stop. One that is `over` needs no telling. */
   #state: "opening" | "used" | "refused" | "over" = "opening";
@@ -62,7 +76,10 @@ export class Server {
   constructor(options: ServerOptions) {
     this.#options = options;
     this.#client = options.connect({
-      launch: () => this.#launch(),
+      launch: () => {
+        this.#launching = this.#launch();
+        return this.#launching;
+      },
       opened: (answer) => this.#opened(answer),
       notOpened: (error) => this.#notOpened(error),
       broken: (error) => this.#broken(error),
@@ -73,6 +90,18 @@ export class Server {
   /** Whether documents and requests may be sent to the server. */
   get isUsed(): boolean {
     return this.#state === "used";
+  }
+
+  /** Whether it opens a session or is used. One that failed, or that was stopped, is not. */
+  get isAlive(): boolean {
+    return this.#state === "opening" || this.#state === "used";
+  }
+
+  /** The documents that are the server's own may have changed. */
+  refresh(): void {
+    if (this.isUsed) {
+      this.#client.refresh();
+    }
   }
 
   start(): void {
@@ -99,6 +128,8 @@ export class Server {
         this.#options.error(`The server did not stop as asked: ${reasonOf(error)}`);
       }
     }
+    // A program that starts now is ended right away, and is waited for too.
+    await this.#launching?.catch(() => {});
     await this.#ended();
   }
 
@@ -133,15 +164,14 @@ export class Server {
   }
 
   async #launch(): Promise<Process> {
-    const { path, platform, launch, info } = this.#options;
+    const { launch, failed, info } = this.#options;
     let child: Process;
     try {
-      child = await launch(path);
+      child = await launch(() => !this.#isOver);
     } catch (error) {
       if (!this.#isOver) {
         this.#over();
-        const problem = { kind: "cannotRun", path, reason: reasonOf(error) } as const;
-        this.#tell(`cannotRun ${path}`, pathMessage(problem, platform));
+        failed({ kind: "notLaunched", error });
       }
       throw error;
     }
@@ -153,9 +183,9 @@ export class Server {
       this.#kill();
       throw new Error("The server was stopped while it was started.");
     }
-    info(`Started "${path}" lsp, process ${child.pid}`);
+    info(`Started "${child.spawnfile}" lsp, process ${child.pid}`);
     this.#timer = setTimeout(
-      () => this.#notOpened(`no answer in ${OPENING_LIMIT / 1000} seconds`),
+      () => this.#notOpened(`no answer in ${OPENING_LIMIT / 1000} seconds`, true),
       OPENING_LIMIT,
     );
     return child;
@@ -166,21 +196,21 @@ export class Server {
       return;
     }
     clearTimeout(this.#timer);
-    const { path, info } = this.#options;
+    const { failed, info } = this.#options;
     const server = reported(answer);
     if (isSupported(server)) {
       this.#state = "used";
       const name = server.ferr === undefined ? "another program" : `ferr ${server.ferr}`;
       info(`The server is ${name}, and speaks protocol version ${server.protocolVersion}`);
+      this.#options.opened?.();
       return;
     }
     this.#state = "refused";
-    const { protocolVersion, ferr } = server;
-    this.#tell(`protocol ${path} ${protocolVersion} ${ferr}`, protocolMessage(path, server));
+    failed({ kind: "protocol", reported: server });
     void this.stop();
   }
 
-  #notOpened(error: unknown): void {
+  #notOpened(error: unknown, isLate = false): void {
     if (this.#state === "used") {
       // The client could not finish after a good answer. It has given the server up, and says no more.
       // The program often ended right after it answered, and the client may see that before `closed`.
@@ -193,10 +223,15 @@ export class Server {
       return;
     }
     this.#over();
-    const { path } = this.#options;
     this.#options.error(`The opening exchange failed: ${reasonOf(error)}`);
-    this.#tell(`noAnswer ${path}`, noAnswerMessage(path));
-    this.#kill();
+    this.#process?.kill();
+    const endedItself = this.#ended().then(() => {
+      const { exitCode = null, signalCode = null } = this.#process ?? {};
+      // A signal that is not one of `#kill` and `#ended` was there before them.
+      const isOther = signalCode !== null && !["SIGTERM", "SIGKILL"].includes(signalCode);
+      return !isLate && (exitCode !== null || isOther);
+    });
+    this.#options.failed({ kind: "noAnswer", endedItself });
   }
 
   #broken(error: Error): void {
@@ -223,13 +258,8 @@ export class Server {
     // A program can close its streams and still run, and there are never two.
     void this.#ended().then(() => this.#options.lost());
   }
-
-  #tell(cause: string, message: Message): void {
-    this.#options.error(message.text);
-    this.#options.tell(cause, message);
-  }
 }
 
-function reasonOf(error: unknown): string {
+export function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

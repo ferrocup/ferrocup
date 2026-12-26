@@ -3,21 +3,22 @@ import { test } from "node:test";
 
 import type { PathProblem } from "../src/binary.ts";
 import {
+  copyMessage,
+  copyProtocolMessage,
   endText,
   isHandled,
   noAnswerMessage,
+  noVersionMessage,
   pathMessage,
   protocolMessage,
   stoppedMessage,
   workersMessage,
 } from "../src/messages.ts";
+import type { CopyProblem } from "../src/starter.ts";
+import { VERSION_LINE } from "../src/version.ts";
 
 test("each problem with the path has its words and its buttons", () => {
   const message = (problem: PathProblem) => pathMessage(problem, "linux");
-  assert.deepEqual(message({ kind: "notSet" }), {
-    text: "Ferrocup needs the path of ferr. Set ferrocup.path to it, such as /usr/local/bin/ferr.",
-    buttons: ["Open Setting"],
-  });
   assert.deepEqual(message({ kind: "notAbsolute", value: "bin/ferr" }), {
     text: 'ferrocup.path must be an absolute path, such as /usr/local/bin/ferr. It is "bin/ferr".',
     buttons: ["Open Setting"],
@@ -33,7 +34,10 @@ test("each problem with the path has its words and its buttons", () => {
 });
 
 test("on Windows the example is a path of Windows", () => {
-  assert.match(pathMessage({ kind: "notSet" }, "win32").text, /C:\\tools\\ferr\.exe/);
+  assert.match(
+    pathMessage({ kind: "notAbsolute", value: "ferr" }, "win32").text,
+    /C:\\tools\\ferr\.exe/,
+  );
 });
 
 test("a program that does not answer is named by its path", () => {
@@ -58,8 +62,8 @@ test("a server that the extension does not work with is named with what it repor
   );
 });
 
-test("a server that keeps stopping is named by its path", () => {
-  assert.deepEqual(stoppedMessage("/a/ferr"), {
+test("a server that keeps stopping is named", () => {
+  assert.deepEqual(stoppedMessage('at "/a/ferr"'), {
     text: 'The Ferrocup server at "/a/ferr" keeps stopping, so it is not started again.',
     buttons: ["Restart Server", "Show Log"],
   });
@@ -71,6 +75,43 @@ test("a number of workers that is none is shown, with the setting to open", () =
     buttons: ["Open Setting"],
     setting: "ferrocup.workers",
   });
+});
+
+test("a version that the extension does not work with is named with the two ways out", () => {
+  assert.equal(
+    copyProtocolMessage("1.2.3", { protocolVersion: 2, ferr: "1.2.3" }, [1]).text,
+    "The Ferrocup extension cannot use Ferrocup 1.2.3, which the project names. It speaks version 2 of Ferrocup's protocol, and the extension works with version 1. Install a version of the extension that works with it, or change ferrocup-version in the project's ferrocup.toml.",
+  );
+});
+
+test("a file with no version to read is told of with the form of the line", () => {
+  const line = 'ferrocup-version = "0.3.0"';
+  const noFile = noVersionMessage({ kind: "noFile", folder: "/p" }, "0.3.0").text;
+  assert.ok(noFile.includes('"/p"') && noFile.endsWith(line), noFile);
+  const noLine = noVersionMessage({ kind: "noLine", file: "/p/ferrocup.toml" }, "0.3.0").text;
+  assert.ok(noLine.includes('"/p/ferrocup.toml"') && noLine.endsWith(line), noLine);
+  // What a person is told to write is what is read.
+  assert.equal(VERSION_LINE.exec(line)?.[1], "0.3.0");
+  const problem = { kind: "unreadable", file: "/p/ferrocup.toml", reason: "EACCES" } as const;
+  assert.match(noVersionMessage(problem, "0.3.0").text, /"\/p\/ferrocup\.toml" .*: EACCES$/);
+});
+
+test("each reason for not starting a copy has its words", () => {
+  const folder = "/c/ferr/1.2.3/t";
+  const said = (problem: CopyProblem): string => copyMessage(problem, "1.2.3").text;
+  assert.match(
+    said({ kind: "notInstalled" }),
+    /Ferrocup 1\.2\.3, .* is not installed\. Set ferrocup/,
+  );
+  assert.match(said({ kind: "noKeys" }), /carries no key .* Set ferrocup\.path/);
+  assert.match(said({ kind: "noBuild" }), /not released for this kind .* Set ferrocup\.path/);
+  assert.match(said({ kind: "noCache" }), /names no folder .* Set ferrocup\.path/);
+  assert.match(
+    said({ kind: "movedAside", folder, movedTo: "/c/.bad" }),
+    /not started.*"\/c\/\.bad"/,
+  );
+  assert.match(said({ kind: "stuck", folder, reason: "EBUSY" }), /not started.*EBUSY.*"\/c\/ferr/);
+  assert.match(said({ kind: "unreadable", folder, reason: "EACCES" }), /not started: EACCES$/);
 });
 
 test("the end of a server is put in words", () => {

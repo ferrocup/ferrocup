@@ -13,11 +13,9 @@ function session() {
   const state: {
     settings: Inspected;
     workers?: unknown;
-    isOpen: boolean;
     button: Button | undefined;
   } = {
     settings: {},
-    isOpen: true,
     button: undefined,
   };
   const editor: Editor = {
@@ -30,10 +28,9 @@ function session() {
       // What VS Code merges from every place. Nothing may ask for it.
       get: () => assert.fail("only `inspect` tells whose value it is"),
     }),
-    isHandledFileOpen: () => state.isOpen,
     wait: () => {},
     use: (program) =>
-      void story.push(`use: ${[program?.path, program?.workers].filter((v) => v !== undefined)}`),
+      void story.push(program === undefined ? "use: " : `use: ${JSON.stringify(program)}`),
     info: (text) => void story.push(`info: ${text}`),
     error: (text) => void story.push(`error: ${text}`),
   };
@@ -61,8 +58,6 @@ function session() {
 
 const gone = { kind: "noFile", path: "/gone" } as const;
 const goneText = 'ferrocup.path is "/gone", and no file is there.';
-const notSetText =
-  "Ferrocup needs the path of ferr. Set ferrocup.path to it, such as /usr/local/bin/ferr.";
 
 test("the path of a workspace or a folder is never looked at", async () => {
   const { finder, state, looks } = session();
@@ -81,7 +76,7 @@ test("a problem is shown once for each value, and is in the log each time", asyn
   assert.deepEqual(await set("/gone", gone), [`error: ${goneText}`, "use: ", `shown: ${goneText}`]);
   assert.deepEqual(await set("/ok", { kind: "found", path: "/ok" }), [
     'info: ferrocup.path is "/ok"',
-    "use: /ok",
+    `use: {"path":"/ok"}`,
   ]);
   assert.deepEqual(await set("/gone", gone), [`error: ${goneText}`, "use: "]);
   // Another problem with the same value is news.
@@ -90,35 +85,19 @@ test("a problem is shown once for each value, and is in the log each time", asyn
   assert.equal((await set("/other", { kind: "noFile", path: "/other" })).length, 3);
 });
 
-test("a path that is not set is shown only once a file that Ferrocup handles is open", async () => {
-  const { finder, state, story, set } = session();
-  state.isOpen = false;
-  assert.deepEqual(await set("", { kind: "notSet" }), [`error: ${notSetText}`, "use: "]);
-  await finder.tell();
-  assert.deepEqual(story, []);
-  state.isOpen = true;
-  await finder.tell();
-  await finder.tell();
-  assert.deepEqual(story, [`shown: ${notSetText}`]);
-});
-
-test("a path that is set wrongly is shown with no file open", async () => {
+test("without a path each project names the version, and nothing is shown", async () => {
   const { state, set } = session();
-  state.isOpen = false;
-  assert.equal((await set("/gone", gone)).length, 3);
-});
-
-test("a document opened during a look brings up nothing of the look before it", async () => {
-  const { finder, state, story, looks, set } = session();
-  state.isOpen = false;
-  await set("", { kind: "notSet" });
-  state.isOpen = true;
-  const look = finder.look();
-  await finder.tell();
-  assert.deepEqual(story, []);
-  looks.at(-1)?.answer({ kind: "found", path: "/ok" });
-  await look;
-  assert.deepEqual(story, ['info: ferrocup.path is "/ok"', "use: /ok"]);
+  const text = "info: ferrocup.path is not set, so each project names the version to run";
+  assert.deepEqual(await set("", { kind: "notSet" }), [text, "use: {}"]);
+  state.workers = 3;
+  assert.deepEqual(await set("", { kind: "notSet" }), [
+    `${text}, and ferrocup.workers is 3`,
+    `use: {"workers":3}`,
+  ]);
+  // A path that can't be used is not passed over for a version.
+  assert.equal((await set("/gone", gone))[1], "use: ");
+  state.workers = -1;
+  assert.equal((await set("", { kind: "notSet" }))[1], "use: ");
 });
 
 test("the result of an older look is dropped", async () => {
@@ -129,7 +108,7 @@ test("the result of an older look is dropped", async () => {
   await newer;
   looks[0]?.answer(gone);
   await older;
-  assert.deepEqual(story, ['info: ferrocup.path is "/new"', "use: /new"]);
+  assert.deepEqual(story, ['info: ferrocup.path is "/new"', `use: {"path":"/new"}`]);
 });
 
 test("nothing is said once the window is closing", async () => {
@@ -138,17 +117,6 @@ test("nothing is said once the window is closing", async () => {
   finder.dispose();
   looks[0]?.answer(gone);
   await look;
-  await finder.tell();
-  assert.deepEqual(story, []);
-});
-
-test("a problem that was found before the window closes is not shown after it", async () => {
-  const { finder, state, story, set } = session();
-  state.isOpen = false;
-  await set("", { kind: "notSet" });
-  finder.dispose();
-  state.isOpen = true;
-  await finder.tell();
   assert.deepEqual(story, []);
 });
 
@@ -164,11 +132,11 @@ test("the number of workers goes with the path, when a person set one", async ()
     state.workers = workers;
     assert.deepEqual(await set("/ok", { kind: "found", path: "/ok" }), [
       `info: ferrocup.path is "/ok", and ferrocup.workers is ${workers}`,
-      `use: /ok,${workers}`,
+      `use: {"path":"/ok","workers":${workers}}`,
     ]);
   }
   state.workers = null;
-  assert.equal((await set("/ok", { kind: "found", path: "/ok" })).at(-1), "use: /ok");
+  assert.equal((await set("/ok", { kind: "found", path: "/ok" })).at(-1), `use: {"path":"/ok"}`);
 });
 
 test("a number of workers that is no whole number starts nothing, and is shown once", async () => {

@@ -25,9 +25,16 @@ export class Notices {
     await this.showAgain(message);
   }
 
-  /** Forgets what was shown, so that a person who asked for another try is told how it went. */
-  forget(): void {
-    this.#shown.clear();
+  /**
+   * Forgets what was shown for each cause that starts with `start`, so that a person who asked for
+   * another try is told how it went.
+   */
+  forget(start = ""): void {
+    for (const cause of this.#shown) {
+      if (cause.startsWith(start)) {
+        this.#shown.delete(cause);
+      }
+    }
   }
 
   /** Shows a message, whatever was shown before, and acts on its button. */

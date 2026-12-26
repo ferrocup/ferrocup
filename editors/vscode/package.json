@@ -50,7 +50,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "The absolute path of the ferr program to use. Only your own settings can set it: a value in the settings of a workspace or a folder is ignored."
+          "description": "The absolute path of a ferr program of your own, to use in the place of the version that each project names. Only your own settings can set it: a value in the settings of a workspace or a folder is ignored."
         },
         "ferrocup.workers": {
           "type": [

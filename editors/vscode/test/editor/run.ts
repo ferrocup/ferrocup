@@ -26,6 +26,10 @@ import { type Plugin, rolldown } from "rolldown";
 
 import manifest from "../../package.json" with { type: "json" };
 import config from "../../rolldown.config.ts";
+import { copyFolder, fileNames } from "../../src/install.ts";
+import { readReport, targetFor } from "../../src/target.ts";
+import { keyPair, signed } from "../release.ts";
+import { FAKE_VERSION, fakeServer } from "./fake-server.ts";
 import type { Result, Task } from "./tests.ts";
 
 /** How long one VS Code may take, in milliseconds. */
@@ -56,29 +60,67 @@ async function bundle(input: string, file: string, plugins: Plugin[] = []): Prom
   await build.close();
 }
 
-/** Makes a build of the extension that works with another protocol version than the server's. */
-async function buildOther(folder: string): Promise<void> {
-  const source = path.join(extension, "src", "protocol.ts");
-  let changed = false;
+/** Makes a build of the extension that has another text for some of the files in `src`. */
+async function buildWith(folder: string, files: Readonly<Record<string, string>>): Promise<void> {
+  const left = new Set(Object.keys(files));
   await bundle(
     path.join(extension, "src", "extension.ts"),
     path.join(folder, "dist", "extension.cjs"),
     [
       {
-        name: "ferrocup-other-protocol",
-        transform(code, id) {
-          if (path.relative(id, source) !== "") {
-            return null;
-          }
-          const other = code.replace(/(PROTOCOL_VERSIONS[^=]*= )\[[^\]]*\]/, "$1[1000]");
-          changed = other !== code;
-          return { code: other };
+        name: "ferrocup-other-files",
+        load(id) {
+          const name = path.relative(path.join(extension, "src"), id);
+          left.delete(name);
+          return files[name] ?? null;
         },
       },
     ],
   );
-  assert.ok(changed, "the build has another protocol version");
+  assert.deepEqual([...left], [], "the build has every file that was replaced");
   cpSync(path.join(extension, "package.json"), path.join(folder, "package.json"));
+}
+
+/** What the session with installed copies starts with. */
+interface Installed {
+  /** The folder of a build that takes copies from `cache`, checked with a key that is made here. */
+  readonly extension: string;
+  readonly cache: string;
+}
+
+/** Installs the `ferr` that is tested, and a fake one as another version. */
+async function installCopies(): Promise<Installed> {
+  const pair = keyPair();
+  const cache = path.join(root, "cache");
+  const folder = path.join(root, "with-copies");
+  await buildWith(folder, {
+    "keys.ts": `export const RELEASE_KEYS = ${JSON.stringify([pair.pem])};`,
+    "cache.ts": `export const cacheDirectory = () => ${JSON.stringify(cache)};`,
+  });
+  const { platform, arch } = process;
+  const target = targetFor({ platform, arch, report: () => readReport(process.report) });
+  assert.ok(target, "this machine has a target");
+  // Windows runs no script as a program.
+  const copies = { [manifest.version]: readFileSync(ferr) };
+  if (platform !== "win32") {
+    copies[FAKE_VERSION] = Buffer.from(fakeServer(process.execPath));
+  }
+  for (const [version, binary] of Object.entries(copies)) {
+    const at = copyFolder(cache, version, target);
+    const names = fileNames(target);
+    mkdirSync(at, { recursive: true });
+    writeFileSync(path.join(at, names.binary), binary, { mode: 0o755 });
+    writeFileSync(path.join(at, names.signature), signed(pair, version, target, binary));
+  }
+  return { extension: folder, cache };
+}
+
+/** Makes a build of the extension that works with another protocol version than the server's. */
+async function buildOther(folder: string): Promise<void> {
+  const source = readFileSync(path.join(extension, "src", "protocol.ts"), "utf8");
+  const other = source.replace(/(PROTOCOL_VERSIONS[^=]*= )\[[^\]]*\]/, "$1[1000]");
+  assert.notEqual(other, source, "the build has another protocol version");
+  await buildWith(folder, { "protocol.ts": other });
 }
 
 interface Session {
@@ -86,6 +128,8 @@ interface Session {
   /** The folder of the extension. */
   readonly extension: string;
   readonly settings: object;
+  /** The cache directory of a session with installed copies. */
+  readonly cache?: string;
 }
 
 interface Running {
@@ -132,6 +176,7 @@ function start(code: string, tests: string, session: Session): Running {
     project,
     cases: path.join(repository, "crates", "ferrocup_java_format", "tests", "cases"),
     version: manifest.version,
+    cache: session.cache ?? "",
     result: path.join(home, "result.json"),
   };
   const taskFile = path.join(home, "task.json");
@@ -234,8 +279,15 @@ function logOf({ task }: Running): string {
 }
 
 let failed = 0;
+let ran = 0;
+/** The one session to run, to try a change on. */
+const only = process.env["FERROCUP_EDITOR_SESSION"];
 
 async function runSession(code: string, tests: string, session: Session): Promise<void> {
+  if (only !== undefined && only !== session.name) {
+    return;
+  }
+  ran += 1;
   console.log(`\n${session.name}`);
   const running = start(code, tests, session);
   try {
@@ -298,6 +350,8 @@ try {
   const withPath = { "ferrocup.path": ferr };
   await runSession(code, tests, { name: "main", extension, settings: {} });
   await runSession(code, tests, { name: "other", extension: other, settings: withPath });
+  const installed = await installCopies();
+  await runSession(code, tests, { name: "versions", ...installed, settings: {} });
   await runSession(code, tests, { name: "killed", extension, settings: withPath });
 } finally {
   if (process.env["FERROCUP_EDITOR_KEEP"] === undefined) {
@@ -307,6 +361,7 @@ try {
     console.log(root);
   }
 }
+assert.ok(ran > 0, `there is no session named ${only}`);
 if (failed > 0) {
   console.log(`\n${failed} failed`);
   process.exit(1);

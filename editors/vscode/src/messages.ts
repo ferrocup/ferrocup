@@ -2,6 +2,8 @@
 
 import type { PathProblem } from "./binary.ts";
 import { PROTOCOL_VERSIONS, type Reported } from "./protocol.ts";
+import type { CopyProblem } from "./starter.ts";
+import type { NoVersion } from "./version.ts";
 
 /** A button of a notification. */
 export type Button = "Open Setting" | "Restart Server" | "Show Log";
@@ -15,15 +17,10 @@ export interface Message {
   readonly isWarning?: boolean;
 }
 
-/** What a person is told when there is no `ferr` to start. */
+/** What a person is told when the path that is set names no `ferr` to start. */
 export function pathMessage(problem: PathProblem, platform: NodeJS.Platform): Message {
   const example = platform === "win32" ? "C:\\tools\\ferr.exe" : "/usr/local/bin/ferr";
   switch (problem.kind) {
-    case "notSet":
-      return {
-        text: `Ferrocup needs the path of ferr. Set ferrocup.path to it, such as ${example}.`,
-        buttons: ["Open Setting"],
-      };
     case "notAbsolute":
       return {
         text: `ferrocup.path must be an absolute path, such as ${example}. It is "${problem.value}".`,
@@ -59,10 +56,13 @@ export function noAnswerMessage(path: string): Message {
   };
 }
 
-/** What a person is told when a server stopped too often to be started again. */
-export function stoppedMessage(path: string): Message {
+/**
+ * What a person is told when a server stopped too often to be started again. `which` says which one:
+ * `at "<path>"`, or `of version <version>`.
+ */
+export function stoppedMessage(which: string): Message {
   return {
-    text: `The Ferrocup server at "${path}" keeps stopping, so it is not started again.`,
+    text: `The Ferrocup server ${which} keeps stopping, so it is not started again.`,
     buttons: ["Restart Server", "Show Log"],
   };
 }
@@ -90,14 +90,114 @@ export function protocolMessage(
   supported: readonly number[] = PROTOCOL_VERSIONS,
 ): Message {
   const program = ferr === undefined ? `"${path}"` : `ferr ${ferr} at "${path}"`;
+  return {
+    text: `The Ferrocup extension cannot use ${program}. It ${fit(protocolVersion, supported)}.`,
+    buttons: ["Open Setting", "Show Log"],
+  };
+}
+
+/** What a server speaks, and what the extension works with. */
+function fit(protocolVersion: number | undefined, supported: readonly number[]): string {
   const speaks =
     protocolVersion === undefined
       ? "reports no version of Ferrocup's protocol"
       : `speaks version ${protocolVersion} of Ferrocup's protocol`;
   const versions = `version${supported.length === 1 ? "" : "s"} ${supported.join(", ")}`;
+  return `${speaks}, and the extension works with ${versions}`;
+}
+
+const OWN_FERR = "Set ferrocup.path to use a ferr of your own instead.";
+
+/** What a person is told when no version is known for a file. `example` is a version that exists. */
+export function noVersionMessage(problem: NoVersion, example: string): Message {
+  const line = `ferrocup-version = "${example}"`;
+  const buttons = ["Show Log"] as const;
+  switch (problem.kind) {
+    case "noFile":
+      return {
+        text: `No ferrocup.toml applies to the files in "${problem.folder}", so Ferrocup does nothing with them. The ferrocup.toml of a project names the version of Ferrocup to use, with a line such as: ${line}`,
+        buttons,
+      };
+    case "noLine":
+      return {
+        text: `Ferrocup can't read which version to use from "${problem.file}", so it does nothing with the files there. The file needs a line of exactly this form, with the version that the project uses: ${line}`,
+        buttons,
+      };
+    case "unreadable":
+      return {
+        text: `"${problem.file}" can't be read, so Ferrocup does nothing with the files there: ${problem.reason}`,
+        buttons,
+      };
+  }
+}
+
+/** What a person is told when there is no copy of a version that may be started. */
+export function copyMessage(problem: CopyProblem, version: string): Message {
+  const buttons = ["Open Setting", "Show Log"] as const;
+  switch (problem.kind) {
+    case "notInstalled":
+      return {
+        text: `Ferrocup ${version}, which the project names, is not installed. ${OWN_FERR}`,
+        buttons,
+      };
+    case "noKeys":
+      return {
+        text: `This build of the Ferrocup extension carries no key to check a release of Ferrocup with, so it runs none. ${OWN_FERR}`,
+        buttons,
+      };
+    case "noBuild":
+      return {
+        text: `Ferrocup is not released for this kind of machine. ${OWN_FERR}`,
+        buttons,
+      };
+    case "noCache":
+      return {
+        text: `The system names no folder that Ferrocup can be kept in. ${OWN_FERR}`,
+        buttons,
+      };
+    case "movedAside":
+      return {
+        text: `The installed copy of Ferrocup ${version} is not the one that was released, so it was not started. It was moved to "${problem.movedTo}".`,
+        buttons,
+      };
+    case "stuck":
+      return {
+        text: `The installed copy of Ferrocup ${version} is not the one that was released, so it was not started. It can't be moved away: ${problem.reason}. Close what uses "${problem.folder}", then restart the server.`,
+        buttons: ["Restart Server", "Show Log"],
+      };
+    case "unreadable":
+      return {
+        text: `The installed copy of Ferrocup ${version} can't be read, so it was not started: ${problem.reason}`,
+        buttons: ["Restart Server", "Show Log"],
+      };
+  }
+}
+
+/** What a person is told when the system does not run an installed copy. */
+export function copyNotRunMessage(version: string, binary: string, reason: string): Message {
   return {
-    text: `The Ferrocup extension cannot use ${program}. It ${speaks}, and the extension works with ${versions}.`,
-    buttons: ["Open Setting", "Show Log"],
+    text: `Ferrocup ${version} at "${binary}" cannot be run: ${reason}`,
+    buttons: ["Open Setting", "Restart Server", "Show Log"],
+  };
+}
+
+/** What a person is told when an installed copy did not open a session. */
+export function copyNoAnswerMessage(version: string, binary: string): Message {
+  return {
+    text: `Ferrocup ${version} at "${binary}" did not answer as ferr lsp does.`,
+    buttons: ["Open Setting", "Restart Server", "Show Log"],
+  };
+}
+
+/** What a person is told when the extension does not work with the version that a project names. */
+export function copyProtocolMessage(
+  version: string,
+  { protocolVersion }: Reported,
+  supported: readonly number[] = PROTOCOL_VERSIONS,
+): Message {
+  return {
+    text: `The Ferrocup extension cannot use Ferrocup ${version}, which the project names. It ${fit(protocolVersion, supported)}. Install a version of the extension that works with it, or change ferrocup-version in the project's ferrocup.toml.`,
+    buttons: ["Show Log"],
   };
 }
 

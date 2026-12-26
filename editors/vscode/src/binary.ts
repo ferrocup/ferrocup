@@ -1,5 +1,5 @@
-// Finding `ferr`. The path that a person sets is the only way: no search path is looked in, so a
-// program that happens to be called `ferr` is never run.
+// Finding the `ferr` at the path that a person sets. No search path is looked in, so a program that
+// happens to be called `ferr` is never run.
 //
 // The platform is a parameter, so the tests cover the rules of every platform on any of them.
 
@@ -13,15 +13,18 @@ export interface Inspected {
   readonly workspaceFolderValue?: unknown;
 }
 
-/** Why there is no `ferr` to start. */
+/** Why the path that is set names no `ferr` to start. */
 export type PathProblem =
-  | { readonly kind: "notSet" }
   | { readonly kind: "notAbsolute"; readonly value: string }
   | { readonly kind: "noFile"; readonly path: string }
   /** `reason` is what the system said. */
   | { readonly kind: "cannotRun"; readonly path: string; readonly reason: string };
 
-export type Found = { readonly kind: "found"; readonly path: string } | PathProblem;
+export type Found =
+  | { readonly kind: "found"; readonly path: string }
+  /** Each project then names the version to run. */
+  | { readonly kind: "notSet" }
+  | PathProblem;
 
 /**
  * The path in a person's own settings, or `undefined` when there is none.
