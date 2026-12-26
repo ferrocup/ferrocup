@@ -252,6 +252,25 @@ fn a_gitignore_inside_a_git_in_another_case_is_not_read_where_the_system_finds_i
 }
 
 #[test]
+fn nothing_is_said_of_a_walk_for_a_path_typed_in_another_case() {
+    let temp = Temp::new();
+    temp.folder(".git");
+    temp.file("ferrocup.toml", toml(17));
+    temp.file(".gitignore", "out/\n");
+    temp.file("OUT/clone/.git", "");
+    temp.file("OUT/clone/A.java", "");
+    // The list does not match the folder as the disk has it, so a walk enters it, though it would not
+    // enter one with the name as it is typed.
+    let workspace = temp.workspace();
+    let mut found = workspace.walk(&[temp.path("")]);
+    let path = temp.path("OUT/clone/A.java");
+    assert!(found.any(|found| found.unwrap().path == path));
+    for typed in ["OUT/clone/A.java", "out/clone/A.java"] {
+        assert_eq!(workspace.not_reached(&temp.path(typed)), None, "{typed}");
+    }
+}
+
+#[test]
 fn two_folders_that_differ_only_in_case_are_told_apart() {
     let temp = Temp::new();
     if ignores_case(&temp) {

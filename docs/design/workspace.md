@@ -61,6 +61,8 @@ impl Workspace {
     pub fn facts(&self, path: &FilePath, kind: Kind) -> Result<PathFacts<'_>, FactsError>;
     /// The files under the named paths that are not left out, each with its facts.
     pub fn walk(&self, named: &[FilePath]) -> Walk<'_>;
+    /// Why a walk does not reach a file that is not left out.
+    pub fn not_reached(&self, path: &FilePath) -> Option<NotReached<'_>>;
     pub fn read(&self, path: &FilePath) -> Result<SourceText, ReadError>;
     pub fn write(&self, path: &FilePath, before: &SourceText, after: &str)
         -> Result<Written, WriteError>;
@@ -316,6 +318,25 @@ the nested one its own files are not.
   root, which the product document says are not read. It would also stop Ferrocup from working at
   all inside a working tree that the main one ignores.
 
+### Why a walk does not reach a file
+
+`not_reached` says whether a file that is not left out is one of the three exceptions, and which:
+the folder that the walk starts in, the entry at which it stops, and why it passes that entry over.
+The command `ferr config` tells a person. The maintainer decided that it does. How it is worked out,
+as follows, is proposed; not yet approved by the maintainer.
+
+- **It takes the walk's own steps along the path.** From the folder where the walk starts, it lists
+  each folder, looks for the next name of the path, and asks the one function that decides for the
+  walk too what is done with an entry. So the two cannot drift apart.
+- **The walk starts in the current folder,** or where the file is not below that, in the folder of
+  the `ferrocup.toml` that applies to the file.
+- **Where the answer is not certain, there is none.** That is so when a folder on the way can't be
+  listed, when a file that may leave it out can't be read, and when the listing does not have the
+  name as the path has it. On a disk that ignores case, a walk meets such a folder under the name
+  that the disk has, and patterns may judge that one otherwise. This is the one place where the
+  folders of a path that is typed are listed, and it is no check of the path, which is still used as
+  it is typed.
+
 ### Finding the settings for a path
 
 From the path's own folder upward, each folder is asked whether it holds `ferrocup.toml`. The first
@@ -477,6 +498,7 @@ the disk can hold: no folder, link or file makes it crash or hang.
 | Paths as text: joining, `.` and `..`, separators and drives, the shown form and the matched form. These touch no disk                                                                                                                                                                                                                                                                                                                                                            | Default test  |
 | In a temporary folder: roots with `.git` as a folder and as a file, a root from a `ferrocup.toml` alone, a `.gitignore` in each place from the file's folder up to the root and one above the root                                                                                                                                                                                                                                                                               | Default test  |
 | A walk and `facts` compared: over trees made at random, the files a walk yields are exactly the files `facts` does not leave out, apart from the three stated exceptions, which have tests of their own                                                                                                                                                                                                                                                                          | Default test  |
+| A walk and `not_reached` compared: over trees made at random, with links, and from each folder in them, the files that are said not to be reached are exactly those that are not left out and that a walk does not yield                                                                                                                                                                                                                                                         | Default test  |
 | A named file and a named folder in another case than the disk has: both are handled as typed where the file system ignores case, and are not found where it does not. A pattern does not match a path typed in another case. A `ferrocup.toml`, a `.gitignore` and a `.git` in another case are each used where the file system ignores case, and not where it does not, by a walk and for a named file alike. A name that the system does not allow has the facts of its folder | Default test  |
 | Each kind of file that is refused or cannot be read, and each row of the table of links                                                                                                                                                                                                                                                                                                                                                                                          | Default test  |
 | A write that changes nothing, one that makes the file longer, one that makes it shorter, one through a link, one to a file with two hard links, and one to a file changed since it was read                                                                                                                                                                                                                                                                                      | Default test  |

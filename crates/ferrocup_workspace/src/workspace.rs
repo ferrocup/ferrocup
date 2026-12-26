@@ -18,7 +18,7 @@ use crate::stop::StopFlag;
 /// on makes a workspace for each piece of work. Threads can share one.
 #[derive(Debug)]
 pub struct Workspace {
-    current: Option<FilePath>,
+    pub(crate) current: Option<FilePath>,
     /// The highest folder that is looked into on the way up. `None` is the top of the file system.
     pub(crate) highest: Option<FilePath>,
     /// Whether `.gitignore` files are read.

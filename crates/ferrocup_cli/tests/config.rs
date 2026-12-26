@@ -347,6 +347,136 @@ fn a_path_in_a_nested_repository() {
 }
 
 #[test]
+fn a_file_that_a_search_does_not_reach() {
+    let project = Project::new("exclude = [\"gen/\", \"/both/\"]\n");
+    project.file(".gitignore", "# made by the build\n/out/\n/both/\n");
+    project.file("src/A.java", "");
+    project.file("src/B.txt", "");
+    project.file(".git/A.java", "");
+    for clone in ["out/clone", "both/clone"] {
+        project.folder(&format!("{clone}/.git"));
+        project.file(&format!("{clone}/A.java"), "");
+    }
+    for nested in ["gen/sub", "both/clone"] {
+        project.file(&format!("{nested}/ferrocup.toml"), &toml(""));
+        project.file(&format!("{nested}/A.java"), "");
+    }
+    project.link("L.java", "src/A.java");
+    project.link("L.txt", "src/B.txt");
+    // The answer and the exit code are the ones of any other file.
+    project.check(
+        &["L.java"],
+        &expect![[r#"
+        exit code: 0
+        --- standard output
+        # path = "L.java"
+        # settings-from = "ferrocup.toml"
+        # left-out = false
+
+        java-version = 17
+        include = ["*.java"] # default
+        exclude = ["gen/", "/both/"]
+        ferrocup-version = "VERSION"
+        --- standard error
+        L.java: warning: Ferrocup does not reach this path when it searches the folder `.`
+          = note: a search passes over symbolic links, and `L.java` is one
+    "#]],
+    );
+    let missed: String = [
+        ".git/A.java",
+        "out/clone/A.java",
+        "gen/sub/A.java",
+        "both/clone/A.java",
+    ]
+    .map(|path| {
+        assert_eq!(project.left_out(path), "# left-out = false\n");
+        project.run_in("", &[path]).2
+    })
+    .join("\n");
+    expect![[r#"
+        .git/A.java: warning: Ferrocup does not reach this path when it searches the folder `.`
+          = note: a search does not enter a `.git` folder, and `.git` is one
+
+        out/clone/A.java: warning: Ferrocup does not reach this path when it searches the folder `.`
+          = note: a search does not enter `out`, because line 2 of `.gitignore` ignores it: `/out/`
+
+        gen/sub/A.java: warning: Ferrocup does not reach this path when it searches the folder `.`
+          = note: a search does not enter `gen`, because `exclude` in `ferrocup.toml` matches it: `gen/`
+
+        both/clone/A.java: warning: Ferrocup does not reach this path when it searches the folder `.`
+          = note: a search does not enter `both`, because line 3 of `.gitignore` ignores it: `/both/`
+          = note: a search does not enter `both`, because `exclude` in `ferrocup.toml` matches it: `/both/`
+    "#]].assert_eq(&missed);
+    // From another folder, the search is one of the folder that the settings come from.
+    let (exit, _, stderr) = project.run_in("src", &["../out/clone/A.java"]);
+    assert_eq!(exit, 0);
+    expect![[r#"
+        FOLDER/out/clone/A.java: warning: Ferrocup does not reach this path when it searches the folder `FOLDER`
+          = note: a search does not enter `FOLDER/out`, because line 2 of `FOLDER/.gitignore` ignores it: `/out/`
+    "#]].assert_eq(&stderr);
+    // A search finds the file, it is left out, it is a folder, or nothing is there.
+    for path in [
+        "src/A.java",
+        "L.txt",
+        "out/A.java",
+        "out/clone",
+        ".git/",
+        "out/clone/New.java",
+    ] {
+        let (exit, _, stderr) = project.run_in("", &[path]);
+        assert_eq!((exit, stderr.as_str()), (0, ""), "{path}");
+    }
+    let (exit, _, stderr) = project.run_in("out/clone", &["A.java"]);
+    assert_eq!((exit, stderr.as_str()), (0, ""));
+}
+
+#[test]
+fn a_file_in_a_linked_folder() {
+    let project = Project::new("");
+    project.file("src/A.java", "");
+    #[cfg(unix)]
+    project.link("l", "src");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir("src", project.folder.join("l")).unwrap();
+    let (exit, _, stderr) = project.run_in("", &["l/A.java"]);
+    assert_eq!(exit, 0);
+    expect![[r#"
+        l/A.java: warning: Ferrocup does not reach this path when it searches the folder `.`
+          = note: a search passes over symbolic links, and `l` is one
+    "#]]
+    .assert_eq(&stderr);
+}
+
+#[test]
+fn what_a_search_reaches_is_not_said_without_an_answer() {
+    let project = Project::new("");
+    project.file("a/A.java", "");
+    project.file("a/ferrocup.toml", "java-version = 17\n");
+    project.link("a/L.java", "A.java");
+    project.check(
+        &["a/L.java"],
+        &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        a/ferrocup.toml: error: `ferrocup-version` is missing
+          = help: add it above the first table, such as `ferrocup-version = "VERSION"`
+    "#]],
+    );
+}
+
+#[test]
+fn a_list_that_has_no_say_in_the_answer_gives_no_warning() {
+    let project = Project::new("");
+    project.file("lines", "");
+    project.link(".gitignore", "lines");
+    project.folder("clone/.git");
+    project.file("clone/A.java", "");
+    let (exit, _, stderr) = project.run_in("", &["clone/A.java"]);
+    assert_eq!((exit, stderr.as_str()), (0, ""));
+}
+
+#[test]
 fn text_that_a_terminal_would_obey_is_escaped() {
     let project = Project::new("exclude = [\"a\\\"\", \"/\\u202E/\"]\n");
     project.check(

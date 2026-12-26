@@ -1,6 +1,6 @@
 //! The walk from named paths to Java files.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
@@ -11,7 +11,9 @@ use ferrocup_config::{
     left_out, read,
 };
 use ferrocup_text::SourceText;
-use ferrocup_workspace::{FilePath, Outcome, StopFlag, WalkError, WalkErrorKind, Workspace, run};
+use ferrocup_workspace::{
+    FilePath, NotReached, Outcome, PassedOver, StopFlag, WalkError, WalkErrorKind, Workspace, run,
+};
 use proptest::collection::vec;
 use proptest::option::weighted;
 use proptest::prelude::*;
@@ -219,6 +221,143 @@ fn a_folder_that_is_left_out_is_not_looked_into() {
     // The folder a walk starts in is never judged, and what is in it is.
     temp.file("out/D.java", "");
     check(&temp, &["out"], &[]);
+}
+
+/// Where a walk of the folder `current` stops short of `path`, and why, in a few words.
+fn not_reached(temp: &Temp, current: &str, path: &str) -> Option<(String, &'static str)> {
+    let workspace = Workspace::new(Some(temp.path(current))).looking_no_higher_than(temp.path(""));
+    let NotReached { start, at, why } = workspace.not_reached(&temp.path(path))?;
+    let why = match why {
+        PassedOver::Link => "link",
+        PassedOver::Git => "git",
+        PassedOver::LeftOut(facts) => {
+            let by = facts.left_out;
+            match (by.by_gitignore.is_some(), by.by_configuration.is_some()) {
+                (true, true) => "both",
+                (true, false) => "gitignore",
+                (false, true) => "configuration",
+                (false, false) => "nothing",
+            }
+        }
+    };
+    let top = Some(temp.path(""));
+    let place = format!("{} {}", start.shown(top.as_ref()), at.shown(top.as_ref()));
+    Some((place, why))
+}
+
+#[test]
+fn a_file_that_a_walk_does_not_reach_says_where_the_walk_stops() {
+    let temp = Temp::new();
+    temp.folder(".git");
+    temp.file("ferrocup.toml", toml(17) + "exclude = [\"gen/\"]\n");
+    temp.file(".gitignore", "out/\nB.java\n");
+    for path in [
+        "A.java",
+        "B.java",
+        ".git/hooks/A.java",
+        "out/clone/.git",
+        "out/clone/A.java",
+        "gen/sub/ferrocup.toml",
+        "gen/sub/A.java",
+        "gen/out/clone/.git",
+        "gen/out/clone/ferrocup.toml",
+        "gen/out/clone/A.java",
+        "src/a/A.java",
+    ] {
+        if path.ends_with("ferrocup.toml") {
+            temp.file(path, toml(17));
+        } else {
+            temp.file(path, "");
+        }
+    }
+    temp.link("L.java", "A.java");
+    temp.link("l", "src");
+    temp.link("dangling.java", "nothing");
+    let some = |place: &str, why| Some((place.to_owned(), why));
+    let at_top = |path| not_reached(&temp, "", path);
+    assert_eq!(at_top("L.java"), some(". L.java", "link"));
+    assert_eq!(at_top("l/a/A.java"), some(". l", "link"));
+    assert_eq!(at_top(".git/hooks/A.java"), some(". .git", "git"));
+    assert_eq!(at_top("out/clone/A.java"), some(". out", "gitignore"));
+    assert_eq!(at_top("gen/sub/A.java"), some(". gen", "configuration"));
+    // The first folder that is not entered is the one that counts.
+    assert_eq!(
+        at_top("gen/out/clone/A.java"),
+        some(". gen", "configuration")
+    );
+    // The walk finds it, it is left out, it is no file, or nothing is there.
+    for path in [
+        "A.java",
+        "src/a/A.java",
+        "B.java",
+        "ferrocup.toml",
+        "l/a",
+        "out/clone",
+        ".git/hooks",
+        "dangling.java",
+        "out/clone/New.java",
+    ] {
+        assert_eq!(at_top(path), None, "{path}");
+    }
+    // The current folder is where the walk starts.
+    assert_eq!(not_reached(&temp, "out/clone", "out/clone/A.java"), None);
+    assert_eq!(not_reached(&temp, "gen/sub", "gen/sub/A.java"), None);
+    assert_eq!(not_reached(&temp, "l", "l/a/A.java"), None);
+    assert_eq!(
+        not_reached(&temp, "gen", "gen/out/clone/A.java"),
+        some("gen gen/out", "both")
+    );
+    // Outside it, the walk starts in the folder of the `ferrocup.toml`.
+    assert_eq!(
+        not_reached(&temp, "src", "L.java"),
+        some(". L.java", "link")
+    );
+    assert_eq!(
+        not_reached(&temp, "src", "out/clone/A.java"),
+        some(". out", "gitignore")
+    );
+    assert_eq!(not_reached(&temp, "src", "gen/sub/A.java"), None);
+}
+
+#[test]
+fn both_lists_can_keep_a_walk_from_a_file() {
+    let temp = Temp::new();
+    temp.folder(".git");
+    temp.file("ferrocup.toml", toml(17) + "exclude = [\"/out/\"]\n");
+    temp.file(".gitignore", "out/\n");
+    temp.file("out/clone/.git", "");
+    temp.file("out/clone/ferrocup.toml", toml(17));
+    temp.file("out/clone/A.java", "");
+    assert_eq!(
+        not_reached(&temp, "", "out/clone/A.java"),
+        Some((". out".to_owned(), "both"))
+    );
+    // Without the skipping, only the configuration does.
+    let workspace = temp.workspace().without_gitignore();
+    let found = workspace.not_reached(&temp.path("out/clone/A.java"));
+    let Some(PassedOver::LeftOut(facts)) = found.map(|found| found.why) else {
+        panic!("the walk does not enter the folder");
+    };
+    assert!(facts.left_out.by_gitignore.is_none());
+    assert!(facts.left_out.by_configuration.is_some());
+}
+
+#[test]
+fn nothing_is_said_of_a_walk_that_meets_an_error_on_the_way() {
+    let temp = Temp::new();
+    temp.file("ferrocup.toml", toml(17));
+    // The list that can't be read may ignore the folder or not.
+    temp.folder(".gitignore");
+    temp.file("out/clone/.git", "");
+    temp.file("out/clone/A.java", "");
+    temp.folder(".git");
+    // Past the folder, the walk would stop at this one.
+    temp.file("out/ferrocup.toml", toml(17));
+    temp.file("out/.git/A.java", "");
+    for path in ["out/clone/A.java", "out/.git/A.java"] {
+        assert!(temp.workspace().facts(&temp.path(path), Kind::File).is_ok());
+        assert_eq!(not_reached(&temp, "", path), None, "{path}");
+    }
 }
 
 #[test]
@@ -520,6 +659,26 @@ fn all_files(folder: &Path, is_reached: bool, top: &Path, files: &mut Vec<(FileP
     }
 }
 
+/// The path of every file at and below `folder`, also through links. A link can lead back up, so this
+/// goes only `depth` folders down.
+fn files_through_links(folder: &Path, depth: usize, files: &mut Vec<FilePath>) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            files.push(FilePath::new(&path, None).unwrap());
+        } else if path.is_dir() && depth > 0 {
+            files_through_links(&path, depth - 1, files);
+        }
+    }
+}
+
+/// The files that a walk of `start` gives, with nothing above `top` looked at.
+fn walked(top: &FilePath, start: &FilePath) -> BTreeSet<String> {
+    let workspace = Workspace::new(None).looking_no_higher_than(top.clone());
+    let found = workspace.walk(std::slice::from_ref(start));
+    found.map(|found| found.unwrap().path.shown(None)).collect()
+}
+
 proptest! {
     #![proptest_config(Config { failure_persistence: None, ..Config::default() })]
 
@@ -548,5 +707,62 @@ proptest! {
         let (found, errors) = walk(&temp, &workspace, &[""]);
         prop_assert_eq!(errors, []);
         prop_assert_eq!(found, expected.into_iter().collect::<Vec<_>>());
+    }
+
+    /// Of the files that are not left out, exactly those that a walk misses are said to be missed,
+    /// whichever folder is the current one.
+    #[test]
+    fn a_walk_misses_exactly_the_files_that_are_said_to_be_missed(
+        folders in vec(folder(), 1..6),
+        links in vec(
+            (
+                select(vec!["", "a", "out", "a/b"]),
+                select(vec!["l", "L.java", "b"]),
+                select(vec!["", "a", "b", "out/a", ".git", "a/A.java", "B.java", "nothing"]),
+            ),
+            0..4,
+        ),
+    ) {
+        let temp = Temp::new();
+        make(&temp, &folders);
+        for (folder, name, target) in links {
+            let link = temp.path(&format!("{folder}/{name}"));
+            let is_free = link.as_path().symlink_metadata().is_err();
+            if temp.path(folder).as_path().is_dir() && is_free {
+                temp.link(&format!("{folder}/{name}"), target);
+            }
+        }
+        let top = temp.path("");
+        let mut files = Vec::new();
+        files_through_links(top.as_path(), 4, &mut files);
+        let mut starts = BTreeSet::from([top.as_path().to_path_buf()]);
+        starts.extend(files.iter().map(|file| file.as_path().parent().unwrap().to_path_buf()));
+        let mut walks = BTreeMap::new();
+        for current in &starts {
+            let current = FilePath::new(current, None).unwrap();
+            let workspace = Workspace::new(Some(current.clone())).looking_no_higher_than(top.clone());
+            for file in &files {
+                let facts = workspace.facts(file, Kind::File).unwrap();
+                let start = if file.as_path().starts_with(current.as_path()) {
+                    Some(current.clone())
+                } else {
+                    facts.settings_from.map(|folder| file.at_or_above(folder).unwrap())
+                };
+                let is_missed = facts.left_out == LeftOut::default()
+                    && start.as_ref().is_some_and(|start| {
+                        let walk = walks
+                            .entry(start.shown(None))
+                            .or_insert_with(|| walked(&top, start));
+                        !walk.contains(&file.shown(None))
+                    });
+                let found = workspace.not_reached(file);
+                prop_assert_eq!(found.is_some(), is_missed, "{:?} from {:?}", file, current);
+                if let Some(found) = found {
+                    prop_assert_eq!(Some(&found.start), start.as_ref());
+                    prop_assert!(file.as_path().starts_with(found.at.as_path()));
+                    prop_assert_ne!(&found.at, &found.start);
+                }
+            }
+        }
     }
 }

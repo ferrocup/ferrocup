@@ -6,8 +6,8 @@
 //! and gives the [facts](Workspace::facts) of a path: the settings that apply to it, from the closest
 //! `ferrocup.toml`, and what leaves it out, with the `.gitignore` files up to its root.
 //! It also [walks](Workspace::walk) from the paths that a person names to the Java files below them,
-//! and [writes](Workspace::write) a new text into a file. Once a [`StopFlag`] is set, a
-//! walk ends and no write starts.
+//! says why a walk does [not reach](Workspace::not_reached) a file, and [writes](Workspace::write) a
+//! new text into a file. Once a [`StopFlag`] is set, a walk ends and no write starts.
 //!
 //! [`run`] shares out work on many files, such as those of a walk, between threads.
 //!
@@ -31,6 +31,6 @@ pub use facts::{FERROCUP_TOML, GITIGNORE};
 pub use path::{FilePath, PathError};
 pub use run::{Outcome, SpawnError, available_threads, run};
 pub use stop::StopFlag;
-pub use walk::{Found, Walk, WalkError, WalkErrorKind};
+pub use walk::{Found, NotReached, PassedOver, Walk, WalkError, WalkErrorKind};
 pub use workspace::{ReadError, Workspace};
 pub use write::{WriteError, WriteFailure, Written};

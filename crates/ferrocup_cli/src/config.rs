@@ -12,7 +12,8 @@ use ferrocup_config::{
 };
 use ferrocup_diagnostics::{Diagnostic, Subject};
 use ferrocup_workspace::{
-    FERROCUP_TOML, FilePath, GITIGNORE, PathError, Workspace, current_folder,
+    FERROCUP_TOML, FilePath, GITIGNORE, NotReached, PassedOver, PathError, Workspace,
+    current_folder,
 };
 
 use crate::arguments::{Argument, Arguments, mistake};
@@ -54,6 +55,18 @@ pub(crate) fn run(mut arguments: Arguments, output: &mut Output<'_>, failures: &
     for warning in workspace.take_warnings() {
         let diagnostic = warning.to_diagnostic();
         report(warning.subject(), &[diagnostic], output, failures);
+    }
+    if answer.is_ok()
+        && let Some(not_reached) = workspace.not_reached(&path)
+    {
+        let diagnostic = search_misses(&workspace, &not_reached);
+        let shown = workspace.shown(&path);
+        report(
+            Subject::File { path: &shown },
+            &[diagnostic],
+            output,
+            failures,
+        );
     }
     match answer {
         Ok(text) => print(&text, ConfigExit::OutputNotWritten, output, failures),
@@ -182,6 +195,59 @@ fn answer(workspace: &Workspace, path: &FilePath, given: &OsStr) -> Result<Strin
             }),
         }),
     }
+}
+
+/// The warning for a file that is not left out, and that a search of a folder does not reach.
+fn search_misses(workspace: &Workspace, not_reached: &NotReached<'_>) -> Diagnostic {
+    let NotReached { start, at, why } = not_reached;
+    let warning = Diagnostic::warning(format!(
+        "Ferrocup does not reach this path when it searches the folder `{}`",
+        workspace.shown(start)
+    ));
+    let entry = workspace.shown(at);
+    let facts = match why {
+        PassedOver::Link => {
+            return warning.with_note(format!(
+                "a search passes over symbolic links, and `{entry}` is one"
+            ));
+        }
+        PassedOver::Git => {
+            return warning.with_note(format!(
+                "a search does not enter a `.git` folder, and `{entry}` is one"
+            ));
+        }
+        PassedOver::LeftOut(facts) => facts,
+    };
+    // The folder is always above the entry. If it were not, the name alone would still be right.
+    let shown = |folder: Option<&TextPath>, name: &str| {
+        let folder = folder.and_then(|folder| at.at_or_above(folder));
+        folder.map_or_else(
+            || name.to_owned(),
+            |folder| workspace.shown(&folder.join(name)),
+        )
+    };
+    let by_gitignore = facts.left_out.by_gitignore.as_ref().map(|hit| {
+        let file = shown(Some(&hit.folder), GITIGNORE);
+        let GitignoreHit { line, pattern, .. } = hit;
+        format!("line {line} of `{file}` ignores it: `{pattern}`")
+    });
+    let by_configuration = facts.left_out.by_configuration.as_ref().map(|hit| {
+        let file = shown(facts.settings_from, FERROCUP_TOML);
+        match hit {
+            ConfigurationHit::Exclude(entry) => {
+                format!("`exclude` in `{file}` matches it: `{}`", entry.text())
+            }
+            ConfigurationHit::Include => format!("`include` in `{file}` does not take it"),
+        }
+    });
+    by_gitignore
+        .into_iter()
+        .chain(by_configuration)
+        .fold(warning, |warning, reason| {
+            warning.with_note(format!(
+                "a search does not enter `{entry}`, because {reason}"
+            ))
+        })
 }
 
 /// Whether the path was written as one of a folder: with a separator, a `.` or a `..` at its end.
