@@ -18,6 +18,7 @@ conflict, they win in that order.
 README.md             what Ferrocup is, for people
 LICENSE-MIT           the MIT license
 LICENSE-APACHE        the Apache License 2.0
+SECURITY.md           how to report a security problem, for people
 AGENTS.md             these instructions
 CLAUDE.md             imports AGENTS.md and adds what only Claude Code needs
 Cargo.toml            the workspace: its version, its lints
