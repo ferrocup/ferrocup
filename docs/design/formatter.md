@@ -643,9 +643,10 @@ holds its dependencies too, so it runs with `java -jar` alone.
 
 ### The comparison runs the pinned tool on hand-written inputs
 
-The inputs are in `tools/stable/reference/cases`, in a folder for each area, with the reference file
-of each beside it. `just check-reference` runs the tool on every input and fails when a reference
-file is not what it gives. `just record-reference` writes the reference files.
+The inputs are in `crates/ferrocup_java_format/tests/cases`, in a folder for each area and for each
+set of options, with the reference file of each beside it. `just check-reference` runs the tool on
+every input, but for those of a folder with an option that the tool has no flag for, and fails when
+a reference file is not what it gives. `just record-reference` writes the reference files.
 
 - **The JDK is the one that `JAVA_HOME` names,** and its Java version must be the one in `pin.txt`.
   The tool reads a file as the newest Java that its JDK knows, so another JDK could give another
@@ -689,18 +690,28 @@ beside it say what is expected.
 | `<name>.expected.java`  | What Ferrocup gives, where that is not the reference | A hand, from the style's entry for the departure. In a folder with no reference files, Ferrocup's own output, reviewed by hand |
 
 - **A folder of cases is read as a project is.** A `ferrocup.toml` in the folder gives its Java
-  version and its options, read by `ferrocup_config` as any other is.
+  version and its options, read by `ferrocup_config` as any other is. It leaves out
+  `ferrocup-version`, which the test and the comparison add, because every folder would otherwise
+  change with each release. Proposed; not yet approved by the maintainer.
+- **The files of a case are kept byte for byte.** Git changes no line ending in them, so that a case
+  can have any.
+- **A case whose layout is not built yet is listed** in `tests/not-built.txt` of the crate. The
+  default test checks properties 4 and 5 on what the formatter gives for it all the same, and of its
+  right result only that it has no syntax error. It fails when a listed case has its right result,
+  and when one that is not listed has another. Proposed; not yet approved by the maintainer.
 - **The default test** formats each input and compares the result with the expected file if there is
   one, and otherwise with the reference file. It also checks properties 4 and 5 on every case, and
-  that the edits applied to the input give the same text as the printer wrote. It needs no JVM.
-- **The comparison,** a check that is asked for, fetches the pinned tool, runs it on every input and
-  fails when a reference file is not what the tool gives. An option of the comparison writes the
-  reference files, and the difference is reviewed before it is committed.
+  that the edits applied to the input give the same text as the printer wrote. It checks the same at
+  other options, narrow widths among them. It needs no JVM.
+- **The comparison,** a check that is asked for, fetches the pinned tool, runs it on every input
+  that it has the options for and fails when a reference file is not what the tool gives. An option
+  of the comparison writes the reference files, and the difference is reviewed before it is
+  committed.
 - **The tool is run on its own output until nothing changes,** up to a fixed number of times, and
   the last output is the reference. Ferrocup's result must be a result that formatting leaves alone,
   so it is compared with one. A case that needed a second run is reported, so that the style can say
   what it does there.
-- **A case with a reference file and an expected file is a departure.** The comparison fails when
+- **A case with a reference file and an expected file is a departure.** The default test fails when
   the two files are the same, because the case no longer shows a departure. Where the tool refuses
   the input there is no reference file. The list of departures says so, and the comparison fails
   when the tool formats that input.
@@ -718,9 +729,10 @@ beside it say what is expected.
   has the reference file the tool gives, and an expected file with the rewrite made.
 - **An option the tool has no match for.** Where the tool has a flag that matches a switch, the
   folder's cases are run with that flag. Each such flag is confirmed from the tool's own help text
-  when the comparison is built. A folder whose options the tool cannot match has no reference files:
-  its expected files are Ferrocup's own output, reviewed by hand, and the checks of properties 4 and
-  5 are what stands behind them.
+  when the comparison is built. A folder whose options the tool cannot match, such as another
+  `line-ending`, is named and passed over by the comparison, which fails when it has a reference
+  file: its expected files are Ferrocup's own output, reviewed by hand, and the checks of properties
+  4 and 5 are what stands behind them.
 
 **Why:** the provenance rules allow exactly this and no more: the tool's tests are never fetched,
 and its output on Ferrocup's own inputs may be committed. Committing the reference keeps the default

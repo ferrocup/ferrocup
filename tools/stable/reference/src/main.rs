@@ -4,8 +4,9 @@
 //! - With `--fetch` it downloads the formatter with `curl`, checks its SHA-256 against the pinned
 //!   one, and keeps it in the build folder of this workspace, which Git ignores. When the pinned
 //!   file is there already, nothing is downloaded. The network is used in no other case.
-//! - With `--check` it runs the formatter on the input of every case in `cases/`, writes nothing,
-//!   and fails when a reference file is not what the formatter gives.
+//! - With `--check` it runs the formatter on the input of every case of `ferrocup_java_format`, but for
+//!   those of a folder with an option that it has no flag for. It writes nothing, and fails when a
+//!   reference file is not what the formatter gives.
 //! - With `--record` it writes the reference files.
 //!
 //! The last two run the fetched file on the JDK that `JAVA_HOME` names.
@@ -17,6 +18,7 @@
 
 mod cases;
 mod compare;
+mod folder;
 mod jar;
 mod pin;
 mod run;
@@ -26,11 +28,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs};
 
+use cases::Folder;
 use pin::Pin;
 use run::Formatter;
 
 const PIN: &str = "tools/stable/reference/pin.txt";
-const CASES: &str = "tools/stable/reference/cases";
+const CASES: &str = "crates/ferrocup_java_format/tests/cases";
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = env::args_os().skip(1).collect();
@@ -77,17 +80,25 @@ fn compare(record: bool) -> Result<(), String> {
     let jar = jar::pinned(&root, &pin)?;
     let formatter = Formatter::new(&pin, &jar)?;
     let folder = root.join(CASES);
-    let cases = cases::read(&folder).map_err(|error| format!("{CASES}: {error}"))?;
+    let (folders, left_out) = cases::read(&folder).map_err(|error| format!("{CASES}: {error}"))?;
+    for name in left_out {
+        eprintln!("note: {name}: not run, because the formatter has no flag for an option");
+    }
 
-    let names: Vec<&str> = cases.keys().map(String::as_str).collect();
-    let inputs: Vec<&str> = cases.values().map(|case| case.input.as_str()).collect();
-    let outcomes = run::outcomes(&inputs, |texts| formatter.run(texts)).map_err(
-        |(index, error)| match index.and_then(|index| names.get(index)) {
-            Some(name) => format!("{name}: {error}"),
-            None => error,
-        },
-    )?;
-    let outcomes: BTreeMap<&str, _> = names.into_iter().zip(outcomes).collect();
+    let mut cases = BTreeMap::new();
+    let mut outcomes = BTreeMap::new();
+    for Folder { flags, cases: some } in &folders {
+        let names: Vec<&str> = some.keys().map(String::as_str).collect();
+        let inputs: Vec<&str> = some.values().map(|case| case.input.as_str()).collect();
+        let given = run::outcomes(&inputs, |texts| formatter.run(flags, texts)).map_err(
+            |(index, error)| match index.and_then(|index| names.get(index)) {
+                Some(name) => format!("{name}: {error}"),
+                None => error,
+            },
+        )?;
+        outcomes.extend(names.into_iter().zip(given));
+        cases.extend(some);
+    }
     for note in compare::notes(&outcomes) {
         eprintln!("note: {note}");
     }

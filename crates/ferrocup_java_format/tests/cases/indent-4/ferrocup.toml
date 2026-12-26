@@ -1,0 +1,11 @@
+java-version = 27
+
+[formatter]
+indent-width = 4
+# With an indent of 4, the reference formatter puts the imports in another order.
+sort-imports = false
+# The reference formatter makes none of these rewrites.
+sort-module-directives = false
+add-braces = false
+uppercase-long-suffix = false
+sort-doc-tags = false

@@ -7,6 +7,14 @@ on:
     paths:
       - .gitattributes
       - .github/workflows/reference.yml
+      # The crates that the tool is built from, whose versions of a dependency are in Cargo.toml.
+      - Cargo.toml
+      - crates/ferrocup_config/**
+      - crates/ferrocup_diagnostics/**
+      - crates/ferrocup_java_lexer/**
+      - crates/ferrocup_java_version/**
+      - crates/ferrocup_text/**
+      - crates/ferrocup_java_format/tests/cases/**
       - justfile
       - rust-toolchain.toml
       - tools/stable/.cargo/config.toml

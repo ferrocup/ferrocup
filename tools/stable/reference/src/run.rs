@@ -117,8 +117,8 @@ impl<'a> Formatter<'a> {
         java
     }
 
-    /// One run on copies of `texts`, all in one JVM.
-    pub(crate) fn run(&self, texts: &[&str]) -> Result<Results, String> {
+    /// One run with these flags on copies of `texts`, all in one JVM.
+    pub(crate) fn run(&self, flags: &[String], texts: &[&str]) -> Result<Results, String> {
         let folder = env::temp_dir().join(format!("ferrocup-reference-{}", process::id()));
         fs::create_dir(&folder)
             .map_err(|error| format!("cannot make the folder {}: {error}", folder.display()))?;
@@ -138,6 +138,7 @@ impl<'a> Formatter<'a> {
             self.java()
                 .args(["-Duser.language=en", "-Duser.country=US", "-jar"])
                 .arg(self.jar)
+                .args(flags)
                 .args(["--replace", "@list"])
                 .current_dir(&folder.0),
         )?;
