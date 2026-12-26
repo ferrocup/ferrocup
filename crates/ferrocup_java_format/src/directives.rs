@@ -8,6 +8,7 @@ use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree, Toke
 
 use crate::imports::comments_on_line;
 use crate::regions::{Regions, is_marker};
+use crate::removals::Removals;
 use crate::tokens::{Role, is_comment, is_doc_block, role};
 
 /// The directives of a module, when they are put in another order.
@@ -52,7 +53,7 @@ impl<'t> DirectiveSection<'t> {
         let mut directives: Vec<_> = nodes
             .map(|node| {
                 let after = node.last_token().id().get().saturating_add(1);
-                let end = comments_on_line(tree, after, is_documentation);
+                let end = comments_on_line(tree, &Removals::default(), after, is_documentation);
                 // A comment before a directive goes with it, also across an empty line.
                 let first = (start..after).find(|&index| role(tree, index) == Role::Text);
                 let tokens = first.unwrap_or(start)..end;
@@ -102,7 +103,7 @@ fn can_change(body: SyntaxNode<'_>, section: Range<u32>, settings: &FormatterSet
 fn section_start(body: SyntaxNode<'_>, directive: SyntaxNode<'_>) -> u32 {
     let tree: &SyntaxTree = body.tree();
     let after_brace = body.first_token().id().get().saturating_add(1);
-    let floor = comments_on_line(tree, after_brace, is_documentation);
+    let floor = comments_on_line(tree, &Removals::default(), after_brace, is_documentation);
     let mut start = directive.first_token().id().get();
     let mut breaks = 0;
     for index in (floor..start).rev() {

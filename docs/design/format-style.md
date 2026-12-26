@@ -677,25 +677,41 @@ this document. The maintainer decided what Ferrocup does with each:
   keys are `remove-redundant-semicolons`, `remove-empty-annotation-parentheses` and
   `remove-lambda-parameter-parentheses`.
 
-Each of the three removals is made only where it cannot change the program, and the exact places are
-written here, each with its test, before the rewrite is built. What the tool did, on inputs written
-for this document, is the start of that list:
+Each of the three removals is made only where it cannot change the program. The places were found by
+running the tool on inputs written for this document, and each has a test.
 
-- **A semicolon.** It removed one after an import, a member, a statement, the body of a method or of
-  a class, and at the top level of a file, and a second one after an enum's constants. It kept the
-  one that ends an enum's constants, one after a trailing comma there, the empty parts of a `for`,
-  and the empty statement that is the body of an `if` or a `while`.
-- **An annotation's parentheses.** It removed `()`, with or without a space inside. It kept
-  parentheses with a comment inside, and `({})`.
-- **A lambda's parentheses.** It removed them around one bare name. It kept them when the parameter
-  has a type, `var` or a modifier, and when a comment lies inside.
+**A semicolon** is removed where it is a declaration or a statement of its own:
 
-Four limits hold whatever the tool does. An empty statement that is the whole body of an `if`, a
-loop or a label is never removed (section 14.6 of the Java Language Specification). An empty
-statement that is the only statement of its `switch` group is never removed, as the maintainer
-decided: without the `;`, javac 21 and 27 refuse `case String s: ; default:` as a fall-through from
-a pattern. A semicolon stays where removing it would change what a documentation comment documents.
-The parentheses of a lambda stay when its parameter has a type or a modifier (section 15.27.1).
+- at the top level of a file, after an import too. From Java 21 one before an import is an error,
+  and the file is left as it is;
+- in the body of a class, an interface, an annotation interface, a record or an enum, after its
+  constants. The `;` that ends the constants of an enum stays, unless the body holds nothing else,
+  as in `enum A { ; }` (tool);
+- in a block, and in a `switch` group.
+
+It stays in these places, whatever the tool does:
+
+- where it is the whole body of an `if`, an `else`, a loop or a label (section 14.6 of the Java
+  Language Specification; tool);
+- where it is the first of its `switch` group and nothing but semicolons is in the group. The
+  maintainer decided this: without the `;`, javac 21 and 27 refuse `case String s: ; default:` as a
+  fall-through from a pattern;
+- where a documentation comment is right before it, comments apart, and what comes next, other
+  semicolons and imports apart, can have one: a declaration, but not another statement, a `}` or the
+  end of the file. Removing the `;` would give the comment to it. A `///` line counts as one at
+  every version, though it is one only from Java 23;
+- where whitespace that is written as a Unicode escape is right before or after it. Two of those
+  would come together. Proposed; not yet approved by the maintainer.
+
+**An annotation's parentheses** are removed when nothing is between them, however much whitespace.
+They stay when a comment is inside, or between the name and the `(` (tool), or whitespace that is
+written as a Unicode escape. `@A({})` has an argument, and stays.
+
+**A lambda's parentheses** are removed around one bare name. They stay when the parameter has a
+type, `var` or a modifier (section 15.27.1), and when a comment lies inside.
+
+What is left is laid out as if the token had never been there. A comment beside it stays, and line
+breaks on its two sides do not add up to an empty line.
 
 **Why options:** each removes a token of the program, so a project must be able to keep its tokens
 as written. The five rewrites above each have an option for the same reason.
@@ -1273,6 +1289,7 @@ while the maintainer was away. It is not decided, and goes if the maintainer ref
 | `java-8-static-import`        | At Java 8, a static import that names a type the file declares, not in the style's order                                                                            | The imports sorted                                                                                    | The imports in the order written                                                                             | javac 8 can refuse the sorted file, and the maintainer decided                                                                                         |
 | `java-8-member-import`        | At Java 8, an import that may be of a member of a type, where the style's order would change which imports are above it, or that is unused and above one that stays | The imports sorted, and the unused one removed                                                        | The imports in the order written, and the unused one kept                                                    | javac 8 can refuse the file then, or give a name in it another meaning. Proposed; not yet approved by the maintainer                                   |
 | `switch-empty-statement`      | An empty statement that is the only statement of a `switch` group                                                                                                   | The `;` removed                                                                                       | The `;` kept                                                                                                 | Without it, code with a pattern label does not compile, and the maintainer decided                                                                     |
+| `constant-body-semicolon`     | The first `;` of the body of an enum constant, where something is after it                                                                                          | The `;` kept                                                                                          | The `;` removed                                                                                              | Proposed; not yet approved by the maintainer. The tool removes it from the body of any other class                                                     |
 | `comment-mark`                | A comment that starts with `$NON-NLS-` and a digit, or with `noinspection`, after a field, a local variable, a parameter, an assignment or a call, on its line      | A space after the `//`                                                                                | The comment as written                                                                                       | Eclipse and IntelliJ IDEA read the comment, and the tool itself leaves it as written on a line of its own and after a `return`. The maintainer decided |
 | `doc-comment-stars`           | A documentation comment between `/**` and `*/` with a line that has no star, while `format-doc-comments` is off                                                     | A star put before the line, and the stars lined up                                                    | The comment moved as one block, with no star added or lined up, and an empty line left empty                 | A star that is not in the file is more than whitespace, and the option is off. The maintainer decided                                                  |
 | `comment-before-brace`        | A block comment that starts a line and has a `}` after it on that line                                                                                              | The `}` on the line of the comment                                                                    | The `}` on a line of its own                                                                                 | Section 4.1.2 of the guide has a line break before the `}`, and the maintainer decided to follow it                                                    |
@@ -1432,5 +1449,4 @@ designed in the design document for the formatter. What the style asks of them i
 
 | Question                                                                                            | Decided in                                                                                  | Recommendation                                                                                                                                                               |
 | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What are the exact places each of the three removals of a token is made, and left alone?            | Milestone 4, Formatter                                                                      | Write them under "Further rewrites the tool makes", each with its test, before the rewrite is built. What the tool did is the start of the list and not its end              |
 | What are the exact places each of the six rewrites that the guide asks for is made, and left alone? | Milestone 4, Formatter, for the four that have a key. For the other two, when each is built | Write them under "Rewrites the guide asks for", each with its test and its comparison of class files, before the rewrite is built. The limits known so far are there already |

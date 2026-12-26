@@ -79,6 +79,46 @@ const FRAMES: [(&str, &str); 4] = [
     ("class Z { void z() {", "} }"),
 ];
 
+/// What a list of declarations or of statements holds, with many semicolons that add nothing.
+const ITEMS: [&str; 25] = [
+    ";",
+    ";",
+    ";",
+    ";",
+    ";",
+    ";",
+    ";",
+    "int a;",
+    "@A() int b;",
+    "@A(/* z */) @B() int c;",
+    "final @A() @a.B( ) int d = 1;",
+    "class C { ; }",
+    "@A() class D { }",
+    "enum E { ; }",
+    "enum F { G, H; ; }",
+    "enum I { @A() J() { ; }, ; ; int k; }",
+    "{ ; }",
+    "a();",
+    "if (a) ; else { ; }",
+    "while (a) { ; ; b(); }",
+    "l: ;",
+    "switch (a) { case 1: ; case 2: ; ; b(); case 3: ; ; }",
+    "switch (a) { case 1 -> { ; } default -> { } }",
+    "void m(@A() int n) { ; }",
+    "a = new C() { ; };",
+];
+
+/// What such a list is in.
+const LISTS: [(&str, &str); 7] = [
+    ("", ""),
+    ("class Z {", "}"),
+    ("enum Z {", "}"),
+    ("enum Z { Y;", "}"),
+    ("@interface Z {", "}"),
+    ("class Z { void z() {", "} }"),
+    ("class Z { void z() { switch (a) { case 1:", "} } }"),
+];
+
 /// The tree of a file, or `None` when it has a syntax error.
 fn tree(text: String) -> Option<SyntaxTree> {
     let text = Arc::new(SourceText::from_string(text).unwrap());
@@ -141,5 +181,23 @@ proptest! {
             .collect();
         let settings = FormatterSettings { reorder_modifiers, line_width, ..FormatterSettings::default() };
         check(&[start, before, &members, end].concat(), &settings)?;
+    }
+
+    #[test]
+    fn any_tokens_that_add_nothing_go_and_the_result_is_formatted_once(
+        (start, end) in prop::sample::select(&LISTS[..]),
+        before in prop::sample::select(&BETWEEN[..]),
+        items in mixed(&ITEMS, 7),
+        remove_redundant_semicolons in prop::bool::weighted(0.8),
+        remove_empty_annotation_parentheses in prop::bool::weighted(0.8),
+        line_width in prop::sample::select(&WIDTHS[..]),
+    ) {
+        let settings = FormatterSettings {
+            remove_redundant_semicolons,
+            remove_empty_annotation_parentheses,
+            line_width,
+            ..FormatterSettings::default()
+        };
+        check(&[start, before, &items, end].concat(), &settings)?;
     }
 }

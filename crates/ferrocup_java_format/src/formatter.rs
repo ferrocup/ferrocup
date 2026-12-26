@@ -19,6 +19,7 @@ use crate::document::{Document, DocumentBuilder, EmptyLineId, GroupId, IndentKin
 use crate::error::InternalError;
 use crate::imports::Imports;
 use crate::regions::Regions;
+use crate::removals::Removals;
 use crate::rewrites::{MadeText, RewriteKind, spaced_comment, uppercase_long};
 use crate::rules;
 use crate::tokens::{
@@ -77,6 +78,8 @@ pub(crate) struct Formatter<'t> {
     settings: &'t FormatterSettings,
     comments: CommentMap,
     imports: Imports<'t>,
+    /// The tokens that are left out.
+    removals: Removals,
     /// Where formatting is turned off.
     regions: Regions,
     document: DocumentBuilder<'t, SyntaxTree>,
@@ -104,18 +107,24 @@ pub(crate) struct Formatter<'t> {
     part: Option<Range<u32>>,
     /// What counts of the line breaks at a place, which is less where an empty line goes.
     most_breaks: Breaks,
-    /// The end of the import that is left out, while only a part of it is passed.
+    /// The end of what is left out, while only a part of it is passed.
     removal_end: Option<u32>,
 }
 
 impl<'t> Formatter<'t> {
     pub(crate) fn new(tree: &'t SyntaxTree, settings: &'t FormatterSettings) -> Self {
         let regions = Regions::of(tree, settings);
+        let removals = Removals::plan(tree, settings, &regions);
+        let imports = Imports::plan(tree, settings, &regions, &removals);
+        // The comments of an import that is left out go where the plan of the imports says.
+        let comments = CommentMap::without(tree, removals.tokens());
+        let removals = removals.with_imports(tree, imports.removed());
         Self {
             tree,
             settings,
-            comments: CommentMap::new(tree),
-            imports: Imports::plan(tree, settings, &regions),
+            comments,
+            imports,
+            removals,
             regions,
             document: DocumentBuilder::new(tree),
             next: 0,
@@ -240,8 +249,8 @@ impl<'t> Formatter<'t> {
     fn pass_to(&mut self, end: u32) {
         while self.next < end {
             let index = self.next;
-            if let Some(removed) = self.removed_at(index) {
-                self.start_removal(removed);
+            if let Some((tokens, kind)) = self.removals.starting_at(index) {
+                self.start_removal(tokens, kind);
             }
             if let Some(removal_end) = self.removal_end {
                 self.remove_up_to(end, removal_end);
@@ -259,13 +268,19 @@ impl<'t> Formatter<'t> {
     }
 
     /// Adds the escapes between the last text and the next. They are right after the text before
-    /// them, so that the line breaks that the layout then adds are always on the same side of them.
+    /// them, so that the line breaks that the layout then adds are always on the same side of them. What
+    /// is left out there is no text.
     fn pass_escapes(&mut self) {
-        while self.is_space(self.next) {
-            if role(self.tree, self.next) == Role::Escaped {
-                self.document.token(self.next);
+        loop {
+            while self.is_space(self.next) {
+                if role(self.tree, self.next) == Role::Escaped {
+                    self.document.token(self.next);
+                }
+                self.next = self.next.saturating_add(1);
             }
-            self.next = self.next.saturating_add(1);
+            if !self.remove_next() {
+                break;
+            }
         }
     }
 
@@ -340,7 +355,7 @@ impl<'t> Formatter<'t> {
             matches!(
                 token.kind(),
                 SyntaxKind::Comma | SyntaxKind::Semi | SyntaxKind::LBrace | SyntaxKind::RBrace
-            ) || ends_line(token)
+            ) || self.ends_line(token)
         });
         let mut start = self.next;
         for comment in self.comments.comments().get(self.next_comment..)? {
@@ -362,12 +377,27 @@ impl<'t> Formatter<'t> {
         None
     }
 
+    /// Whether a token ends a constant of an enum, or an annotation of a package. Each is on a line of
+    /// its own, and no sign ends it.
+    fn ends_line(&self, token: SyntaxToken<'t>) -> bool {
+        std::iter::successors(Some(token.parent()), |node| node.parent())
+            .take_while(|node| self.is_last_of(token.id(), *node))
+            .any(|node| match node.kind() {
+                SyntaxKind::EnumConstant => true,
+                SyntaxKind::Annotation => {
+                    let parent = node.parent().map(SyntaxNode::kind);
+                    parent == Some(SyntaxKind::PackageDecl)
+                }
+                _ => false,
+            })
+    }
+
     fn ends_with(&self, element: Element, token: TokenId) -> bool {
         match element {
             Element::Token(id) => id == token,
             Element::Node(id) => {
                 let node = self.tree.node(id);
-                node.is_some_and(|node| node.last_token().id() == token)
+                node.is_some_and(|node| self.is_last_of(token, node))
             }
         }
     }
@@ -747,7 +777,7 @@ impl<'t> Formatter<'t> {
                 self.hard_line();
             }
         }
-        // What is left of an import that is left out is in one container with what was passed.
+        // The rest of an import that is left out is in one container with what was passed.
         self.end_removal();
     }
 
@@ -824,7 +854,7 @@ impl<'t> Formatter<'t> {
     /// The line breaks in the file in the whitespace that the token at `index` is in or after.
     ///
     /// Those on the two sides of an escape do not add up, because the escape goes to the end of the
-    /// line before. Nor do those on the two sides of an import that is left out.
+    /// line before. Nor do those on the two sides of what is left out.
     fn breaks_at(&self, index: u32) -> Breaks {
         let is_space = |index: &u32| self.is_space(*index) || self.is_left_out(*index);
         let before = (0..index).rev().take_while(is_space).count();
@@ -852,21 +882,6 @@ impl<'t> Formatter<'t> {
 /// Whether a token is the `<` before type parameters or type arguments, and not the operator.
 fn starts_type_list(token: SyntaxToken<'_>) -> bool {
     token.kind() == SyntaxKind::Lt && token.parent().kind() != SyntaxKind::BinaryExpr
-}
-
-/// Whether a token ends a constant of an enum, or an annotation of a package. Each is on a line of its
-/// own, and no sign ends it.
-fn ends_line(token: SyntaxToken<'_>) -> bool {
-    std::iter::successors(Some(token.parent()), |node| node.parent())
-        .take_while(|node| node.last_token() == token)
-        .any(|node| match node.kind() {
-            SyntaxKind::EnumConstant => true,
-            SyntaxKind::Annotation => {
-                let parent = node.parent().map(SyntaxNode::kind);
-                parent == Some(SyntaxKind::PackageDecl)
-            }
-            _ => false,
-        })
 }
 
 /// Whether a comment is `/* name= */`, which names the argument after it.

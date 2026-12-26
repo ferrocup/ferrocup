@@ -68,6 +68,9 @@ pub(super) fn block<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     f.start_indent(IndentKind::Block);
     let mut is_empty = true;
     for statement in children.filter(|child| first_token(*child) != close) {
+        if f.is_removed(statement) {
+            continue;
+        }
         if is_empty {
             f.first_line_before(first_token(statement), style.first_line);
         } else {

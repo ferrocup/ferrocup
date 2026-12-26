@@ -22,10 +22,12 @@ guide-rewrites          guide-rewrites/module-directives
 text-block-whitespace   not-built
 java-lang-import        imports/java-lang
 doc-comment-owner       imports/doc-comment-owner
+doc-comment-owner       removals/doc-comment-owner
 java-8-static-import    imports-java-8/own-static
 java-8-member-import    imports-java-8/member-import
 java-8-member-import    imports-java-8/unused-member
-switch-empty-statement  not-built
+switch-empty-statement  removals/switch-empty-statement
+constant-body-semicolon removals/constant-body
 comment-mark            comments/marks
 doc-comment-stars       rewrites-off/doc-comment-stars
 comment-before-brace    type-declarations/comment-before-brace

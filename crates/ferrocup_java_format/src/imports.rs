@@ -15,6 +15,7 @@ use ferrocup_java_syntax::{
 };
 
 use crate::regions::{Regions, is_marker};
+use crate::removals::Removals;
 use crate::tokens::{Role, is_comment, is_doc_block, role};
 
 /// What the two rewrites of the imports do with a file.
@@ -123,11 +124,12 @@ impl<'t> Import<'t> {
 }
 
 impl<'t> Imports<'t> {
-    /// Plans what to do with the imports of a file.
+    /// Plans what to do with the imports of a file. `removals` has the semicolons that are left out.
     pub(crate) fn plan(
         tree: &'t SyntaxTree,
         settings: &FormatterSettings,
         regions: &Regions,
+        removals: &Removals,
     ) -> Self {
         if !settings.sort_imports && !settings.remove_unused_imports {
             return Self::default();
@@ -141,14 +143,15 @@ impl<'t> Imports<'t> {
         let (Some(first), Some(last)) = (imports.first(), imports.last()) else {
             return Self::default();
         };
-        let start = section_start(tree, first.tokens().start);
-        let end = after_comments_on_line(tree, last.tokens().end);
-        if !can_change(tree, settings, regions, start..end) {
+        let start = section_start(tree, removals, first.tokens().start);
+        let end = after_comments_on_line(tree, removals, last.tokens().end);
+        if !can_change(tree, settings, (regions, removals), start..end) {
             return Self::default();
         }
         let members = (tree.version().number() == 8).then(|| MemberImports::of(file));
         let (removed, stay) = if settings.remove_unused_imports {
-            let Some(parted) = split_removed(tree, imports, start, members.as_ref()) else {
+            let Some(parted) = split_removed(tree, imports, (removals, start), members.as_ref())
+            else {
                 return Self::default();
             };
             parted
@@ -161,7 +164,7 @@ impl<'t> Imports<'t> {
                 && members
                     .as_ref()
                     .is_none_or(|members| can_sort_at_8(members, &stay)))
-            .then(|| ImportSection::sorted(tree, stay, start))
+            .then(|| ImportSection::sorted(tree, removals, stay, start))
             .flatten(),
         }
     }
@@ -180,13 +183,18 @@ impl<'t> Imports<'t> {
 impl<'t> ImportSection<'t> {
     /// Puts some imports of a file in order. `start` is where the comments that go with the first of
     /// the file start.
-    fn sorted(tree: &SyntaxTree, imports: Vec<Import<'t>>, start: u32) -> Option<Self> {
+    fn sorted(
+        tree: &SyntaxTree,
+        removals: &Removals,
+        imports: Vec<Import<'t>>,
+        start: u32,
+    ) -> Option<Self> {
         let mut end = start;
         let mut placed: Vec<(String, PlacedImport<'t>)> = imports
             .into_iter()
             .map(|import| {
                 let before = end;
-                end = after_comments_on_line(tree, import.tokens().end);
+                end = after_comments_on_line(tree, removals, import.tokens().end);
                 let placed = PlacedImport {
                     node: import.node,
                     group: import.group,
@@ -214,20 +222,22 @@ impl<'t> ImportSection<'t> {
 /// Whether the imports, which have these tokens with their comments, can be rewritten at all.
 ///
 /// They are left as written when a region with formatting turned off, or a marker of one, is among
-/// them. They are as well when a `;` that is a declaration of its own is among them, or whitespace
+/// them. They are as well when a `;` that is a declaration of its own stays among them, or whitespace
 /// that is written as a Unicode escape is there or after them, because each is kept and goes with no
 /// import.
 fn can_change(
     tree: &SyntaxTree,
     settings: &FormatterSettings,
-    regions: &Regions,
+    (regions, removals): (&Regions, &Removals),
     section: Range<u32>,
 ) -> bool {
     let mut tokens = section
         .clone()
         .filter_map(|index| tree.token(TokenId::new(index)));
     let is_declaration = |token: SyntaxToken<'_>| {
-        token.kind() == SyntaxKind::Semi && token.parent().kind() == SyntaxKind::CompilationUnit
+        token.kind() == SyntaxKind::Semi
+            && token.parent().kind() == SyntaxKind::CompilationUnit
+            && !removals.has(tree, token.id().get())
     };
     if tokens.any(|token| is_marker(token, settings) || is_declaration(token)) {
         return false;
@@ -348,7 +358,7 @@ fn declared_type(declaration: SyntaxNode<'_>) -> Option<String> {
 fn split_removed<'t>(
     tree: &'t SyntaxTree,
     imports: Vec<Import<'t>>,
-    start: u32,
+    (removals, start): (&Removals, u32),
     members: Option<&MemberImports>,
 ) -> Option<(Vec<Import<'t>>, Vec<Import<'t>>)> {
     let package = package_name(tree.root());
@@ -382,7 +392,7 @@ fn split_removed<'t>(
     }
     removed.reverse();
     stay.reverse();
-    let after_last = after_last.unwrap_or_else(|| first_after_code(tree, start));
+    let after_last = after_last.unwrap_or_else(|| first_after_code(tree, removals, start));
     (!has_documentation(tree, after_last..end)).then_some((removed, stay))
 }
 
@@ -541,17 +551,24 @@ fn tokens_of(node: SyntaxNode<'_>) -> Range<u32> {
 ///
 /// A documentation comment goes with none, because the layout takes the empty line after it out, and
 /// then nothing says that it is one at the head of the file.
-fn section_start(tree: &SyntaxTree, import: u32) -> u32 {
-    let floor = match first_after_code(tree, import) {
+fn section_start(tree: &SyntaxTree, removals: &Removals, import: u32) -> u32 {
+    let floor = match first_after_code(tree, removals, import) {
         0 => 0,
         // One that starts with a further `*`, or with `///`, is on the line of the code too.
-        code => comments_on_line(tree, code, |token| is_doc_block(token.kind(), token.text())),
+        code => comments_on_line(tree, removals, code, |token| {
+            is_doc_block(token.kind(), token.text())
+        }),
     };
     let mut start = import;
     let mut breaks = 0;
     for index in (floor..import).rev() {
         if role(tree, index) == Role::Escaped {
             break;
+        }
+        if removals.has(tree, index) && role(tree, index) == Role::Text {
+            // The line breaks on its two sides do not add up.
+            breaks = 0;
+            continue;
         }
         match tree.token(TokenId::new(index)).map(SyntaxToken::kind) {
             Some(SyntaxKind::LineTerminator) => breaks += 1,
@@ -569,13 +586,13 @@ fn section_start(tree: &SyntaxTree, import: u32) -> u32 {
     start
 }
 
-/// The index after the last token before `index` that the grammar reads.
-fn first_after_code(tree: &SyntaxTree, index: u32) -> u32 {
+/// The index after the last token before `index` that the grammar reads and that is not left out.
+fn first_after_code(tree: &SyntaxTree, removals: &Removals, index: u32) -> u32 {
     let mut before = (0..index).rev();
     before
         .find(|&index| {
             let token = tree.token(TokenId::new(index));
-            token.is_some_and(|token| !token.is_skipped())
+            token.is_some_and(|token| !token.is_skipped()) && !removals.has(tree, index)
         })
         .map_or(0, |code| code.saturating_add(1))
 }
@@ -583,14 +600,17 @@ fn first_after_code(tree: &SyntaxTree, index: u32) -> u32 {
 /// The index after the comments that go with the import that ends before `index`, on its line.
 ///
 /// A documentation comment is none of them, because it may document what follows.
-fn after_comments_on_line(tree: &SyntaxTree, index: u32) -> u32 {
-    comments_on_line(tree, index, |token| is_documentation(token.kind()))
+fn after_comments_on_line(tree: &SyntaxTree, removals: &Removals, index: u32) -> u32 {
+    comments_on_line(tree, removals, index, |token| {
+        is_documentation(token.kind())
+    })
 }
 
 /// The index after the comments that follow the token before `index` on its line, up to one that
 /// `ends` them. It is `index` when there is none.
 pub(crate) fn comments_on_line(
     tree: &SyntaxTree,
+    removals: &Removals,
     index: u32,
     ends: impl Fn(SyntaxToken<'_>) -> bool,
 ) -> u32 {
@@ -604,6 +624,7 @@ pub(crate) fn comments_on_line(
             // One that is an escape ends no line of the file.
             SyntaxKind::LineTerminator if role(tree, index) == Role::Escaped => {}
             kind if is_comment(kind) && !ends(token) => end = index.saturating_add(1),
+            _ if removals.has(tree, index) => {}
             _ => break,
         }
     }

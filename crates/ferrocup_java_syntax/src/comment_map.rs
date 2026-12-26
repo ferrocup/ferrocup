@@ -1,5 +1,7 @@
 //! What each comment belongs to. `docs/design/comments.md` has the rules and the reasons.
 
+use std::ops::Range;
+
 use crate::doc_comment::is_documentation;
 use crate::{NodeId, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree, TokenId};
 
@@ -129,7 +131,17 @@ impl CommentMap {
     /// Places every comment of a tree. It is one pass over the tokens and the nodes, and a sort of the
     /// comments.
     pub fn new(tree: &SyntaxTree) -> Self {
-        let comments = Pass::new(tree).run();
+        Self::without(tree, &[])
+    }
+
+    /// Places every comment of a tree as if some other tokens were not in the file, for a reader that
+    /// leaves them out of what it writes.
+    ///
+    /// `left_out` has the ranges of their indexes, in order and apart. A comment in one of them is not
+    /// left out. A node with no token left is none, and one whose first or last tokens are left out
+    /// starts or ends with the next that is not.
+    pub fn without(tree: &SyntaxTree, left_out: &[Range<u32>]) -> Self {
+        let comments = Pass::new(tree).run(left_out);
         let mut by_element = comments.clone();
         by_element.sort_by_key(|comment| (comment.element, comment.placement, comment.token));
         Self {
@@ -227,7 +239,8 @@ impl<'t> Pass<'t> {
         }
     }
 
-    fn run(mut self) -> Vec<Comment> {
+    fn run(mut self, left_out: &[Range<u32>]) -> Vec<Comment> {
+        let mut left_out = left_out.iter().peekable();
         let mut nodes = self.tree.root().descendants().skip(1).peekable();
         let mut terminators = Terminators::default();
         let mut is_after_comment = false;
@@ -240,6 +253,11 @@ impl<'t> Pass<'t> {
                 } else if kind == SyntaxKind::LineTerminator {
                     terminators.escaped += 1;
                 }
+                continue;
+            }
+            let index = token.id().get();
+            while left_out.next_if(|range| range.end <= index).is_some() {}
+            if !kind.is_comment() && left_out.peek().is_some_and(|range| range.contains(&index)) {
                 continue;
             }
             let since = std::mem::take(&mut terminators);
@@ -271,7 +289,12 @@ impl<'t> Pass<'t> {
             {
                 self.ended(SyntaxElement::Node(ended.node));
             }
-            let starts = |node: &SyntaxNode<'_>| node.first_token() == token;
+            // One that ends before the token has none that is left.
+            while nodes
+                .next_if(|node| node.last_token().id() < token.id())
+                .is_some()
+            {}
+            let starts = |node: &SyntaxNode<'_>| node.first_token().id() <= token.id();
             let outermost = nodes.peek().copied().filter(starts);
             self.place(outermost.map_or(SyntaxElement::Token(token), SyntaxElement::Node));
             while let Some(node) = nodes.next_if(starts) {

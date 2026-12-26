@@ -65,6 +65,9 @@ pub(super) fn group<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     f.indent(IndentKind::Block, |f| {
         let mut empty = EmptyLine::Never;
         for statement in children {
+            if f.is_removed(statement) {
+                continue;
+            }
             f.line_break_before(first_token(statement), empty);
             add(f, statement);
             empty = EmptyLine::AsInFile;

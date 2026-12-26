@@ -107,7 +107,12 @@ fn one_thing_that_changed_is_a_difference() {
         // A token.
         ("import a.b;", "import a.c;", "b", "c"),
         ("import a.b;", "import a.b;;", "", ";"),
-        ("import a.b;;", "import a.b;", ";", ""),
+        (
+            "int a; /** b */ ; int c;",
+            "int a; /** b */ int c;",
+            ";",
+            "int c;",
+        ),
         (
             "class A { long a = 1l; }",
             "class A { long a = 2L; }",
@@ -325,16 +330,18 @@ fn the_same_tokens_in_other_nodes_are_a_difference() {
         CompilationUnit, Eof, FieldDecl, Identifier, IntKw, MethodDecl, Name, PackageDecl,
         PackageKw, PrimitiveType, Semi,
     };
+    // The one `;` may go otherwise, and the difference is then after it.
+    let settings = FormatterSettings {
+        remove_redundant_semicolons: false,
+        ..FormatterSettings::default()
+    };
     let is_refused = |one: &SyntaxTree, other: &SyntaxTree| {
         let first = |tree: &SyntaxTree| tree.root().first_child().unwrap().range();
         let difference = Difference::Changed {
             before: first(one),
             after: first(other),
         };
-        assert_eq!(
-            kept(one, other, &FormatterSettings::default()),
-            Err(difference)
-        );
+        assert_eq!(kept(one, other, &settings), Err(difference));
         assert_eq!(kept(one, one, &FormatterSettings::default()), Ok(()));
     };
     let package = |end: [Option<SyntaxKind>; 2]| {
@@ -402,14 +409,16 @@ fn a_token_or_a_comment_that_is_gone_doubled_or_moved_is_never_taken() {
     let pieces = pieces();
     let before = tree(SOURCE).unwrap();
     let words: Vec<&str> = pieces.iter().map(|(text, _)| text.as_str()).collect();
+    // Its semicolons may go otherwise, which has a test of its own.
+    let settings = FormatterSettings {
+        remove_redundant_semicolons: false,
+        ..FormatterSettings::default()
+    };
     let mut tried = 0;
     let mut try_one = |words: &[&str], what: &str| {
         if let Ok(after) = tree(&words.concat()) {
             tried += 1;
-            assert!(
-                kept(&before, &after, &FormatterSettings::default()).is_err(),
-                "{what}"
-            );
+            assert!(kept(&before, &after, &settings).is_err(), "{what}");
         }
     };
     let written: Vec<usize> = (0..words.len())
@@ -657,6 +666,159 @@ fn modifiers_may_be_in_the_order_of_the_guide_while_the_option_is_on() {
         ),
     ] {
         assert!(!takes(&before, &after, &default), "{before} and {after}");
+    }
+}
+
+#[test]
+fn semicolons_that_add_nothing_may_be_gone_while_the_option_is_on() {
+    let default = FormatterSettings::default();
+    let is_off = FormatterSettings {
+        remove_redundant_semicolons: false,
+        ..FormatterSettings::default()
+    };
+    let version = JavaVersion::JAVA_26;
+    let block = |statements: &str| format!("class A {{ void a() {{ {statements} }} }}");
+    let group = |statements: &str| {
+        block(&format!(
+            "switch (b) {{ case C c: {statements} default: d(); }}"
+        ))
+    };
+    for (before, after) in [
+        (";; class A { }; ;".to_owned(), "class A { }".to_owned()),
+        (
+            "class A { ; int a;; ; }".into(),
+            "class A { int a; }".into(),
+        ),
+        ("enum A { ; ; }".into(), "enum A { }".into()),
+        (
+            "enum A { B, ; ; int c;; }".into(),
+            "enum A { B, ; int c; }".into(),
+        ),
+        ("enum A { ; ; { ; } }".into(), "enum A { ; { } }".into()),
+        (
+            block("; b();; { ; }; class C { ; }"),
+            block("b(); { } class C { }"),
+        ),
+        (
+            block("while (b) { ; } ; c: { ; }"),
+            block("while (b) { } c: { }"),
+        ),
+        (group("; ;"), group(";")),
+        (group("; e(); ;"), group("e();")),
+        // The comments stay, and one at the end of a group is after it then.
+        (
+            group("/* a */ ; e(); /* b */ ; // c\n"),
+            group("/* a */ e(); /* b */ // c\n"),
+        ),
+        (
+            "class A { /** a */ ; ; }".into(),
+            "class A { /** a */ }".into(),
+        ),
+        (block("/** b */ ; c();"), block("/** b */ c();")),
+        (
+            "class A { /** a */ ; ; int b; }".into(),
+            "class A { /** a */ ; int b; }".into(),
+        ),
+    ] {
+        assert!(check_at(version, &before, &after, &default), "{before}");
+        assert!(!check_at(version, &before, &after, &is_off), "{before}");
+        assert!(!check_at(version, &after, &before, &default), "{after}");
+        assert!(check_at(version, &before, &before, &default), "{before}");
+    }
+    for (before, after) in [
+        ("enum A { ; int b; }", "enum A { int b }"),
+        ("enum A { B; ; }", "enum A { B }"),
+        ("/** a */ ; class B { }", "/** a */ class B { }"),
+        (
+            "class A { /** a */ ; int b; }",
+            "class A { /** a */ int b; }",
+        ),
+        (
+            "class A { /** a */ /* b */ ; /* c */ ; int d; }",
+            "class A { /** a */ /* b */ /* c */ int d; }",
+        ),
+        (
+            "class A { /* @formatter:off */ ; /* @formatter:on */ }",
+            "class A { /* @formatter:off */ /* @formatter:on */ }",
+        ),
+        // One of two, and a comment that went with it.
+        ("class A { ; ; }", "class A { ; }"),
+        ("class A { /* a */ ; }", "class A { }"),
+        ("class A { /* a */ ; int b; }", "class A { int b; /* a */ }"),
+        ("class A { int b§0020; ; }", "class A { int b§0020; ; ; }"),
+    ] {
+        let trees = [before, after].map(|text| parse(&source(text), version).unwrap());
+        if trees.iter().all(|parsed| parsed.errors.is_empty()) {
+            assert!(!check_at(version, before, after, &default), "{before}");
+        }
+    }
+    for (before, after) in [
+        (block("/** b */ ; int c;"), block("/** b */ int c;")),
+        (
+            block("/** b */ ; class C { }"),
+            block("/** b */ class C { }"),
+        ),
+        (block("if (b) ; c();"), block("if (b) c();")),
+        (block("b: ; c();"), block("b: c();")),
+        (block("while (b) ; { }"), block("while (b) { }")),
+        (group(";"), group("")),
+        (group("; ;"), group("")),
+        (group("; e();"), group("; ; e();")),
+        (block("b();§0020; c();"), block("b();§0020 c();")),
+        (block("; { }"), block("{ ; }")),
+    ] {
+        assert!(!check_at(version, &before, &after, &default), "{before}");
+    }
+}
+
+#[test]
+fn the_empty_parentheses_of_an_annotation_may_be_gone_while_the_option_is_on() {
+    let is_off = FormatterSettings {
+        remove_empty_annotation_parentheses: false,
+        ..FormatterSettings::default()
+    };
+    let takes = |before: &str, after: &str, settings: &FormatterSettings| {
+        check_at(VERSION, before, after, settings)
+    };
+    let default = FormatterSettings::default();
+    for (before, after) in [
+        ("@A() class B { }", "@A class B { }"),
+        (
+            "@A.B( ) /* a */ @C class D { }",
+            "@A.B /* a */ @C class D { }",
+        ),
+        (
+            "@A(b = {@B(), @C()}) class D { }",
+            "@A(b = {@B, @C()}) class D { }",
+        ),
+        (
+            "class A { int @B() [] c() { return (@D() int) 1; } }",
+            "class A { int @B [] c() { return (@D int) 1; } }",
+        ),
+        (
+            "class A { final @B() static @C() int a; }",
+            "class A { final @B static @C int a; }",
+        ),
+    ] {
+        assert!(takes(before, after, &default), "{before}");
+        assert!(!takes(before, after, &is_off), "{before}");
+        assert!(!takes(after, before, &default), "{after}");
+    }
+    for (before, after) in [
+        ("@A(/* a */) class B { }", "@A /* a */ class B { }"),
+        ("@A(/* a */) class B { }", "@A class B { }"),
+        ("@A /* a */ () class B { }", "@A /* a */ class B { }"),
+        ("@A(§0020) class B { }", "@A§0020 class B { }"),
+        ("@A({}) class B { }", "@A class B { }"),
+        ("@A(1) class B { }", "@A class B { }"),
+        ("@A() @B(1) class C { }", "@A(1) @B class C { }"),
+        (
+            "/* @formatter:off */ @A() class B { }",
+            "/* @formatter:off */ @A class B { }",
+        ),
+        ("class A { int a = b(); }", "class A { int a = b; }"),
+    ] {
+        assert!(!takes(before, after, &default), "{before}");
     }
 }
 

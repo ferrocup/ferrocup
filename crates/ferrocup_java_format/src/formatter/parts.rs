@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use ferrocup_java_syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenId};
 
 use super::{Breaks, Formatter};
 use crate::directives::DirectiveSection;
@@ -33,33 +33,47 @@ impl<'t> Formatter<'t> {
         self.imports.take_section()
     }
 
-    /// Whether a declaration of the file is an import that is left out.
+    /// Whether a child of a node is left out.
     pub(crate) fn is_removed(&self, child: SyntaxElement<'t>) -> bool {
-        child
-            .node()
-            .is_some_and(|node| self.removed_at(node.first_token().id().get()).is_some())
+        let first = match child {
+            SyntaxElement::Node(node) => node.first_token(),
+            SyntaxElement::Token(token) => token,
+        };
+        self.removals.starting_at(first.id().get()).is_some()
     }
 
-    /// The tokens of the import that starts at `index` and is left out.
-    pub(super) fn removed_at(&self, index: u32) -> Option<Range<u32>> {
-        let removed = self.imports.removed();
-        let found = removed.binary_search_by_key(&index, |tokens| tokens.start);
-        found.ok().and_then(|found| removed.get(found)).cloned()
+    /// Leaves out what is right after the last token, unless it is an import. So it is in no container
+    /// that starts with the next token. What is after a line break that a comment owes is left for the
+    /// next token, because the break would be in a container that ends here. Gives whether there was
+    /// something.
+    pub(super) fn remove_next(&mut self) -> bool {
+        if self.owed != Breaks::None {
+            return false;
+        }
+        let found = self.removals.starting_at(self.next);
+        let is_in_part = |end| self.part.as_ref().is_none_or(|part| end <= part.end);
+        let Some((tokens, kind)) = found
+            .filter(|(tokens, kind)| *kind != RewriteKind::UnusedImport && is_in_part(tokens.end))
+        else {
+            return false;
+        };
+        self.document.start_rewrite(kind, tokens.clone());
+        self.document.end();
+        self.next = tokens.end;
+        true
     }
 
-    /// Starts to leave out the import that has these tokens. [`remove_up_to`](Self::remove_up_to)
-    /// does the rest.
-    pub(super) fn start_removal(&mut self, tokens: Range<u32>) {
+    /// Starts to leave out these tokens. [`remove_up_to`](Self::remove_up_to) does the rest.
+    pub(super) fn start_removal(&mut self, tokens: Range<u32>, kind: RewriteKind) {
         if tokens.clone().any(|token| self.is_comment(token)) {
             self.document();
         }
         self.removal_end = Some(tokens.end);
-        self.document
-            .start_rewrite(RewriteKind::UnusedImport, tokens);
+        self.document.start_rewrite(kind, tokens);
     }
 
-    /// Passes the tokens up to the one at `end` of an import that is left out, which ends before the
-    /// one at `removal_end`, and adds the comments among them.
+    /// Passes the tokens up to the one at `end` of those that are left out, which end before the one at
+    /// `removal_end`, and adds the comments among them.
     pub(super) fn remove_up_to(&mut self, end: u32, removal_end: u32) {
         while self.next < end.min(removal_end) {
             if self.is_comment(self.next) {
@@ -80,14 +94,14 @@ impl<'t> Formatter<'t> {
         }
     }
 
-    /// Whether the token at `index` is one that is left out with an import. A comment in it is none.
+    /// Whether the token at `index` is left out. A comment is none.
     pub(super) fn is_left_out(&self, index: u32) -> bool {
-        let removed = self.imports.removed();
-        let next = removed.partition_point(|tokens| tokens.end <= index);
-        removed
-            .get(next)
-            .is_some_and(|tokens| tokens.start <= index)
-            && !self.is_comment(index)
+        self.removals.has(self.tree, index)
+    }
+
+    /// Whether a node ends with `token`, but for what is left out.
+    pub(super) fn is_last_of(&self, token: TokenId, node: SyntaxNode<'t>) -> bool {
+        self.removals.last_kept(node.last_token().id().get()) == Some(token.get())
     }
 
     /// Adds the comments up to the token at `index`, and the line breaks after the last of them.

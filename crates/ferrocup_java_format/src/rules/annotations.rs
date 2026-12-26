@@ -204,7 +204,11 @@ pub(super) fn annotation<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         f.comments_before(first_token(name));
         f.indent(IndentKind::Continuation, |f| add(f, name));
     }
-    children.for_each(|part| add(f, part));
+    if let Some(arguments) = children.next()
+        && !f.is_removed(arguments)
+    {
+        add(f, arguments);
+    }
 }
 
 /// Lays out the arguments of an annotation.

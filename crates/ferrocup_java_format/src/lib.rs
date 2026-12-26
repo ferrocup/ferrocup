@@ -26,6 +26,7 @@ mod modifiers;
 mod parts;
 mod printer;
 mod regions;
+mod removals;
 mod rewrites;
 mod rules;
 mod tokens;

@@ -176,8 +176,8 @@ impl RewriteKind {
     }
 }
 
-/// Whether each token that is after a `;`, or is the first, starts a declaration as `starts` says,
-/// and the last is a `;`. Comments apart.
+/// Whether each token that is after a `;`, or is the first, starts a declaration as `starts` says or
+/// is a `;`, and the last is a `;`. Comments apart.
 fn are_declarations(
     tokens: &(impl Tokens + ?Sized),
     range: &Range<u32>,
@@ -185,7 +185,7 @@ fn are_declarations(
 ) -> bool {
     let mut previous = SyntaxKind::Semi;
     for kind in range.clone().filter_map(|token| code(tokens, token)) {
-        if previous == SyntaxKind::Semi && !starts(kind) {
+        if previous == SyntaxKind::Semi && kind != SyntaxKind::Semi && !starts(kind) {
             return false;
         }
         previous = kind;

@@ -77,7 +77,10 @@ fn a_comment_stays_between_the_tokens_it_is_between() {
             "/* a */ import b.c; /* c */ /** d */ class E extends c { }",
             "/* a */ import b.c; /* c */\n\n/** d */\nclass E extends c {}\n",
         ),
-        ("//a\n\n\n//b\n;//c", "// a\n\n// b\n; // c\n"),
+        (
+            "//a\n\n\n//b\nclass A { }//c",
+            "// a\n\n// b\nclass A {} // c\n",
+        ),
     ] {
         assert_eq!(formatted(text, LineEnding::Lf), result, "{text:?}");
     }
@@ -169,6 +172,53 @@ fn modifiers_that_a_declaration_cannot_have_stay_as_written() {
     ] {
         let text = format!("class A {{\n  {declaration}\n}}\n");
         assert_eq!(formatted(&text, LineEnding::Lf), text);
+    }
+}
+
+#[test]
+fn a_token_that_adds_nothing_stays_where_the_style_says() {
+    for text in [
+        // It is in a region, or an escape is beside it.
+        "class A {\n  int a;\n  /* @formatter:off */ ; /* @formatter:on */\n}\n",
+        "class A {\n  int a;§0020\n  ;\n}\n",
+        "class A {\n  int a;\n  ;§0020\n}\n",
+        "@A(§0020)\nclass B {}\n",
+        // It is the body of a statement, or parts a pattern from the next label.
+        "class A {\n  void a() {\n    b:\n    ;\n  }\n}\n",
+        "class A {\n  void a() {\n    switch (b) {\n      case C c:\n        ;\n      default:\n        ;\n    }\n  }\n}\n",
+        // A documentation comment would be of what is after it.
+        "/** a */\n;\n\nclass A {}\n",
+        "class A {\n  /** a */\n  ; // b\n  int c;\n}\n",
+        "class A {\n  void a() {\n    /** b */\n    ;\n    record C() {}\n  }\n}\n",
+    ] {
+        assert_eq!(formatted(text, LineEnding::Lf), text);
+    }
+}
+
+#[test]
+fn a_semicolon_is_no_longer_there_for_what_is_beside_it() {
+    for (text, result) in [
+        (";", "\n"),
+        (";;class A{};;", "class A {}\n"),
+        (
+            "class A{enum B{/* c */;}}",
+            "class A {\n  enum B {\n    /* c */\n  }\n}\n",
+        ),
+        (
+            "class A{int a;\n;\nint b;\n\n;\nint c;}",
+            "class A {\n  int a;\n  int b;\n\n  int c;\n}\n",
+        ),
+        (
+            "class A{/** b */;;/** c */;}",
+            "class A {\n  /** b */\n  /** c */\n}\n",
+        ),
+        (
+            "class A{void a(){/** b */;;c();switch(d){case 1:e();/* f */;/* g */}}}",
+            "class A {\n  void a() {\n    /** b */\n    c();\n    switch (d) {\n      case 1:\n        e(); /* f */ /* g */\n    }\n  }\n}\n",
+        ),
+    ] {
+        assert_eq!(formatted(text, LineEnding::Lf), result, "{text}");
+        assert_eq!(formatted(result, LineEnding::Lf), result, "{text}");
     }
 }
 

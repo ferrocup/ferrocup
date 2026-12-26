@@ -121,6 +121,9 @@ pub(super) fn class_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let mut lines = Lines::of_body();
     f.start_indent(IndentKind::Block);
     for child in children.filter(|child| first_token(*child) != close) {
+        if f.is_removed(child) {
+            continue;
+        }
         lines.start(f, child);
         add(f, child);
     }
@@ -165,6 +168,9 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let mut previous = None;
     let mut members: Option<Lines<'t>> = None;
     for child in children.filter(|child| first_token(*child) != close) {
+        if f.is_removed(child) {
+            continue;
+        }
         let kind = child.kind();
         if let Some(members) = &mut members {
             members.start(f, child);

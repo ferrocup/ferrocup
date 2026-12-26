@@ -139,6 +139,42 @@ fn a_comment_that_follows_another_only_in_the_file_has_a_space_before_it() {
     }
 }
 
+/// From Java 21 a `;` before an import is an error. The reference formatter refuses it too.
+#[test]
+fn a_semicolon_among_the_imports_goes_and_the_imports_are_sorted_with_it() {
+    let text = "package p;;\nimport q.C;; // c\nimport q.A; /* a */ ;\n\n;\nimport q.B;\n;\nimport q.D;; class X extends C<A, B> {}";
+    let result = "package p;\n\nimport q.A; /* a */\nimport q.B;\nimport q.C; // c\n\nclass X extends C<A, B> {}\n";
+    let settings = FormatterSettings::default();
+    let before = tree(text.to_owned(), JavaVersion::JAVA_17).unwrap();
+    assert_eq!(formatted(&before, &settings), result);
+    let after = tree(result.to_owned(), JavaVersion::JAVA_17).unwrap();
+    assert_eq!(kept(&before, &after, &settings), Ok(()));
+    assert_eq!(formatted(&after, &settings), result);
+}
+
+/// Which comments go with the first import, or are its section, is asked as if the `;` were gone.
+#[test]
+fn a_semicolon_before_the_first_import_parts_no_comment_from_it() {
+    for (text, sort_imports) in [
+        (
+            "package p;; ; ;\n//@formatter:on\n;;\n// l\nimport q.E ;;",
+            false,
+        ),
+        (";\n//@formatter:on\n;//q\n;import q.A;;;", true),
+        (";;\n/* f\n * g */\n;import q .C;;; import q.A;", true),
+    ] {
+        let settings = FormatterSettings {
+            sort_imports,
+            ..FormatterSettings::default()
+        };
+        let before = tree(text.to_owned(), JavaVersion::JAVA_8).unwrap();
+        let result = formatted(&before, &settings);
+        let after = tree(result.clone(), JavaVersion::JAVA_8).unwrap();
+        assert_eq!(kept(&before, &after, &settings), Ok(()), "{result}");
+        assert_eq!(formatted(&after, &settings), result);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 4_000, failure_persistence: None, ..ProptestConfig::default() })]
 

@@ -265,19 +265,28 @@ fn goes_with_first(tree: &SyntaxTree, comments: &[&[Entry<'_>]], import: &[Entry
     count
 }
 
-/// The line breaks that are written out between two items that are next to each other.
+/// The line breaks that are written out between two items that are next to each other. When a `;` is
+/// gone between the two, those on its sides do not add up.
 pub(crate) fn line_breaks(tree: &SyntaxTree, before: &[Entry<'_>], after: &[Entry<'_>]) -> usize {
     let (Some(before), Some(after)) = (before.first(), after.first()) else {
         return 0;
     };
     let tokens =
         std::iter::successors(tree.token_at(after.range.start()), |token| token.previous());
-    tokens
+    let between = tokens
         .skip(1)
-        .take_while(|token| token.range().start() >= before.range.end())
-        .filter(|token| token.kind() == SyntaxKind::LineTerminator)
-        .filter(|token| token.text().contains(['\n', '\r']))
-        .count()
+        .take_while(|token| token.range().start() >= before.range.end());
+    let (mut most, mut count) = (0, 0);
+    for token in between {
+        if !token.is_skipped() {
+            count = 0;
+        } else if token.kind() == SyntaxKind::LineTerminator && token.text().contains(['\n', '\r'])
+        {
+            count += 1;
+        }
+        most = most.max(count);
+    }
+    most
 }
 
 /// The imports that stay, and the comments of those after them that are gone.

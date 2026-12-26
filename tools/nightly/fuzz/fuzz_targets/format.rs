@@ -47,7 +47,7 @@ fuzz_target!(|data: &[u8]| {
 });
 
 /// What the pieces of a file are put into, so that most files are valid.
-const FRAMES: [(&str, &str); 49] = [
+const FRAMES: [(&str, &str); 51] = [
     ("", ""),
     ("/*", "*/"),
     ("/**", "*/ class A { }"),
@@ -64,6 +64,8 @@ const FRAMES: [(&str, &str); 49] = [
     ("class A { ", " }"),
     ("class A { final ", " public int a; }"),
     ("static ", " public class A { }"),
+    ("class A { @B(", ") int a; ; }"),
+    ("class A { void a() { switch (b) { case 1: ; ", "; } } ; }"),
     ("class A { int a", "; }"),
     ("class A { void a", "{} }"),
     ("@A(", ") class A { }"),

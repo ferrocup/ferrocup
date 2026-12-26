@@ -142,24 +142,32 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::UsesDirective
         | Kind::ProvidesDirective => modules::directive,
         Kind::ToClause | Kind::WithClause => modules::clause,
-        // The kinds that no layout is described for.
-        Kind::ArrayInitializer
-        | Kind::CaseDefault
-        | Kind::TypePattern
-        | Kind::RecordPattern
-        | Kind::ComponentPatterns
-        | Kind::UnnamedPattern
-        | Kind::ElementArray
-        | Kind::ArrayCreationExpr
-        | Kind::DimensionExpr
-        | Kind::MethodRefStep
-        | Kind::LambdaExpr
-        | Kind::LambdaParameters
-        | Kind::InferredParameter
-        | Kind::Error => copied,
+        kind if is_copied(kind) => copied,
         _ => return None,
     };
     Some(rule)
+}
+
+/// Whether a kind of node is one that no layout is described for. It is copied, with all that is in it.
+pub(crate) const fn is_copied(kind: SyntaxKind) -> bool {
+    use SyntaxKind as Kind;
+    matches!(
+        kind,
+        Kind::ArrayInitializer
+            | Kind::CaseDefault
+            | Kind::TypePattern
+            | Kind::RecordPattern
+            | Kind::ComponentPatterns
+            | Kind::UnnamedPattern
+            | Kind::ElementArray
+            | Kind::ArrayCreationExpr
+            | Kind::DimensionExpr
+            | Kind::MethodRefStep
+            | Kind::LambdaExpr
+            | Kind::LambdaParameters
+            | Kind::InferredParameter
+            | Kind::Error
+    )
 }
 
 // A kind of node that is added to the grammar does not compile until it has a rule.
@@ -277,7 +285,10 @@ import static e.F.*;
         let text = Arc::new(SourceText::from_string(SOURCE.to_owned()).unwrap());
         let parsed = parse(&text, JavaVersion::NEWEST).unwrap();
         assert_eq!(parsed.errors, []);
-        let settings = FormatterSettings::default();
+        let settings = FormatterSettings {
+            remove_redundant_semicolons: false,
+            ..FormatterSettings::default()
+        };
         let options = PrintOptions::from(&settings);
         let is_text = |&token: &u32| role(&parsed.tree, token) == Role::Text;
         let end = parsed.tree.token_count();

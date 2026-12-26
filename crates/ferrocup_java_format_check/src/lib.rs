@@ -11,6 +11,7 @@ mod entries;
 mod imports;
 mod modifiers;
 mod regions;
+mod removals;
 
 use std::fmt;
 
@@ -67,6 +68,7 @@ impl std::error::Error for Difference {}
 /// that adds nothing may be gone. The directives of a module may be in the guide's order, each with
 /// its comments. Keyword modifiers with no annotation between them may be in the style's order, with
 /// the comments among them where they were. The suffix of a `long` literal may have become `L`.
+/// Semicolons that declare and do nothing may be gone, and the empty parentheses of an annotation.
 /// Everything else has to be the same too, in the same order.
 ///
 /// A tree does not show every error of its file. The caller has the list that the parser gives with
@@ -90,6 +92,7 @@ pub fn kept(
     }
     let (before_tree, after_tree) = (before, after);
     let (mut before, after) = (entries(before, settings), entries(after, settings));
+    removals::allow(&mut before, &after, settings);
     imports::allow((before_tree, &mut before), (after_tree, &after), settings);
     directives::allow(before_tree, &mut before, &after, settings);
     modifiers::allow(&mut before, &after, settings);

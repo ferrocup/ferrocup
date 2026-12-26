@@ -225,6 +225,11 @@ reader and the one that asks the most of it. This is that list.
 The rule about imports and the rule about modifiers are the style's, so they are written in the
 formatter and not here.
 
+The formatter leaves tokens out, such as a redundant semicolon, and must place the comments beside
+one as it will when it reads its own result. So a reader can ask for the map of a tree as if some
+ranges of tokens were not in the file. A node with no token left is then no element, and one whose
+last token is left out ends with the one before it.
+
 ### Which comments are documentation comments
 
 - **A `/** */` comment** is a documentation comment at every version.
