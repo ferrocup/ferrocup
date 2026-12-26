@@ -9,6 +9,8 @@ export type Button = "Open Setting" | "Show Log";
 export interface Message {
   readonly text: string;
   readonly buttons: readonly Button[];
+  /** Whether it is a warning. Any other message is an error. */
+  readonly isWarning?: boolean;
 }
 
 /** What a person is told when there is no `ferr` to start. */

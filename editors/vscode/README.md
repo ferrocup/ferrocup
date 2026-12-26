@@ -12,3 +12,7 @@ line ending that `ferrocup.toml` sets. The problems of an open `ferrocup.toml` s
 - `ferrocup.path`: the absolute path of the `ferr` program to use. On Windows it includes `.exe`.
   Only your own settings can set it: a value in the settings of a workspace or a folder is ignored.
   `ferr` is never looked for anywhere else.
+
+## Commands
+
+- **Ferrocup: Show Log** opens the log. It says which `ferr` runs, and why a file was left as it is.

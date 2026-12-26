@@ -17,5 +17,8 @@ test("a message is shown once for its cause, and its button is acted on", async 
   await notices.show("a", { text: "one", buttons: ["Show Log"] });
   await notices.show("a", { text: "two", buttons: [] });
   await notices.show("b", { text: "three", buttons: [] });
-  assert.deepEqual(story, ["shown: one", "pressed: Show Log", "shown: three"]);
+  assert.deepEqual(story.splice(0), ["shown: one", "pressed: Show Log", "shown: three"]);
+  await notices.showAgain({ text: "one", buttons: [] });
+  await notices.showAgain({ text: "one", buttons: [] });
+  assert.deepEqual(story, ["shown: one", "shown: one"]);
 });

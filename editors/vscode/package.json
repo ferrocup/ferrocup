@@ -29,6 +29,13 @@
     "vscode-languageclient": "12.0.0"
   },
   "contributes": {
+    "commands": [
+      {
+        "command": "ferrocup.showLog",
+        "title": "Show Log",
+        "category": "Ferrocup"
+      }
+    ],
     "configuration": {
       "title": "Ferrocup",
       "properties": {

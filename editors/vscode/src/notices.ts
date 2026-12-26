@@ -1,4 +1,4 @@
-// The notifications, each shown once for its cause.
+// The notifications. Each is shown once for its cause, and is also in the log.
 
 import type { Button, Message } from "./messages.ts";
 
@@ -16,12 +16,17 @@ export class Notices {
     this.#editor = editor;
   }
 
-  /** Shows a message, unless one for the same cause was shown before, and acts on its button. */
+  /** Shows a message, unless one for the same cause was shown before. */
   async show(cause: string, message: Message): Promise<void> {
     if (this.#shown.has(cause)) {
       return;
     }
     this.#shown.add(cause);
+    await this.showAgain(message);
+  }
+
+  /** Shows a message, whatever was shown before, and acts on its button. */
+  async showAgain(message: Message): Promise<void> {
     const button = await this.#editor.show(message);
     if (button !== undefined) {
       await this.#editor.press(button);

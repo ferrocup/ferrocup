@@ -25,7 +25,10 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   const isHandledFileOpen = (): boolean => vscode.workspace.textDocuments.some(isHandled);
   const notices = new Notices({
-    show: ({ text, buttons }) => vscode.window.showErrorMessage(text, ...buttons),
+    show: ({ text, buttons, isWarning }) =>
+      isWarning
+        ? vscode.window.showWarningMessage(text, ...buttons)
+        : vscode.window.showErrorMessage(text, ...buttons),
     press: async (button) => {
       if (button === "Open Setting") {
         await vscode.commands.executeCommand("workbench.action.openSettings", "ferrocup.path");
@@ -41,7 +44,13 @@ export function activate(context: vscode.ExtensionContext): void {
         path,
         platform: process.platform,
         launch,
-        connect: (steps) => connect(steps, () => server.isUsed, log),
+        connect: (steps) =>
+          connect(
+            steps,
+            () => server.isUsed,
+            (message) => run(notices.showAgain(message)),
+            log,
+          ),
         tell: (cause, message) => run(notices.show(cause, message)),
         info,
         error,
@@ -72,6 +81,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   context.subscriptions.push(
     finder,
+    vscode.commands.registerCommand("ferrocup.showLog", () => log.show()),
     vscode.workspace.onDidOpenTextDocument(() => {
       service.startIfNeeded();
       run(finder.tell());

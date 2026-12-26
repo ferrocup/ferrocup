@@ -345,13 +345,15 @@ the version is read again when a document opens.
 ### Where the server's words go
 
 - **One output channel,** named for the extension, holds everything: what the extension did to find
-  and start `ferr`, the server's log messages, and what the server wrote to standard error. That the
-  client library sends the last two there is to be confirmed by running it.
+  and start `ferr`, the server's log messages, and what the server wrote to standard error. The
+  client library sends the last two there.
 - **The channel never opens by itself.** A file with a syntax error writes a line at every save, and
   a panel that opened each time would be worse than the problem.
 - **A notice pops up only for what stops Ferrocup for every file:** a path that cannot be used, a
   server that keeps stopping, and the two things the server itself asks to show. Each is shown once
-  for its cause, with a button that opens the log.
+  for its cause, with a button that opens the log. The client library shows notices of its own, such
+  as for a server that did not start or a request that failed. They go to the log alone. What the
+  server asks to show is shown by the extension, because the library gives it no button.
 - **The problems of `ferrocup.toml`** are shown by VS Code as it shows any problem, on the file and
   in its list of problems. The extension does nothing for that.
 

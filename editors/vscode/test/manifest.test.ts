@@ -46,6 +46,16 @@ test("the settings are these, and no workspace can set one", () => {
   }
 });
 
+test("the commands are these, each under the name of the extension", () => {
+  assert.deepEqual(
+    manifest.contributes.commands.map(({ command, category, title }) => [
+      command,
+      `${category}: ${title}`,
+    ]),
+    [["ferrocup.showLog", "Ferrocup: Show Log"]],
+  );
+});
+
 test("nothing is installed with the extension", () => {
   assert.ok(!("dependencies" in manifest));
 });

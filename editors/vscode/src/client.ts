@@ -8,16 +8,35 @@ import {
   ErrorCodes,
   LanguageClient,
   type LanguageClientOptions,
+  MessageType,
   ResponseError,
+  RevealOutputChannelOn,
+  ShowMessageNotification,
   State,
 } from "vscode-languageclient/node";
 import { EndOfLine, type LogOutputChannel, type TextDocument, TextEdit } from "vscode";
 
 import { fitEndings } from "./endings.ts";
+import type { Message } from "./messages.ts";
 import type { Client, Steps } from "./server.ts";
 
-/** Connects a server. `isUsed` says whether it may be sent a document or a request. */
-export function connect(steps: Steps, isUsed: () => boolean, log: LogOutputChannel): Client {
+/** A client whose errors go to the log alone. The extension itself shows what a person must know. */
+class QuietClient extends LanguageClient {
+  override error(message: string, data?: unknown): void {
+    super.error(message, data, false);
+  }
+}
+
+/**
+ * Connects a server. `isUsed` says whether it may be sent a document or a request, and `show` shows what
+ * the server asks to show.
+ */
+export function connect(
+  steps: Steps,
+  isUsed: () => boolean,
+  show: (message: Message) => void,
+  log: LogOutputChannel,
+): Client {
   const whenUsed = async (send: () => Promise<void>): Promise<void> => {
     if (isUsed()) {
       await send();
@@ -29,7 +48,9 @@ export function connect(steps: Steps, isUsed: () => boolean, log: LogOutputChann
       // By its name, because VS Code may know no language for TOML.
       { scheme: "file", pattern: "**/ferrocup.toml" },
     ],
+    // The client writes the server's log messages and its standard error there.
     outputChannel: log,
+    revealOutputChannelOn: RevealOutputChannelOn.Never,
     initializationFailedHandler: (error) => {
       steps.notOpened(error);
       return false;
@@ -66,12 +87,16 @@ export function connect(steps: Steps, isUsed: () => boolean, log: LogOutputChann
   };
   // A function that starts the program is called for every start, and the client starts nothing by
   // itself.
-  const client = new LanguageClient("ferrocup", "Ferrocup", () => steps.launch(), options);
+  const client = new QuietClient("ferrocup", "Ferrocup", () => steps.launch(), options);
   client.onDidChangeState(({ newState }) => {
     if (newState === State.Running) {
       steps.opened(client.initializeResult);
     }
   });
+  // This takes the place of what the client does, which shows no button.
+  client.onNotification(ShowMessageNotification.type, ({ type, message }) =>
+    show({ text: message, buttons: ["Show Log"], isWarning: type !== MessageType.Error }),
+  );
   return {
     start: () => client.start(),
     stop: async () => {
