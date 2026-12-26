@@ -22,7 +22,7 @@
     clippy::disallowed_types,
     clippy::print_stderr,
     clippy::print_stdout,
-    reason = "a tool that reads and writes files, and says what it found"
+    reason = "a tool that starts programs, reads and writes files, and says what it found"
 )]
 
 mod build;

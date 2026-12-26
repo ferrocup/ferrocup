@@ -677,8 +677,9 @@ bytes of the binary, so it must happen before Ferrocup's signature is made.
 
 Three checks, each of a different kind:
 
-1. **The code.** A lint forbids `std::net` in every crate that ships, and the check of dependencies
-   forbids a list of crates that open connections. Both are default checks.
+1. **The code.** A lint forbids `std::net`, and `std::process::Command`, which could start a program
+   that uses it, in every crate that ships, and the check of dependencies forbids a list of crates
+   that open connections. Both are default checks.
 2. **The builds.** The job reads what each build imports, with `readelf --dyn-syms` for a glibc
    build, `nm` for a macOS build and `llvm-readobj` for a Windows build. It fails when the output
    lists no import at all, since each of these builds has some, and when the build imports a
