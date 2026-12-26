@@ -229,6 +229,14 @@ another file's.
   added when the program reading the output had gone away.
 - **A write to standard error that fails is ignored,** because there is nowhere left to report it.
   The exit code is not changed by it.
+- **What a run wrote and did not flush is flushed when the run ends,** by the guard that "The report
+  when Ferrocup itself fails" describes. The help and the version are flushed by the code that
+  writes them, so that a flush that fails gives exit code 2. The guard does not know which code a
+  run gives for output that could not be written. So when its own flush fails, Ferrocup itself has
+  failed: the exit code is 101, and the report has the note
+  `the run ended with output that was not flushed, and it could not be written`. A flush or a write
+  whose error the run was given is not tried again. Who flushes the result of a command is an open
+  question below. Proposed; not yet approved by the maintainer.
 
 Whether Ferrocup sees a reader go away depends on how much it still had to write when the reader
 left. So `ferr --help | head -1` can end with 0 on one run and 2 on another. That is said in the
@@ -250,7 +258,8 @@ standard library offers no reliable way to tell these from a success.
 Ferrocup has failed when it panics, or when a command hands the frame an error that should not be
 possible, such as edits that overlap, or the engine's result that says Ferrocup itself failed on a
 file. Both are bugs in Ferrocup, and never a problem with a person's code or configuration. Both get
-the same report and exit code 101.
+the same report and exit code 101. The frame hands itself one such error, which "A write that fails"
+describes: output that a run left for it to flush, and that could not be written.
 
 ```text
 error: Ferrocup failed, and that is a bug in Ferrocup
@@ -264,7 +273,8 @@ error: Ferrocup failed, and that is a bug in Ferrocup
   where the panic happened and what it said, and prints nothing, so the report is in the same form
   as every other error. The place is written with `/` on every platform.
 - **What the run had already written to standard output is flushed first,** then the report is
-  written to standard error.
+  written to standard error. A stream that panics when it is flushed is caught as the run is, and
+  its panic is in the report.
 - **A backtrace is added as a note** when the environment asks the standard library for one, through
   the variable it reads. The frame does not read the variable itself.
 - **The shipped binary has no way to be made to fail on purpose:** no hidden option and no
@@ -398,7 +408,12 @@ Every check below is a default test.
   during a panic, where only Ferrocup's own lines are checked, because the rest, the exit status
   included, is the platform's. A snapshot hides the line and column of the panic, so adding a line
   above it changes nothing. One more case hands over an error whose text panics while it is made.
-  The test stops it after a time limit, because what it guards against is a run that never ends.
+  The test stops it after a time limit, because what it guards against is a run that never ends. A
+  run that wrote a result and did not flush it has it written. More cases have a standard output
+  that the test makes, which counts the flushes that are tried. A flush that fails when the run ends
+  gives the report, after one flush. A run that reported its own flush keeps its exit code, and is
+  not flushed again, even when it then panics. A run whose write failed is not flushed at all. A
+  flush that panics gives the report, and one that panics after the run did is in the same report.
 - **Color.** Tests through the library, with a standard error that says it is a terminal and one
   that says it is not, and with `NO_COLOR` given as not set, as empty, and as `1`, `0` and `false`.
   Without color the bytes are the plain text. With it they differ only by the escape sequences
@@ -440,6 +455,7 @@ was found by running it where the text says so, or is marked as still to be conf
 
 ## Open questions
 
-| Question                                                                              | Decided in              | Recommendation                                                  |
-| ------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------- |
-| What does `ferr` do on Windows when its standard output was closed before it started? | Milestone 1, Groundwork | Find out by running `ferr` there, and keep the answer as a test |
+| Question                                                                                                                                                         | Decided in                           | Recommendation                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| What does `ferr` do on Windows when its standard output was closed before it started?                                                                            | Milestone 1, Groundwork              | Find out by running `ferr` there, and keep the answer as a test                                            |
+| Who flushes the result of a command when its run ends: the command, or the frame, which would then need the command's code for output that could not be written? | Milestone 3, Configuration and files | The frame, so that no command can forget to. The guard's own flush stays for a run that is not the frame's |

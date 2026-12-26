@@ -19,6 +19,10 @@ pub struct Output<'a> {
     /// after a write that failed, and write them once more when it is dropped, after the failure
     /// was reported.
     held_back: Vec<u8>,
+    /// Whether bytes of a result were written after the last flush and after the last write that
+    /// failed. The error of a flush or a write went to whoever asked for it, so after either
+    /// nothing is left for the frame to flush.
+    not_flushed: bool,
     stderr: &'a mut dyn Write,
     /// Whether the colored parts of a diagnostic are colored.
     color: bool,
@@ -26,11 +30,13 @@ pub struct Output<'a> {
 
 impl<'a> Output<'a> {
     /// Output that is written to these two streams. What is written to standard output is held back
-    /// until there is enough of it, or until [`run`](crate::run) ends.
+    /// until there is enough of it, or until the run ends: [`run`](crate::run) flushes what it
+    /// writes, and [`guard`](crate::guard) what any other run left.
     pub fn new(stdout: &'a mut dyn Write, stderr: &'a mut dyn Write) -> Self {
         Self {
             stdout,
             held_back: Vec::new(),
+            not_flushed: false,
             stderr,
             color: false,
         }
@@ -53,6 +59,7 @@ impl<'a> Output<'a> {
     /// Gives the error of a write that failed. What was held back is then let go.
     pub fn result(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.held_back.extend_from_slice(bytes);
+        self.not_flushed |= !bytes.is_empty();
         if self.held_back.len() > HELD_BACK {
             self.hand_on()?;
         }
@@ -62,14 +69,24 @@ impl<'a> Output<'a> {
     /// Hands on what was held back of standard output. Until then, a write that would fail may not
     /// have been tried.
     pub(crate) fn flush(&mut self) -> io::Result<()> {
+        self.not_flushed = false;
         self.hand_on()?;
         self.stdout.flush()
+    }
+
+    /// Whether bytes of a result were written after the last flush and after the last write that
+    /// failed. The frame flushes when a run ends so.
+    pub(crate) fn is_not_flushed(&self) -> bool {
+        self.not_flushed
     }
 
     /// Writes what was held back. It is let go even when that fails, so it is never tried twice.
     fn hand_on(&mut self) -> io::Result<()> {
         let result = self.stdout.write_all(&self.held_back);
         self.held_back.clear();
+        if result.is_err() {
+            self.not_flushed = false;
+        }
         result
     }
 
@@ -157,6 +174,42 @@ mod tests {
         output.result(b"z").unwrap();
         output.flush().unwrap();
         assert_eq!(stdout.0, [[&full[..], b"y"].concat(), b"z".to_vec()]);
+    }
+
+    #[test]
+    fn a_result_waits_for_a_flush_until_one_is_tried_or_a_write_of_it_fails() {
+        /// Fails each write once it is told to, and each flush.
+        struct Fails(bool);
+        impl Write for Fails {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                if self.0 {
+                    Err(io::ErrorKind::BrokenPipe.into())
+                } else {
+                    Ok(bytes.len())
+                }
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Err(io::ErrorKind::BrokenPipe.into())
+            }
+        }
+
+        let (mut stdout, mut stderr) = (Fails(false), Vec::new());
+        let mut output = Output::new(&mut stdout, &mut stderr);
+        assert!(!output.is_not_flushed());
+        // Nothing was written, so there is nothing to flush.
+        output.result(b"").unwrap();
+        assert!(!output.is_not_flushed());
+        output.result(b"x").unwrap();
+        assert!(output.is_not_flushed());
+        // The flush fails, and whoever asked for it has the error.
+        output.flush().unwrap_err();
+        assert!(!output.is_not_flushed());
+
+        let (mut stdout, mut stderr) = (Fails(true), Vec::new());
+        let mut output = Output::new(&mut stdout, &mut stderr);
+        // More than is held back, so the write is tried, and whoever wrote has the error.
+        output.result(&[b'x'; HELD_BACK + 1]).unwrap_err();
+        assert!(!output.is_not_flushed());
     }
 
     #[test]

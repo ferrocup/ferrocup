@@ -179,6 +179,10 @@ fn report<'a>(failures: impl IntoIterator<Item = &'a Failure>) -> Diagnostic {
 /// Runs `run`, and reports what it leaves in the list of failures and a panic that it lets out. The
 /// run then ends with exit code 101.
 ///
+/// A result that `run` wrote and did not flush is flushed when it ends. A run that has an exit code
+/// for output that could not be written flushes its result itself, as [`run`](crate::run) does. The
+/// guard has no such code to give, so a flush of its own that fails is a failure of Ferrocup's own.
+///
 /// `stderr` is standard error once more, for the one report that can't wait until the run has
 /// ended: Rust aborts when a panic happens while another unwinds.
 ///
@@ -195,18 +199,31 @@ pub fn guard(
     panic::set_hook(Box::new(move |info| recorder.record(info, &stderr)));
     // What a panic may have left half done is the output, and it is only flushed afterwards.
     let result = panic::catch_unwind(AssertUnwindSafe(|| run(output, &failures)));
+    failures.caught();
+    // What the run wrote comes before a report. The stream is not Ferrocup's code either, so a
+    // panic of its flush is caught and recorded as one of the run is.
+    let panicked = result.is_err();
+    let flushed = panic::catch_unwind(AssertUnwindSafe(|| {
+        // A run that panicked has failed already, so it does not matter whether its flush does.
+        if output.is_not_flushed() && output.flush().is_err() && !panicked {
+            failures.hand_over(
+                "the run ended with output that was not flushed, and it could not be written",
+            );
+        }
+    }));
     panic::set_hook(previous);
     failures.caught();
 
     let list = mem::take(&mut *failures.list());
+    // A payload can be any value, and dropping one could panic again.
+    if let Err(payload) = flushed {
+        mem::forget(payload);
+    }
     match result {
         Ok(exit) if list.is_empty() => return exit,
         Ok(_) => {}
-        // A payload can be any value, and dropping one could panic again.
         Err(payload) => mem::forget(payload),
     }
-    // The run has failed already, so it does not matter whether this does.
-    let _ = output.flush();
     // Only a diagnostic with a range can't be shown.
     if let Ok(shown) = to_text(Subject::Nothing, &[report(&list)]) {
         output.diagnostics(&shown);

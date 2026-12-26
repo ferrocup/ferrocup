@@ -13,13 +13,49 @@
     reason = "a test that has its own `main`, so Clippy does not know it for one, and expect-test writes every snapshot with hashes"
 )]
 
-use std::io::Read;
+use std::ffi::OsString;
+use std::io::{ErrorKind, Read, Write};
 use std::process::{Command, ExitCode, Output as Ended, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, io, panic, thread};
 
 use expect_test::{Expect, expect};
 use ferrocup_cli::{Exit, Failures, Output, guard};
+
+/// How a flush of [`Made`] ends.
+#[derive(Clone, Copy)]
+enum Flush {
+    Fails,
+    Panics,
+}
+
+/// A standard output that is made here, so that it can fail as a pipe can't, and count what was
+/// tried.
+struct Made {
+    /// Whether each write fails.
+    writes_fail: bool,
+    flush: Flush,
+    /// The flushes that were tried.
+    flushes: usize,
+}
+
+impl Write for Made {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.writes_fail {
+            Err(ErrorKind::Other.into())
+        } else {
+            Ok(bytes.len())
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.flushes += 1;
+        match self.flush {
+            Flush::Fails => Err(ErrorKind::Other.into()),
+            Flush::Panics => panic!("the flush"),
+        }
+    }
+}
 
 /// The variable that holds the name of the case.
 const CASE: &str = "FERROCUP_FAILURE_CASE";
@@ -39,6 +75,13 @@ fn main() -> ExitCode {
     a_panic_that_is_taken_out_of_the_list_changes_nothing();
     a_panic_during_a_panic_reports_the_first_before_the_abort();
     a_run_that_does_not_fail_keeps_its_exit_code();
+    output_that_a_run_did_not_flush_is_written_when_it_ends();
+    output_that_could_not_be_written_when_the_run_ended_is_a_failure();
+    a_run_that_reported_its_own_flush_is_not_flushed_again();
+    a_flush_that_the_run_reported_is_not_tried_again_after_a_panic();
+    a_write_that_failed_is_not_tried_again_when_the_run_ends();
+    a_stream_that_panics_when_it_is_flushed_is_reported();
+    a_stream_that_panics_after_the_run_did_is_in_the_same_report();
     a_panic_that_no_guard_catches_ends_with_101_too();
     println!("failure: every case was as expected");
     ExitCode::SUCCESS
@@ -64,6 +107,9 @@ impl From<PanicsWhenHandedOver> for String {
 
 /// The program that fails.
 fn fail(case: &str) -> ExitCode {
+    if let Some(ended) = fail_with_a_stream_made_here(case) {
+        return ended;
+    }
     let (mut stdout, mut stderr) = (io::stdout(), io::stderr());
     let mut output = Output::new(&mut stdout, &mut stderr);
     assert_ne!(case, "no guard", "nothing catches this");
@@ -77,6 +123,9 @@ fn fail(case: &str) -> ExitCode {
                     .expect("a pipe that is read");
                 panic!("after the output");
             }
+            "not flushed" => output
+                .result(b"some output\n")
+                .expect("output that is held back"),
             "handed over" => failures.hand_over("two edits overlap"),
             "panics when handed over" => failures.hand_over(PanicsWhenHandedOver),
             "caught" => on_a_thread_twice(failures, Failures::caught),
@@ -90,11 +139,54 @@ fn fail(case: &str) -> ExitCode {
                 let _dropped = PanicsWhenDropped;
                 panic!("the first panic");
             }
-            _ => {}
+            "none" => {}
+            _ => panic!("there is no case `{case}`"),
         }
         Exit::SUCCESS
     });
     exit.into()
+}
+
+/// The cases whose standard output is a [`Made`], or `None` for any other case. Each also checks
+/// how many flushes were tried.
+fn fail_with_a_stream_made_here(case: &str) -> Option<ExitCode> {
+    let (writes_fail, flush, flushes) = match case {
+        "flushed by the run" | "flushed by the run, then panics" | "not flushed, flush fails" => {
+            (false, Flush::Fails, 1)
+        }
+        "not flushed, flush panics" | "panics, flush panics" => (false, Flush::Panics, 1),
+        "write failed" => (true, Flush::Fails, 0),
+        _ => return None,
+    };
+    let mut stdout = Made {
+        writes_fail,
+        flush,
+        flushes: 0,
+    };
+    let mut stderr = io::stderr();
+    let mut output = Output::new(&mut stdout, &mut stderr);
+    let exit = guard(&mut output, io::stderr(), |output, failures| match case {
+        // `ferr --help` flushes its result itself, and reports a flush that fails.
+        "flushed by the run" | "flushed by the run, then panics" => {
+            let exit = ferrocup_cli::run([OsString::from("--help")], output, failures);
+            assert_ne!(case, "flushed by the run, then panics", "after the flush");
+            exit
+        }
+        "write failed" => {
+            // More than the output holds back, so the write is tried before the run ends.
+            assert!(output.result(&[b'x'; 9 * 1024]).is_err());
+            Exit::SUCCESS
+        }
+        _ => {
+            output
+                .result(b"some output\n")
+                .expect("output that is held back");
+            assert_ne!(case, "panics, flush panics", "the run");
+            Exit::SUCCESS
+        }
+    });
+    assert_eq!(stdout.flushes, flushes, "the flushes that were tried");
+    Some(exit.into())
 }
 
 /// Panics twice on one thread, which catches each panic and hands it to `then`.
@@ -293,6 +385,82 @@ fn a_panic_during_a_panic_reports_the_first_before_the_abort() {
 
 fn a_run_that_does_not_fail_keeps_its_exit_code() {
     assert_eq!(run("none", false), (Some(0), String::new(), String::new()));
+}
+
+fn output_that_a_run_did_not_flush_is_written_when_it_ends() {
+    let written = (Some(0), "some output\n".to_owned(), String::new());
+    assert_eq!(run("not flushed", false), written);
+}
+
+/// The guard has no exit code for output that could not be written, so it is Ferrocup that failed.
+/// The flush is tried once.
+fn output_that_could_not_be_written_when_the_run_ended_is_a_failure() {
+    check(
+        "not flushed, flush fails",
+        &expect![[r#"
+            error: Ferrocup failed, and that is a bug in Ferrocup
+              = note: the run ended with output that was not flushed, and it could not be written
+              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+        "#]],
+    );
+}
+
+/// The run has reported the flush that failed, and how it ends is the run's to say.
+fn a_run_that_reported_its_own_flush_is_not_flushed_again() {
+    let (exit, stdout, stderr) = run("flushed by the run", false);
+    assert_eq!((exit, stdout.as_str()), (Some(2), ""), "{stderr}");
+    expect![[r#"
+        error: Ferrocup could not write its output to standard output
+    "#]]
+    .assert_eq(&stderr);
+}
+
+fn a_flush_that_the_run_reported_is_not_tried_again_after_a_panic() {
+    check(
+        "flushed by the run, then panics",
+        &expect![[r#"
+            error: Ferrocup could not write its output to standard output
+            error: Ferrocup failed, and that is a bug in Ferrocup
+              = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: assertion `left != right` failed: after the flush
+                        left: "flushed by the run, then panics"
+                       right: "flushed by the run, then panics"
+              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+        "#]],
+    );
+}
+
+/// The run was given the error of its write, so how it ends is the run's to say.
+fn a_write_that_failed_is_not_tried_again_when_the_run_ends() {
+    let ended = (Some(0), String::new(), String::new());
+    assert_eq!(run("write failed", false), ended);
+}
+
+/// The stream is not Ferrocup's code either, so its panic is caught as one of the run is.
+fn a_stream_that_panics_when_it_is_flushed_is_reported() {
+    check(
+        "not flushed, flush panics",
+        &expect![[r#"
+            error: Ferrocup failed, and that is a bug in Ferrocup
+              = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: the flush
+              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+        "#]],
+    );
+}
+
+/// The panic of the run was caught before the flush, so the panic of the flush is not one that
+/// happens while another unwinds, and nothing is reported before the run ends.
+fn a_stream_that_panics_after_the_run_did_is_in_the_same_report() {
+    check(
+        "panics, flush panics",
+        &expect![[r#"
+            error: Ferrocup failed, and that is a bug in Ferrocup
+              = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: assertion `left != right` failed: the run
+                        left: "panics, flush panics"
+                       right: "panics, flush panics"
+              = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: the flush
+              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+        "#]],
+    );
 }
 
 fn a_panic_that_no_guard_catches_ends_with_101_too() {
