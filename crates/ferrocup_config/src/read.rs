@@ -118,6 +118,17 @@ impl Reader<'_> {
 
     fn file(&mut self) -> Option<Settings> {
         let (top_level, mistakes) = DeTable::parse_recoverable(self.source.as_str());
+        let settings = self.settings(top_level.get_ref(), mistakes);
+        let_go(top_level.into_inner());
+        settings
+    }
+
+    /// The settings of a file that the parser has read, with the mistakes that it found.
+    fn settings(
+        &mut self,
+        top_level: &DeTable<'_>,
+        mistakes: Vec<toml::de::Error>,
+    ) -> Option<Settings> {
         if !mistakes.is_empty() {
             for mistake in mistakes {
                 let message = mistake.message().to_owned();
@@ -129,7 +140,6 @@ impl Reader<'_> {
             }
             return None;
         }
-        let top_level = top_level.get_ref();
         if let Some((version, span)) = other_version(top_level) {
             let named = version.to_owned();
             self.problem(ProblemKind::OtherFerrocupVersion { named }, span);
@@ -339,6 +349,28 @@ impl Reader<'_> {
         }
         // A `SourceText` has no more bytes than a `u32` counts.
         Offset::from_usize(at).unwrap_or(Offset::new(u32::MAX))
+    }
+}
+
+/// Lets go of what the parser gave, one value at a time.
+///
+/// The parser limits how deep values are inside each other, and how many parts one key has. It does
+/// not limit the two together, so a file of a few kilobytes can put thousands of tables inside each
+/// other. Rust would let go of them by calling itself once for each, and a small stack does not
+/// hold that many calls.
+///
+/// The two limits were read in the source of `toml` 1.2.3 (MIT or Apache-2.0), in `key.rs`,
+/// `value.rs` and `mod.rs` of its `src/de/parser`. None of it is copied.
+fn let_go(top_level: DeTable<'_>) {
+    let mut left = vec![DeValue::Table(top_level)];
+    while let Some(value) = left.pop() {
+        match value {
+            DeValue::Table(table) => {
+                left.extend(table.into_iter().map(|(_, value)| value.into_inner()));
+            }
+            DeValue::Array(array) => left.extend(array.into_iter().map(Spanned::into_inner)),
+            _ => {}
+        }
     }
 }
 

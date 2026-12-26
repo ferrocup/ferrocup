@@ -117,6 +117,13 @@ value, and it goes on after a mistake and reports more than one. It reads **TOML
 Values nested too deep are a mistake that it reports, and not a crash. Tests of this crate hold each
 of these, so a later version of `toml` that differs fails them.
 
+Its limit on nesting is one for values inside each other and one for the parts of a dotted key, and
+not one for the two together. So a file of a few kilobytes can put thousands of tables inside each
+other with no mistake. This crate reads one level of them, and lets go of what the parser gave one
+value at a time and not by recursion, so such a file is read on a small stack too. One such file is
+not: where a key is set twice, the parser itself lets go of the second value, by recursion, and this
+crate can do nothing about it. [An open question](#open-questions) asks what to do.
+
 ### A problem is a kind, a place and a severity
 
 The kind is an enum with one case for each mistake, holding what the message needs: the key, the
@@ -573,11 +580,12 @@ settings that the design document for the workspace gives.
   source that turns a glob into a regular expression and that limits its size.
 - The TOML specification, version 1.0.0, for what a key and an integer are.
 - The `toml` crate, version 1.2.3 (MIT or Apache-2.0): its documentation, the source of its parser's
-  public types, and what it answers in the tests of this crate.
+  public types and of its limits on nesting, and what it answers in the tests of this crate.
 
 ## Open questions
 
-| Question                                                                          | Decided in                    | Recommendation                                                                                                 |
-| --------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| What are the keys of the `linter` table?                                          | Milestone 7, Linter           | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default |
-| Which keys does a project need, and may a setting differ by path within one file? | Milestone 8, Project analysis | None yet                                                                                                       |
+| Question                                                                                                                                                                                                                                                             | Decided in                           | Recommendation                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What are the keys of the `linter` table?                                                                                                                                                                                                                             | Milestone 7, Linter                  | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default                                                          |
+| Which keys does a project need, and may a setting differ by path within one file?                                                                                                                                                                                    | Milestone 8, Project analysis        | None yet                                                                                                                                                                |
+| How is a `ferrocup.toml` read whose tables are thousands deep and that sets a key twice? The parser overflows the stack on it before this crate gets anything. Measured on macOS, it needs more than 4 MiB in a debug build and more than 512 KiB in a release build | Milestone 3, Configuration and files | Report it to the `toml` crate, and until it is fixed there, parse on a thread whose stack is large enough, or refuse a text by a count that is made before it is parsed |

@@ -140,6 +140,26 @@ fn a_file_with_a_mistake_sets_nothing() {
     }
 }
 
+/// The parser limits how deep values are inside each other and how many parts one key has, and not
+/// the two together. This file has 6,480 tables inside each other.
+#[test]
+fn tables_inside_each_other_by_the_thousand_are_read_on_a_small_stack() {
+    let key = ["a"; 80].join(".");
+    let open = format!("{key}={{").repeat(79);
+    let text = format!("[{key}]\n{open}{key}=1{}\n", "}".repeat(79));
+    // The first thread of a program on Windows has a megabyte.
+    let reading = std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(move || {
+            let source = SourceText::from_string(text).unwrap();
+            let file = read(&source);
+            let codes: Vec<_> = file.problems().iter().map(Problem::code).collect();
+            (file.settings().is_some(), codes)
+        });
+    let expected = vec!["missing-key", "missing-key", "unknown-key"];
+    assert_eq!(reading.unwrap().join().unwrap(), (false, expected));
+}
+
 /// Files where a reader with the expression alone would find another version, or none.
 #[test]
 fn the_key_is_refused_where_the_expression_does_not_find_it() {
