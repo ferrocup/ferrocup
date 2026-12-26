@@ -120,6 +120,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrocup_engine"
+version = "0.0.1"
+dependencies = [
+ "expect-test",
+ "ferrocup_config",
+ "ferrocup_diagnostics",
+ "ferrocup_text",
+]
+
+[[package]]
 name = "ferrocup_java_doc"
 version = "0.0.1"
 dependencies = [
