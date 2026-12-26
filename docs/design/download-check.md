@@ -84,8 +84,7 @@ setting to `always`. "Not now" holds for the session. A download that fails is n
 itself: the next need offers it again, whatever the setting. A person makes the next need with
 Restart Server, which the message of the failure has as a button.
 
-What follows fills in what the maintainer has not decided. (Proposed; not yet approved by the
-maintainer.)
+The rest of what the offer does:
 
 - **An offer that is closed is one answered with "Not now".** No answer is no permission.
 - **An answer is for one version.** The offer for another version is still made.
@@ -102,6 +101,9 @@ maintainer.)
   notifications, and that is not taken for an answer.
 - **When a version is needed again whose offer was turned down,** a message says that it is not
   installed, and that the offer comes again once the window is reloaded.
+
+**A known limit:** when another window installs the build in the moment before this one offers it,
+the offer is still made. A download that a person then accepts is one too many, and is thrown away.
 
 Only a person's own value of this setting, and of the setting for the path, is read. A value that a
 workspace's files give is ignored. This document needs that from the design document for the VS Code
