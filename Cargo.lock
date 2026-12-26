@@ -126,7 +126,11 @@ dependencies = [
  "expect-test",
  "ferrocup_config",
  "ferrocup_diagnostics",
+ "ferrocup_java_format",
+ "ferrocup_java_parser",
+ "ferrocup_java_syntax",
  "ferrocup_text",
+ "proptest",
 ]
 
 [[package]]

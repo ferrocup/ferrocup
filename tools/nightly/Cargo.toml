@@ -17,6 +17,7 @@ publish = false
 # Ferrocup's own crates.
 ferrocup_config = { path = "../../crates/ferrocup_config" }
 ferrocup_diagnostics = { path = "../../crates/ferrocup_diagnostics" }
+ferrocup_engine = { path = "../../crates/ferrocup_engine" }
 ferrocup_java_doc = { path = "../../crates/ferrocup_java_doc" }
 ferrocup_java_format = { path = "../../crates/ferrocup_java_format" }
 ferrocup_java_format_check = { path = "../../crates/ferrocup_java_format_check" }

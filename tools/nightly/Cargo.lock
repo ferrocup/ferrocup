@@ -66,6 +66,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrocup_engine"
+version = "0.0.1"
+dependencies = [
+ "ferrocup_config",
+ "ferrocup_diagnostics",
+ "ferrocup_java_format",
+ "ferrocup_java_parser",
+ "ferrocup_text",
+]
+
+[[package]]
 name = "ferrocup_java_doc"
 version = "0.0.1"
 dependencies = [
@@ -138,6 +149,7 @@ version = "0.0.1"
 dependencies = [
  "ferrocup_config",
  "ferrocup_diagnostics",
+ "ferrocup_engine",
  "ferrocup_java_doc",
  "ferrocup_java_format",
  "ferrocup_java_format_check",

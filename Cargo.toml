@@ -17,6 +17,7 @@ publish = false
 # Ferrocup's own crates. The table in docs/architecture.md says what each is for.
 ferrocup_config = { path = "crates/ferrocup_config" }
 ferrocup_diagnostics = { path = "crates/ferrocup_diagnostics" }
+ferrocup_java_format = { path = "crates/ferrocup_java_format" }
 ferrocup_java_format_check = { path = "crates/ferrocup_java_format_check" }
 ferrocup_java_lexer = { path = "crates/ferrocup_java_lexer" }
 ferrocup_java_parser = { path = "crates/ferrocup_java_parser" }
