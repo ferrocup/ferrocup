@@ -167,10 +167,10 @@ The form is for a person to read. It is not promised to a script, and it may cha
   read the part again when the toolchain moves.
 - The supplied texts live in `tools/`, beside the tool, in a folder for each crate and version. The
   line that says where they came from is in a file of its own there, `origin.txt`.
-- The toolchain's part has the form of the list, with a line for the targets in each item. Proposed;
-  not yet approved by the maintainer: an item may have no text, when its terms ask for no notice.
-  The line with its license then says so, and the tool stops on an item with neither. What a linker
-  takes from outside the toolchain is not in the part yet: see "Open questions".
+- The toolchain's part has the form of the list, with a line for the targets in each item. An item
+  may have no text, when its terms ask for no notice. The line with its license then says so, and
+  the tool stops on an item with neither. What a linker takes from outside the toolchain is not in
+  the part yet: see "Open questions".
 - Git is told never to convert the line endings of the lists, the two license files, the toolchain's
   part and the supplied texts. A list then has the same bytes wherever it is checked out, which the
   check of the lists and the release job's check of what a build prints both need.
