@@ -60,6 +60,16 @@ same checks on it.
 - **The grammar tool's snapshot tests** take a new expected text with `UPDATE_EXPECT=1 cargo test`,
   run in `tools/stable`. Read the diff before you keep it.
 
+## License notices
+
+- **The lists of license notices** are made by the tool in `tools/stable/notices`, one for each
+  target of a release. After a change to the dependencies of a crate that ships, run `just notices`
+  and read the diff: it shows what each build now passes on.
+- **What the toolchain builds into `ferr`** is in `toolchain.txt` beside that tool, kept by hand.
+  The tool stops when the pinned toolchain moves, until a person has read that file again. Its top
+  says where each part of it comes from.
+- **A crate that ships no license text** stops the tool. The message says what to commit, and where.
+
 ## Code
 
 - **A library crate returns typed errors.** An `assert!` that can fail in a build that ships is a
@@ -104,9 +114,9 @@ The checks are recipes in the `justfile`, which make every warning an error. `ju
 default ones, and `just --list` lists each recipe. They need `just` 1.36.0, `cargo-deny` 0.22.3,
 Node 26 and `pnpm`, whose version `package.json` names, and a POSIX shell, which on Windows is Git
 Bash. The fuzz targets are built with a C++ compiler too, because `libfuzzer-sys` compiles
-libFuzzer. `just setup` installs what the checks use from npm: run it once in each checkout, and
-again when `pnpm-lock.yaml` changes. The workflows in `.github/` install the same versions, so the
-two change together.
+libFuzzer. `just setup` installs what the checks use from npm and fetches the crates of every
+target: run it once in each checkout, and again when `pnpm-lock.yaml` or `Cargo.lock` changes. The
+workflows in `.github/` install the same versions, so the two change together.
 
 rustup installs a pinned toolchain the first time it is used, which needs the network. Fuzzing also
 needs `cargo-fuzz` 0.13.2, which no default check does.

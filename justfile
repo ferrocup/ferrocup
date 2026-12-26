@@ -25,7 +25,7 @@ check:
     check-format dependencies test-title
     check-extension
     check-tools nightly
-    check-tools stable check-generated
+    check-tools stable check-generated check-notices
     END
     # The output of what failed may be far above, under that of the others.
     for failed in "$out"/*.failed; do
@@ -48,9 +48,10 @@ run-checks out recipes:
     cat "$name.txt"
     exit $status
 
-# Install what the checks need from npm, as pnpm-lock.yaml has it
+# Install what the checks need from npm, as pnpm-lock.yaml has it, and fetch the crates of every target
 setup:
     pnpm install --frozen-lockfile
+    cargo fetch --locked
 
 # Format Rust with rustfmt, and Markdown, JSON, YAML, TOML and TypeScript with oxfmt
 format:
@@ -773,3 +774,7 @@ run-bench checkout commit tree output filter:
     filter={{ quote(filter) }}
     [ -z "$filter" ] || set -- "$@" "$filter"
     {{ quote(checkout) }}/tools/stable/target/release/ferrocup_tool_bench run "$@"
+
+# Check that the lists of license notices are up to date, and change nothing
+check-notices:
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_notices -- --check
