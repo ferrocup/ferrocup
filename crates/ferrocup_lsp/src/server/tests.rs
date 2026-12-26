@@ -10,8 +10,9 @@ use std::thread::{self, JoinHandle};
 use gen_lsp_types::{Diagnostic, Position, Range, TextEdit};
 use serde_json::{Value, json};
 
-use super::{Event, Server, Stopped, serve_with};
+use super::{Event, NotAWholeNumber, Server, Stopped, number_of_workers, serve_with};
 use crate::framing::{read_message, write_message};
+use crate::message::Params;
 use crate::work::{Outcome, Task};
 use crate::workers::{Ended, Finished, PanicReport, Workers};
 
@@ -74,6 +75,12 @@ struct Editor {
 impl Editor {
     /// Starts a server with this many workers, and opens a document with the text `1`.
     fn new(workers: usize) -> Self {
+        // The number that the system would give is not the one asked for.
+        Self::start(workers + 1, &json!({ "workers": workers }))
+    }
+
+    /// Starts a server that has this many workers unless `options` say another number.
+    fn start(system: usize, options: &Value) -> Self {
         let (input, bytes) = mpsc::channel();
         let (to_test, messages) = mpsc::channel();
         let (to_begun, begun) = mpsc::channel();
@@ -97,7 +104,7 @@ impl Editor {
             let log = |diagnostic: ferrocup_diagnostics::Diagnostic| {
                 said.push(diagnostic.message().to_owned());
             };
-            let workers = NonZeroUsize::new(workers).unwrap();
+            let workers = NonZeroUsize::new(system).unwrap();
             let take_panic = || {
                 let place = thread::current().name().unwrap().to_owned();
                 let message = Some("no result".to_owned());
@@ -113,7 +120,8 @@ impl Editor {
             results,
             server,
         };
-        editor.send(&json!({ "id": 0, "method": "initialize" }));
+        let params = json!({ "initializationOptions": options });
+        editor.send(&json!({ "id": 0, "method": "initialize", "params": params }));
         assert_eq!(editor.receive()["id"], 0);
         editor.open(1, "1");
         editor
@@ -670,4 +678,52 @@ fn a_reader_that_panics_ends_the_server() {
         |_| edits("a"),
     );
     assert_eq!(stopped, Stopped::StreamBroken);
+}
+
+#[test]
+fn the_number_of_workers_is_a_whole_number_and_0_is_none() {
+    let number = |params: Value| {
+        let number = number_of_workers(&mut Params::new(params));
+        number.map(|number| number.map(NonZeroUsize::get))
+    };
+    let workers = |value: Value| number(json!({ "initializationOptions": { "workers": value } }));
+    for params in [
+        json!(null),
+        json!({}),
+        json!({ "initializationOptions": null }),
+        json!({ "initializationOptions": "workers" }),
+        json!({ "initializationOptions": { "other": 1 } }),
+    ] {
+        assert_eq!(number(params), Ok(None));
+    }
+    assert_eq!(workers(json!(0)), Ok(None));
+    assert_eq!(workers(json!(1)), Ok(Some(1)));
+    assert_eq!(workers(json!(100_000)), Ok(Some(100_000)));
+    // JSON has one kind of number, so this is `3`.
+    assert_eq!(workers(json!(3.0)), Ok(Some(3)));
+    assert_eq!(workers(json!(1e30)), Ok(Some(usize::MAX)));
+    for value in [
+        json!(-1),
+        json!(1.5),
+        json!("1"),
+        json!(null),
+        json!(true),
+        json!([1]),
+    ] {
+        assert_eq!(workers(value), Err(NotAWholeNumber));
+    }
+}
+
+#[test]
+fn a_number_left_to_the_system_is_the_systems() {
+    for options in [json!({ "workers": 0 }), json!(null)] {
+        let editor = Editor::start(2, &options);
+        editor.format(1);
+        editor.format(2);
+        // Both are at work before either is done.
+        editor.begun.recv().unwrap();
+        editor.begun.recv().unwrap();
+        editor.results.send(edits("a")).unwrap();
+        editor.results.send(edits("a")).unwrap();
+    }
 }

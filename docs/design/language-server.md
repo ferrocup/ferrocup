@@ -495,10 +495,13 @@ Three kinds of thread, and no async runtime:
   worker is a thread that does the same work. The initialization option is `workers`, which the
   extension fills from its setting `ferrocup.workers`. It is a whole number with no upper limit, and
   `0`, or no option, gives the number the system says it can run at once. A value that is not a
-  whole number is a mistake, as it is on the command line: the server answers `initialize` with an
-  error that names the option. The server starts them itself, with `std::thread`. They are not the
-  threads that `ferrocup_workspace` uses to walk many files: a server's work arrives one request at
-  a time, and is answered in whatever order it finishes.
+  whole number is a mistake, as it is on the command line: the server answers `initialize` with
+  `InvalidParams` and a message that names the option, and waits for another `initialize`. That
+  holds for null too, so an extension leaves the option out when it has no number. _(What the server
+  does after the mistake, and with null, is proposed; not yet approved by the maintainer.)_ The
+  server starts them itself, with `std::thread`. They are not the threads that `ferrocup_workspace`
+  uses to walk many files: a server's work arrives one request at a time, and is answered in
+  whatever order it finishes.
 
 **When a worker is started.** Proposed; not yet approved by the maintainer. A worker is started when
 a piece of work comes in and every worker there is has one already, until there are as many as the

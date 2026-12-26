@@ -124,6 +124,11 @@ impl Workers {
         }
     }
 
+    /// Sets the most threads that are started. None may have been started yet.
+    pub(crate) fn set_most(&mut self, most: NonZeroUsize) {
+        self.most = most;
+    }
+
     /// Hands in a piece of work. It is not begun once `dropped` is set. Either way `finished` is told
     /// of it once, and the caller then calls [`one_finished`](Self::one_finished).
     pub(crate) fn hand_in(

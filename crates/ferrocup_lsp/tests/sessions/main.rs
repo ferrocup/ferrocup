@@ -483,3 +483,20 @@ fn a_message_that_names_no_document_is_in_the_log_when_none_is_open() {
     assert!(story.contains("does not say which one"), "{story}");
     assert!(!story.contains("window/showMessage"), "{story}");
 }
+
+#[test]
+fn a_number_of_workers_that_is_none_is_refused_and_the_editor_may_try_again() {
+    let initialize = |id: u32, workers: &str| {
+        format!(
+            r#"{{"id":{id},"method":"initialize","params":{{"initializationOptions":{{"workers":{workers}}}}}}}"#
+        )
+    };
+    check(
+        &[&initialize(1, "\"4\""), &initialize(2, "4"), EXIT],
+        &expect![[r#"
+            <- {"error":{"code":-32602,"message":"the initialization option `workers` must be a whole number, or `0` for as many as the system can run at once"},"id":1,"jsonrpc":"2.0"}
+            <- {"id":2,"jsonrpc":"2.0","result":{"capabilities":{"documentFormattingProvider":true,"experimental":{"protocolVersion":1},"positionEncoding":"utf-16","textDocumentSync":{"change":2,"openClose":true}},"serverInfo":{"name":"ferrocup","version":"…"}}}
+            WithoutShutdown
+        "#]],
+    );
+}

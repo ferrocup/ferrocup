@@ -17,7 +17,7 @@ use gen_lsp_types::{
     PositionEncodingKind, ServerCapabilities, ServerInfo, TextDocumentSync, TextDocumentSyncKind,
     TextDocumentSyncOptions,
 };
-use serde_json::{Value, json};
+use serde_json::{Number, Value, json};
 
 use crate::address::file_path;
 use crate::documents::{Change, Document, Documents, Doubt, NotHeld};
@@ -343,6 +343,18 @@ impl<W: Write> Server<W> {
         }
         match (self.stage, method) {
             (Stage::Starting, "initialize") => {
+                match number_of_workers(&mut params) {
+                    Ok(Some(most)) => self.workers.set_most(most),
+                    // The number is the system's already.
+                    Ok(None) => {}
+                    Err(NotAWholeNumber) => {
+                        return self.refuse(
+                            Some(id),
+                            ErrorCodes::InvalidParams,
+                            "the initialization option `workers` must be a whole number, or `0` for as many as the system can run at once",
+                        );
+                    }
+                }
                 let unit = column_unit(&mut params);
                 self.registers_formatting = params
                     .take(&[
@@ -841,6 +853,27 @@ fn initialize_result(unit: ColumnUnit, registers_formatting: bool) -> Initialize
             version: Some(env!("CARGO_PKG_VERSION").to_owned()),
         }),
     }
+}
+
+/// The value of an option is no whole number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct NotAWholeNumber;
+
+/// The most workers that the editor asks for, or `None` when it leaves that to the system: it gives
+/// no number, or it gives `0`.
+fn number_of_workers(params: &mut Params) -> Result<Option<NonZeroUsize>, NotAWholeNumber> {
+    let path = ["initializationOptions", "workers"];
+    if !params.has(&path) {
+        return Ok(None);
+    }
+    let number: Number = params.take(&path).map_err(|_| NotAWholeNumber)?;
+    let written = match number.as_f64() {
+        // One that is too large to be held whole is written without an exponent like this.
+        Some(number) if number.fract() == 0.0 && number >= 0.0 => format!("{number:.0}"),
+        _ => return Err(NotAWholeNumber),
+    };
+    // A number too large to be one here is more threads than any system starts.
+    Ok(NonZeroUsize::new(written.parse().unwrap_or(usize::MAX)))
 }
 
 /// What the `character` of a position counts: bytes when the editor offers them, and otherwise

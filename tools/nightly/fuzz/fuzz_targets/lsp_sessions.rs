@@ -47,6 +47,8 @@ use editor_model::{EditorModel, Position, Unit};
 /// ones cannot be understood.
 const MESSAGES: &[&str] = &[
     r#"{"id":ID,"method":"initialize"}"#,
+    r#"{"id":ID,"method":"initialize","params":{"initializationOptions":{"workers":1}}}"#,
+    r#"{"id":ID,"method":"initialize","params":{"initializationOptions":{"workers":"1"}}}"#,
     r#"{"id":ID,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-8"]}}}}"#,
     r#"{"id":ID,"method":"initialize","params":{"capabilities":{"textDocument":{"formatting":{"dynamicRegistration":true}}}}}"#,
     r#"{"method":"initialized","params":{}}"#,
@@ -216,7 +218,9 @@ impl Session {
             self.written.push(Written::Answer(None));
         } else if message.contains("id") && message.contains("method") {
             self.written.push(Written::Answer(Some(id)));
-            if message.contains("initialize") && !self.is_open {
+            if message.contains(r#""workers":"1""#) && !self.is_open {
+                // It is refused, and the editor may send another.
+            } else if message.contains("initialize") && !self.is_open {
                 self.is_open = true;
                 if message.contains("utf-8") {
                     self.unit = Unit::Bytes;
