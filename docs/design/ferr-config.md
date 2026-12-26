@@ -54,8 +54,7 @@ ferr config [PATH]
 - **`-h` and `--help`** print the command's help, as every command does.
 - **Anything else is a mistake in the arguments:** a second path, or an option the command does not
   have. A path that starts with `-` is given after `--`. A path of `-` alone is a mistake too,
-  because it often means standard input. It is written as `./-`. Proposed; not yet approved by the
-  maintainer.
+  because it often means standard input. It is written as `./-`.
 
 **Why one path:** the output is one TOML document. Two paths would give two documents in one stream,
 which no TOML reader accepts. A script that wants many answers runs the command once for each.
@@ -197,19 +196,19 @@ reading every output back with the parser Ferrocup already has.
 
 The product document gives the codes of `ferr config`. This document adds what each one covers:
 
-| Code | What it covers                                                                                                                                                                                                                                                                                                                                                             |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | The settings were printed, whether or not the path is left out                                                                                                                                                                                                                                                                                                             |
-| 1    | Nothing was read. A path that names a drive and no root is such a mistake, because it is decided from the text of the argument alone. So is an empty path. Proposed for the empty path; not yet approved by the maintainer                                                                                                                                                 |
-| 2    | No settings apply when no `ferrocup.toml` is at or above the path, when the one that applies has an error, and when it cannot be read. The path cannot be used when it leads to a pipe or a device, when the system does not say what is there, and when it is relative and the current folder is not known. Proposed for the last two; not yet approved by the maintainer |
-| 3    | The output is the answer on standard output, and the command's help                                                                                                                                                                                                                                                                                                        |
+| Code | What it covers                                                                                                                                                                                                                                                                                               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | The settings were printed, whether or not the path is left out                                                                                                                                                                                                                                               |
+| 1    | Nothing was read. A path that names a drive and no root is such a mistake, because it is decided from the text of the argument alone. So is an empty path.                                                                                                                                                   |
+| 2    | No settings apply when no `ferrocup.toml` is at or above the path, when the one that applies has an error, and when it cannot be read. The path cannot be used when it leads to a pipe or a device, when the system does not say what is there, and when it is relative and the current folder is not known. |
+| 3    | The output is the answer on standard output, and the command's help                                                                                                                                                                                                                                          |
 
 A `.gitignore` file or a folder that cannot be read also stops the answer, though settings may apply
 to the path. The command gives code 2 for it as well, as the maintainer decided, and the product
 document's table says so.
 
 `--help` is used alone, as it is for `ferr` itself: with a path before or after it, it is a mistake
-in the arguments. Proposed; not yet approved by the maintainer.
+in the arguments.
 
 The diagnostics say which problem it was, so a script has no use for a finer split. The design
 document for the command line says how a failed write to standard output is reported.

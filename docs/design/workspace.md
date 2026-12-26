@@ -169,7 +169,6 @@ of the entry says so on Linux and macOS, and its resolved path on Windows. The s
 asked of a folder with such a name in a named path. A listing that holds one of the three names in
 another case does not answer whether the folder has it, and the system is asked. A few file systems
 also ignore characters that show nothing, and a name with one is not looked for in a listing.
-Proposed; not yet approved by the maintainer.
 
 **Why:** the maintainer decided it. Ferrocup accesses what it is given, and either that works or it
 is a failure. Which case the disk has is not for Ferrocup to verify.
