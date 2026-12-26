@@ -339,9 +339,9 @@ All of it goes through the one output layer of the frame of `ferr`.
   change, how many of those differ only in their line endings, how many were formatted already, and
   how many were reported. A run on standard input has no such line. The line is written for a
   person, and its wording is not something a script should read.
-- **A skipped file is not reported.** When no file at all reached the formatter and nothing was
-  reported, a warning says that there was nothing to format, and that `ferr config` shows why a path
-  is left out. The exit code is still 0.
+- **A skipped file is not reported.** When no file at all reached the formatter in a run over paths,
+  and nothing was reported, a warning says that there was nothing to format, and that `ferr config`
+  shows why a path is left out. The exit code is still 0.
 - **A diagnostic about a `ferrocup.toml` is printed once in a run,** however many Java files it
   stops. Each of those files is still counted as reported.
 - **Facts that could not be given, a path that does not exist, a file that cannot be read and a
@@ -354,27 +354,29 @@ All of it goes through the one output layer of the frame of `ferr`.
 
 ### The words of `ferr fmt`
 
-Proposed; not yet approved by the maintainer. The messages of the arguments that every command
-shares are in the design document for the command line.
+The messages of the arguments that every command shares are in the design document for the command
+line. Proposed; not yet approved by the maintainer: the words in this table and of the last line,
+what a number of threads that is too large to count means, and that a check counts and lists each
+path of a file that two paths lead to.
 
-| When                                                               | Message                                                                                                         | Note                                                                                                                    |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `-` as a path                                                      | `` `-` is not a path ``                                                                                         | ``help: use `--stdin-filepath <PATH>` for standard input, or write `./-` for a file of that name``                      |
-| A value of `--threads` that is not digits alone                    | ``option `--threads` takes a whole number, and this is `x` ``                                                   | ``help: write `0`, or leave the option out, for as many as the system can run at once``                                 |
-| Nothing is at a named path                                         | `nothing is at this path`                                                                                       |                                                                                                                         |
-| A named path that is something else, or that the system won't show | `cannot use this path: `, and why                                                                               |                                                                                                                         |
-| A folder that cannot be listed                                     | `cannot list this folder: `, and why                                                                            |                                                                                                                         |
-| A file that cannot be read                                         | `cannot read this file: `, and why                                                                              |                                                                                                                         |
-| A file that was saved since it was read                            | `this file was changed while Ferrocup formatted it, so it was not written`                                      | ``help: run `ferr fmt` again``                                                                                          |
-| A file that cannot be written                                      | `cannot write this file: `, and why                                                                             | `note: the file is as it was`, unless it is gone or is no file                                                          |
-| A write that stopped part way and could not be undone              | `this file may be damaged: it could be written only in part, and its old text could not be put back: `, and why | `note: it may hold a part of the new text and a part of the old one`, and `help: restore the file from version control` |
-| A formatted text that is too large                                 | `once formatted, this file would have more than 4294967295 bytes, which is the most that Ferrocup reads`        |                                                                                                                         |
-| A run that was interrupted                                         | `the run was interrupted`                                                                                       | `note: the interrupt cut no write short`                                                                                |
-| The system refuses the handler of an interrupt                     | `the system lets Ferrocup catch no interrupt, so nothing was done`                                              | `note: an interrupt could then leave a file part written`                                                               |
-| An empty value of `--stdin-filepath`                               | `the path is empty`                                                                                             | `help: write the path of the file that the text belongs to`                                                             |
-| Standard input that fails before its end                           | `Ferrocup could not read standard input`, and exit code 3                                                       |                                                                                                                         |
-| No file reached the formatter, and nothing was reported            | `there was nothing to format`, a warning                                                                        | ``help: run `ferr config <PATH>` to see what leaves a path out``                                                        |
-| The system starts no thread                                        | `the system starts no thread, so nothing was done`                                                              |                                                                                                                         |
+| When                                                                 | Message                                                                                                         | Note                                                                                                                    |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `-` as a path                                                        | `` `-` is not a path ``                                                                                         | ``help: use `--stdin-filepath <PATH>` for standard input, or write `./-` for a file of that name``                      |
+| A value of `--threads` that is not digits alone                      | ``option `--threads` takes a whole number, and this is `x` ``                                                   | ``help: write `0`, or leave the option out, for as many as the system can run at once``                                 |
+| Nothing is at a named path                                           | `nothing is at this path`                                                                                       |                                                                                                                         |
+| A named path that is something else, or that the system won't show   | `cannot use this path: `, and why                                                                               |                                                                                                                         |
+| A folder that cannot be listed                                       | `cannot list this folder: `, and why                                                                            |                                                                                                                         |
+| A file that cannot be read                                           | `cannot read this file: `, and why                                                                              |                                                                                                                         |
+| A file that was saved since it was read                              | `this file was changed while Ferrocup formatted it, so it was not written`                                      | ``help: run `ferr fmt` again``                                                                                          |
+| A file that cannot be written                                        | `cannot write this file: `, and why                                                                             | `note: the file is as it was`, unless it is gone or is no file                                                          |
+| A write that stopped part way and could not be undone                | `this file may be damaged: it could be written only in part, and its old text could not be put back: `, and why | `note: it may hold a part of the new text and a part of the old one`, and `help: restore the file from version control` |
+| A formatted text that is too large                                   | `once formatted, this file would have more than 4294967295 bytes, which is the most that Ferrocup reads`        |                                                                                                                         |
+| A run that was interrupted                                           | `the run was interrupted`                                                                                       | `note: the interrupt cut no write short`                                                                                |
+| The system refuses the handler of an interrupt                       | `the system lets Ferrocup catch no interrupt, so nothing was done`                                              | `note: an interrupt could then leave a file part written`                                                               |
+| An empty value of `--stdin-filepath`                                 | `the path is empty`                                                                                             | `help: write the path of the file that the text belongs to`                                                             |
+| Standard input that fails before its end                             | `Ferrocup could not read standard input`, and exit code 3                                                       |                                                                                                                         |
+| No file of the paths reached the formatter, and nothing was reported | `there was nothing to format`, a warning                                                                        | ``help: run `ferr config <PATH>` to see what leaves a path out``                                                        |
+| The system starts no thread                                          | `the system starts no thread, so nothing was done`                                                              |                                                                                                                         |
 
 The last line of a run is such as
 `2 files written (1 only for line endings), 5 already formatted, 1 reported`. When Ferrocup itself
@@ -387,8 +389,10 @@ the place of `written`. It is not written beside the warning that there was noth
   empty and the exit code is 0. The standard library hides the difference, as it does for a closed
   standard output.
 - **A `PATH` beside `--stdin-filepath` is an unexpected argument,** whichever comes first.
-- **The warning that there was nothing to format is given for standard input too,** when its path is
-  left out.
+- **The warning that there was nothing to format is not given for standard input.** A text whose
+  path is left out comes back as it was, or gives no output with `--check`, and the exit code is 0.
+  The maintainer decided it, because an editor that formats on save would show the warning for each
+  save of such a file. A warning about a `.gitignore` file is still given.
 - **A number of threads that is too large to count** means as many as the system will start.
 - **A file that already held its new text when it was to be written** is counted as formatted
   already. Two paths can lead to one file, and the counts are then the same whichever comes first.

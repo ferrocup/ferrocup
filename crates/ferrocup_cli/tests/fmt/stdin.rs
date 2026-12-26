@@ -96,8 +96,6 @@ fn a_text_whose_path_is_left_out_comes_back_as_it_was() {
         exit code: 0
         standard output: "\xef\xbb\xbf\r\n\xff\x00 class"
         --- standard error
-        warning: there was nothing to format
-          = help: run `ferr config <PATH>` to see what leaves a path out
     "#]],
     );
     let not_java = run(&project, &["--stdin-filepath", "notes.txt"], input);
@@ -105,6 +103,28 @@ fn a_text_whose_path_is_left_out_comes_back_as_it_was() {
     let arguments = ["--no-gitignore", "--stdin-filepath", "gen/A.java"];
     let output = run(&project, &arguments, CRLF.as_bytes());
     assert_eq!(output.stdout, FORMATTED.as_bytes());
+}
+
+#[test]
+fn a_gitignore_that_is_a_link_is_a_warning_for_a_text_too() {
+    let project = Project::new(&[("ignored", "A.java\n")]);
+    project.link(".gitignore", "ignored");
+    // The second is left out because it is no Java file.
+    for path in ["A.java", "notes.txt"] {
+        check(
+            &project,
+            &["--stdin-filepath", path],
+            FORMATTED.as_bytes(),
+            &expect![[r#"
+                exit code: 0
+                standard output: "class A {}\n"
+                --- standard error
+                .gitignore: warning: this `.gitignore` is a symbolic link, so it is not read
+                  = note: Git does not read one that is a link either
+                  = help: put a file in its place
+            "#]],
+        );
+    }
 }
 
 #[test]
@@ -216,8 +236,6 @@ fn a_check_lists_the_path_and_writes_no_text() {
         exit code: 0
         standard output: ""
         --- standard error
-        warning: there was nothing to format
-          = help: run `ferr config <PATH>` to see what leaves a path out
     "#]],
     );
 }

@@ -227,9 +227,10 @@ impl<'r, 'o> Reports<'r, 'o> {
         self.exit()
     }
 
-    /// The same for a run on standard input, which has no last line.
+    /// The same for a run on standard input, which has no last line. Nothing is said of a path that is
+    /// left out: an editor that formats on save would show it for each save of such a file.
     pub(super) fn finish_text(mut self) -> Exit {
-        self.say_what_is_left();
+        self.warn();
         self.exit()
     }
 
