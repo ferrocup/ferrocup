@@ -133,9 +133,11 @@ pub(crate) fn import_declaration(parser: &mut Parser) {
         parser.missing(Expected::Name);
     } else if !is_module {
         if parser.at(SyntaxKind::Dot) {
-            // The name stopped before the `*`.
+            // The name stopped before the `*`, or before a `this`, which no import has.
             parser.bump(SyntaxKind::Dot);
-            parser.bump(SyntaxKind::Star);
+            if !parser.eat(SyntaxKind::Star) {
+                parser.missing(Expected::Name);
+            }
         } else if !is_qualified {
             // It imports something out of a package or a class, so its name has two parts.
             parser.missing(Expected::Token(SyntaxKind::Dot));

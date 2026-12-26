@@ -269,6 +269,8 @@ fn a_declaration_that_lacks_something() {
             "import .a;",
             "import *;",
             "import a.*.b;",
+            "import a.this;",
+            "import a.this",
             "import module a.*;",
             "import static module a;",
             "import a.b",
@@ -309,6 +311,12 @@ fn a_declaration_that_lacks_something() {
 
             import a.*.b;
             10..10: expected `;`
+
+            import a.this;
+            9..9: expected a name
+
+            import a.this
+            9..9: expected a name
 
             import module a.*;
             15..15: expected `;`
