@@ -90,6 +90,27 @@ fn a_mistake_at_the_end_of_a_line_that_ends_in_a_carriage_return() {
     );
 }
 
+/// The parser reports a string that is not closed at the line feed. That is inside the line ending.
+#[test]
+fn a_mistake_inside_a_line_ending() {
+    check(
+        "a = \"x\r\ninclude = []\r\n",
+        &expect![[r#"
+        invalid-toml, invalid-toml
+
+        ferrocup.toml:1:7: error: this is not valid TOML: invalid basic string, expected `"`
+          |
+        1 | a = "x
+          |       ^
+
+        ferrocup.toml:1:7: error: this is not valid TOML: invalid basic string, expected non-double-quote visible characters, `\`
+          |
+        1 | a = "x
+          |       ^
+    "#]],
+    );
+}
+
 #[test]
 fn what_the_parser_takes_for_a_number_and_is_none() {
     check(
