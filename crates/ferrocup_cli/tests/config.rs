@@ -309,6 +309,28 @@ fn links_that_lead_in_a_circle_cannot_be_used() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_ferrocup_toml_that_may_not_be_read_is_an_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let project = Project::new("");
+    let settings = project.folder.join("ferrocup.toml");
+    fs::set_permissions(&settings, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read(&settings).is_ok() {
+        // Permissions hold nothing back from the user that owns the system.
+        return;
+    }
+    project.check(
+        &["A.java"],
+        &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        ferrocup.toml: error: cannot read this `ferrocup.toml`: permission is denied
+    "#]],
+    );
+}
+
 #[test]
 fn a_path_that_is_left_out() {
     let project = Project::new("exclude = [\"b/\", \"/both/\"]\n");
