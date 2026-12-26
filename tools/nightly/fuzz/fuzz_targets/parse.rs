@@ -17,7 +17,7 @@ use ferrocup_java_lexer::{LexErrorKind, Token, lex};
 use ferrocup_java_parser::{
     Construct, NESTING_LIMIT, Parsed, STACK_SIZE, SyntaxError, SyntaxErrorKind, parse,
 };
-use ferrocup_java_syntax::{WalkEvent, check};
+use ferrocup_java_syntax::{WalkEvent, check, doc_comment, doc_comments};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
 use ferrocup_tool_fuzz::{DEEP, java_version, java_words};
@@ -76,6 +76,17 @@ fn check_parser(text: &Arc<SourceText>, version: JavaVersion) {
             WalkEvent::Leave(_) => depth -= 1,
         }
         assert!(depth <= NESTING_LIMIT);
+    }
+
+    let comments = doc_comments(&tree);
+    assert!(comments.is_sorted_by_key(|comment| comment.first()));
+    for node in tree.nodes() {
+        if let Some(comment) = doc_comment(node.id(), &tree) {
+            assert!(comment.last() < node.first_token().id());
+            let place = comments.binary_search_by_key(&comment.first(), |comment| comment.first());
+            let found = place.ok().and_then(|place| comments.get(place));
+            assert_eq!(found, Some(&comment));
+        }
     }
 
     assert!(errors.is_sorted_by_key(|error| error.range.start()));

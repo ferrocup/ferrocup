@@ -249,9 +249,10 @@ The second gives every documentation comment of the tree at its Java version, in
 file, whether or not it documents a declaration. The comparison of the documentation comment parsers
 and their benchmark read every comment through it.
 
-`DocCommentTokens` gives the comment's tokens: one `/** */` token, or the `///` tokens of a run.
-Each typed view of a declaration can offer it. The inside of the comment is read by
-`ferrocup_java_doc`, when a reader asks, at the Java version the tree was read at.
+`DocCommentTokens` gives the comment's tokens, one `/** */` token or the `///` tokens of a run, and
+which of the two forms it is. It holds the numbers of tokens and does not borrow the tree. Each
+typed view of a declaration can offer it. The inside of the comment is read by `ferrocup_java_doc`,
+when a reader asks, at the Java version the tree was read at.
 
 These kinds of declaration can have one: a package declaration, a module declaration, a class, an
 interface, an enum, a record, an annotation type, a local class included, a field, a method, an
@@ -280,14 +281,21 @@ documentation comment of each declaration of files written for this document:
 
 In the last row Ferrocup has one field declaration, which the comment documents.
 
-Two differences from the version's own javac are known, and each is written down. A `///` line
+Three differences from the version's own javac are known, and each is written down. A `///` line
 before Java 23 is not one: javac 27 told to act as Java 22 differs there, and the javac of the
 version itself agrees with Ferrocup.
 
-- **A stray `;` at the very start of a file.** For `/** a */ ; class T {}`, the javac of JDK 21, 23,
-  25 and 27 gives `a` to the class. The javac of JDK 8, 11 and 17 gives it nothing, as Ferrocup
-  does. In a class body the same `;` leaves the comment with nothing, and Ferrocup treats the two
-  alike: the class has no documentation comment.
+- **A stray `;` at the very start of a file.** For `/** a */ ; class T {}`, the javac of JDK 21 to
+  27 gives `a` to the class. The javac of JDK 8 to 20 gives it nothing, as Ferrocup does. In a class
+  body the same `;` leaves the comment with nothing, and Ferrocup treats the two alike: the class
+  has no documentation comment. The javac of JDK 21 to 27 also does not look at what stands after
+  that `;` for a class: it gives nothing to the class in `; /** b */ class T {}`, and `a` to the one
+  in `/** a */ ; /** b */ class T {}`. Ferrocup gives `b` to both, as JDK 8 to 20 do.
+- **A comment after the first modifier of a field or a method outside every class.** For
+  `public /** a */ void m() {}` as a whole file, the javac of JDK 25 to 27 gives `a` to the method,
+  when no documentation comment is before the `public`. It does so after one modifier or annotation
+  and not after two. In a class body, and for a class, it gives nothing. Ferrocup treats them all
+  alike, and gives nothing. Proposed; not yet approved by the maintainer.
 - **`/**/`.** javac gives it to the declaration after it, as a documentation comment. By the grammar
   of section 3.7 of the Java Language Specification it is a `/* */` comment with nothing between its
   `/*` and its `*/`. The maintainer decided that Ferrocup reads it so, and the lexer gives it as a

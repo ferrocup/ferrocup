@@ -8,13 +8,18 @@
 //! and an index, or a typed view from [`ast`], which names a child by its role. Nothing here
 //! recurses, however deep a tree is.
 //!
+//! A comment is a token of the node around it, and the tree does not say what it is about.
+//! [`doc_comments`] gives the documentation comments of a tree, and [`doc_comment`] the one that
+//! documents a declaration.
+//!
 //! The kinds are generated from the grammar description, `java.grammar` in this crate. The design
-//! document is `docs/design/syntax-tree.md`.
+//! documents are `docs/design/syntax-tree.md` and, for comments, `docs/design/comments.md`.
 
 pub mod ast;
 mod builder;
 mod check;
 mod cursor;
+mod doc_comment;
 mod generated {
     #[expect(
         clippy::too_many_lines,
@@ -34,6 +39,7 @@ pub use cursor::{
     Ancestors, Children, ChildrenWithTokens, Descendants, SyntaxElement, SyntaxNode, SyntaxToken,
     Tokens, Walk, WalkEvent,
 };
+pub use doc_comment::{DocCommentForm, DocCommentTokens, doc_comment, doc_comments};
 pub use generated::kinds::{SyntaxKind, token_sets};
 pub use token_set::TokenSet;
 pub use tree::{NodeId, SyntaxTree, TokenId};
