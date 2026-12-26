@@ -453,6 +453,7 @@ Every check below is a default test.
 
 ## Open questions
 
-| Question                                                                  | Decided in          | Recommendation                                              |
-| ------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------- |
-| What is the JSON form of a diagnostic, and which unit are its columns in? | Milestone 7, Linter | None yet. It is built from the same data, in the same order |
+| Question                                                                                                                                                                                                                                                                | Decided in               | Recommendation                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------- |
+| What is the JSON form of a diagnostic, and which unit are its columns in?                                                                                                                                                                                               | Milestone 7, Linter      | None yet. It is built from the same data, in the same order                             |
+| Is an excerpt also limited in characters that take no cell? "A long line is cut around the marker" counts only cells, so such characters never use up the 120. One diagnostic on a line of 1,000,000 combining marks printed 2 MB, which is what the cut exists to stop | Milestone 2, Java syntax | Yes: a second limit, counted in characters, at which the line is cut as it is at a cell |
