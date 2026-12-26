@@ -17,6 +17,7 @@
 
 mod answers;
 mod differences;
+mod documentation;
 mod expressions;
 mod modules;
 mod statements;
@@ -525,7 +526,7 @@ fn reports(error: &SyntaxError) -> String {
     )
 }
 
-/// Compares the tokens and the trees of a text that both accept.
+/// Compares the tokens, the trees and the documentation comments of a text that both accept.
 fn compare_accepted(
     text: &SourceText,
     tree: &SyntaxTree,
@@ -535,7 +536,9 @@ fn compare_accepted(
     let lexed = lex(text, answer.version);
     let given = tokens::in_javac_terms(text, &lexed, answer.version);
     compare_tokens(text, answer.version, &given, &answer.tokens, applied)?;
-    first_difference(&trees::in_javac_terms(tree), &answer.trees)
+    let (trees, declared) = trees::in_javac_terms(tree);
+    first_difference(&trees, &answer.trees)?;
+    documentation::compare(text, tree, &trees, &declared, &answer.documented, applied)
 }
 
 /// Compares the tokens of a text that both refuse, and gives whose error in a token ended that
@@ -864,6 +867,10 @@ fn an_answer_that_is_changed_is_a_difference() {
         "semicolon-before-an-import",
         "ctrl-z-in-the-middle",
         "modifiers-alone",
+        "documented-declarations",
+        "empty-documentation-before-a-class",
+        "documentation-before-a-semicolon",
+        "documentation-after-the-modifiers",
     ] {
         let bytes = fs::read(folder.join(format!("{name}.java"))).expect(name);
         let recorded = fs::read_to_string(folder.join(format!("{name}.txt"))).expect(name);
@@ -897,10 +904,22 @@ fn an_answer_that_is_changed_is_a_difference() {
                         differs(&bytes, &with(&[line, line])),
                         "{name}: {line} twice"
                     );
-                    assert!(
-                        differs(&bytes, &with(&[&format!("{line}X")])),
-                        "{name}: {line}X"
-                    );
+                    let other = match line
+                        .strip_prefix("D ")
+                        .and_then(|line| line.split_once(' '))
+                    {
+                        Some((start, _)) => format!("D {start} 999999"),
+                        None => format!("{line}X"),
+                    };
+                    if let Some((given, content)) = line.rsplit_once(' ')
+                        && given.starts_with("D ")
+                        && content != "-"
+                        && name != "empty-documentation-before-a-class"
+                    {
+                        let empty = format!("{given} -");
+                        assert!(differs(&bytes, &with(&[&empty])), "{name}: {empty}");
+                    }
+                    assert!(differs(&bytes, &with(&[&other])), "{name}: {other}");
                     with(&[])
                 }
             };

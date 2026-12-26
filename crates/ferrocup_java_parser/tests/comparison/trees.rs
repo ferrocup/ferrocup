@@ -12,23 +12,35 @@ use ferrocup_java_syntax::ast::{
     TypeBound, TypeDecl, TypeParameter, TypeParameters, TypedNode as _, VariableArity,
     VariableInitializer, Wildcard,
 };
-use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
+use ferrocup_java_syntax::{
+    NodeId, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree,
+};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
 use crate::answers::{Range, Tree};
 use crate::tokens::javac_range;
 
-/// The trees that the version's own javac would give for a file without errors.
-pub(crate) fn in_javac_terms(tree: &SyntaxTree) -> Vec<Tree<'static>> {
+/// The trees that the version's own javac would give for a file without errors, and those of them that
+/// are of a declaration which can have a documentation comment.
+pub(crate) fn in_javac_terms(tree: &SyntaxTree) -> (Vec<Tree<'static>>, Vec<Declared>) {
     let mut writer = Writer {
         text: tree.text(),
         version: tree.version(),
         depth: 0,
         records: Vec::new(),
+        declared: Vec::new(),
     };
     writer.compilation_unit(CompilationUnit::cast(tree.root()).expect("the root is a file"));
-    writer.records
+    (writer.records, writer.declared)
+}
+
+/// A tree of javac's for a declaration.
+#[derive(Clone, Copy)]
+pub(crate) struct Declared {
+    /// Which of javac's trees it is.
+    pub(crate) record: usize,
+    pub(crate) node: NodeId,
 }
 
 pub(crate) struct Writer<'t> {
@@ -37,6 +49,7 @@ pub(crate) struct Writer<'t> {
     /// How many trees are around the next one.
     pub(crate) depth: u32,
     pub(crate) records: Vec<Tree<'static>>,
+    declared: Vec<Declared>,
 }
 
 impl Writer<'_> {
@@ -72,6 +85,14 @@ impl Writer<'_> {
         self.depth += 1;
         inside(self);
         self.depth -= 1;
+    }
+
+    /// Notes that the last tree written is that of a declaration.
+    pub(crate) fn declares(&mut self, node: SyntaxNode<'_>) {
+        self.declared.push(Declared {
+            record: self.records.len() - 1,
+            node: node.id(),
+        });
     }
 
     fn compilation_unit(&mut self, unit: CompilationUnit<'_>) {
@@ -247,6 +268,7 @@ impl Writer<'_> {
             ),
         };
         self.tree(kind, declaration.syntax().range(), |writer| {
+            writer.declares(declaration.syntax());
             writer.header(&parts);
         });
     }
@@ -294,6 +316,7 @@ impl Writer<'_> {
             Member::MethodDecl(method) => self.method(method),
             Member::ConstructorDecl(constructor) => {
                 self.tree("METHOD", constructor.syntax().range(), |writer| {
+                    writer.declares(constructor.syntax());
                     let parameters = constructor.type_parameters();
                     writer.method_modifiers(constructor.modifiers(), parameters, &[]);
                     writer.type_parameters(parameters);
@@ -305,6 +328,7 @@ impl Writer<'_> {
             }
             Member::CompactConstructorDecl(constructor) => {
                 self.tree("METHOD", constructor.syntax().range(), |writer| {
+                    writer.declares(constructor.syntax());
                     let parameters = constructor.type_parameters();
                     writer.method_modifiers(constructor.modifiers(), parameters, &[]);
                     writer.type_parameters(parameters);
@@ -358,6 +382,7 @@ impl Writer<'_> {
         for (variable, end) in variables.into_iter().zip(ends) {
             let range = TextRange::new(start, end).expect("a field has an order");
             self.tree("VARIABLE", range, |writer| {
+                writer.declares(field.syntax());
                 writer.modifiers(field.modifiers(), None);
                 writer.type_of_variable(declared, variable.dimensions().collect());
                 if let Some(initializer) = variable.initializer() {
@@ -414,6 +439,7 @@ impl Writer<'_> {
 
     fn method(&mut self, method: MethodDecl<'_>) {
         self.tree("METHOD", method.syntax().range(), |writer| {
+            writer.declares(method.syntax());
             let parameters = method.type_parameters();
             let annotations: Vec<_> = method.annotations().collect();
             writer.method_modifiers(method.modifiers(), parameters, &annotations);
@@ -567,6 +593,7 @@ impl Writer<'_> {
         let name = constant.name().expect("a constant has a name").range();
         let (start, _) = self.range(name);
         self.tree("VARIABLE", constant.syntax().range(), |writer| {
+            writer.declares(constant.syntax());
             writer.modifiers(constant.modifiers(), None);
             writer.tree_at("IDENTIFIER", Some(start), None, |_| {});
             let arguments = constant.arguments();
@@ -838,6 +865,8 @@ impl Writer<'_> {
     fn package(&mut self, package: PackageDecl<'_>) {
         let name = package.name().expect("a package without errors has a name");
         let inside = |writer: &mut Self| {
+            // Without a tree of its own, the package is documented by that of the file.
+            writer.declares(package.syntax());
             for annotation in package.annotations() {
                 writer.annotation(annotation);
             }

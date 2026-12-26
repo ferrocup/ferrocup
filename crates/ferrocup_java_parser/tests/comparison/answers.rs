@@ -15,6 +15,7 @@ pub(crate) struct Answer<'a> {
     pub(crate) first_error: Option<u32>,
     pub(crate) tokens: Vec<Token<'a>>,
     pub(crate) trees: Vec<Tree<'a>>,
+    pub(crate) documented: Vec<Documented>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +54,14 @@ pub(crate) struct Tree<'a> {
     pub(crate) kind: &'a str,
 }
 
+/// A declaration that javac gives a documentation comment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Documented {
+    pub(crate) start: Option<u32>,
+    /// Where the content of its comment starts, unless nothing is in it.
+    pub(crate) content: Option<u32>,
+}
+
 /// Reads the answers of a file: for each JDK, its record and its version's, and then the records of
 /// each file. Gives the path of the file with each answer.
 ///
@@ -82,6 +91,7 @@ pub(crate) fn read(text: &str) -> Vec<(&str, Answer<'_>)> {
                     first_error: None,
                     tokens: Vec::new(),
                     trees: Vec::new(),
+                    documented: Vec::new(),
                 };
                 answers.push((path, answer));
             }
@@ -136,6 +146,10 @@ fn add<'a>(answer: &mut Answer<'a>, record: &str, fields: &[&'a str]) {
             start: position(start),
             end: position(end),
             kind,
+        }),
+        ("D", [start, content]) => answer.documented.push(Documented {
+            start: position(start),
+            content: position(content),
         }),
         _ => panic!("the record {record} {fields:?} is none that the program prints"),
     }

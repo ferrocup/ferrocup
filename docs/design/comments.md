@@ -300,14 +300,15 @@ version itself agrees with Ferrocup.
 - **A stray `;` at the very start of a file.** For `/** a */ ; class T {}`, the javac of JDK 21 to
   27 gives `a` to the class. The javac of JDK 8 to 20 gives it nothing, as Ferrocup does. In a class
   body the same `;` leaves the comment with nothing, and Ferrocup treats the two alike: the class
-  has no documentation comment. The javac of JDK 21 to 27 also does not look at what stands after
-  that `;` for a class: it gives nothing to the class in `; /** b */ class T {}`, and `a` to the one
-  in `/** a */ ; /** b */ class T {}`. Ferrocup gives `b` to both, as JDK 8 to 20 do.
-- **A comment after the first modifier of a field or a method outside every class.** For
-  `public /** a */ void m() {}` as a whole file, the javac of JDK 25 to 27 gives `a` to the method,
-  when no documentation comment is before the `public`. It does so after one modifier or annotation
-  and not after two. In a class body, and for a class, it gives nothing. Ferrocup treats them all
-  alike, and gives nothing. Proposed; not yet approved by the maintainer.
+  has no documentation comment. The javac of JDK 21 to 27 also gives the class nothing in
+  `; /** b */ class T {}`, and `a` in `/** a */ ; /** b */ class T {}`. Ferrocup gives it `b` in
+  both, as JDK 8 to 20 do. A field or a method there has `a` too. When no comment is before the `;`,
+  it has `b` if it has no modifiers, and otherwise nothing.
+- **A comment after the modifiers of a field or a method outside every class.** For
+  `public static /** a */ void m() {}` as a whole file, the javac of JDK 25 to 27 gives `a` to the
+  method, when no documentation comment is before the `public`. The comment has to be between the
+  last modifier or annotation and what follows. In a class body, and for a class, it gives nothing.
+  Ferrocup treats them all alike, and gives nothing. Proposed; not yet approved by the maintainer.
 - **`/**/`.** javac gives it to the declaration after it, as a documentation comment. By the grammar
   of section 3.7 of the Java Language Specification it is a `/* */` comment with nothing between its
   `/*` and its `*/`. The maintainer decided that Ferrocup reads it so, and the lexer gives it as a

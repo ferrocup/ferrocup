@@ -9,8 +9,16 @@ use std::ops::RangeInclusive;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Difference {
     /// `/**/` is a `/* */` comment with nothing in it (JLS 3.7), and documents nothing. javac gives
-    /// it as a documentation comment. The maintainer decided it.
+    /// it as a documentation comment, and gives it to a declaration. The maintainer decided it.
     EmptyDocumentationComment,
+    /// The javac of Java 21 to 27 gives the first declaration of a file, after a `;`, the documentation
+    /// comment before that `;`, and one after it only to a field or a method without modifiers. Ferrocup
+    /// reads the `;` as it does in the body of a class, where a comment before it documents nothing.
+    DocumentationBeforeASemicolon,
+    /// The javac of Java 25 to 27 gives a field or a method outside every class the documentation comment
+    /// between its modifiers and what follows them, when none is before it. It gives none to one in a
+    /// class, and Ferrocup treats the two alike.
+    DocumentationAfterModifiers,
     /// The scanner of javac gives no `//` comment that the file ends in. Ferrocup drops no comment.
     /// The maintainer decided it.
     LineCommentAtTheEnd,
@@ -143,6 +151,8 @@ type Shown = (&'static str, RangeInclusive<u8>, usize);
 impl Difference {
     pub(crate) const ALL: &[Self] = &[
         Self::EmptyDocumentationComment,
+        Self::DocumentationBeforeASemicolon,
+        Self::DocumentationAfterModifiers,
         Self::LineCommentAtTheEnd,
         Self::TextAfterCtrlZ,
         Self::ModifiersAlone,
@@ -187,6 +197,8 @@ impl Difference {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::EmptyDocumentationComment => "empty-documentation-comment",
+            Self::DocumentationBeforeASemicolon => "documentation-before-a-semicolon",
+            Self::DocumentationAfterModifiers => "documentation-after-the-modifiers",
             Self::LineCommentAtTheEnd => "line-comment-at-the-end",
             Self::TextAfterCtrlZ => "text-after-ctrl-z",
             Self::ModifiersAlone => "modifiers-alone",
@@ -231,11 +243,9 @@ impl Difference {
     /// Every hand-written input that has it. It applies to no other.
     pub(crate) fn shown_by(self) -> &'static [Shown] {
         match self {
-            Self::EmptyDocumentationComment => &[
-                ("empty-documentation-comment", 8..=27, 2),
-                ("documentation-lines-apart", 8..=27, 1),
-                ("separators-and-operators", 8..=27, 1),
-            ],
+            Self::EmptyDocumentationComment
+            | Self::DocumentationBeforeASemicolon
+            | Self::DocumentationAfterModifiers => self.shown_by_documentation(),
             Self::LineCommentAtTheEnd => &[
                 ("line-comment-at-the-end", 8..=27, 1),
                 ("line-comment-alone", 8..=27, 1),
@@ -323,6 +333,37 @@ impl Difference {
             | Self::PrimitiveTypeTest
             | Self::PrimitivePatternInSwitch => self.shown_by_its_reading(),
             Self::ExponentAlone => &[("large-exponent-of-a-small-number", 8..=8, 1)],
+        }
+    }
+
+    /// The same for what is about documentation comments.
+    fn shown_by_documentation(self) -> &'static [Shown] {
+        match self {
+            Self::EmptyDocumentationComment => &[
+                // Its package has one of the two.
+                ("empty-documentation-comment", 8..=27, 3),
+                ("empty-documentation-before-a-class", 8..=27, 2),
+                // From Java 23 the `///` line after it documents the class.
+                ("documentation-lines-apart", 8..=22, 2),
+                ("documentation-lines-apart", 23..=27, 1),
+                ("separators-and-operators", 8..=27, 1),
+            ],
+            Self::DocumentationBeforeASemicolon => &[
+                ("documentation-before-a-semicolon", 21..=27, 1),
+                ("documentation-after-a-semicolon", 21..=27, 1),
+                ("documentation-around-a-semicolon", 25..=27, 1),
+                (
+                    "documentation-between-a-semicolon-and-modifiers",
+                    25..=27,
+                    1,
+                ),
+                ("documentation-after-a-semicolon-and-modifiers", 25..=27, 1),
+            ],
+            Self::DocumentationAfterModifiers => &[
+                ("documentation-after-the-modifiers", 25..=27, 2),
+                ("documentation-after-a-semicolon-and-modifiers", 25..=27, 1),
+            ],
+            _ => &[],
         }
     }
 

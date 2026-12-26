@@ -219,9 +219,9 @@ fn a_later_declaration_of_a_file_is_documented_as_the_first_is() {
 
 /// The javac of Java 25 to 27 gives it the comment here, and in no other place.
 #[test]
-fn a_comment_after_the_modifier_of_a_method_outside_a_class_does_not_document_it() {
+fn a_comment_after_the_modifiers_of_a_method_outside_a_class_does_not_document_it() {
     documents("public /** a */ void m() {}", &[]);
-    documents("class A {} static /** a */ int b;", &[]);
+    documents("class A {} static final /** a */ int b;", &[]);
 }
 
 #[test]

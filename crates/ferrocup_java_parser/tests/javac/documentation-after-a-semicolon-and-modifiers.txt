@@ -1,0 +1,101 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error documentation-after-a-semicolon-and-modifiers.java
+E 11 27 27 compiler.err.expected3
+T 0 1 SEMI
+C - - JAVADOC
+T 11 17 PUBLIC
+C - - JAVADOC
+T 27 31 VOID
+T 32 33 IDENTIFIER
+T 33 34 LPAREN
+T 34 35 RPAREN
+T 36 37 LBRACE
+T 37 38 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error documentation-after-a-semicolon-and-modifiers.java
+E 11 27 27 compiler.err.expected3
+T 0 1 SEMI
+C - - JAVADOC
+T 11 17 PUBLIC
+C - - JAVADOC
+T 27 31 VOID
+T 32 33 IDENTIFIER
+T 33 34 LPAREN
+T 34 35 RPAREN
+T 36 37 LBRACE
+T 37 38 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error documentation-after-a-semicolon-and-modifiers.java
+E 11 27 27 compiler.err.expected4
+T 0 1 SEMI
+C - - JAVADOC
+T 11 17 PUBLIC
+C - - JAVADOC
+T 27 31 VOID
+T 32 33 IDENTIFIER
+T 33 34 LPAREN
+T 34 35 RPAREN
+T 36 37 LBRACE
+T 37 38 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error documentation-after-a-semicolon-and-modifiers.java
+E 27 27 27 compiler.err.preview.feature.disabled.plural
+E 32 32 32 compiler.err.bad.file.name
+T 0 1 SEMI
+C - - JAVADOC
+T 11 17 PUBLIC
+C - - JAVADOC
+T 27 31 VOID
+T 32 33 IDENTIFIER
+T 33 34 LPAREN
+T 34 35 RPAREN
+T 36 37 LBRACE
+T 37 38 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error documentation-after-a-semicolon-and-modifiers.java
+E 11 11 11 compiler.err.bad.file.name
+T 0 1 SEMI
+C 2 10 JAVADOC_BLOCK
+T 11 17 PUBLIC
+C 18 26 JAVADOC_BLOCK
+T 27 31 VOID
+T 32 33 IDENTIFIER
+T 33 34 LPAREN
+T 34 35 RPAREN
+T 36 37 LBRACE
+T 37 38 RBRACE
+N 0 0 - COMPILATION_UNIT
+N 1 11 - CLASS
+N 2 - - MODIFIERS
+N 2 11 38 METHOD
+N 3 11 17 MODIFIERS
+N 3 27 31 PRIMITIVE_TYPE
+N 3 36 38 BLOCK
+D 11 22
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error documentation-after-a-semicolon-and-modifiers.java
+E 11 11 11 compiler.err.bad.file.name
+T 0 1 SEMI
+C 2 10 JAVADOC_BLOCK
+T 11 17 PUBLIC
+C 18 26 JAVADOC_BLOCK
+T 27 31 VOID
+T 32 33 IDENTIFIER
+T 33 34 LPAREN
+T 34 35 RPAREN
+T 36 37 LBRACE
+T 37 38 RBRACE
+N 0 0 38 COMPILATION_UNIT
+N 1 11 38 CLASS
+N 2 - - MODIFIERS
+N 2 11 38 METHOD
+N 3 11 17 MODIFIERS
+N 3 27 31 PRIMITIVE_TYPE
+N 3 36 38 BLOCK
+D 11 22

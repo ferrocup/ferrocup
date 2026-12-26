@@ -26,6 +26,7 @@ impl Writer<'_> {
             end = end_of_file(node.tree());
         }
         self.tree_at("MODULE", Some(start), Some(end), |writer| {
+            writer.declares(node);
             for annotation in module
                 .modifiers()
                 .into_iter()

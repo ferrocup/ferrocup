@@ -21,6 +21,7 @@ C - - LINE
 C - - LINE
 N 0 81 91 COMPILATION_UNIT
 N 1 89 90 IDENTIFIER
+D 81 -
 J 11.0.32+9 Eclipse Adoptium
 V 11
 F ok documentation-lines-apart.java
@@ -45,6 +46,7 @@ C - - LINE
 N 0 81 91 COMPILATION_UNIT
 N 1 81 91 PACKAGE
 N 2 89 90 IDENTIFIER
+D 81 -
 J 17.0.21.1+2 Eclipse Adoptium
 V 17
 F ok documentation-lines-apart.java
@@ -69,6 +71,7 @@ C - - LINE
 N 0 81 91 COMPILATION_UNIT
 N 1 81 91 PACKAGE
 N 2 89 90 IDENTIFIER
+D 81 -
 J 21.0.13.1+2-LTS Eclipse Adoptium
 V 21
 F ok documentation-lines-apart.java
@@ -93,6 +96,7 @@ C - - LINE
 N 0 81 91 COMPILATION_UNIT
 N 1 81 91 PACKAGE
 N 2 89 90 IDENTIFIER
+D 81 73
 J 22.0.2+9 Eclipse Adoptium
 V 22
 F ok documentation-lines-apart.java
@@ -117,6 +121,7 @@ C - - LINE
 N 0 81 91 COMPILATION_UNIT
 N 1 81 91 PACKAGE
 N 2 89 90 IDENTIFIER
+D 81 73
 J 23.0.2+7 Eclipse Adoptium
 V 23
 F ok documentation-lines-apart.java
@@ -135,6 +140,7 @@ C 115 120 JAVADOC_LINE
 N 0 81 91 COMPILATION_UNIT
 N 1 81 91 PACKAGE
 N 2 89 90 IDENTIFIER
+D 81 79
 J 25.0.5.1+2-LTS Eclipse Adoptium
 V 25
 F ok documentation-lines-apart.java
@@ -153,6 +159,7 @@ C 115 120 JAVADOC_LINE
 N 0 81 91 COMPILATION_UNIT
 N 1 81 91 PACKAGE
 N 2 89 90 IDENTIFIER
+D 81 79
 J 27.0.1.1+4 Eclipse Adoptium
 V 27
 F ok documentation-lines-apart.java
@@ -171,3 +178,4 @@ C 115 120 JAVADOC_LINE
 N 0 81 91 COMPILATION_UNIT
 N 1 81 91 PACKAGE
 N 2 89 90 IDENTIFIER
+D 81 79

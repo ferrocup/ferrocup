@@ -8,6 +8,7 @@ T 14 15 SEMI
 C - - JAVADOC
 N 0 5 15 COMPILATION_UNIT
 N 1 13 14 IDENTIFIER
+D 5 -
 J 11.0.32+9 Eclipse Adoptium
 V 11
 F ok empty-documentation-comment.java
@@ -19,6 +20,7 @@ C - - JAVADOC
 N 0 5 15 COMPILATION_UNIT
 N 1 5 15 PACKAGE
 N 2 13 14 IDENTIFIER
+D 5 -
 J 17.0.21.1+2 Eclipse Adoptium
 V 17
 F ok empty-documentation-comment.java
@@ -30,6 +32,7 @@ C - - JAVADOC
 N 0 5 15 COMPILATION_UNIT
 N 1 5 15 PACKAGE
 N 2 13 14 IDENTIFIER
+D 5 -
 J 21.0.13.1+2-LTS Eclipse Adoptium
 V 21
 F ok empty-documentation-comment.java
@@ -41,6 +44,7 @@ C - - JAVADOC
 N 0 5 15 COMPILATION_UNIT
 N 1 5 15 PACKAGE
 N 2 13 14 IDENTIFIER
+D 5 3
 J 25.0.5.1+2-LTS Eclipse Adoptium
 V 25
 F ok empty-documentation-comment.java
@@ -52,6 +56,7 @@ C 16 20 JAVADOC_BLOCK
 N 0 5 15 COMPILATION_UNIT
 N 1 5 15 PACKAGE
 N 2 13 14 IDENTIFIER
+D 5 3
 J 27.0.1.1+4 Eclipse Adoptium
 V 27
 F ok empty-documentation-comment.java
@@ -63,3 +68,4 @@ C 16 20 JAVADOC_BLOCK
 N 0 5 15 COMPILATION_UNIT
 N 1 5 15 PACKAGE
 N 2 13 14 IDENTIFIER
+D 5 3

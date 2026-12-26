@@ -1,0 +1,93 @@
+J 1.8.0_514-b01 Temurin
+V 8
+F error documentation-between-a-semicolon-and-modifiers.java
+E 11 18 18 compiler.err.expected3
+T 0 1 SEMI
+C - - JAVADOC
+T 11 17 PUBLIC
+T 18 22 VOID
+T 23 24 IDENTIFIER
+T 24 25 LPAREN
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error documentation-between-a-semicolon-and-modifiers.java
+E 11 18 18 compiler.err.expected3
+T 0 1 SEMI
+C - - JAVADOC
+T 11 17 PUBLIC
+T 18 22 VOID
+T 23 24 IDENTIFIER
+T 24 25 LPAREN
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error documentation-between-a-semicolon-and-modifiers.java
+E 11 18 18 compiler.err.expected4
+T 0 1 SEMI
+C - - JAVADOC
+T 11 17 PUBLIC
+T 18 22 VOID
+T 23 24 IDENTIFIER
+T 24 25 LPAREN
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error documentation-between-a-semicolon-and-modifiers.java
+E 18 18 18 compiler.err.preview.feature.disabled.plural
+E 23 23 23 compiler.err.bad.file.name
+T 0 1 SEMI
+C - - JAVADOC
+T 11 17 PUBLIC
+T 18 22 VOID
+T 23 24 IDENTIFIER
+T 24 25 LPAREN
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error documentation-between-a-semicolon-and-modifiers.java
+E 11 11 11 compiler.err.bad.file.name
+T 0 1 SEMI
+C 2 10 JAVADOC_BLOCK
+T 11 17 PUBLIC
+T 18 22 VOID
+T 23 24 IDENTIFIER
+T 24 25 LPAREN
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+N 0 0 - COMPILATION_UNIT
+N 1 11 - CLASS
+N 2 - - MODIFIERS
+N 2 11 29 METHOD
+N 3 11 17 MODIFIERS
+N 3 18 22 PRIMITIVE_TYPE
+N 3 27 29 BLOCK
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error documentation-between-a-semicolon-and-modifiers.java
+E 11 11 11 compiler.err.bad.file.name
+T 0 1 SEMI
+C 2 10 JAVADOC_BLOCK
+T 11 17 PUBLIC
+T 18 22 VOID
+T 23 24 IDENTIFIER
+T 24 25 LPAREN
+T 25 26 RPAREN
+T 27 28 LBRACE
+T 28 29 RBRACE
+N 0 0 29 COMPILATION_UNIT
+N 1 11 29 CLASS
+N 2 - - MODIFIERS
+N 2 11 29 METHOD
+N 3 11 17 MODIFIERS
+N 3 18 22 PRIMITIVE_TYPE
+N 3 27 29 BLOCK

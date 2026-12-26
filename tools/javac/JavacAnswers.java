@@ -1,8 +1,13 @@
+import com.sun.source.doctree.DocCommentTree;
 import com.sun.source.tree.BinaryTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.Tree;
+import com.sun.source.util.DocSourcePositions;
+import com.sun.source.util.DocTrees;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.SourcePositions;
+import com.sun.source.util.TreePath;
+import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.TreeScanner;
 import com.sun.source.util.Trees;
 import com.sun.tools.javac.api.BasicJavacTask;
@@ -35,8 +40,8 @@ import javax.tools.ToolProvider;
 
 /**
  * Prints what the javac of the JDK that runs it reads from Java files: whether it accepts each, its
- * tokens, its comments and its trees. The design document docs/design/javac-comparison.md describes
- * what is printed.
+ * tokens, its comments, its trees and the documentation comment of each declaration. The design
+ * document docs/design/javac-comparison.md describes what is printed.
  *
  * <p>Usage: {@code JavacAnswers <folder> <list>}, where the list is a file with one path inside the
  * folder on each line.
@@ -155,7 +160,9 @@ public final class JavacAnswers {
         Errors errors = new Errors();
         Task parsed = new Task(path, errors);
         List<String> trees = new ArrayList<String>();
+        List<CompilationUnitTree> units = new ArrayList<CompilationUnitTree>();
         for (CompilationUnitTree unit : parsed.task.parse()) {
+            units.add(unit);
             SourcePositions positions = Trees.instance(parsed.task).getSourcePositions();
             new TreePrinter(unit, positions, offsets, trees).scan(unit, 0);
         }
@@ -166,6 +173,8 @@ public final class JavacAnswers {
                             + " " + offsets.of(error.getPosition())
                             + " " + error.getCode());
         }
+        // To read a documentation comment may report an error in it, which is none of the parse.
+        boolean isAccepted = errors.found.isEmpty();
         scan(path, offsets, records);
         // javac makes up trees for what it cannot read, and nothing compares them. The name of the
         // file has nothing to do with what is in it.
@@ -175,8 +184,12 @@ public final class JavacAnswers {
         }
         if (isReadWhole) {
             records.addAll(trees);
+            for (CompilationUnitTree unit : units) {
+                new CommentPrinter(unit, DocTrees.instance(parsed.task), offsets, records)
+                        .scan(new TreePath(unit), null);
+            }
         }
-        return errors.found.isEmpty();
+        return isAccepted;
     }
 
     /** Adds the tokens and the comments of a file, as javac's scanner alone gives them. */
@@ -314,6 +327,50 @@ public final class JavacAnswers {
                 chains.put(operator, start);
             }
             return start;
+        }
+    }
+
+    /** Adds a record for each declaration that has a documentation comment, as the trees come. */
+    private static final class CommentPrinter extends TreePathScanner<Void, Void> {
+        private final CompilationUnitTree unit;
+        private final DocTrees trees;
+        private final Offsets offsets;
+        private final List<String> records;
+
+        CommentPrinter(
+                CompilationUnitTree unit, DocTrees trees, Offsets offsets, List<String> records) {
+            this.unit = unit;
+            this.trees = trees;
+            this.offsets = offsets;
+            this.records = records;
+        }
+
+        @Override
+        public Void scan(TreePath path, Void nothing) {
+            // The tree of the file stands for its package on JDK 8, which has no tree for one. A
+            // comment that it has in a file without a package documents no declaration.
+            if (unit.getPackageName() != null) {
+                print(path);
+            }
+            return super.scan(path, nothing);
+        }
+
+        @Override
+        public Void scan(Tree tree, Void nothing) {
+            if (tree != null) {
+                print(new TreePath(getCurrentPath(), tree));
+            }
+            return super.scan(tree, nothing);
+        }
+
+        private void print(TreePath path) {
+            DocCommentTree comment = trees.getDocCommentTree(path);
+            if (comment != null) {
+                DocSourcePositions positions = trees.getSourcePositions();
+                long start = positions.getStartPosition(unit, path.getLeaf());
+                long content = positions.getStartPosition(unit, comment, comment);
+                records.add("D " + offsets.of(start) + " " + offsets.of(content));
+            }
         }
     }
 
