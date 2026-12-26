@@ -3,33 +3,39 @@
 
 use std::collections::HashSet;
 use std::fmt::Write;
+use std::ops::ControlFlow;
 
 use ferrocup_config::ReadFailure;
 use ferrocup_diagnostics::{Diagnostic, Subject, to_text};
+use ferrocup_text::{PrintedKind, printed_form};
 use ferrocup_workspace::{Outcome, WalkErrorKind, Workspace, WriteError, WriteFailure};
 
+use super::Mode;
 use super::file::{Done, End};
 use crate::exit::FmtExit;
+use crate::output::not_written as not_written_output;
 use crate::{Exit, Failures, Output, report};
 
 /// The reports of a run, which are written as they are added, and what is counted for its end.
 pub(super) struct Reports<'r, 'o> {
     workspace: &'r Workspace,
+    mode: Mode,
     output: &'r mut Output<'o>,
     failures: &'r Failures,
     /// The reports about a file that many others depend on, such as a `ferrocup.toml`. Each is written
     /// once.
     shared: HashSet<String>,
     totals: Totals,
-    /// The highest exit code that a file asked for.
+    /// The highest exit code that was asked for.
     exit: Option<FmtExit>,
 }
 
 /// How many files came to each end.
 #[derive(Default, PartialEq, Eq)]
 struct Totals {
-    written: usize,
-    /// Those of the files written that differ only in their line endings.
+    /// Those written, or that a check found would change.
+    changed: usize,
+    /// Those of them that differ only in their line endings.
     only_line_endings: usize,
     formatted: usize,
     reported: usize,
@@ -39,11 +45,13 @@ struct Totals {
 impl<'r, 'o> Reports<'r, 'o> {
     pub(super) fn new(
         workspace: &'r Workspace,
+        mode: Mode,
         output: &'r mut Output<'o>,
         failures: &'r Failures,
     ) -> Self {
         Self {
             workspace,
+            mode,
             output,
             failures,
             shared: HashSet::new(),
@@ -52,20 +60,29 @@ impl<'r, 'o> Reports<'r, 'o> {
         }
     }
 
-    /// Reports what became of one path.
-    pub(super) fn add(&mut self, outcome: Outcome<Done>) {
-        let Outcome::Done(Done { path, end }) = outcome else {
-            // The frame reports the panic when the run has ended.
-            self.totals.failed += 1;
-            return;
-        };
+    /// Reports what became of one path. The run goes on unless the list of a check can't be written.
+    pub(super) fn add(&mut self, outcome: Outcome<Done>) -> ControlFlow<()> {
+        match outcome {
+            Outcome::Done(done) => self.add_done(done),
+            Outcome::Panicked => {
+                // The frame reports the panic when the run has ended.
+                self.totals.failed += 1;
+                ControlFlow::Continue(())
+            }
+        }
+    }
+
+    fn add_done(&mut self, Done { path, end }: Done) -> ControlFlow<()> {
         let path = self.workspace.shown(&path);
         match end {
             End::Skipped => {}
             End::Formatted => self.totals.formatted += 1,
-            End::Written { only_line_endings } => {
-                self.totals.written += 1;
+            End::Changed { only_line_endings } => {
+                self.totals.changed += 1;
                 self.totals.only_line_endings += usize::from(only_line_endings);
+                if self.mode == Mode::Check {
+                    return self.list(&path);
+                }
             }
             End::Failed(what) => {
                 self.totals.failed += 1;
@@ -103,7 +120,7 @@ impl<'r, 'o> Reports<'r, 'o> {
                 let subject = reported.subject(&path, text.as_deref());
                 if reported.configuration().is_some() {
                     self.report_shared(subject, reported.diagnostics());
-                    return;
+                    return ControlFlow::Continue(());
                 }
                 report(subject, reported.diagnostics(), self.output, self.failures);
                 if let Some(diagnostic) = left_out(reported.left_out()) {
@@ -112,6 +129,34 @@ impl<'r, 'o> Reports<'r, 'o> {
                 }
             }
         }
+        ControlFlow::Continue(())
+    }
+
+    /// Writes a path to the list of a check. The run ends when that fails, because the list is what
+    /// was asked for, and nothing would come of the rest.
+    fn list(&mut self, path: &str) -> ControlFlow<()> {
+        if self.exit == Some(FmtExit::OutputNotWritten) {
+            // The files that were begun before the run ended still arrive.
+            return ControlFlow::Break(());
+        }
+        self.ask_for(FmtExit::WouldChange);
+        let mut line: String = printed_form(path, PrintedKind::OtherText)
+            .map(|character| character.text)
+            .collect();
+        line.push('\n');
+        // Each line is handed on at once, so that nobody waits for the slowest file to see it.
+        let written = self.output.result(line.as_bytes());
+        let Err(error) = written.and_then(|()| self.output.flush()) else {
+            return ControlFlow::Continue(());
+        };
+        self.ask_for(FmtExit::OutputNotWritten);
+        let diagnostic = not_written_output(&error);
+        report(Subject::Nothing, &[diagnostic], self.output, self.failures);
+        ControlFlow::Break(())
+    }
+
+    fn ask_for(&mut self, exit: FmtExit) {
+        self.exit = self.exit.max(Some(exit));
     }
 
     fn report_file(&mut self, path: &str, diagnostic: Diagnostic) {
@@ -122,7 +167,7 @@ impl<'r, 'o> Reports<'r, 'o> {
 
     fn count_reported(&mut self) {
         self.totals.reported += 1;
-        self.exit = self.exit.max(Some(FmtExit::Reported));
+        self.ask_for(FmtExit::Reported);
     }
 
     /// Writes a report, unless the same one was written before. Says whether it was written.
@@ -149,12 +194,16 @@ impl<'r, 'o> Reports<'r, 'o> {
             let diagnostic = warning.to_diagnostic();
             report(warning.subject(), &[diagnostic], self.output, self.failures);
         }
+        // The run then ended early, so the counts are not those of the project.
+        if self.exit == Some(FmtExit::OutputNotWritten) {
+            return FmtExit::OutputNotWritten.into();
+        }
         if self.totals == Totals::default() {
             let diagnostic = Diagnostic::warning("there was nothing to format")
                 .with_help("run `ferr config <PATH>` to see what leaves a path out");
             report(Subject::Nothing, &[diagnostic], self.output, self.failures);
         } else {
-            self.output.summary(&self.totals.words());
+            self.output.summary(&self.totals.words(self.mode));
         }
         self.exit.map_or(Exit::SUCCESS, Exit::from)
     }
@@ -162,9 +211,13 @@ impl<'r, 'o> Reports<'r, 'o> {
 
 impl Totals {
     /// The last line of a run.
-    fn words(&self) -> String {
-        let files = if self.written == 1 { "file" } else { "files" };
-        let mut words = format!("{} {files} written", self.written);
+    fn words(&self, mode: Mode) -> String {
+        let files = if self.changed == 1 { "file" } else { "files" };
+        let what = match mode {
+            Mode::Write => "written",
+            Mode::Check => "would change",
+        };
+        let mut words = format!("{} {files} {what}", self.changed);
         // Writing to a `String` never fails.
         if self.only_line_endings > 0 {
             let _ = write!(words, " ({} only for line endings)", self.only_line_endings);
@@ -252,15 +305,16 @@ mod tests {
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         let mut output = Output::new(&mut stdout, &mut stderr);
         let failures = Failures::default();
-        let mut reports = Reports::new(&workspace, &mut output, &failures);
+        let mut reports = Reports::new(&workspace, Mode::Write, &mut output, &failures);
         for end in ends {
-            reports.add(match end {
+            let next = reports.add(match end {
                 Outcome::Done((name, end)) => Outcome::Done(Done {
                     path: FilePath::new(name.as_ref(), Some(&current)).unwrap(),
                     end,
                 }),
                 Outcome::Panicked => Outcome::Panicked,
             });
+            assert!(next.is_continue());
         }
         let exit = reports.finish().number();
         assert_eq!(stdout, b"");

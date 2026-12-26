@@ -9,6 +9,8 @@ use ferrocup_workspace::{
     FilePath, Found, ReadError, WalkError, WalkErrorKind, Workspace, WriteError, Written,
 };
 
+use super::Mode;
+
 /// What became of one path that a walk gave.
 pub(super) struct Done {
     pub(super) path: FilePath,
@@ -27,8 +29,8 @@ pub(super) enum End {
     Reported(Reported, Option<Arc<SourceText>>),
     /// The file holds the formatted text already.
     Formatted,
-    /// The file was written.
-    Written {
+    /// The file was written, or a check found that it would be.
+    Changed {
         /// Whether nothing but its line endings changed.
         only_line_endings: bool,
     },
@@ -38,21 +40,25 @@ pub(super) enum End {
     Failed(String),
 }
 
-/// Formats one file in place, or says why there is none.
-pub(super) fn format(workspace: &Workspace, found: Result<Found<'_>, WalkError>) -> Done {
+/// Formats or checks one file, or says why there is none.
+pub(super) fn format(
+    workspace: &Workspace,
+    mode: Mode,
+    found: Result<Found<'_>, WalkError>,
+) -> Done {
     match found {
         Err(WalkError { path, kind }) => Done {
             path,
             end: End::NotFound(kind),
         },
         Ok(found) => Done {
-            end: end(workspace, &found),
+            end: end(workspace, mode, &found),
             path: found.path,
         },
     }
 }
 
-fn end(workspace: &Workspace, found: &Found<'_>) -> End {
+fn end(workspace: &Workspace, mode: Mode, found: &Found<'_>) -> End {
     let settings = match admit(&found.facts) {
         Admission::Skip(_) => return End::Skipped,
         Admission::Report(reported) => return End::Reported(reported, None),
@@ -79,14 +85,19 @@ fn end(workspace: &Workspace, found: &Found<'_>) -> End {
         Ok(after) => after,
         Err(error) => return End::Failed(error.to_string()),
     };
-    let written = workspace.write(&found.path, &before, &after);
+    let written = match mode {
+        Mode::Write => workspace.write(&found.path, &before, &after),
+        // The formatter gives no edit that changes nothing.
+        Mode::Check => Ok(Written::Changed),
+    };
     after_write(written, before.as_str(), &after)
 }
 
-/// What became of a file that `after` was to be written into in the place of `before`.
+/// What became of a file that `after` was to be written into in the place of `before`. A check
+/// passes on that it would have been.
 fn after_write(written: Result<Written, WriteError>, before: &str, after: &str) -> End {
     match written {
-        Ok(Written::Changed) => End::Written {
+        Ok(Written::Changed) => End::Changed {
             only_line_endings: differ_only_in_line_endings(before, after),
         },
         // Another path that leads to the same file had its text written first.
@@ -124,7 +135,7 @@ mod tests {
         assert!(matches!(end(Ok(Written::Unchanged)), End::Formatted));
         assert!(matches!(
             end(Ok(Written::Changed)),
-            End::Written {
+            End::Changed {
                 only_line_endings: true
             }
         ));

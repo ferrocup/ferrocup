@@ -371,15 +371,15 @@ shares are in the design document for the command line.
 | A formatted text that is too large                                 | `once formatted, this file would have more than 4294967295 bytes, which is the most that Ferrocup reads`        |                                                                                                                         |
 | A write that a stop kept from starting                             | `the run was stopped before this file was written`                                                              |                                                                                                                         |
 | No file reached the formatter, and nothing was reported            | `there was nothing to format`, a warning                                                                        | ``help: run `ferr config <PATH>` to see what leaves a path out``                                                        |
-| The system starts no thread                                        | `the system starts no thread, so no file was formatted`                                                         |                                                                                                                         |
+| The system starts no thread                                        | `the system starts no thread, so nothing was done`                                                              |                                                                                                                         |
 
 The last line of a run is such as
 `2 files written (1 only for line endings), 5 already formatted, 1 reported`. When Ferrocup itself
-failed on a file, `1 not formatted because Ferrocup failed` follows. It is not written beside the
-warning that there was nothing to format.
+failed on a file, `1 not formatted because Ferrocup failed` follows. A check says `would change` in
+the place of `written`. It is not written beside the warning that there was nothing to format.
 
-- **An option is given at most once,** `--no-gitignore` and `--threads` included. A repeat can be
-  given a meaning later.
+- **An option is given at most once,** `--check`, `--no-gitignore` and `--threads` included. A
+  repeat can be given a meaning later.
 - **A number of threads that is too large to count** means as many as the system will start.
 - **A file that already held its new text when it was to be written** is counted as formatted
   already. Two paths can lead to one file, and the counts are then the same whichever comes first.
@@ -387,6 +387,10 @@ warning that there was nothing to format.
   result of its own, and the file ends up with one of them. It may be reported as changed while
   Ferrocup formatted it too. Which result it is, the counts and the exit code can then differ from
   one run to the next.
+- **A check stops when its list cannot be written.** The list is what was asked for. Nothing is
+  counted then, because the counts would be those of a part of the project.
+- **A check counts and lists each path of a file that two paths lead to.** Nothing is written, so
+  each path would change.
 - **A report that is word for word the same as an earlier one is written once,** when it is about a
   `ferrocup.toml`, a `.gitignore` file or a folder that other paths depend on.
 - **Facts that cannot be given count as one reported for each such file or folder,** and not for

@@ -85,9 +85,11 @@ exit_codes! {
     FmtExit, tested by the_exit_codes_of_fmt_are_in_order {
         /// The arguments can't be used, so nothing was read.
         ArgumentsRefused = 1,
+        /// A check found a file that would change.
+        WouldChange = 2,
         /// A file or a folder was reported, or the run could not start.
         Reported = 3,
-        /// The help could not be written.
+        /// The help or the list of a check could not be written.
         OutputNotWritten = 4,
     }
 }

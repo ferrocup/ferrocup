@@ -14,12 +14,13 @@ fn the_help() {
         --- standard output
         Formats Java files in place.
 
-        Usage: ferr fmt [--no-gitignore] [--threads <N>] [PATH]...
+        Usage: ferr fmt [--check] [--no-gitignore] [--threads <N>] [PATH]...
 
         Arguments:
           [PATH]...  Files, and folders to look for Java files in [default: the current folder]
 
         Options:
+              --check         Write no file, and list each file that would change
               --no-gitignore  Also format files that a `.gitignore` file ignores
               --threads <N>   Use this many threads, or as many as the system can run at once with `0`
                               [default: 0]
@@ -45,6 +46,8 @@ fn mistakes() {
         &["--help", "A.java"],
         &["--no-gitignore=yes"],
         &["--no-gitignore", "--no-gitignore"],
+        &["--check=yes"],
+        &["--check", "--check"],
         &["--threads"],
         &["--threads", "--help"],
         &["--threads", "many"],
@@ -87,6 +90,12 @@ fn mistakes() {
           = help: run `ferr fmt --help` to see the options
         ["--no-gitignore", "--no-gitignore"]
         error: option `--no-gitignore` is given more than once
+          = help: run `ferr fmt --help` to see the options
+        ["--check=yes"]
+        error: option `--check` takes no value
+          = help: run `ferr fmt --help` to see the options
+        ["--check", "--check"]
+        error: option `--check` is given more than once
           = help: run `ferr fmt --help` to see the options
         ["--threads"]
         error: option `--threads` needs a value

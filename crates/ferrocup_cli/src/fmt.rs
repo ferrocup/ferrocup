@@ -8,7 +8,6 @@ mod reports;
 
 use std::ffi::{OsStr, OsString};
 use std::num::NonZeroUsize;
-use std::ops::ControlFlow;
 use std::path::Path;
 
 use ferrocup_diagnostics::{Diagnostic, Subject};
@@ -23,6 +22,7 @@ use crate::exit::FmtExit;
 use crate::{Exit, Failures, Output, help, path, print, report};
 use reports::Reports;
 
+const CHECK: &str = "--check";
 const NO_GITIGNORE: &str = "--no-gitignore";
 const THREADS: &str = "--threads";
 
@@ -36,11 +36,22 @@ enum Request {
 
 #[derive(Default)]
 struct Options {
+    mode: Mode,
     no_gitignore: bool,
     /// How many threads are used. Without a number, the system says how many.
     threads: Option<Threads>,
     /// The files and folders, as they were typed.
     paths: Vec<OsString>,
+}
+
+/// What is done with a file whose text would change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Mode {
+    /// The new text is written into it.
+    #[default]
+    Write,
+    /// It is listed, and no file is written.
+    Check,
 }
 
 /// A value of `--threads`. It is `None` for `0`.
@@ -87,6 +98,7 @@ pub(crate) fn run(mut arguments: Arguments, output: &mut Output<'_>, failures: &
     format_files(
         &workspace,
         workspace.walk(&paths),
+        options.mode,
         threads,
         output,
         failures,
@@ -112,6 +124,12 @@ fn read(arguments: &mut Arguments) -> Result<Request, Diagnostic> {
         }
         is_first = false;
         match argument {
+            Argument::Option(option) if option == CHECK => {
+                if options.mode == Mode::Check {
+                    return Err(arguments.repeated(&option));
+                }
+                options.mode = Mode::Check;
+            }
             Argument::Option(option) if option == NO_GITIGNORE => {
                 if options.no_gitignore {
                     return Err(arguments.repeated(&option));
@@ -151,29 +169,27 @@ fn threads(value: &OsStr) -> Result<Threads, Diagnostic> {
     Ok(NonZeroUsize::new(text.parse().unwrap_or(usize::MAX)))
 }
 
-/// Formats `files` in place on up to `threads` threads, and reports what became of them. They are
+/// Formats or checks `files` on up to `threads` threads, and reports what became of them. They are
 /// those of a walk of `workspace`.
 fn format_files<'a>(
     workspace: &'a Workspace,
     files: impl Iterator<Item = Result<Found<'a>, WalkError>> + Send,
+    mode: Mode,
     threads: NonZeroUsize,
     output: &mut Output<'_>,
     failures: &Failures,
 ) -> Exit {
-    let mut reports = Reports::new(workspace, output, failures);
+    let mut reports = Reports::new(workspace, mode, output, failures);
     let result = run_in_parallel(
         files,
         threads,
         STACK_SIZE,
-        |found| file::format(workspace, found),
+        |found| file::format(workspace, mode, found),
         || failures.caught(),
-        |outcome| {
-            reports.add(outcome);
-            ControlFlow::Continue(())
-        },
+        |outcome| reports.add(outcome),
     );
     if let Err(SpawnError) = result {
-        let diagnostic = Diagnostic::error("the system starts no thread, so no file was formatted");
+        let diagnostic = Diagnostic::error("the system starts no thread, so nothing was done");
         report(Subject::Nothing, &[diagnostic], output, failures);
         return FmtExit::Reported.into();
     }

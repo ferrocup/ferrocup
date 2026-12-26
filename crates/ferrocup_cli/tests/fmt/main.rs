@@ -7,5 +7,6 @@
 )]
 
 mod arguments;
+mod check;
 mod files;
 mod project;

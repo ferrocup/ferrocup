@@ -1,12 +1,15 @@
 //! What `ferr` does when a stream fails, tested through the library with streams made here.
 #![expect(
     clippy::unwrap_used,
+    clippy::disallowed_methods,
     clippy::needless_raw_string_hashes,
-    reason = "output that is not UTF-8 fails the test, and expect-test writes every snapshot with hashes"
+    reason = "output that is not UTF-8 fails the test, one test makes the files that `ferr` checks, and expect-test writes every snapshot with hashes"
 )]
 
 use std::ffi::{OsStr, OsString};
+use std::fs;
 use std::io::{self, ErrorKind, Write};
+use std::path::Path;
 
 use expect_test::{Expect, expect};
 use ferrocup_cli::{Failures, Output, run};
@@ -190,4 +193,33 @@ fn a_result_has_no_color_on_a_terminal_either() {
         0
     );
     assert!(!stdout.contains(&0x1B));
+}
+
+#[test]
+fn a_check_whose_list_cannot_be_written_stops_and_says_so_once() {
+    let name = format!("streams-{}", std::process::id());
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::create_dir_all(folder.join(".git")).unwrap();
+    let toml = format!(
+        "java-version = 17\nferrocup-version = \"{}\"\n",
+        env!("CARGO_PKG_VERSION")
+    );
+    fs::write(folder.join("ferrocup.toml"), toml).unwrap();
+    for name in ["A.java", "B.java", "C.java"] {
+        fs::write(folder.join(name), "class A {}\r\n").unwrap();
+    }
+    let mut stdout = Failing::each_write(ErrorKind::BrokenPipe);
+    let mut stderr = Vec::new();
+    let exit = run(
+        ["fmt".into(), "--check".into(), folder.clone().into()],
+        &mut Output::new(&mut stdout, &mut stderr),
+        &Failures::default(),
+    );
+    fs::remove_dir_all(&folder).unwrap();
+    assert_eq!((exit.number(), stdout.writes), (4, 1));
+    expect![[r#"
+        error: Ferrocup could not write its output to standard output
+          = note: the program reading it stopped before the end
+    "#]]
+    .assert_eq(&String::from_utf8(stderr).unwrap());
 }
