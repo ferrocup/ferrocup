@@ -871,8 +871,9 @@ impl<'t> Formatter<'t> {
         self.first_line_up_to(token.id().get(), empty);
     }
 
-    /// The same for what goes on up to the token at `end`.
-    fn first_line_up_to(&mut self, end: u32, empty: EmptyLine) {
+    /// Adds a line comment that is after a `{` on its line, with the escapes after the comment, where it
+    /// is before the token at `end`. After a `{` of the file, [`Self::token`] has added it.
+    fn line_comment_after_opening(&mut self, end: u32) {
         let next = self
             .peek_comment()
             .filter(|comment| comment.token.get() < end);
@@ -886,6 +887,16 @@ impl<'t> Formatter<'t> {
         {
             self.pass_to(comment.token.get().saturating_add(1));
         }
+    }
+
+    /// The same for what goes on up to the token at `end`.
+    fn first_line_up_to(&mut self, end: u32, empty: EmptyLine) {
+        self.line_comment_after_opening(end);
+        self.first_line_after_comment(end, empty);
+    }
+
+    /// The same once that line comment is added.
+    fn first_line_after_comment(&mut self, end: u32, empty: EmptyLine) {
         let breaks = self.owed.max(self.breaks_at(self.next));
         if empty == EmptyLine::AsInFile && breaks == Breaks::Blank {
             self.blank_line();

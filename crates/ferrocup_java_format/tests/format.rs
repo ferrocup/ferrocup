@@ -272,6 +272,16 @@ fn braces_are_added_beside_escapes() {
             "if (b) //d §000dc();",
             "if (b) { // d §000d \n      c();\n    }",
         ),
+        // As after a brace of the file, the escape is before what the block has.
+        (
+            "if (b) // d\n§0009  c();",
+            "if (b) { // d\n    §0009c();\n    }",
+        ),
+        ("while (b) // d\n§0020;", "while (b) { // d\n      §0020}"),
+        (
+            "if (b) // d §000d// e\n\n    c();",
+            "if (b) { // d §000d \n      // e\n\n      c();\n    }",
+        ),
         (
             "while (b)§0020;§0020/* c */",
             "while (b)§0020 {§0020\n      /* c */\n    }",
