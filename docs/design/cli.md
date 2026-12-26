@@ -304,6 +304,9 @@ a mistake of their own. The report says which it is and what to do.
 
 - **A panic in the destructor of a thread-local value.** Rust 1.101.0 aborts after it with words of
   its own, and there is no report.
+- **A panic while the message of another is made.** Rust makes the message of a panic before it
+  calls the hook, so a value that panics when it is shown does so there. Rust 1.101.0 aborts at once
+  with words of its own. The hook is not called, and there is no report.
 
 The report that the hook writes has no color, and what the run was still holding back of standard
 output is lost with the process.
@@ -414,6 +417,8 @@ Every check below is a default test.
   gives the report, after one flush. A run that reported its own flush keeps its exit code, and is
   not flushed again, even when it then panics. A run whose write failed is not flushed at all. A
   flush that panics gives the report, and one that panics after the run did is in the same report.
+  One case panics with a message that panics while it is made, and the test checks only that the run
+  fails and has no report.
 - **Color.** Tests through the library, with a standard error that says it is a terminal and one
   that says it is not, and with `NO_COLOR` given as not set, as empty, and as `1`, `0` and `false`.
   Without color the bytes are the plain text. With it they differ only by the escape sequences

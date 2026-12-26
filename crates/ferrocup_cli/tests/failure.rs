@@ -14,6 +14,7 @@
 )]
 
 use std::ffi::OsString;
+use std::fmt::{self, Display, Formatter};
 use std::io::{ErrorKind, Read, Write};
 use std::process::{Command, ExitCode, Output as Ended, Stdio};
 use std::time::{Duration, Instant};
@@ -74,6 +75,7 @@ fn main() -> ExitCode {
     a_caught_panic_that_nobody_told_the_frame_of_still_ends_with_101();
     a_panic_that_is_taken_out_of_the_list_changes_nothing();
     a_panic_during_a_panic_reports_the_first_before_the_abort();
+    a_panic_whose_message_panics_ends_without_a_report();
     a_run_that_does_not_fail_keeps_its_exit_code();
     output_that_a_run_did_not_flush_is_written_when_it_ends();
     output_that_could_not_be_written_when_the_run_ended_is_a_failure();
@@ -105,6 +107,15 @@ impl From<PanicsWhenHandedOver> for String {
     }
 }
 
+/// Panics when it is shown.
+struct PanicsWhenShown;
+
+impl Display for PanicsWhenShown {
+    fn fmt(&self, _: &mut Formatter<'_>) -> fmt::Result {
+        panic!("while the message was made");
+    }
+}
+
 /// The program that fails.
 fn fail(case: &str) -> ExitCode {
     if let Some(ended) = fail_with_a_stream_made_here(case) {
@@ -117,6 +128,7 @@ fn fail(case: &str) -> ExitCode {
         match case {
             "message" => panic!("the first line\nthe second line"),
             "no message" => panic::panic_any(7),
+            "message panics" => panic!("{}", PanicsWhenShown),
             "after output" => {
                 output
                     .result(b"some output\n")
@@ -381,6 +393,15 @@ fn a_panic_during_a_panic_reports_the_first_before_the_abort() {
     let report = "error: Ferrocup failed, and that is a bug in Ferrocup\n  = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: the first panic\n  = help: please report it at ";
     assert!(stderr.starts_with(report), "{stderr}");
     assert_eq!(stderr.matches("Ferrocup failed").count(), 1, "{stderr}");
+}
+
+/// Rust makes the message before it calls the hook, and aborts when that panics. So nothing of
+/// Ferrocup's runs.
+fn a_panic_whose_message_panics_ends_without_a_report() {
+    let (exit, _, stderr) = run("message panics", false);
+    // How the process ends and what Rust prints for the abort are the platform's.
+    assert_ne!(exit, Some(0));
+    assert!(!stderr.contains("Ferrocup failed"), "{stderr}");
 }
 
 fn a_run_that_does_not_fail_keeps_its_exit_code() {
