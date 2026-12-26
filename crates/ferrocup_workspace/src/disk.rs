@@ -1,12 +1,17 @@
 //! Every call that touches the file system.
 #![expect(
     clippy::disallowed_methods,
-    clippy::disallowed_types,
     reason = "this module alone, of all the code that ships, touches the file system"
 )]
 
 use std::ffi::OsString;
-use std::fs::{self, File};
+use std::fs;
+// The same lint keeps the network out, so it is on for the rest of the module.
+#[expect(
+    clippy::disallowed_types,
+    reason = "this module alone, of all the code that ships, touches the file system"
+)]
+use std::fs::File;
 use std::io::{self, Read, Seek, Write};
 use std::path::{Component, Path, Prefix};
 
@@ -169,6 +174,10 @@ pub(crate) fn read(path: &Path) -> Result<Vec<u8>, NotRead> {
     if kind(path).map_err(NotRead::Failed)? != Kind::File {
         return Err(NotRead::Failed(ReadFailure::WrongKind));
     }
+    #[expect(
+        clippy::disallowed_types,
+        reason = "this module alone, of all the code that ships, touches the file system"
+    )]
     let file = File::open(path).map_err(failed)?;
     let len = file.metadata().map_err(failed)?.len();
     if len > MOST {
@@ -200,6 +209,10 @@ pub(crate) trait Opened: Read + Write + Seek {
     fn set_len(&mut self, len: u64) -> io::Result<()>;
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "this module alone, of all the code that ships, touches the file system"
+)]
 impl Opened for File {
     fn len(&self) -> io::Result<Option<u64>> {
         let metadata = self.metadata()?;
@@ -213,6 +226,10 @@ impl Opened for File {
 
 /// Opens the file at `path`, or the one that a link there leads to, to change it. This neither makes
 /// a file nor empties one.
+#[expect(
+    clippy::disallowed_types,
+    reason = "this module alone, of all the code that ships, touches the file system"
+)]
 pub(crate) fn open_to_change(path: &Path) -> Result<impl Opened + use<>, WriteFailure> {
     match kind(path) {
         Ok(Kind::File) => {}
