@@ -384,11 +384,11 @@ A request to format is work for one version of one document:
 - **An edit never starts or ends between a carriage return and the line feed after it,** in the held
   text or in the text the edits give. An edit that would is widened to take the whole line ending:
   the character on the other side is added to its range and to its new text, before the unit is
-  changed. Two edits that then touch are joined. So an edit that only puts a carriage return before
-  a line feed that stays becomes one that replaces the line feed with both. There are two reasons.
-  The protocol counts the two characters as one line ending, so the place between them has no
-  position. And an editor that rewrites the line endings of new text must be given whole ones: a
-  lone carriage return beside a line feed that stays would be taken for a line ending of its own.
+  changed. Edits that touch are joined. So an edit that only puts a carriage return before a line
+  feed that stays becomes one that replaces the line feed with both. There are two reasons. The
+  protocol counts the two characters as one line ending, so the place between them has no position.
+  And an editor that rewrites the line endings of new text must be given whole ones: a lone carriage
+  return beside a line feed that stays would be taken for a line ending of its own.
 - **The line endings in an edit's new text are the configured ones,** as the maintainer decided.
   What happens to them next is the choice of each editor's extension, which may keep them or change
   them. VS Code rewrites them to the document's own when it applies an edit, and the design document
