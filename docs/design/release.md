@@ -208,9 +208,9 @@ How Ready checks these, and what else holds for a real run:
   that was skipped does not. That can cost a version number, and never uses one twice. While another
   real run for the version is not over, no second one starts, because GitHub does not list a job
   before the ones it waits for are done.
-- Proposed; not yet approved by the maintainer: **the Sign stage is skipped when the run was started
-  again without its Ready stage,** as GitHub's "Re-run failed jobs" does, since that skips the
-  checks above. Starting all of the jobs again checks again.
+- **The Sign stage is skipped when the run was started again without its Ready stage,** as GitHub's
+  "Re-run failed jobs" does, since that skips the checks above. Starting all of the jobs again
+  checks again.
 - **A real run needs a job for every stage in the table above.** A workflow that lacks one can be
   tried in a dry run, and can't make a release.
 - **A real run asks for musl's own `COPYRIGHT` in the notices of the two musl builds,** which the
@@ -219,13 +219,12 @@ How Ready checks these, and what else holds for a real run:
   GitHub's documentation of its API for releases says that a token without the permission to change
   workflows can't make a release of a commit whose workflows differ from those of `main`, and the
   job's token can't have it. The version is signed by then, and could be lost.
-- Proposed; not yet approved by the maintainer: **a file that a job hands on is kept for 35 days,**
-  because GitHub lets an approval wait for 30.
-- Proposed; not yet approved by the maintainer: **Publish refuses a version that has a release, a
-  draft or a tag already.** When it fails before anything is public, the maintainer deletes the
-  draft, if there is one, and starts that job again. Once the release is public the job can't be
-  started again. The notes of the release are what `CHANGELOG.md` says under the version. After it
-  publishes, it checks that the tag is on the commit that was built.
+- **A file that a job hands on is kept for 35 days,** because GitHub lets an approval wait for 30.
+- **Publish refuses a version that has a release, a draft or a tag already.** When it fails before
+  anything is public, the maintainer deletes the draft, if there is one, and starts that job again.
+  Once the release is public the job can't be started again. The notes of the release are what
+  `CHANGELOG.md` says under the version. After it publishes, it checks that the tag is on the commit
+  that was built.
 - **Until the extension's package is made, Verify reads the two keys from the extension's source**
   at the same commit, and the list of files that a release must have is without the package. Each
   runner checks all eight signatures.
@@ -464,10 +463,9 @@ should get a file that keeps its permission to run and has the licenses beside i
 
 - An archive holds four files and no folder: `ferr` (or `ferr.exe`), `LICENSE-MIT`, `LICENSE-APACHE`
   and `NOTICES.txt`. `NOTICES.txt` is what the build in the archive printed for `ferr licenses` in
-  the compared runs, so each archive holds its own build's notices. Proposed; not yet approved by
-  the maintainer: until the runs are part of the job, the job that builds a target records what the
-  build prints for it, and Pack refuses a text that does not hold the two license files and end with
-  the target's committed list.
+  the compared runs, so each archive holds its own build's notices. Until the runs are part of the
+  job, the job that builds a target records what the build prints for it, and Pack refuses a text
+  that does not hold the two license files and end with the target's committed list.
 - The files are added in that order, each with the commit's time, and `ferr` may be run by everyone
   and written by its owner. The same input always gives the same archive. `tar` writes the `ustar`
   form with no owner's name, through `gzip`, and `zip` leaves out its extra fields.

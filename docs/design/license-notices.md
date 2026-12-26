@@ -255,14 +255,13 @@ about. The package carries a notices file for them, made on the same terms:
   there;
 - the file is committed, and a default check fails when it is out of date.
 
-Proposed; not yet approved by the maintainer: the tool is Ferrocup's own, `scripts/notices.ts` in
-the extension's package, and no dependency is added for it. It runs the bundler with the settings
-that build the extension, writes no bundle, and takes the id of every module that Rolldown reads for
-it. That can be more than what is in the bundle, and never less: Rolldown does not name a module of
-which only constants are used, though it writes their values into the bundle. A module that is
-neither the extension's own nor in an npm package stops it. The file is
-`editors/vscode/NOTICES.txt`, in the form of the list above without its headings, and `just notices`
-writes it with the other lists.
+The tool is Ferrocup's own, `scripts/notices.ts` in the extension's package, and no dependency is
+added for it. It runs the bundler with the settings that build the extension, writes no bundle, and
+takes the id of every module that Rolldown reads for it. That can be more than what is in the
+bundle, and never less: Rolldown does not name a module of which only constants are used, though it
+writes their values into the bundle. A module that is neither the extension's own nor in an npm
+package stops it. The file is `editors/vscode/NOTICES.txt`, in the form of the list above without
+its headings, and `just notices` writes it with the other lists.
 
 Rolldown writes a few helpers of its own into a bundle, so Rolldown itself is on the list whenever
 they are there. Its package ships a second file of texts, for the projects it takes code from. So
