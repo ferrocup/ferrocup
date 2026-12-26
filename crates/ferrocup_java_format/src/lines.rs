@@ -45,6 +45,8 @@ pub(crate) fn escape_at_end(text: &str) -> Option<Unit> {
     if !looks_like_one {
         return None;
     }
+    // The start of a file is where a byte order mark is no text. Here it is none that matters.
+    let text = text.trim_start_matches('\u{FEFF}');
     let text = SourceText::from_string(text.to_owned()).ok()?;
     let end = Offset::from_usize(text.as_str().len())?;
     let range = TextRange::new(Offset::new(0), end)?;
@@ -73,6 +75,20 @@ mod tests {
         assert_eq!(split("a\nb\rc\r\nd"), ["a", "b", "c", "d"]);
         assert_eq!(split("\n\r"), ["", "", ""]);
         assert_eq!(split(""), [""]);
+    }
+
+    #[test]
+    fn an_escape_ends_a_text_whatever_starts_it() {
+        for (text, is_escape) in [
+            ("§000d", true),
+            ("\u{FEFF}§000d", true),
+            ("\u{FEFF}\u{FEFF}a§000d", true),
+            ("\u{FEFF}\\§000d", false),
+            ("a", false),
+        ] {
+            let end = escape_at_end(&text.replace('§', "\\u"));
+            assert_eq!(end.is_some_and(|unit| unit.is('\r')), is_escape, "{text}");
+        }
     }
 
     #[test]
