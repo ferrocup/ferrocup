@@ -329,7 +329,7 @@ The JDK gave the same tree for a Markdown comment at `--release` 8, 21 and 27.
 
 **Layer 2 follows version 0.31.2 of the CommonMark specification.** These are the places where it
 leaves a choice, where Markdown meets a tag, or where the JDK adds something. Each was seen on
-JDK 27. The maintainer accepted each, but for those that say otherwise:
+JDK 27. The maintainer accepted each:
 
 - **A tag is one character to it,** U+FFFC. That is a symbol, so `*{@code x}*` is emphasis and
   `a*{@code x}*b` is not (section 6.2). The label of an inline tag is a document of its own, and so
@@ -351,17 +351,16 @@ JDK 27. The maintainer accepted each, but for those that say otherwise:
   and has no `|`. A row has no more cells than the header, and what is after them is in no cell. The
   line under the header is `Mark` in the table, and in no row.
 - **A list may start right after a definition** with an empty item or any number, which it may not
-  after a paragraph (section 5.2). Proposed; not yet approved by the maintainer.
+  after a paragraph (section 5.2).
 - **An entity** is anything of the form `&name;`, whether HTML has that name or not. The names would
   be a table of their own, and the text is the same.
 - **No address without `<` and `>` is a link, and `~~` is text,** since the JDK's parser reads
-  neither. Proposed; not yet approved by the maintainer.
+  neither.
 - **Punctuation is what Unicode's categories say** (section 2.1), in the newest version of Unicode's
   data that a pinned JDK has. The table of it is made with that of the characters of a name.
-  Proposed; not yet approved by the maintainer.
 - **What layer 1 reads as code is not always a code block here,** and the other way round. Layer 1
   follows the JDK's search for tags, and layer 2 the JDK's parser, which are two pieces of code
-  there too. Proposed; not yet approved by the maintainer.
+  there too.
 
 The marks of a block are `Mark` pieces, wherever they are: the `>` of a later line is one inside a
 code span that goes over it. White space around a block is in none of its nodes, but for the lines
@@ -496,8 +495,8 @@ is not compared with the JDK: its round trip is still checked, and it is counted
   of Markdown text, and the tags with their parts.
 - **Markdown comments, links to program elements:** what each reference that the JDK makes from a
   Markdown link refers to, in order. White space is not compared. The JDK gives such a link no
-  place, and whether it calls the link plain is not in Ferrocup's tree. Proposed; not yet approved
-  by the maintainer.
+  place, and whether it calls the link plain is not in Ferrocup's tree. The maintainer accepted
+  this.
 - **Markdown comments, layer 2** is not in the JDK's public tree. The next section says how it is
   compared.
 
@@ -552,10 +551,10 @@ out of every node, and Ferrocup's tree has each byte where it is: `QuotedAttribu
 `DoctypeStart`, `EmptySpace`, `SpaceAfterTheFirstSentence`, `TextAfterAnEscapedTag`,
 `SpaceInALabel`, `AsteriskAtTheStart`, `AsteriskAfterANode`, `BraceAtTheStart`, `BraceAtTheEnd`,
 `SpaceBeforeTheEnd`, `InsideAUnicodeEscape`, `CarriageReturn` and `CodeInPre`. The list in the tests
-says what each is. `CodeInPre` was found in the corpus and is proposed; not yet approved by the
-maintainer. From 25 the JDK ends a `{@code}` before its `}` when it is the first thing in a `<pre>`
-and a line ends right after its name or after one space there, as in `<pre>{@code`. So the `}` is in
-no node, and neither is white space between the two.
+says what each is. `CodeInPre` was found in the corpus, and the maintainer accepted it. From 25 the
+JDK ends a `{@code}` before its `}` when it is the first thing in a `<pre>` and a line ends right
+after its name or after one space there, as in `<pre>{@code`. So the `}` is in no node, and neither
+is white space between the two.
 
 **Some readings of the JDK are not followed and not listed.** The maintainer accepted each. They
 were seen when Ferrocup was compared with the JDK on comments made at random from the parts of tags.
@@ -668,7 +667,7 @@ is not visible from outside. When the comparison was built, a hand-written comme
 block and inline was also run through `javadoc` 27 itself, and its HTML had each as this says. So
 were links around a link to a program element.
 
-**Two differences are listed,** both places. Proposed; not yet approved by the maintainer:
+**Two differences are listed,** both places. The maintainer accepted both:
 
 - `ContainerOfALazyLine`: when the last line of a paragraph has not the marks of a quote, a list or
   an item around it (section 5.1), and is as long as what is before that container on its first
@@ -679,11 +678,10 @@ were links around a link to a program element.
 - `PlaceAfterAPipe`: a place in a cell is a character too early for each `\|` before it. Where that
   is in the middle of a character outside the Basic Multilingual Plane, the comparison fails.
 
-**These readings of the JDK's parser are not followed and not listed.** Proposed; not yet approved
-by the maintainer. Ferrocup follows the specification in each but the last two, and each fails the
-comparison, so that one in the corpus would be found. They were seen in some 140,000 comments made
-at random from the parts of Markdown, of which fewer than 1 in 200 parted. The list may not be
-complete:
+**These readings of the JDK's parser are not followed and not listed.** The maintainer accepted
+each. Ferrocup follows the specification in each but the last two, and each fails the comparison, so
+that one in the corpus would be found. They were seen in some 140,000 comments made at random from
+the parts of Markdown, of which fewer than 1 in 200 parted. The list may not be complete:
 
 - It has a hard break too many after a line that ended in one, when a later line of the paragraph
   ends in a mark or an inline, as in two spaces after `a`, then `*b*`, then `c` (section 6.7).
