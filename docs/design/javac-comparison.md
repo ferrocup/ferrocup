@@ -483,20 +483,24 @@ hand-written inputs carry that until the corpus grows.
 ### The tool that fetches the corpus
 
 A small Rust tool in the workspace for stable Rust under `tools/`. It reads the list and, for each
-project, makes a folder named after the project under a folder that Git ignores.
+project, makes a folder named after the project in `target/corpus`, which Git ignores.
 
 - **It fetches one commit.** It starts an empty repository in the folder, asks `git` to fetch the
   commit by its full hash with a depth of 1, and checks it out. With git 2.54.0 and a local
   repository, `git fetch --depth 1 <url> <hash>` followed by a checkout gave that commit and no
   history. That the host of each listed project serves a fetch by hash is confirmed in the change
-  that adds the project.
+  that adds the project. GitHub does, for the first one.
 - **It keeps git from changing a byte.** Before the checkout it writes the repository's own
   attributes file so that no path is treated as text, filtered or expanded. With that file in place,
   a file stored with a line feed was checked out with a line feed although the project's own
-  attributes asked for another line ending. So the corpus has the same bytes on every platform.
+  attributes asked for another line ending. So the corpus has the same bytes on every platform. It
+  runs no hook, whatever the machine's own configuration of `git` says.
 - **It does nothing when the folder already holds the commit:** the folder's repository is at that
   hash and `git` reports no change to its files. A folder in any other state stops the tool with a
   message that names it. The tool never deletes or repairs a folder.
+- **It writes the list of the corpus's files,** `target/corpus/files.txt`: the path of each from
+  that folder, one on a line, project after project. Both sides of a check read that list, so they
+  run on the same files.
 - **It never asks for a password,** so a repository that has moved fails instead of waiting.
 - **It is the only part of the check that uses the network.** `ferr` never does.
 - **Its tests that run `git` are a check that is asked for.** They make repositories on disk and

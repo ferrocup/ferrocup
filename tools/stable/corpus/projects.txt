@@ -1,0 +1,18 @@
+# The projects whose Java files are the corpus, which `just corpus` fetches. None of it is committed.
+#
+# Each line is a key and its value, and an empty line is between two projects:
+#
+# - name: the folder that the project is fetched into
+# - repository: where git fetches it from
+# - release: the name of its release, for a person
+# - commit: the full hash of the commit of that release
+# - license: the identifier of its license in the SPDX license list
+#
+# A project joins when its license allows this use and it has nothing to do with lexing, parsing,
+# formatting or linting. docs/design/javac-comparison.md, "The corpus and its list", has the rules.
+
+name commons-lang
+repository https://github.com/apache/commons-lang.git
+release 3.22.0
+commit 562de6e40e0742f471adefcf05bd4b273d995028
+license Apache-2.0

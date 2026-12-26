@@ -31,6 +31,7 @@ package.json          the npm tools the checks use, installed by `just setup`
 pnpm-workspace.yaml   how pnpm installs them
 crates/               the crates, one folder for each
 tools/stable/         the workspace for stable Rust, which holds the tools that write generated code
+                      and the tool that fetches the corpus
 tools/nightly/        the workspace for nightly Rust, which holds what the fuzz targets are built in
 tools/javac/          the Java program that prints what a JDK's javac reads from a file
 tools/jdks.txt        the build of the JDK that answers for each Java version in a check

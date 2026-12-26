@@ -220,3 +220,8 @@ identifiers:
         -- --ignored --exact --nocapture "$test" > "$out/result" || { cat "$out/result"; exit 1; }
     # A test that was renamed would compare nothing, and pass.
     grep "code points agree" "$out/result"
+
+# Fetch the corpus into target/corpus with git, after the tests of the tool that does it
+corpus:
+    cd tools/stable && cargo test --locked --package ferrocup_tool_corpus -- --ignored
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus
