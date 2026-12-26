@@ -18,6 +18,7 @@ mod failure;
 mod fmt;
 mod help;
 mod interrupt;
+mod licenses;
 mod lsp;
 mod output;
 mod path;

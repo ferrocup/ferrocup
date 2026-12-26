@@ -308,6 +308,18 @@ proptest! {
         }
     }
 
+    #[test]
+    fn any_arguments_of_licenses_give_an_answer_or_a_diagnostic(
+        arguments in prop::collection::vec(argument(), 0..3),
+    ) {
+        let (exit, stdout, stderr) = ferr(iter::once("licenses".into()).chain(arguments));
+        match exit {
+            0 => prop_assert!(!stdout.is_empty() && stderr.is_empty()),
+            1 => prop_assert!(stdout.is_empty() && stderr.starts_with("error: ")),
+            _ => prop_assert!(false, "exit code {}", exit),
+        }
+    }
+
     // The tests run in the folder of this package, and none above it has a `ferrocup.toml`. So a
     // path gets an answer only in the project, where the last argument is put half of the time.
     #[test]

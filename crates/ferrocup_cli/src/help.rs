@@ -67,6 +67,17 @@ Options:
   -h, --help          Print this help
 ";
 
+/// What `ferr licenses --help` prints.
+pub(crate) const LICENSES: &str = "\
+Prints the licenses Ferrocup is offered under, and the license notices of the other projects that
+this build of `ferr` is built from.
+
+Usage: ferr licenses
+
+Options:
+  -h, --help  Print this help
+";
+
 /// What `ferr lsp --help` prints.
 pub(crate) const LSP: &str = "\
 Runs the language server on standard input and standard output. An editor starts it.

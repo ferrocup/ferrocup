@@ -98,6 +98,16 @@ exit_codes! {
 }
 
 exit_codes! {
+    /// The exit codes of `ferr licenses`, besides success. The same table gives the number of each.
+    LicensesExit, tested by the_exit_codes_of_licenses_are_numbered_from_1 {
+        /// The arguments can't be used.
+        ArgumentsRefused = 1,
+        /// The notices or the help could not be written.
+        OutputNotWritten = 2,
+    }
+}
+
+exit_codes! {
     /// The exit codes of `ferr lsp`, besides success, which is a server that was stopped after a
     /// `shutdown`. The same table gives the number of each, and `docs/design/language-server.md` says
     /// what each covers.

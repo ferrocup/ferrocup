@@ -23,6 +23,7 @@ fn a_reader_that_has_already_gone_is_reported() {
     let settings = format!("ferrocup-version = \"{FERROCUP_VERSION}\"\njava-version = 21\n");
     fs::write(folder.join("ferrocup.toml"), settings).unwrap();
     check(&folder, &["--help"], 2);
+    check(&folder, &["licenses"], 2);
     check(&folder, &["config", "A.java"], 3);
 }
 

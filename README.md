@@ -5,9 +5,10 @@ that formats and lints Java code. Ferrocup is intended for use both from the com
 IDE.
 
 > **Status: early development.** Nothing can be installed yet, and `ferr` built from this repository
-> has two commands. `ferr config` shows the settings for a path. `ferr fmt` formats the Java files
-> of a project: it lays them out, and makes safe rewrites, such as putting the imports in order and
-> removing unused ones. This page describes what is being built, not what exists today.
+> has a few commands. `ferr licenses` prints the licenses of Ferrocup and of what it is built from.
+> `ferr config` shows the settings for a path. `ferr fmt` formats the Java files of a project: it
+> lays them out, and makes safe rewrites, such as putting the imports in order and removing unused
+> ones. This page describes what is being built, not what exists today.
 > [The roadmap](docs/roadmap.md) gives the order it is built in.
 
 ## What is being built

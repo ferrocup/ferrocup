@@ -84,9 +84,16 @@ same bytes, and a build names crates it does not hold. The maintainer decided ag
 
 **A target with no list cannot be built.** Ferrocup makes lists only for the eight targets it
 releases, and the maintainer decided that no `ferr` is built without its license texts. So
-`ferrocup_cli` does not compile for any other target: the build stops with a message that names the
-target and the eight that have a list. No binary then exists that holds another project's code
-without its notice. A new target is added by adding it to the tool, which writes its list.
+`ferrocup_cli` does not compile for any other target: the build stops with a message that says what
+the target is and names the eight that have a list. A new target is added by adding it to the tool,
+which writes its list, and to `ferrocup_cli`.
+
+The compiler tells code the parts of a target's name, and not the name, so the target is told by its
+CPU, width, byte order, vendor, system, C library and variant, and the message gives those. A build
+that links glibc in does not compile either, because no list names glibc. Rust has a few targets of
+its own that code can't tell from a released one, such as `x86_64h-apple-darwin` and the ones that
+add a sanitizer, `x86_64-unknown-linux-gnuasan` among them. Those get the list of the released one,
+which does not name a sanitizer. No release is built for them.
 
 Cargo gives each list: `cargo tree` with `--edges normal,no-proc-macro` and `--target` says which
 crates they are, and `cargo metadata` with `--filter-platform` where each is on disk. Run with Cargo
@@ -259,7 +266,7 @@ own terms.
 | Each of the eight committed lists is what the tool would write                                                                                                                                                                                              | The locked dependencies                                             | Default check |
 | The tool orders entries, names a repeated text within one list only, gives each target the crates and the items of the toolchain's part that are its own, and stops on a crate with no license text and on a toolchain's part written for another toolchain | Made-up crates in a temporary folder                                | Default test  |
 | `ferr licenses` prints the two license files and then the committed list for the target it was built for, which ends with the toolchain's part and Unicode's texts, and exits 0                                                                             | The files in the repository                                         | Default test  |
-| `ferrocup_cli` does not compile for a target that has no list, and the message names the target and the eight                                                                                                                                               | A build for a ninth target, tried by hand when the command is built | By hand       |
+| `ferrocup_cli` does not compile for a target that has no list, and the message says what the target is and names the eight                                                                                                                                  | A build for a ninth target, tried by hand when the command is built | By hand       |
 | `ferr licenses` with an argument it doesn't have exits 1 and prints nothing to standard output                                                                                                                                                              | The built binary                                                    | Default test  |
 | `ferr licenses` whose output can't be written exits 2                                                                                                                                                                                                       | The built binary, with a standard output that refuses the write     | Default test  |
 | Each of the twelve runs prints the two license files and then the committed list for its build's target, and the two runs of one Linux build print the same bytes                                                                                           | The comparison of runs in the release job                           | Asked for     |

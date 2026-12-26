@@ -120,13 +120,16 @@ fn a_reader_that_has_gone_is_reported_with_a_note() {
 
 #[test]
 fn an_output_that_is_full_is_reported_without_the_note() {
-    check(
-        "--version",
-        Failing::each_write(ErrorKind::StorageFull),
-        &expect![[r#"
-            error: Ferrocup could not write its output to standard output
-        "#]],
-    );
+    // The notices are more than what is held back.
+    for argument in ["--version", "licenses"] {
+        check(
+            argument,
+            Failing::each_write(ErrorKind::StorageFull),
+            &expect![[r#"
+                error: Ferrocup could not write its output to standard output
+            "#]],
+        );
+    }
 }
 
 #[test]

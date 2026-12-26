@@ -126,9 +126,10 @@ Ferrocup formats and lints Java code.
 Usage: ferr [COMMAND]
 
 Commands:
-  config  Show the settings for a path, and what leaves it out
-  fmt     Format Java files
-  lsp     Run the language server, which an editor starts
+  config    Show the settings for a path, and what leaves it out
+  fmt       Format Java files
+  licenses  Print the licenses of Ferrocup and of what it is built from
+  lsp       Run the language server, which an editor starts
 
 Options:
   -h, --help     Print this help

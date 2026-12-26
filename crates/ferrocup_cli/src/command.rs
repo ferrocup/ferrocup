@@ -4,25 +4,27 @@ use std::ffi::OsStr;
 use std::io::Read;
 
 use crate::arguments::Arguments;
-use crate::{Exit, Failures, Output, config, fmt, lsp};
+use crate::{Exit, Failures, Output, config, fmt, licenses, lsp};
 
 /// A command of `ferr`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
     Config,
     Fmt,
+    Licenses,
     Lsp,
 }
 
 impl Command {
     /// Every command, in the order that the help lists them.
-    pub(crate) const ALL: [Self; 3] = [Self::Config, Self::Fmt, Self::Lsp];
+    pub(crate) const ALL: [Self; 4] = [Self::Config, Self::Fmt, Self::Licenses, Self::Lsp];
 
     /// The name that a person types.
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Config => "config",
             Self::Fmt => "fmt",
+            Self::Licenses => "licenses",
             Self::Lsp => "lsp",
         }
     }
@@ -32,6 +34,7 @@ impl Command {
         match self {
             Self::Config => "Show the settings for a path, and what leaves it out",
             Self::Fmt => "Format Java files",
+            Self::Licenses => "Print the licenses of Ferrocup and of what it is built from",
             Self::Lsp => "Run the language server, which an editor starts",
         }
     }
@@ -52,6 +55,7 @@ impl Command {
         match self {
             Self::Config => config::run(arguments, output, failures),
             Self::Fmt => fmt::run(arguments, &mut input, output, failures),
+            Self::Licenses => licenses::run(arguments, output, failures),
             Self::Lsp => lsp::run(arguments, input, output, failures),
         }
     }
