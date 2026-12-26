@@ -229,9 +229,10 @@ generate:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_unicode
 
-# Write the lists of license notices again, after a change to what `ferr` is built from
+# Write the lists of license notices again, after a change to what `ferr` or the extension is built from
 notices:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_notices
+    cd editors/vscode && pnpm run notices
 
 # Ask Git again what it ignores, and write its answers into the file of cases
 record-git-ignore:
@@ -782,3 +783,4 @@ run-bench checkout commit tree output filter:
 # Check that the lists of license notices are up to date, and change nothing
 check-notices:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_notices -- --check
+    cd editors/vscode && pnpm run notices --check

@@ -244,16 +244,35 @@ The VS Code extension's package holds code from npm packages, which `ferr licens
 about. The package carries a notices file for them, made on the same terms:
 
 - the packages listed are the ones whose code the bundler put into the package, taken from the
-  bundler's own record of what it bundled and not from the manifest's list of dependencies;
+  bundler's own record of what it bundled and not from the manifest's list of dependencies, and
+  every package that those depend on. A package may ship one file that has its dependencies' code in
+  it already, as `minimatch` does, and the bundler's record then doesn't name them;
 - each entry holds the license texts the package ships, and a package with none stops the tool;
-- a package whose license is not one that Ferrocup's check of dependencies allows stops the tool;
+- a package whose license is not one that Ferrocup's check of dependencies allows stops the tool,
+  unless the tool names the package with that license as an exception. The maintainer approved
+  three, which the language client brings: `minimatch` and `@isaacs/nonrecursive-glob-match` under
+  BlueOak-1.0.0, and `semver` under ISC. `deny.toml` is for the crates, so they are not listed
+  there;
 - the file is committed, and a default check fails when it is out of date.
+
+Proposed; not yet approved by the maintainer: the tool is Ferrocup's own, `scripts/notices.ts` in
+the extension's package, and no dependency is added for it. It runs the bundler with the settings
+that build the extension, writes no bundle, and takes the id of every module that Rolldown reads for
+it. That can be more than what is in the bundle, and never less: Rolldown does not name a module of
+which only constants are used, though it writes their values into the bundle. A module that is
+neither the extension's own nor in an npm package stops it. The file is
+`editors/vscode/NOTICES.txt`, in the form of the list above without its headings, and `just notices`
+writes it with the other lists.
+
+Rolldown writes a few helpers of its own into a bundle, so Rolldown itself is on the list whenever
+they are there. Its package ships a second file of texts, for the projects it takes code from. So
+for an npm package a name that starts with `third-party-` or `thirdparty` before one of the words
+above counts as a license text too, and a file of code never does.
 
 The package also holds `LICENSE-MIT` and `LICENSE-APACHE`. The extension's bundler is Rolldown, as
 the design document for the VS Code extension records, so the tool for this file is one that reads
 what Rolldown records of what it bundled. The maintainer decided that an npm package may have the
-licenses that the check of crates allows: the tool reads the same list, from the same file. Which
-tool it is stays an open question below.
+licenses that the check of crates allows: the tool reads the same list, from the same file.
 
 ## How it is checked
 
@@ -306,7 +325,6 @@ own terms.
 
 | Question                                                                                                                                                                                                                                            | Decided in                 | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which tool lists the notices of the extension's npm packages?                                                                                                                                                                                       | Milestone 6, First release | None yet. The bundler is Rolldown, so the tool is one that reads Rolldown's record of what it bundled. Which one is found from the published documentation when the file is built, and is a dependency for the maintainer to approve                                                                                                                                                                                                                                                                                                    |
 | Which files from outside the Rust toolchain does a real build take in, and do Microsoft's terms cover a C runtime that is linked into `ferr`?                                                                                                       | Milestone 6, First release | Find the files from the first real builds, and read the terms of each before the part is written: for Windows, the terms of the Visual Studio edition on the runner and of the Windows SDK. What was read so far is under "What was consulted". The list those terms point to names the runtime's DLLs and no static library, and they ask that those who receive the code agree to terms that protect it. If the terms do not cover a runtime that is linked in, that is brought to the maintainer before a Windows build is published |
 | Does what the lists say of musl do? The toolchain ships no copy of musl's own `COPYRIGHT` file. The musl lists name musl's authors and its license as the license of `libm` gives them, and that text leaves out the authors of other parts of musl | Milestone 6, First release | Copy the `COPYRIGHT` file of musl 1.2.5 from musl's own release into the toolchain's part before a musl build is published                                                                                                                                                                                                                                                                                                                                                                                                              |
 

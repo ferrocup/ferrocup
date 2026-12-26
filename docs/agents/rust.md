@@ -68,6 +68,10 @@ same checks on it.
 - **The lists of license notices** are made by the tool in `tools/stable/notices`, one for each
   target of a release. After a change to the dependencies of a crate that ships, run `just notices`
   and read the diff: it shows what each build now passes on.
+- **The notices of the VS Code extension's package,** `editors/vscode/NOTICES.txt`, are made by
+  `scripts/notices.ts` there, from what the bundler puts into the package. `just notices` writes
+  them too: run it after a change to the npm packages that the extension's code imports, and after a
+  new version of the bundler.
 - **What the toolchain builds into `ferr`** is in `toolchain.txt` beside that tool, kept by hand.
   The tool stops when the pinned toolchain moves, until a person has read that file again. Its top
   says where each part of it comes from.

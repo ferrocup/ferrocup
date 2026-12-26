@@ -19,7 +19,8 @@
   "scripts": {
     "check-types": "tsc --project .",
     "test": "node --test \"test/*.test.ts\"",
-    "build": "rolldown --config rolldown.config.ts"
+    "build": "rolldown --config rolldown.config.ts",
+    "notices": "node scripts/notices.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
