@@ -1,0 +1,264 @@
+class Names {
+  void types() {
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccc
+        .dddddddddddddddddddddddddddddd();
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.dddddddddddddddddddddddddddddd(
+        cccccccccccccccccccccccccccccccccccccccccccccccccc);
+    x =
+        Aaaaaaaaaa.Bbbbbbbbbb.cccccccccccccccccccccccccccccc
+            .dddddddddddddddddddddddddddddd
+            .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee;
+    x =
+        Aaaaaaaaaa.Bbbbbbbbbb.Cccccccccccccccccccccccccccccc.Dddddddddddddddddddddddddddddd
+            .Eeeeeeeeeeeeeeeeeeeeeeeeeeeeee;
+    x =
+        aaaaaaaaaa
+            .bbbbbbbbbb
+            .cccccccccccccccccccccccccccccc
+            .dddddddddddddddddddddddddddddd
+            .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee;
+    x =
+        aaaaaaaaaa.bbbbbbbbbb.cccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddd
+            .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.Ffffffffffffffffffffffffffffff.gggggggggg;
+    aaaaaaaaaa.bbbbbbbbbb.cccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.Ffffffffffffffffffffffffffffff.gggggggggg();
+    aaaaaaaaaa.bbbbbbbbbb.cccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.ffffffffffffffffffffffffffffff.gggggggggg();
+    aaaaaaaaaa.bbbbbbbbbb.cccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.Ffffffffffffffffffffffffffffff.gggggggggg()
+        .hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh();
+    aaaaaaaaaa.bbbbbbbbbb.cccccccccccccccccccccccccccccc.Dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .Ffffffffffffffffffffffffffffff
+        .gggggggggg
+        .iiiiiiiiiiiiiiiiiiiiiiiiiiiiii()
+        .hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh()
+        .kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk();
+    x =
+        aaaaaaaaaa.bbbbbbbbbb.cccccccccccccccccccccccccccccc.Dddddddddddddddddddddddddddddd
+            .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+            .Ffffffffffffffffffffffffffffff.gggggggggg.iiiiiiiiiiiiiiiiiiiiiiiiiiiiii()
+            .hhhhhhhhhh;
+    x =
+        aaaaaaaaaa.bbbbbbbbbb.cccccccccccccccccccccccccccccc()
+            .Dddddddddddddddddddddddddddddd
+            .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+            .Ffffffffffffffffffffffffffffff
+            .gggggggggg;
+    x =
+        aaaaaaaaaa()
+            .Dddddddddddddddddddddddddddddd
+            .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+            .Ffffffffffffffffffffffffffffff
+            .gggggggggg;
+    abcd.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        .cccccccccccccccccccccccccccccc()
+        .dddddddddddddddddddddddddddddd()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee();
+    abcd.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()
+        .cccccccccccccccccccccccccccccc()
+        .dddddddddddddddddddddddddddddd()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee();
+    abcde
+        .bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()
+        .cccccccccccccccccccccccccccccc()
+        .dddddddddddddddddddddddddddddd()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee();
+    this.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()
+        .cccccccccccccccccccccccccccccc()
+        .dddddddddddddddddddddddddddddd()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee();
+    super.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()
+        .cccccccccccccccccccccccccccccc()
+        .dddddddddddddddddddddddddddddd()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee();
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.super
+        .bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()
+        .cccccccccccccccccccccccccccccc()
+        .dddddddddddddddddddddddddddddd();
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.this
+        .bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()
+        .cccccccccccccccccccccccccccccc()
+        .dddddddddddddddddddddddddddddd();
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.this.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb(
+        cccccccccccccccccccccccccccccccccccccccccccccccccc);
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.this.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        .cccccccccccccccccccccccccccccc(cccccccccccccccccccccccccccccccccccccccccccccccccc);
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.class
+        .bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb()
+        .cccccccccccccccccccccccccccccc()
+        .dddddddddddddddddddddddddddddd();
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.class.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb(
+        cccccccccccccccccccccccccccccccccccccccccccccccccc);
+  }
+
+  void oneCall() {
+    aaaaaaaaaa.bbbbbbbbbb.cccccccccccccccccccccccccccccc.Dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .Ffffffffffffffffffffffffffffff.gggggggggg.iiiiiiiiiiiiiiiiiiiiiiiiiiiiii(zzzzzzzzzz);
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccc
+        .dddddddddd(zzzzzzzzzz);
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccc
+        .dddddddddd(zzzzzzzzzz);
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        .bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        .cccccccccc.dddddddddd(zzzzzzzzzz);
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        .bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        .cccccccccc.eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.dddddddddd(zzzzzzzzzz);
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        .bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        .cccccccccc.eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.ffffffffffffffffffffffffffffff.dddddddddd(
+        zzzzzzzzzz);
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccc
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.ffffffffffffffffffffffffffffff.dddddddddd(zzzzzzzzzz);
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.Cccccccccc
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff.dddddddddd(zzzzzzzzzz);
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        .Cccccccccccccccccccccccccccccc.Eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz);
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        .Cccccccccccccccccccccccccccccc.eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff.dddddddddd(zzzzzzzzzz);
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.CONST
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.ffffffffffffffffffffffffffffff.dddddddddd(zzzzzzzzzz);
+    CONST.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.ffffffffffffffffffffffffffffff.dddddddddd(zzzzzzzzzz);
+    aB.Cccccccccc.dddddddddddddddddddddddddddddd.eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff.dddddddddd(zzzzzzzzzz);
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.aB.Cccccccccc
+        .dddddddddddddddddddddddddddddd.eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff.dddddddddd(zzzzzzzzzz);
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        .bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        .aB
+        .Cccccccccc
+        .dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    aB.Cccccccccc
+        .dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    aBbbbbbbbbb
+        .Cccccccccc
+        .dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    CONST
+        .dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    CONST.Dddddddddddddddddddddddddddddd.eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    CONST
+        .a
+        .Dddddddddddddddddddddddddddddd
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    a.b
+        .cccccccccccccccccccccccccccccc
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    ab.b
+        .cccccccccccccccccccccccccccccc()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    a.b()
+        .cccccccccccccccccccccccccccccc()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    a.bbbbbbbbbb(zzzzzzzzzz)
+        .cccccccccccccccccccccccccccccc()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .ffffffffffffffffffffffffffffff
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    T.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        .cccccccccccccccccccccccccccccc
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        .dddddddddd(zzzzzzzzzz)
+        .gggggggggg();
+    x =
+        Tttttttttt.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cccccccccccccccccccccccccccccc
+            .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee.dddddddddd(zzzzzzzzzz)
+            .gggggggggg;
+    x =
+        Tttttttttt.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cccccccccccccccccccccccccccccc.dddddddddd(
+                zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz)
+            .gggggggggg
+            .ffffffffff;
+    x =
+        aaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cccccccccccccccccccccccccccccc.dddddddddd(
+                zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz)
+            .gggggggggg
+            .ffffffffff;
+    x =
+        aaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cccccccccccccccccccccccccccccc.dddddddddd(
+                zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz, xxxxxxxxxxxxxxxxxxxx)
+            .gggggggggg
+            .ffffffffff;
+    x =
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            .dddddddddddddddddddddddddddddd(zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz, xxxxxxxxxxxxxxxxxxxx)
+            .gggggggggg
+            .ffffffffff;
+    x =
+        Tttttttttttttttttttttttttttttt.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            .dddddddddddddddddddddddddddddd(zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz, xxxxxxxxxxxxxxxxxxxx)
+            .gggggggggg
+            .ffffffffff;
+    x =
+        Tttttttttttttttttttttttttttttt.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbb
+            .dddddddddddddddddddddddddddddd(zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz, xxxxxxxxxxxxxxxxxxxx)
+            .gggggggggg
+            .ffffffffff;
+  }
+
+  void indexed() {
+    bbbbbbbbbb.Cccccccccccccccccccccccccccccc[a]
+        .dddddddddddddddddddddddddddddd()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee()
+        .ffffffffffffffffffffffffffffff();
+    bbbbbbbbbb.Cccccccccccccccccccccccccccccc[a].dddddddddddddddddddddddddddddd(
+        dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd);
+    bbbbbbbbbb.Cccccccccccccccccccccccccccccc[a].dddddddddddddddddddddddddddddd(
+        dddddddddddddddddddddddddddddd, eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee);
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa[a]
+        .dddddddddddddddddddddddddddddd()
+        .eeeeeeeeeeeeeeeeeeeeeeeeeeeeee()
+        .ffffffffffffffffffffffffffffff();
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb(
+        cccccccccccccccccccccccccccccc,
+        dddddddddddddddddddddddddddddddddddddddddddddddddd,
+        eeeeeeeeeeeeeeeeeeeeeeeeeeeeee)
+        .f()
+        .toBuilder();
+    Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb(
+        cccccccccccccccccccccccccccccc,
+        dddddddddddddddddddddddddddddddddddddddddddddddddd,
+        eeeeeeeeeeeeeeeeeeeeeeeeeeeeee)
+        .f()
+        .toBuilder();
+  }
+}

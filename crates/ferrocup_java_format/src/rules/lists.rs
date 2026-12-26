@@ -146,9 +146,15 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
 /// Whether an argument or an operand is so short that a list of such ones is filled. The case
 /// `types/arguments` shows the width.
 pub(super) fn is_short(argument: SyntaxNode<'_>) -> bool {
+    flat_width(argument, SHORT).is_some()
+}
+
+/// The width that an expression has on one line, or none when that is more than `most` or when it takes
+/// several lines.
+pub(super) fn flat_width(node: SyntaxNode<'_>, most: usize) -> Option<usize> {
     let mut width = 0;
     let mut previous = None;
-    for token in argument.tokens().filter(|token| !token.is_skipped()) {
+    for token in node.tokens().filter(|token| !token.is_skipped()) {
         let has_space = previous.is_some_and(|previous| has_space(previous, token));
         width += text_width(token.text()) + usize::from(has_space);
         // A block or a body with something in it takes several lines.
@@ -160,12 +166,12 @@ pub(super) fn is_short(argument: SyntaxNode<'_>) -> bool {
                 )
                 && token.kind() != SyntaxKind::RBrace
         });
-        if width > SHORT || is_in_body || token.kind() == SyntaxKind::TextBlock {
-            return false;
+        if width > most || is_in_body || token.kind() == SyntaxKind::TextBlock {
+            return None;
         }
         previous = Some(token);
     }
-    true
+    Some(width)
 }
 
 /// Whether the layout has a space between two tokens of a short expression on one line.

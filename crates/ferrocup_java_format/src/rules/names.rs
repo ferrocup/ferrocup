@@ -28,7 +28,10 @@ pub(super) fn breaking<'t>(f: &mut Formatter<'t>, name: SyntaxNode<'t>) {
             .min(parts.len()),
     );
     let joined = if filled.is_empty() {
-        joined(&names, f.continuation())
+        joined(
+            names.iter().map(|name| name.chars().count()),
+            f.continuation(),
+        )
     } else {
         0
     };
@@ -43,7 +46,7 @@ pub(super) fn breaking<'t>(f: &mut Formatter<'t>, name: SyntaxNode<'t>) {
 /// How many names go up to the type and the one after it, or none when no name is that of a type.
 ///
 /// None is either after a name such as `aB`, or after a constant that a package follows.
-fn filled(names: &[&str]) -> usize {
+pub(super) fn filled(names: &[&str]) -> usize {
     let mut has_constant = false;
     for (index, name) in names.iter().enumerate() {
         match Written::of(name) {
@@ -61,18 +64,23 @@ fn filled(names: &[&str]) -> usize {
     0
 }
 
+/// Whether a name is written like that of a type.
+pub(super) fn is_type(name: &str) -> bool {
+    Written::of(name) == Written::Type
+}
+
 /// How many of the dots keep the name after them on their line, because so little is before them.
 ///
 /// The widths that end at each dot, added up, have to fit in a continuation and the dot after it. The
 /// reference formatter was seen to do that at an indent of 2 and of 4.
-fn joined(names: &[&str], continuation: usize) -> usize {
+pub(super) fn joined(widths: impl Iterator<Item = usize>, continuation: usize) -> usize {
     let (mut width, mut sum) = (0_usize, 0_usize);
-    let is_little = |name: &&&str| {
-        width = width.saturating_add(name.chars().count()).saturating_add(1);
+    let is_little = |part: &usize| {
+        width = width.saturating_add(*part).saturating_add(1);
         sum = sum.saturating_add(width);
         sum <= continuation.saturating_add(1)
     };
-    names.iter().take_while(is_little).count()
+    widths.take_while(is_little).count()
 }
 
 /// Adds parts of a name, with a place for a line break before each dot but the first `joined`.

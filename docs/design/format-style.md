@@ -1133,12 +1133,35 @@ rule here covers, the tool is run, and the rule is written here in the change th
   under "Types and lists" are (tool).
 - No space stands around a `.` or a `::` (§4.6.2, item 4), and a break comes before either (§4.5.1,
   item 1).
-- A chain of calls that does not fit breaks before every `.` after its first part, all together, at
-  a continuation (tool). What the first part is depends on the shape of the chain: a short name, a
-  type's name, or the calls up to a `stream()` (tool). The formatter tells a type's name from
-  another name by its letters alone.
+- A chain that does not fit breaks before every `.`, all together, at a continuation, with the
+  arguments of each call at a further one (tool). These dots do not break with the others:
+  - Those of a type's name, up to the one after it. As many of them go to a line as fit. "Modules"
+    says which names are taken for a type's. The formatter tells them by their letters alone.
+  - The first one after `this` or `super`, unless what comes next does not fit. It does break with
+    the others when a call of `stream`, `parallelStream` or `toBuilder` is the chain's only one that
+    no index follows. After any other name or call, those that so little is before that a break
+    saves nothing, by the widths that "Modules" gives, unless the start is written like a type's
+    name. With its arguments a call counts in full, as in `ab().c()`.
+  - Those up to a call of `stream`, `parallelStream` or `toBuilder`, if the line has room for them.
+    When the chain ends in such a call, or has no `.` that breaks with others, the arguments of each
+    call are at a continuation from the line that its name is on.
+- A chain whose only call has a `.` before it breaks before a `.` only where what comes next does
+  not fit, and goes on after the call with one line for each `.` (tool). A call that an index
+  follows does not count as one, and a `.` after a part that has several lines breaks too.
+- After a literal, a cast, parentheses or an object creation without a body, such a chain goes to a
+  line of its own as a whole, unless the call comes first and more follows it. Its later lines are
+  at a further continuation. So does one with a call of `stream`, `parallelStream` or `toBuilder`
+  (tool).
+- When a chain starts with a call whose name has four letters or fewer and that has one argument,
+  that argument stays after the `(`, as in `when(a.b()).c()` (tool). It does not in a chain with a
+  call of `stream`, `parallelStream` or `toBuilder`, or when the name is written like a type's.
+- An index breaks after its `[`, at a continuation from the line of the chain's start. The `[` stays
+  with what is before it (tool).
+- The type arguments of a call stay with its name. When they do not fit, the name goes to the next
+  line, at a continuation from the `.`. As many of them go to a line as fit (tool).
 - An object creation is laid out as a call, and the body of an anonymous class as a class body,
-  indented from the line the expression starts on (§4.1.2).
+  indented from the line the expression starts on (§4.1.2). In `a.new B()`, the break before the `.`
+  adds no indentation (tool).
 
 #### Lambdas, method references, arrays and patterns
 
@@ -1244,6 +1267,10 @@ while the maintainer was away. It is not decided, and goes if the maintainer ref
 | `comment-among-arguments`     | A comment among the updates of a `for` or among short operands, or a block comment among short arguments, that do not fit on a line                                 | The lines filled                                                                                      | One to a line                                                                                                | Proposed; not yet approved by the maintainer. A filled list with such a comment could change on a second run                                           |
 | `unusual-names`               | A qualified type that does not fit, whose names do not follow Java's conventions, such as a class named `URL`                                                       | A line for each name, or other breaks, by the case of the letters                                     | As many names to a line as fit, as for any other type                                                        | Proposed; not yet approved by the maintainer. The layout does not depend on how a name is spelled                                                      |
 | `moved-empty-line`            | An empty line between two empty statements, or in the braces of an empty block that become `{}`                                                                     | The empty line removed, and one added at a later place, such as before a comment or a `}`             | The empty line kept between the statements, and removed from the braces                                      | Proposed; not yet approved by the maintainer. An empty line stays where its author put it, or goes                                                     |
+| `index-after-an-expression`   | An index after parentheses, a cast or `a.new B()`, when the chain does not fit                                                                                      | A line break before the `[`, with what follows the `]` on its line                                    | A line break after the `[`, and one before the next `.`                                                      | Proposed; not yet approved by the maintainer. An index after a name breaks like that                                                                   |
+| `type-after-an-expression`    | A chain that does not fit, where a name written like a type's follows a literal, a cast, parentheses or an object creation                                          | The name kept on the line of what is after it, and the later lines indented further                   | A line for each `.`, as after any other name                                                                 | Proposed; not yet approved by the maintainer. No type can be there                                                                                     |
+| `comment-before-a-dot`        | A block comment that starts a line, before a `.` on that line                                                                                                       | The comment kept on the line of the `.`                                                               | The comment at the end of the line before                                                                    | Proposed; not yet approved by the maintainer. Its place is then the same when the chain fits on a line, and a second run changes nothing               |
+| `type-before-class`           | A chain that does not fit and starts with `int.class` or `A[].class`                                                                                                | A line break before `.class`                                                                          | `int.class` kept together                                                                                    | Proposed; not yet approved by the maintainer. It is one literal, as `A.class` is, which the tool keeps together                                        |
 | `annotation-in-a-header`      | An annotated variable of an enhanced `for`, when the header does not fit                                                                                            | A line break after the annotation, with the type at the indentation of the `for`                      | A line break only if the annotation and the variable do not fit on one line, with the type at a continuation | Proposed; not yet approved by the maintainer. The next line stays a continuation of the header                                                         |
 | `body-after-a-comment`        | A body without braces, after a `//` comment on the line of its header, while `add-braces` is off                                                                    | The body at the indentation of its header                                                             | The body at +1 indent                                                                                        | Proposed; not yet approved by the maintainer. At the other place it reads as a statement of its own                                                    |
 
@@ -1379,8 +1406,8 @@ designed in the design document for the formatter. What the style asks of them i
 - The same google-java-format, run on the inputs in `crates/ferrocup_java_format/tests/cases/`, with
   each result kept beside its input. They confirm the **(tool)** rules under "The file", and those
   under "Comments", "Type declarations", "Members", "Modules", "Annotations and modifiers", "Types
-  and lists", "Blocks and local variables", "Control flow", "Switch and try" and "Operators", but
-  for the value of an array. The other **(tool)** rules are not confirmed.
+  and lists", "Blocks and local variables", "Control flow", "Switch and try", "Operators" and "Calls
+  and chains", but for the value of an array. The other **(tool)** rules are not confirmed.
 
 ## Open questions
 

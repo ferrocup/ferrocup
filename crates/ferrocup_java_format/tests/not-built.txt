@@ -3,6 +3,4 @@
 # has its right result, and when one that is not here has another.
 
 comments/space-after-slashes
-guide-rewrites/long-in-expression
 imports/doc-comment-words
-line-width-60/arguments

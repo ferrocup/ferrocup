@@ -640,8 +640,8 @@ impl<'t> Formatter<'t> {
     }
 
     /// Starts a group, which [`end`](Self::end) ends.
-    pub(crate) fn start_group(&mut self) {
-        self.document.start_group();
+    pub(crate) fn start_group(&mut self) -> GroupId {
+        self.document.start_group()
     }
 
     /// Adds a group that is broken when `group` is, around what `contents` adds.
@@ -656,11 +656,16 @@ impl<'t> Formatter<'t> {
         (group, result)
     }
 
-    /// Adds an indent around what `contents` adds.
-    pub(crate) fn indent(&mut self, kind: IndentKind, contents: impl FnOnce(&mut Self)) {
+    /// Adds an indent around what `contents` adds. Gives what `contents` gives.
+    pub(crate) fn indent<R>(
+        &mut self,
+        kind: IndentKind,
+        contents: impl FnOnce(&mut Self) -> R,
+    ) -> R {
         self.document.start_indent(kind);
-        contents(self);
+        let result = contents(self);
         self.document.end();
+        result
     }
 
     /// Adds a fill around what `contents` adds, whose line elements separate the items.

@@ -45,3 +45,7 @@ annotation-in-a-header         control-flow/annotation-in-a-header
 body-after-a-comment           control-flow/body-after-a-comment
 comment-among-arguments        control-flow/comment-among-updates
 comment-among-arguments        operators/comment-among-short-operands
+index-after-an-expression      calls-and-chains/index-after-an-expression
+type-before-class              calls-and-chains/type-before-class
+type-after-an-expression       calls-and-chains/type-after-an-expression
+comment-before-a-dot           calls-and-chains/comment-before-a-dot

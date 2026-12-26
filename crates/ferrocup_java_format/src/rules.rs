@@ -4,6 +4,7 @@
 //! between them. It keeps no state.
 
 mod annotations;
+mod calls;
 mod control_flow;
 mod declarations;
 mod file;
@@ -117,6 +118,22 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::PrefixExpr => operators::prefix,
         Kind::ParenExpr => operators::parentheses,
         Kind::LiteralExpr => literals::literal,
+        Kind::ClassLiteralExpr => calls::class_literal,
+        Kind::NewExpr => calls::creation,
+        Kind::ChainExpr => calls::chain,
+        Kind::CallExpr
+        | Kind::ConstructorCallExpr
+        | Kind::NameExpr
+        | Kind::ThisExpr
+        | Kind::SuperExpr
+        | Kind::FieldStep
+        | Kind::CallStep
+        | Kind::IndexStep
+        | Kind::NewStep
+        | Kind::ThisStep
+        | Kind::SuperStep
+        | Kind::ConstructorCallStep
+        | Kind::PostfixStep => calls::in_order,
         Kind::ModuleDecl => modules::module,
         Kind::ModuleBody => modules::body,
         Kind::RequiresDirective
@@ -133,25 +150,9 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::ComponentPatterns
         | Kind::UnnamedPattern
         | Kind::ElementArray
-        | Kind::NameExpr
-        | Kind::ThisExpr
-        | Kind::SuperExpr
-        | Kind::ClassLiteralExpr
-        | Kind::CallExpr
-        | Kind::ConstructorCallExpr
-        | Kind::NewExpr
         | Kind::ArrayCreationExpr
         | Kind::DimensionExpr
-        | Kind::ChainExpr
-        | Kind::FieldStep
-        | Kind::CallStep
-        | Kind::IndexStep
-        | Kind::NewStep
-        | Kind::ThisStep
-        | Kind::SuperStep
-        | Kind::ConstructorCallStep
         | Kind::MethodRefStep
-        | Kind::PostfixStep
         | Kind::LambdaExpr
         | Kind::LambdaParameters
         | Kind::InferredParameter
