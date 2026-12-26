@@ -517,9 +517,13 @@ the `Workspace` that folder to stop at. The default tests need no network, no JV
 - Git 2.54.0 (Apple Git-157), run on small cases: a `.gitignore` that is a symbolic link, a
   repository inside a folder that an outer repository ignores, and a repository inside a folder that
   it does not ignore.
+- The Windows documentation of the system's error codes, for the numbers of the errors that are told
+  apart by their number.
+- The documentation of the paths in Rust's standard library, and their source for Windows (MIT or
+  Apache-2.0), for how a name is added to a path there. None of it is copied.
 
-No documentation of the standard library was read for this document. What this document needs of it
-is marked above as to be confirmed by a test.
+No other documentation of the standard library was read for this document. What this document needs
+of it is marked above as to be confirmed by a test.
 
 ## Open questions
 
