@@ -10,15 +10,15 @@ use std::process::{Command, Stdio};
 
 use crate::files::{self, TARGETS};
 
-/// Builds `ferr` for `target`, and copies it into `folder` under the name that a release gives it.
-/// `variables` is the name of every variable of the environment. It gives the line that makes the hash
-/// an output of a job.
+/// Builds `ferr` for `target`, and writes it into `folder` under the name that a release gives it, with
+/// what it prints for `ferr licenses` beside it. `variables` is the name of every variable of the
+/// environment. It gives the lines that make the hash of each file an output of a job.
 pub(crate) fn build(
     target: &str,
     root: &Path,
     folder: &Path,
     variables: impl IntoIterator<Item = OsString>,
-) -> Result<String, String> {
+) -> Result<Vec<String>, String> {
     if !TARGETS.contains(&target) {
         return Err(format!("{target:?} is not a target of a release"));
     }
@@ -49,12 +49,18 @@ pub(crate) fn build(
         .current_dir(root);
     output(&mut cargo)?;
     let made = built.join(target).join("release");
-    let bytes = files::read(&made.join(format!("ferr{}", files::exe(target))))?;
-    let name = files::binary(target);
-    fs::create_dir_all(folder)
-        .and_then(|()| fs::write(folder.join(&name), &bytes))
-        .map_err(|error| format!("cannot write {name}: {error}"))?;
-    Ok(format!("sha256-{target}={}", files::sha256(&bytes)))
+    let made = made.join(format!("ferr{}", files::exe(target)));
+    let notices = output(Command::new(&made).arg("licenses"))?;
+    let write = |output: &str, name: &str, bytes: &[u8]| {
+        fs::create_dir_all(folder)
+            .and_then(|()| fs::write(folder.join(name), bytes))
+            .map_err(|error| format!("cannot write {name}: {error}"))?;
+        Ok::<_, String>(format!("{output}-{target}={}", files::sha256(bytes)))
+    };
+    Ok(vec![
+        write("sha256", &files::binary(target), &files::read(&made)?)?,
+        write("notices", &files::notices(target), notices.as_bytes())?,
+    ])
 }
 
 /// Runs a program, and gives what it writes to standard output. What it writes to standard error is
@@ -198,7 +204,7 @@ mod tests {
         }
     }
 
-    /// The job that builds has every target once, and hands on the hash of each.
+    /// The job that builds has every target once, and hands on the hash of each file.
     #[test]
     fn the_workflow_builds_every_target() {
         let workflow = include_str!("../../../../.github/workflows/release.yml");
@@ -216,8 +222,8 @@ mod tests {
         // A long value is on a line of its own.
         let job = job.join(" ").replace(">-", "");
         let job = job.split_whitespace().collect::<Vec<_>>().join(" ");
-        for target in TARGETS {
-            let output = format!("sha256-{target}: ${{{{ steps.build.outputs.sha256-{target} }}}}");
+        for (output, _) in files::of_builds() {
+            let output = format!("{output}: ${{{{ steps.build.outputs.{output} }}}}");
             assert!(job.contains(&output), "{output}");
         }
     }

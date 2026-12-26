@@ -97,6 +97,10 @@ same checks on it.
 - **Its `build` command makes each build of a release,** on a machine of the target's own system and
   CPU. It refuses to start when `RUSTFLAGS` or another variable of a list it has is set. Add one
   there when it turns out to change a build.
+- **`names.json` beside it** has the names of a release's files, which the VS Code extension's tests
+  read, because the extension asks for a build by its name. The tool's tests write it with
+  `UPDATE_EXPECT=1 cargo test`, run in `tools/stable`.
+- **The tests of the archives run on Linux alone,** and need `zip` and `unzip` there.
 - **`.github/workflows/release.yml` runs it.** The tool finds a stage and an earlier run by the
   names that the workflow gives them, so change such a name in both.
 

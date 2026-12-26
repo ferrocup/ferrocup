@@ -4,8 +4,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { globalAgent } from "node:https";
 import { test } from "node:test";
 
+import names from "../../../tools/stable/release/names.json" with { type: "json" };
 import { RELEASES, isAllowed } from "../src/address.ts";
-import { type Download, LIMITS, binaryName, download } from "../src/download.ts";
+import { type Download, LIMITS, binaryName, download, signatureName } from "../src/download.ts";
 import { TARGETS, type Target } from "../src/signature.ts";
 import { certificate } from "./certificate.ts";
 import { keyPair, signed } from "./release.ts";
@@ -402,4 +403,15 @@ test("a server that is not there is a failure", async () => {
   const server = await serve(() => {});
   await server[Symbol.asyncDispose]();
   failed(await get(server), /cannot be read: .*ECONNREFUSED/);
+});
+
+test("the files are asked for by the names that the release job gives them", () => {
+  assert.deepEqual(
+    names.files.map(({ target, binary, signature }) => ({ target, binary, signature })),
+    TARGETS.map((made) => ({
+      target: made,
+      binary: binaryName(made),
+      signature: signatureName(made),
+    })),
+  );
 });

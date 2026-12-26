@@ -444,9 +444,13 @@ should get a file that keeps its permission to run and has the licenses beside i
 
 - An archive holds four files and no folder: `ferr` (or `ferr.exe`), `LICENSE-MIT`, `LICENSE-APACHE`
   and `NOTICES.txt`. `NOTICES.txt` is what the build in the archive printed for `ferr licenses` in
-  the compared runs, so each archive holds its own build's notices.
+  the compared runs, so each archive holds its own build's notices. Proposed; not yet approved by
+  the maintainer: until the runs are part of the job, the job that builds a target records what the
+  build prints for it, and Pack refuses a text that does not hold the two license files and end with
+  the target's committed list.
 - The files are added in that order, each with the commit's time, and `ferr` may be run by everyone
-  and written by its owner. The same input always gives the same archive.
+  and written by its owner. The same input always gives the same archive. `tar` writes the `ustar`
+  form with no owner's name, through `gzip`, and `zip` leaves out its extra fields.
 - The binary in an archive is the same bytes as the bare binary, and the tool checks that before it
   packs.
 - The extension's package is made by a packaging tool, which is not chosen yet, from the same

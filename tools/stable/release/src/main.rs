@@ -1,16 +1,20 @@
 //! What the stages of a release decide, and what they make.
 //!
-//! `build <target> <folder>` builds `ferr` for a target, puts it into the folder under the name that a
-//! release gives it, and prints its hash as an output of a job.
-//!
-//! `ready <dry-run or release> <version> <answers>` says whether a release may start. `<answers>` is
-//! a folder with what GitHub answered, as [`ready`] describes it. The run that asks is told by the
-//! variables that GitHub sets.
+//! - `ready <dry-run or release> <version> <answers>` says whether a release may start. `<answers>` is
+//!   a folder with what GitHub answered, as [`ready`] describes it. The run that asks is told by the
+//!   variables that GitHub sets.
+//! - `build <target> <folder>` builds `ferr` for a target, puts it into the folder under the name that a
+//!   release gives it, with what it prints for `ferr licenses`, and prints the hash of each file as an
+//!   output of a job.
+//! - `pack <version> <seconds> <builds> <folder>` makes the archives from the folder of the builds, each
+//!   file with the time given, and prints their hashes as `sha256sum` does. The variable `HASHES` holds
+//!   the outputs of the jobs that built, as JSON.
 //!
 //! The tool signs nothing, holds no secret, uses no network and publishes nothing. Its design document is
 //! `docs/design/release.md`.
 #![expect(
     clippy::disallowed_methods,
+    clippy::disallowed_types,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a tool that reads and writes files, and says what it found"
@@ -19,6 +23,7 @@
 mod build;
 mod changelog;
 mod files;
+mod pack;
 mod ready;
 #[cfg(test)]
 mod testing;
@@ -30,7 +35,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <version> <answers>
-       ferrocup_tool_release build <target> <folder>";
+       ferrocup_tool_release build <target> <folder>
+       ferrocup_tool_release pack <version> <seconds> <builds> <folder>";
 
 /// Whether a run may publish what it makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,12 +98,16 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
         }
         ["build", target, folder] => {
             let names = env::vars_os().map(|(name, _)| name);
-            Ok(vec![build::build(
-                target,
-                &root()?,
-                Path::new(folder),
-                names,
-            )?])
+            Ok(build::build(target, &root()?, Path::new(folder), names)?)
+        }
+        ["pack", version, seconds, builds, folder] => {
+            let seconds = seconds
+                .parse()
+                .map_err(|_| "the time is not a number of seconds".to_owned())?;
+            let hashes = env::var("HASHES").map_err(|_| "HASHES is not set".to_owned())?;
+            files::check_builds(Path::new(builds), &hashes)?;
+            let (builds, folder) = (Path::new(builds), Path::new(folder));
+            Ok(pack::pack(version, seconds, &root()?, builds, folder)?)
         }
         _ => Err(Failure::Usage),
     }

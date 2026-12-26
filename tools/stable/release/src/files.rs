@@ -1,5 +1,6 @@
 //! The files of a release: their names and their hashes.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -32,6 +33,66 @@ pub(crate) fn binary(target: &str) -> String {
     format!("ferr-{target}{}", exe(target))
 }
 
+/// The name of the signature of the binary for `target`.
+#[cfg(test)]
+pub(crate) fn signature(target: &str) -> String {
+    format!("ferr-{target}.sig")
+}
+
+/// The name of the archive for `target`, which is for a person.
+pub(crate) fn archive(version: &str, target: &str) -> String {
+    let form = if exe(target).is_empty() {
+        "tar.gz"
+    } else {
+        "zip"
+    };
+    format!("ferr-{version}-{target}.{form}")
+}
+
+/// The name under which the job hands on what the build for `target` printed for `ferr licenses`. It
+/// is no file of a release.
+pub(crate) fn notices(target: &str) -> String {
+    format!("notices-{target}.txt")
+}
+
+/// Everything that the jobs of the Build stage hand on, by the name of the output that has its hash.
+pub(crate) fn of_builds() -> impl Iterator<Item = (String, String)> {
+    TARGETS.iter().flat_map(|target| {
+        [
+            (format!("sha256-{target}"), binary(target)),
+            (format!("notices-{target}"), notices(target)),
+        ]
+    })
+}
+
+/// Asks that `folder` holds exactly the files that the jobs of the Build stage handed on, each with the
+/// hash that its own job gave. `hashes` is the outputs of those jobs, as a JSON object.
+pub(crate) fn check_builds(folder: &Path, hashes: &str) -> Result<(), String> {
+    let hashes: serde_json::Value = serde_json::from_str(hashes)
+        .map_err(|error| format!("the hashes of the builds: {error}"))?;
+    let mut expected = BTreeSet::new();
+    for (output, name) in of_builds() {
+        let hash = hashes.get(&output).and_then(serde_json::Value::as_str);
+        let hash = hash.ok_or_else(|| format!("no job gave the hash {output}"))?;
+        if sha256(&read(&folder.join(&name))?) != hash {
+            return Err(format!("{name} is not the file that its job made"));
+        }
+        expected.insert(name);
+    }
+    let failed = |error| format!("cannot read {}: {error}", folder.display());
+    for entry in fs::read_dir(folder).map_err(failed)? {
+        let name = entry
+            .map_err(failed)?
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        if !expected.contains(&name) {
+            return Err(format!("{name} is not a file that a build hands on"));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn read(path: &Path) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
 }
@@ -49,7 +110,72 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use expect_test::expect_file;
+    use serde_json::json;
+
     use super::*;
+    use crate::testing::Folder;
+
+    /// The tests of the VS Code extension read this file: it asks for a release's files by these names.
+    /// To write it again, run the test with `UPDATE_EXPECT=1`.
+    #[test]
+    fn the_names_for_a_checker_are_up_to_date() {
+        let version = "1.2.0";
+        let files: Vec<_> = TARGETS
+            .iter()
+            .map(|target| {
+                json!({
+                    "target": target,
+                    "binary": binary(target),
+                    "signature": signature(target),
+                    "archive": archive(version, target),
+                })
+            })
+            .collect();
+        let text = serde_json::to_string_pretty(&json!({"version": version, "files": files}));
+        expect_file!["../names.json"].assert_eq(&format!("{}\n", text.unwrap()));
+    }
+
+    #[test]
+    fn only_the_files_that_the_jobs_made_are_taken() {
+        let folder = Folder::new();
+        let mut hashes = serde_json::Map::new();
+        for (output, name) in of_builds() {
+            folder.file(&name, &name);
+            hashes.insert(output, json!(sha256(name.as_bytes())));
+        }
+        let check = |hashes: &serde_json::Map<_, _>| {
+            check_builds(
+                folder.path(),
+                &serde_json::Value::Object(hashes.clone()).to_string(),
+            )
+        };
+        assert_eq!(check(&hashes), Ok(()));
+        for (output, name) in of_builds() {
+            let mut without = hashes.clone();
+            without.remove(&output);
+            assert!(
+                check(&without)
+                    .unwrap_err()
+                    .contains("no job gave the hash")
+            );
+            // A job of the matrix that gave nothing.
+            without.insert(output, json!(""));
+            assert!(check(&without).unwrap_err().contains("is not the file"));
+            folder.file(&name, "another");
+            assert!(check(&hashes).unwrap_err().contains("is not the file"));
+            folder.remove(&name);
+            assert!(check(&hashes).unwrap_err().contains("cannot read"));
+            folder.file(&name, &name);
+        }
+        folder.file("ferr-another", "");
+        assert!(
+            check(&hashes)
+                .unwrap_err()
+                .contains("ferr-another is not a file")
+        );
+        assert!(check_builds(folder.path(), "").is_err());
+    }
 
     #[test]
     fn the_targets_are_the_ones_of_the_signing_tool() {

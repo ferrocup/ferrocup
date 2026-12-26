@@ -57,9 +57,14 @@ export type Download =
   /** A file did not come. `reason` can be shown: it holds no address's query. */
   | { readonly kind: "failed"; readonly reason: string };
 
-/** The name of a target's binary among a release's files. Its signature is `ferr-<target>.sig`. */
+/** The name of a target's binary among a release's files. */
 export function binaryName(target: Target): string {
   return `ferr-${target}${target.endsWith("-windows-msvc") ? ".exe" : ""}`;
+}
+
+/** The name of the signature of that binary. */
+export function signatureName(target: Target): string {
+  return `ferr-${target}.sig`;
 }
 
 /** Downloads one build and checks it. It never throws. */
@@ -82,7 +87,7 @@ export async function download(request: Request): Promise<Download> {
       follow(`${folder}/${name}`, limit, limits.idle, source.isAllowed, stop.signal);
     const [binary, signature] = await Promise.all([
       get(binaryName(target), limits.binary),
-      get(`ferr-${target}.sig`, limits.signature),
+      get(signatureName(target), limits.signature),
     ]);
     return checks(version, target, binary, signature, keys)
       ? { kind: "downloaded", binary, signature }
