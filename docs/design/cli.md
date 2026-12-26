@@ -200,13 +200,12 @@ streams and hands them to it.
   while a mode of it is on, as Microsoft's documentation of virtual terminal sequences says, and
   prints them as text otherwise. `ferr` does not turn that mode on, and the standard library can't
   tell whether it is. `NO_COLOR` turns the color off there. Handling for such a console can be added
-  later. Which consoles have the mode on when `ferr` starts is to be confirmed by running the binary
-  there.
+  later. Which consoles have the mode on when `ferr` starts is an open question below.
 - **Text that Ferrocup words itself is UTF-8, and each of its lines ends with a line feed,** on
   every platform: the help, the version, a diagnostic, and a list such as the one a check prints. A
   result that is a file's text, such as the formatted text of standard input, is written as the
   bytes the command gives, with nothing changed. How a Windows console shows text outside ASCII is
-  to be confirmed by running the binary there.
+  an open question below.
 - **The layer is used from one thread,** the one `main` runs on.
 - **The layer buffers standard output.** It flushes when the run ends and when a command asks, and
   checks every write and every flush.
@@ -456,7 +455,7 @@ neither in the other's. A test that runs on one platform only is asked for befor
   of `ferrocup_cli` hold. Its source was not read.
 
 A statement above about what the standard library or a platform does is from that documentation, or
-was found by running it where the text says so, or is marked as still to be confirmed by a test.
+was found by running it where the text says so, or is an open question below.
 
 ## Open questions
 
@@ -464,3 +463,5 @@ was found by running it where the text says so, or is marked as still to be conf
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | What does `ferr` do on Windows when its standard output was closed before it started?                                                                            | Milestone 1, Groundwork              | Find out by running `ferr` there, and keep the answer as a test                                            |
 | Who flushes the result of a command when its run ends: the command, or the frame, which would then need the command's code for output that could not be written? | Milestone 3, Configuration and files | The frame, so that no command can forget to. The guard's own flush stays for a run that is not the frame's |
+| Which Windows consoles have the mode for escape sequences on when `ferr` starts?                                                                                 | Milestone 6, First release           | Find out by running `ferr` in each console that Windows ships, and decide then whether one needs handling  |
+| How does a Windows console show the text outside ASCII that `ferr` writes?                                                                                       | Milestone 6, First release           | Find out by running `ferr` in each console that Windows ships, with a diagnostic that holds such text      |
