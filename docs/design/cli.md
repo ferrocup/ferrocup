@@ -36,7 +36,7 @@ can be allowed later without breaking anyone, and the reverse is not true.
 | Ferrocup's repository is `https://github.com/ferrocup/ferrocup`                                                                                                                                                                                                                                                                                                                                                                                                     | Decided by the maintainer; recorded here                                                                                                                   |
 | A panic on a thread that a command started is caught around the work for one file, in the code that runs work in parallel, so the other files are still finished. It is handed to the frame, which reports it once they are done and ends the run with exit code 101                                                                                                                                                                                                | Decided by the maintainer; recorded here                                                                                                                   |
 | A run that writes files catches an interrupt. The write in hand is finished, no other is started, and the run stops                                                                                                                                                                                                                                                                                                                                                 | [The product document](../product.md#the-formatter)                                                                                                        |
-| The `ctrlc` crate catches the interrupt. A second interrupt ends the process at once with exit code 5, by the one call of `std::process::exit` in Ferrocup, made from the handler. The file that is being written may then be left part written, so the promise that a write is never cut short covers the first interrupt alone                                                                                                                                    | Decided by the maintainer; recorded here and in [the product document](../product.md#the-formatter), and named in [the roadmap](../roadmap.md#4-formatter) |
+| Ferrocup catches the interrupt with a small piece of code of its own, which calls the system's functions in `unsafe` code. No crate is used for it. A second interrupt ends the process at once with exit code 5, by a call made from the handler, which is the only place in Ferrocup that ends the process. The file that is being written may then be left part written, so the promise that a write is never cut short covers the first interrupt alone         | Decided by the maintainer; recorded here and in [the product document](../product.md#the-formatter), and named in [the roadmap](../roadmap.md#4-formatter) |
 | `ferr fmt` exits 5 when it is interrupted                                                                                                                                                                                                                                                                                                                                                                                                                           | [The product document](../product.md#exit-codes)                                                                                                           |
 | Text that is written to a terminal is colored where color helps a person, such as to mark an error in the pretty form, unless the environment variable `NO_COLOR` is set to a value that is not empty. Any such value turns color off, `0` and `false` included. An empty value is ignored, as if the variable were not set. No command-line option turns color on or off. Text that does not go to a terminal is never colored. Color is added in the output layer | Decided by the maintainer; recorded here                                                                                                                   |
 | What is colored is the word for the severity, and the marks under a source excerpt                                                                                                                                                                                                                                                                                                                                                                                  | Decided by the maintainer; recorded here                                                                                                                   |
@@ -51,9 +51,8 @@ can be allowed later without breaking anyone, and the reverse is not true.
 `ferrocup_cli` is one package with a library and the binary `ferr`. The binary's `main` does four
 things: it opens standard input, standard output and standard error, it takes the arguments, it
 reads the environment variable `NO_COLOR`, and it hands all of them to the library inside the guard
-that reports a failure. It returns what the library gives back as the exit code. Nothing else in
-Ferrocup calls `std::process::exit`. The one call is in the handler of a second interrupt, as the
-maintainer decided.
+that reports a failure. It returns what the library gives back as the exit code. Only the handler of
+a second interrupt ends the process in another way, as the maintainer decided.
 
 **Why:** everything the frame does can then be tested with arguments and streams made in a test,
 without starting a process. The tests that do start the binary check that `main` joins the pieces
@@ -379,12 +378,27 @@ the command's own `--help`.
 ### Dependencies
 
 `lexopt`, `ferrocup_diagnostics`, and `ferrocup_text` through it. `expect-test` and `proptest`, for
-tests only. From milestone 4, `ctrlc`: a command that writes files registers it once, before its
-first write, and its handler sets the stop flag that the design document for the workspace
-describes. When the system refuses the handler, no file is touched, and the command reports that and
-exits as for a run that could not start. That is proposed, and not yet approved by the maintainer. A
-command that writes no file registers nothing, and an interrupt ends it as it ends any program. All
-are already approved. The frame needs no build script.
+tests only. All are already approved. The frame needs no build script.
+
+### Catching an interrupt
+
+A command that writes files registers a handler once, before its first write. The handler sets the
+stop flag that the design document for the workspace describes. When the system refuses the handler,
+no file is touched, and the command reports that and exits as for a run that could not start. A
+command that writes no file registers nothing, and an interrupt ends it as it ends any program.
+
+- **On Linux and macOS** the handler is registered with `signal`, for `SIGINT`. It runs in the
+  middle of whatever a thread was doing, so it does only what POSIX allows there: it reads and sets
+  atomic values, and for the second interrupt calls `_exit`. It allocates nothing, takes no lock and
+  can't panic.
+- **On Windows** it is registered with `SetConsoleCtrlHandler`, and Windows calls it on a thread of
+  its own.
+- **The code is in one private module,** `interrupt`, and is the one place in what ships where
+  `unsafe` code is allowed.
+
+**Why not the `ctrlc` crate:** Ferrocup needs a flag set, and the crate starts a thread so that a
+program can do anything at all. On macOS its version 3.5.4 also brings in four crates that ship no
+license text and whose project has none to copy, and no `ferr` is built without its license texts.
 
 ## How it is checked
 
@@ -447,9 +461,9 @@ Every check below is a default test.
   calls the system's function that sends a console control event, declared in the test as `kill` is.
   If Windows cannot send a child what Ctrl-C sends, there is no such test there, and this document
   then says so. The maintainer decided this. It was not tried yet, so nothing shows what an
-  interrupt does on Windows. The source of `ctrlc` 3.5.4 says that there every event of the console
-  counts as an interrupt, such as Ctrl-Break and the closing of the window. Whether Ctrl-C reaches a
-  process in a group of its own is the first thing to find out.
+  interrupt does on Windows. The handler takes every event of the console there as an interrupt,
+  such as Ctrl-Break and the closing of the window. Whether Ctrl-C reaches a process in a group of
+  its own is the first thing to find out.
 - **A property test,** with `proptest`, that hands the library any list of arguments, valid Unicode
   or not: it never panics, and when the arguments name no command it ends with 0, 1 or 2.
 - **The test of the exit code enums** described above.

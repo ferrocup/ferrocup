@@ -175,11 +175,21 @@ The change that designs or builds a part of Ferrocup adds its area here.
   guess. Be tested in each unit for positions the server offers, with each line ending, and with
   characters outside ASCII.
 
+### The code that catches an interrupt
+
+- **Covers:** the module `interrupt` of `ferrocup_cli`, the one place in what ships with `unsafe`
+  code. [The design document for the command-line frame](../design/cli.md) describes it.
+- **Why:** on Linux and macOS it runs in the middle of whatever a thread was doing. A call that is
+  not allowed there can hang or damage the process, on rare runs that no test shows.
+- **A change must:** do only what POSIX allows in a signal handler, which rules out allocating,
+  taking a lock, printing and anything that can panic. Keep the `unsafe` code to calls of the
+  system. Run the tests that send an interrupt on Linux and macOS, and check the types for Windows
+  with Clippy.
+
 ### The allocator that counts memory
 
-- **Covers:** the global allocator in the benchmark package, which is the one place with `unsafe`
-  code outside a test. [The design document for the benchmarks](../design/benchmarks.md) describes
-  it.
+- **Covers:** the global allocator in the benchmark package, which is the only `unsafe` code outside
+  tests and `ferr`. [The design document for the benchmarks](../design/benchmarks.md) describes it.
 - **Why:** a mistake in an allocator corrupts memory in ways no test of Ferrocup's own would show.
 - **A change must:** keep it to one small file that passes each call on to the system's allocator
   and adds to a counter. It stays in the benchmark package and is never built into anything that

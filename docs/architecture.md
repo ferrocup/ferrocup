@@ -134,7 +134,9 @@ Three boundaries in this table carry most of the design:
   and Windows. [The design document for the parser](design/parser.md) has the measurements and the
   rules. A run of operators of one precedence, a chain of `else if`, and a chain of calls and
   selections are each one node of the tree, so a long chain is not deep.
-- **No `unsafe` code in what ships.** There are two exceptions, and neither ships. One is the
+- **No `unsafe` code in what ships, but for one module.** It is the private module of `ferrocup_cli`
+  that catches an interrupt, which the standard library can't do. It calls three functions of the
+  system and does nothing else in `unsafe` code. Two more exceptions don't ship. One is the
   allocator that counts memory for the benchmarks, in the benchmark package under `tools/`. The
   other is test code: a test may use `unsafe` code on Linux, macOS or Windows where it needs a call
   of the system that the standard library does not offer, as the test that sends an interrupt to the

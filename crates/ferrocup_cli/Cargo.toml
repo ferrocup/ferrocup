@@ -18,7 +18,6 @@ name = "failure"
 harness = false
 
 [dependencies]
-ctrlc.workspace = true
 ferrocup_config.workspace = true
 ferrocup_diagnostics.workspace = true
 ferrocup_engine.workspace = true

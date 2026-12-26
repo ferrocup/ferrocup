@@ -190,8 +190,8 @@ outputs are produced, and how they are compared with the reference tool, is answ
 - `ferrocup_engine`, and `ferr fmt`, which formats files in place, checks without writing, reads
   standard input and formats a range.
 - The limit on the syntax errors shown for one file, which `ferrocup_engine` applies.
-- The catching of an interrupt, with the `ctrlc` crate, so that `ferr fmt` finishes the file it is
-  writing and starts no other.
+- The catching of an interrupt, so that `ferr fmt` finishes the file it is writing and starts no
+  other.
 - A test of the built `ferr` on deeply nested input, which shows that the threads it starts have the
   large stack.
 - The tool that fetches the reference formatter and checks its hash, with the `sha2` crate.
