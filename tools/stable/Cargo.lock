@@ -352,6 +352,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrocup_tool_release"
+version = "0.0.1"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "ferrocup_tool_sign"
 version = "0.0.1"
 dependencies = [

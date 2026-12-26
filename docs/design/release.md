@@ -194,6 +194,23 @@ that kind. The maintainer decided that a real release waits for every check that
 fail and has a CI job of its own. A benchmark never fails, and a check made by hand has no CI job,
 so neither is waited for.
 
+Proposed; not yet approved by the maintainer, on how Ready checks these:
+
+- **A real run waits for every workflow in `.github/workflows`** but the ones that the tool names
+  with a reason, so a new check is waited for until a person decides otherwise. The newest run of
+  each on the commit must have passed. It has to be a run on `main` that a push, the schedule or a
+  person started. A run for a pull request does not count, because it checks what a merge would
+  give.
+- **An environment waits for the maintainer's account alone,** which is the one the repository
+  belongs to. Its setting that lets administrators pass the approval by is off, and so is the one
+  that keeps a person from approving a run they started, because the maintainer does both.
+- **A job that was to sign and was refused, stopped or failed counts as one that signed.** Only one
+  that was skipped does not. That can cost a version number, and never uses one twice. While another
+  real run for the version is not over, no second one starts, because GitHub does not list a job
+  before the ones it waits for are done.
+- **An answer of GitHub's that is missing, not whole or of another form is a problem,** and never
+  read as a yes.
+
 **Why:** stages with no secret can be written and reviewed by anyone, an agent included, and tried
 in a dry run, which the maintainer starts. The dry run is how a change to the job is tried, because
 a published release can't be tried twice.

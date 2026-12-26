@@ -87,6 +87,14 @@ same checks on it.
   check each one, and hold the extension's list of targets to it: after a change to what is signed,
   change `editors/vscode/src/signature.ts` with it.
 
+## The release tool
+
+- **`tools/stable/release` decides what a stage of a release may do.** It signs nothing, reads no
+  secret and uses no network: what only GitHub knows is given to it as files. A new check of that
+  kind goes there, with a test for each thing it refuses, and not into a workflow.
+- **`NOT_WAITED_FOR` in its `ready.rs`** names the workflows that a release does not wait for. A new
+  workflow is waited for unless it is added there, with the reason.
+
 ## Code
 
 - **A library crate returns typed errors.** An `assert!` that can fail in a build that ships is a

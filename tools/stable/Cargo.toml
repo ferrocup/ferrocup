@@ -2,7 +2,17 @@
 # Nothing here ships, and the main workspace depends on nothing here.
 [workspace]
 resolver = "3"
-members = ["bench", "corpus", "git-ignore", "grammar", "notices", "reference", "sign", "unicode"]
+members = [
+  "bench",
+  "corpus",
+  "git-ignore",
+  "grammar",
+  "notices",
+  "reference",
+  "release",
+  "sign",
+  "unicode",
+]
 
 # Every package takes each of these fields from here, as `<field>.workspace = true`.
 [workspace.package]
@@ -33,7 +43,7 @@ sha2 = { version = "0.11.3", default-features = false }
 # ECDSA on P-384, which signs a release, and the file forms of its keys. `std` brings the system's random
 # numbers, for making a key. It has had no independent audit.
 p384 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std"] }
-# Reads what `cargo metadata` gives.
+# Reads what `cargo metadata` gives, and what GitHub answers.
 serde_json = "1.0.157"
 
 # A copy of the lints of the root Cargo.toml, where the reasons are. Cargo cannot share them between

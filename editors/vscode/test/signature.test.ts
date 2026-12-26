@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
@@ -157,4 +157,24 @@ test("the targets are the signing tool's", () => {
 
 test("no release key is here yet, so nothing passes", () => {
   assert.deepEqual(RELEASE_KEYS, []);
+});
+
+test("a release key is a whole public key on P-384", () => {
+  // A damaged one would be passed over in silence, and may be the one that is not in use yet.
+  const isWhole = (pem: string): boolean => {
+    try {
+      const key = createPublicKey(pem);
+      return key.asymmetricKeyDetails?.namedCurve === "secp384r1";
+    } catch {
+      return false;
+    }
+  };
+  assert.equal(isWhole(pair.pem), true);
+  const at = pair.pem.length - 60;
+  const damaged =
+    pair.pem.slice(0, at) + (pair.pem[at] === "A" ? "B" : "A") + pair.pem.slice(at + 1);
+  assert.equal(isWhole(damaged), false);
+  for (const key of RELEASE_KEYS) {
+    assert.equal(isWhole(key), true, key);
+  }
 });

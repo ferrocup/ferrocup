@@ -1,0 +1,15 @@
+[package]
+name = "ferrocup_tool_release"
+description = "Decides what the stages of a release may do"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

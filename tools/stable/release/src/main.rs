@@ -1,0 +1,142 @@
+//! What the stages of a release decide.
+//!
+//! `ready <dry-run or release> <version> <answers>` says whether a release may start. `<answers>` is
+//! a folder with what GitHub answered, as [`ready`] describes it. The run that asks is told by the
+//! variables that GitHub sets.
+//!
+//! The tool signs nothing, holds no secret, uses no network and publishes nothing. Its design document is
+//! `docs/design/release.md`.
+#![expect(
+    clippy::disallowed_methods,
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a tool that reads files, and says what it found"
+)]
+
+mod changelog;
+mod ready;
+#[cfg(test)]
+mod testing;
+mod version;
+
+use std::env;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <version> <answers>";
+
+/// Whether a run may publish what it makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// Everything up to the last check, with a key that the run makes for itself.
+    DryRun,
+    /// A release.
+    Release,
+}
+
+/// Why a command did not do what it was asked.
+#[derive(Debug, PartialEq, Eq)]
+enum Failure {
+    /// The arguments can't be used.
+    Usage,
+    /// What is wrong, one thing in each entry.
+    Refused(Vec<String>),
+}
+
+impl From<String> for Failure {
+    fn from(problem: String) -> Self {
+        Self::Refused(vec![problem])
+    }
+}
+
+fn main() -> ExitCode {
+    let arguments: Option<Vec<String>> = env::args_os()
+        .skip(1)
+        .map(|argument| OsString::into_string(argument).ok())
+        .collect();
+    let arguments = arguments.unwrap_or_default();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match run(&arguments) {
+        Ok(lines) => {
+            for line in lines {
+                println!("{line}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(Failure::Usage) => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
+        Err(Failure::Refused(problems)) => {
+            for problem in problems {
+                eprintln!("error: {problem}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Runs one command, and gives the lines to print.
+fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
+    match *arguments {
+        ["ready", kind, version, answers] => {
+            let kind = kind_of(kind)?;
+            ready::ready(kind, version, &root()?, Path::new(answers), &this_run()?)
+        }
+        _ => Err(Failure::Usage),
+    }
+}
+
+/// A run is of a kind only when the kind is spelled out, so that no word that was left out or mistyped
+/// makes a release.
+fn kind_of(word: &str) -> Result<Kind, Failure> {
+    match word {
+        "dry-run" => Ok(Kind::DryRun),
+        "release" => Ok(Kind::Release),
+        _ => Err(Failure::Usage),
+    }
+}
+
+/// The root of the repository, three folders above this package. Cargo says where the package is
+/// each time it runs the tool.
+fn root() -> Result<PathBuf, String> {
+    env::var_os("CARGO_MANIFEST_DIR")
+        .map(|package| Path::new(&package).join("../../.."))
+        .ok_or_else(|| {
+            "run this tool with `cargo run`, which says where the repository is".to_owned()
+        })
+}
+
+/// The run that the tool is part of, from the variables that GitHub sets.
+fn this_run() -> Result<ready::Run, String> {
+    let variable = |name: &str| env::var(name).map_err(|_| format!("{name} is not set"));
+    let number = |name: &str| {
+        variable(name)?
+            .parse()
+            .map_err(|_| format!("{name} is not a number"))
+    };
+    Ok(ready::Run {
+        commit: variable("GITHUB_SHA")?,
+        reference: variable("GITHUB_REF")?,
+        id: number("GITHUB_RUN_ID")?,
+        attempt: number("GITHUB_RUN_ATTEMPT")?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kind_that_is_not_spelled_out_is_refused() {
+        assert_eq!(kind_of("dry-run"), Ok(Kind::DryRun));
+        assert_eq!(kind_of("release"), Ok(Kind::Release));
+        for word in ["", "true", "false", "Release", "dry-run "] {
+            assert_eq!(kind_of(word), Err(Failure::Usage), "{word:?}");
+        }
+        for arguments in [&[][..], &["ready"], &["ready", "dry-run", "0.0.1"]] {
+            assert_eq!(run(arguments), Err(Failure::Usage), "{arguments:?}");
+        }
+    }
+}
