@@ -110,29 +110,43 @@ javac: javac-answers
     # The recorded answers are javac's, so the default test compares Ferrocup with javac.
     cargo test --locked --package ferrocup_java_parser --test comparison -- --nocapture
 
-# Compare Ferrocup with the javac of each version on the corpus, which is fetched when it is not there
+# Compare Ferrocup with the javac of each version on the corpus, and on its files with a token changed
 javac-corpus:
     #!/bin/sh
     set -eu
     # It fetches nothing that is there, and refuses files that are not what the list of projects names.
     (cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus)
-    corpus=$PWD/target/corpus
-    answers=$PWD/target/javac/corpus
-    mkdir -p "$answers"
-    # An earlier run's answers would stand in for a JDK that is not run.
-    rm -f "$answers"/answers-* "$answers/result"
-    for version in {{ compared_versions }}; do
-        "{{ just_executable() }}" run-javac "$version" "$corpus" "$corpus/files.txt" \
-            "$answers/answers-$version"
-    done
-    test=corpus::every_file_of_the_corpus_is_read_as_the_javac_of_each_version_reads_it
-    FERROCUP_CORPUS=$corpus FERROCUP_JAVAC_OUTPUT=$answers \
+    export FERROCUP_CORPUS="$PWD/target/corpus"
+
+    # One test, which the default tests skip.
+    run_test() {
         cargo test --locked --package ferrocup_java_parser --test comparison \
-        -- --ignored --exact --nocapture "$test" > "$answers/result" ||
-        { cat "$answers/result"; exit 1; }
-    cat "$answers/result"
-    # A test that was renamed would compare nothing, and pass.
-    grep -q "1 passed" "$answers/result"
+            -- --ignored --exact --nocapture "corpus::$1" > "$FERROCUP_JAVAC_OUTPUT/result" ||
+            { cat "$FERROCUP_JAVAC_OUTPUT/result"; exit 1; }
+        cat "$FERROCUP_JAVAC_OUTPUT/result"
+        # A test that was renamed would compare nothing, and pass.
+        grep -q "1 passed" "$FERROCUP_JAVAC_OUTPUT/result"
+    }
+
+    # An earlier run's answers would stand in for a JDK that is not run, so they go first.
+    export FERROCUP_JAVAC_OUTPUT="$PWD/target/javac/corpus"
+    mkdir -p "$FERROCUP_JAVAC_OUTPUT"
+    rm -f "$FERROCUP_JAVAC_OUTPUT"/answers-*
+    for version in {{ compared_versions }}; do
+        "{{ just_executable() }}" run-javac "$version" "$FERROCUP_CORPUS" \
+            "$FERROCUP_CORPUS/files.txt" "$FERROCUP_JAVAC_OUTPUT/answers-$version"
+    done
+    run_test every_file_of_the_corpus_is_read_as_the_javac_of_each_version_reads_it
+
+    export FERROCUP_JAVAC_OUTPUT="$PWD/target/javac/broken"
+    mkdir -p "$FERROCUP_JAVAC_OUTPUT"
+    rm -f "$FERROCUP_JAVAC_OUTPUT"/answers-* "$FERROCUP_JAVAC_OUTPUT"/files-*
+    run_test a_broken_file_is_made_from_every_file_of_the_corpus
+    for version in {{ compared_versions }}; do
+        "{{ just_executable() }}" run-javac "$version" "$FERROCUP_JAVAC_OUTPUT/$version" \
+            "$FERROCUP_JAVAC_OUTPUT/files-$version.txt" "$FERROCUP_JAVAC_OUTPUT/answers-$version"
+    done
+    run_test every_broken_file_is_read_as_the_javac_of_each_version_reads_it
 
 # Record what javac gives for each input, and at more versions for one, as in `name "15 16"`
 record-javac input="" versions="": (javac-answers input versions)

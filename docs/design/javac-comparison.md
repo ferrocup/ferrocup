@@ -540,19 +540,32 @@ that differs from it by one token, and it is compared in the same way.
   project, with `/` between its parts, and of the version picks one token and one of three changes:
   remove it, repeat it, or swap it with the next token. The same path and version always give the
   same broken file, on every platform, so a difference can be made again.
-- **A space keeps apart tokens that the change brings together,** so the file differs by one token
-  and not by an accident of joining two, such as two names becoming one.
+- **A space keeps apart tokens that the change brings together,** and a token from a comment beside
+  it, so the file differs by one token and not by an accident of joining two, such as two names
+  becoming one, or a `/` and a `/* */` comment becoming a `//` comment. The space alone changes
+  nothing but a `>>` or a `>>>`, which the lexer gives as several tokens.
+- **A token is repeated where a swap can't break the file:** when the next one is written like it,
+  as in `))`, and when it is the last of the file.
 - **A file with no token has no broken file.** Neither has a file that Ferrocup refuses before it is
   lexed.
 - **Broken files are written under the ignored folder,** apart from the project's checkout, in a
-  folder for each version, at the path the file has inside its project. The checkout stays as the
-  tool that fetched it left it. Broken files are never committed. They are fetched content with one
-  token changed.
+  folder for each version, at the project's name and the path the file has inside its project. The
+  checkout stays as the tool that fetched it left it. Broken files are never committed. They are
+  fetched content with one token changed.
 - **The parser's tests write them.** The part of those tests that the default tests skip makes the
   broken files when the recipe asks, and compares them once the program has read them. This document
   reads the architecture document's rule that only `ferrocup_workspace` touches the file system as a
   rule about the code that ships, and not about a test.
 - **A broken file that is still valid is compared in full:** its tokens and its tree as well.
+
+**What the first run gave:** all 3,828 broken files were compared, 638 at each version. javac still
+accepted 49 of them at Java 8, 37 at 11, 35 at 17, 32 at 21, 37 at 25 and 39 at 27, and Ferrocup
+agreed on every one: on the tokens and the tree of those, and on the refusal and the tokens of the
+others. No listed difference applied, javac threw on none, and the run found no mistake of
+Ferrocup's. The same was done once by hand with 16 other picks of the hash, on 61,248 files. Four of
+the listed differences applied there and nothing else differed. The most frequent was a comma with
+no parameter before it in a lambda. With these files `just javac-corpus` took 114 seconds, on a Mac
+on which other builds ran at the same time.
 
 **Why one token:** a file with one change is close to what a person has on screen while typing, and
 it is where the two parsers are most likely to disagree about what is still valid. Larger damage

@@ -16,6 +16,7 @@
 )]
 
 mod answers;
+mod broken;
 mod corpus;
 mod differences;
 mod documentation;

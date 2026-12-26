@@ -11,6 +11,7 @@ use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
 
+use crate::broken::broken;
 use crate::{COMPARED_VERSIONS, Outcome, PINS, Report, StoppedBy, answers, compare, print};
 
 /// The folder that an environment variable names.
@@ -19,9 +20,9 @@ fn folder(variable: &str) -> PathBuf {
     PathBuf::from(path.unwrap_or_else(|| panic!("`just javac-corpus` sets {variable}")))
 }
 
-/// Compares every file that a list has, which are in `files`, with what each javac gave for it. The
-/// answers of a version are in a file that ends in its number.
-fn compare_all(files: &Path, list: &str, answers: &Path) {
+/// Compares files with what each javac gave for them. `files` has the folder of those of a version and
+/// the list of their paths. The answers of a version are in a file that ends in its number.
+fn compare_all(answers: &Path, files: impl Fn(u8) -> (PathBuf, String) + Sync) {
     let mut given: Vec<u8> = fs::read_dir(answers)
         .expect("the folder of the answers")
         .map(|file| file.expect("a file").file_name().into_string())
@@ -32,7 +33,13 @@ fn compare_all(files: &Path, list: &str, answers: &Path) {
     assert_eq!(given, COMPARED_VERSIONS);
 
     let results = thread::scope(|scope| {
-        let start = |number| scope.spawn(move || compare_at(number, files, list, answers));
+        let files = &files;
+        let start = |number| {
+            scope.spawn(move || {
+                let (folder, list) = files(number);
+                compare_at(number, &folder, &list, answers)
+            })
+        };
         let versions = COMPARED_VERSIONS.map(start);
         versions.map(|version| version.join().expect("a comparison that ends"))
     });
@@ -113,5 +120,50 @@ fn every_file_of_the_corpus_is_read_as_the_javac_of_each_version_reads_it() {
     let corpus = folder("FERROCUP_CORPUS");
     let list = fs::read_to_string(corpus.join("files.txt")).expect("the list of the files");
     print_missing(&corpus, &list);
-    compare_all(&corpus, &list, &folder("FERROCUP_JAVAC_OUTPUT"));
+    compare_all(&folder("FERROCUP_JAVAC_OUTPUT"), |_| {
+        (corpus.clone(), list.clone())
+    });
+}
+
+/// Writes the broken files of each version into a folder of its number, and a list of them beside it.
+#[test]
+#[ignore = "needs the corpus"]
+fn a_broken_file_is_made_from_every_file_of_the_corpus() {
+    let corpus = folder("FERROCUP_CORPUS");
+    let output = folder("FERROCUP_JAVAC_OUTPUT");
+    let list = fs::read_to_string(corpus.join("files.txt")).expect("the list of the files");
+    for version in COMPARED_VERSIONS {
+        let folder = output.join(version.to_string());
+        let mut made = String::new();
+        let mut without = 0;
+        for path in list.lines() {
+            let text = SourceText::from_bytes(fs::read(corpus.join(path)).expect(path)).ok();
+            // The first part is the name of the project.
+            let (_, inside) = path.split_once('/').expect(path);
+            let version = JavaVersion::new(version).expect("a version");
+            let Some(broken) = text.and_then(|text| broken(inside, &text, version)) else {
+                without += 1;
+                continue;
+            };
+            let place = folder.join(path);
+            fs::create_dir_all(place.parent().expect(path)).expect(path);
+            fs::write(place, broken).expect(path);
+            made.extend([path, "\n"]);
+        }
+        println!("Java {version}: {} files broken", made.lines().count());
+        if without > 0 {
+            println!("  {without} have no token, or Ferrocup refuses them before they are lexed");
+        }
+        fs::write(output.join(format!("files-{version}.txt")), made).expect("the list");
+    }
+}
+
+#[test]
+#[ignore = "needs the broken files, and the answers of javac"]
+fn every_broken_file_is_read_as_the_javac_of_each_version_reads_it() {
+    let output = folder("FERROCUP_JAVAC_OUTPUT");
+    compare_all(&output, |version| {
+        let list = fs::read_to_string(output.join(format!("files-{version}.txt")));
+        (output.join(version.to_string()), list.expect("the list"))
+    });
 }
