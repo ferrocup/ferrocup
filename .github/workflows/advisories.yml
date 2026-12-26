@@ -1,6 +1,6 @@
-# Checks the dependencies for security advisories: every night, and when a change touches them. It
-# is not one of the default checks, because a new advisory would fail a change that has nothing to do
-# with it.
+# Checks the crates and the npm packages for security advisories: every night, and when a change
+# touches them. It is not one of the default checks, because a new advisory would fail a change that
+# has nothing to do with it.
 name: Advisories
 
 on:
@@ -9,7 +9,11 @@ on:
       - .github/workflows/advisories.yml
       - Cargo.lock
       - deny.toml
+      - editors/vscode/package.json
       - justfile
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
       - tools/*/Cargo.lock
       - tools/*/deny.toml
   schedule:
@@ -47,4 +51,11 @@ jobs:
         with:
           tool: just@1.36.0,cargo-deny@0.22.3
           fallback: none
+      # The version of pnpm is the one package.json names. It asks about the packages in pnpm-lock.yaml,
+      # so nothing is installed.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.12.1
+          package-manager-cache: false
       - run: just advisories
