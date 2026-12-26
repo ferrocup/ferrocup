@@ -4,7 +4,7 @@
 import * as vscode from "vscode";
 
 import { connect } from "./client.ts";
-import { Finder } from "./finder.ts";
+import { Finder, type Program } from "./finder.ts";
 import { launch } from "./launch.ts";
 import { isHandled, stoppedMessage } from "./messages.ts";
 import { Notices } from "./notices.ts";
@@ -29,9 +29,9 @@ export function activate(context: vscode.ExtensionContext): void {
       isWarning
         ? vscode.window.showWarningMessage(text, ...buttons)
         : vscode.window.showErrorMessage(text, ...buttons),
-    press: async (button) => {
+    press: async (button, { setting = "ferrocup.path" }) => {
       if (button === "Open Setting") {
-        await vscode.commands.executeCommand("workbench.action.openSettings", "ferrocup.path");
+        await vscode.commands.executeCommand("workbench.action.openSettings", setting);
       } else if (button === "Restart Server") {
         await vscode.commands.executeCommand("ferrocup.restartServer");
       } else {
@@ -39,15 +39,15 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     },
   });
-  const service = new Service({
+  const service = new Service<Server, Program>({
     isHandledFileOpen,
     now: () => performance.now(),
-    gaveUp: (path) => {
+    gaveUp: ({ path }) => {
       const message = stoppedMessage(path);
       log.error(message.text);
       run(notices.showAgain(message));
     },
-    create: (path, lost) => {
+    create: ({ path, workers }, lost) => {
       const server: Server = new Server({
         path,
         platform: process.platform,
@@ -55,6 +55,7 @@ export function activate(context: vscode.ExtensionContext): void {
         connect: (steps) =>
           connect(
             steps,
+            workers,
             () => server.isUsed,
             (message) => run(notices.show(`server ${message.text}`, message)),
             log,
@@ -73,7 +74,7 @@ export function activate(context: vscode.ExtensionContext): void {
       settings: () => vscode.workspace.getConfiguration("ferrocup"),
       isHandledFileOpen,
       wait: () => service.wait(),
-      use: (path) => run(service.use(path)),
+      use: (program) => run(service.use(program)),
       info,
       error,
     },
@@ -101,7 +102,7 @@ export function activate(context: vscode.ExtensionContext): void {
       run(finder.tell());
     }),
     vscode.workspace.onDidChangeConfiguration((change) => {
-      if (change.affectsConfiguration("ferrocup.path")) {
+      if (change.affectsConfiguration("ferrocup")) {
         run(finder.look());
       }
     }),

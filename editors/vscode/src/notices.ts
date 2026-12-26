@@ -5,7 +5,7 @@ import type { Button, Message } from "./messages.ts";
 /** What the notices need of the editor. */
 export interface NoticeEditor {
   show(message: Message): PromiseLike<Button | undefined>;
-  press(button: Button): PromiseLike<void>;
+  press(button: Button, message: Message): PromiseLike<void>;
 }
 
 export class Notices {
@@ -34,7 +34,7 @@ export class Notices {
   async showAgain(message: Message): Promise<void> {
     const button = await this.#editor.show(message);
     if (button !== undefined) {
-      await this.#editor.press(button);
+      await this.#editor.press(button, message);
     }
   }
 }

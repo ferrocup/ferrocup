@@ -28,11 +28,12 @@ class QuietClient extends LanguageClient {
 }
 
 /**
- * Connects a server. `isUsed` says whether it may be sent a document or a request, and `show` shows what
+ * Connects a server, and sends it the number of workers when there is one. `isUsed` says whether it may be sent a document or a request, and `show` shows what
  * the server asks to show.
  */
 export function connect(
   steps: Steps,
+  workers: number | undefined,
   isUsed: () => boolean,
   show: (message: Message) => void,
   log: LogOutputChannel,
@@ -48,6 +49,8 @@ export function connect(
       // By its name, because VS Code may know no language for TOML.
       { scheme: "file", pattern: "**/ferrocup.toml" },
     ],
+    // The server takes no null, so the option is left out.
+    ...(workers !== undefined && { initializationOptions: { workers } }),
     // The client writes the server's log messages and its standard error there.
     outputChannel: log,
     revealOutputChannelOn: RevealOutputChannelOn.Never,

@@ -10,7 +10,12 @@ import { Notices } from "../src/notices.ts";
 function session() {
   const story: string[] = [];
   const looks: { path: string | undefined; answer: (found: Found) => void }[] = [];
-  const state: { settings: Inspected; isOpen: boolean; button: Button | undefined } = {
+  const state: {
+    settings: Inspected;
+    workers?: unknown;
+    isOpen: boolean;
+    button: Button | undefined;
+  } = {
     settings: {},
     isOpen: true,
     button: undefined,
@@ -18,13 +23,17 @@ function session() {
   const editor: Editor = {
     platform: "linux",
     settings: () => ({
-      inspect: (name) => (name === "path" ? state.settings : undefined),
+      inspect: (name) =>
+        ({ path: state.settings, workers: { globalValue: state.workers, workspaceValue: 7 } })[
+          name
+        ],
       // What VS Code merges from every place. Nothing may ask for it.
       get: () => assert.fail("only `inspect` tells whose value it is"),
     }),
     isHandledFileOpen: () => state.isOpen,
     wait: () => {},
-    use: (path) => void story.push(`use: ${path}`),
+    use: (program) =>
+      void story.push(`use: ${[program?.path, program?.workers].filter((v) => v !== undefined)}`),
     info: (text) => void story.push(`info: ${text}`),
     error: (text) => void story.push(`error: ${text}`),
   };
@@ -33,7 +42,8 @@ function session() {
       story.push(`shown: ${text}`);
       return state.button;
     },
-    press: async (button) => void story.push(`pressed: ${button}`),
+    press: async (button, { setting = "path" }) =>
+      void story.push(`pressed: ${button}, ${setting}`),
   });
   const find = (path: string | undefined): Promise<Found> =>
     new Promise((answer) => looks.push({ path, answer }));
@@ -68,16 +78,12 @@ test("the path of a workspace or a folder is never looked at", async () => {
 
 test("a problem is shown once for each value, and is in the log each time", async () => {
   const { set } = session();
-  assert.deepEqual(await set("/gone", gone), [
-    `error: ${goneText}`,
-    "use: undefined",
-    `shown: ${goneText}`,
-  ]);
+  assert.deepEqual(await set("/gone", gone), [`error: ${goneText}`, "use: ", `shown: ${goneText}`]);
   assert.deepEqual(await set("/ok", { kind: "found", path: "/ok" }), [
     'info: ferrocup.path is "/ok"',
     "use: /ok",
   ]);
-  assert.deepEqual(await set("/gone", gone), [`error: ${goneText}`, "use: undefined"]);
+  assert.deepEqual(await set("/gone", gone), [`error: ${goneText}`, "use: "]);
   // Another problem with the same value is news.
   const story = await set("/gone", { kind: "cannotRun", path: "/gone", reason: "EACCES" });
   assert.equal(story.length, 3);
@@ -87,7 +93,7 @@ test("a problem is shown once for each value, and is in the log each time", asyn
 test("a path that is not set is shown only once a file that Ferrocup handles is open", async () => {
   const { finder, state, story, set } = session();
   state.isOpen = false;
-  assert.deepEqual(await set("", { kind: "notSet" }), [`error: ${notSetText}`, "use: undefined"]);
+  assert.deepEqual(await set("", { kind: "notSet" }), [`error: ${notSetText}`, "use: "]);
   await finder.tell();
   assert.deepEqual(story, []);
   state.isOpen = true;
@@ -149,5 +155,35 @@ test("a problem that was found before the window closes is not shown after it", 
 test("the button that was pressed is acted on", async () => {
   const { state, set } = session();
   state.button = "Open Setting";
-  assert.equal((await set("/gone", gone)).at(-1), "pressed: Open Setting");
+  assert.equal((await set("/gone", gone)).at(-1), "pressed: Open Setting, path");
+});
+
+test("the number of workers goes with the path, when a person set one", async () => {
+  const { state, set } = session();
+  for (const workers of [0, 4, 2 ** 53]) {
+    state.workers = workers;
+    assert.deepEqual(await set("/ok", { kind: "found", path: "/ok" }), [
+      `info: ferrocup.path is "/ok", and ferrocup.workers is ${workers}`,
+      `use: /ok,${workers}`,
+    ]);
+  }
+  state.workers = null;
+  assert.equal((await set("/ok", { kind: "found", path: "/ok" })).at(-1), "use: /ok");
+});
+
+test("a number of workers that is no whole number starts nothing, and is shown once", async () => {
+  const { state, set } = session();
+  for (const workers of [-1, 1.5, "4", true, [4]]) {
+    state.workers = workers;
+    const text = `ferrocup.workers must be a whole number, such as 4, or 0 for as many as the system can run at once. It is ${JSON.stringify(workers)}.`;
+    const story = await set("/ok", { kind: "found", path: "/ok" });
+    assert.deepEqual(story, [`error: ${text}`, "use: ", `shown: ${text}`]);
+    assert.equal((await set("/ok", { kind: "found", path: "/ok" })).length, 2);
+  }
+  state.button = "Open Setting";
+  state.workers = -2;
+  const shown = await set("/ok", { kind: "found", path: "/ok" });
+  assert.equal(shown.at(-1), "pressed: Open Setting, ferrocup.workers");
+  // Of two problems, the path is the first to put right.
+  assert.match((await set("/gone", gone))[0] ?? "", /no file is there/);
 });

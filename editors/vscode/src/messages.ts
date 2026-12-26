@@ -9,6 +9,8 @@ export type Button = "Open Setting" | "Restart Server" | "Show Log";
 export interface Message {
   readonly text: string;
   readonly buttons: readonly Button[];
+  /** The setting that "Open Setting" opens, when it is not the path. */
+  readonly setting?: "ferrocup.workers";
   /** Whether it is a warning. Any other message is an error. */
   readonly isWarning?: boolean;
 }
@@ -38,6 +40,15 @@ export function pathMessage(problem: PathProblem, platform: NodeJS.Platform): Me
         buttons: ["Open Setting", "Show Log"],
       };
   }
+}
+
+/** What a person is told when the number of workers is none. */
+export function workersMessage(value: string): Message {
+  return {
+    text: `ferrocup.workers must be a whole number, such as 4, or 0 for as many as the system can run at once. It is ${value}.`,
+    buttons: ["Open Setting"],
+    setting: "ferrocup.workers",
+  };
 }
 
 /** What a person is told when the program at the path did not open a session as `ferr lsp` does. */

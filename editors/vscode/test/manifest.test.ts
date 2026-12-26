@@ -40,7 +40,7 @@ test("the types are those of the oldest VS Code that is supported", () => {
 
 test("the settings are these, and no workspace can set one", () => {
   const { properties } = manifest.contributes.configuration;
-  assert.deepEqual(Object.keys(properties), ["ferrocup.path"]);
+  assert.deepEqual(Object.keys(properties), ["ferrocup.path", "ferrocup.workers"]);
   for (const [name, setting] of Object.entries(properties)) {
     assert.equal(setting.scope, "machine", name);
   }
