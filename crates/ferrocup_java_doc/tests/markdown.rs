@@ -426,6 +426,18 @@ fn an_image_with_a_reference_may_hold_a_link_with_one() {
     .assert_eq(&markdown("[a [B] c][D]"));
 }
 
+#[test]
+fn an_image_that_is_a_reference_may_be_in_a_link_with_one() {
+    expect![[r#"
+        Paragraph "[![A] b][C]"
+          Link "[![A] b][C]"
+            Image "![A]"
+              Reference "A"
+            Reference "C"
+    "#]]
+    .assert_eq(&markdown("[![A] b][C]"));
+}
+
 /// The JDK's parser reads these otherwise, so no hand-written comment for the comparison has them.
 #[test]
 fn a_line_after_a_definition_that_only_starts_like_a_title() {

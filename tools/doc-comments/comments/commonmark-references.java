@@ -68,4 +68,7 @@ interface A {
     ///
     /// [1d]: e
     int a21 = 0;
+
+    /// [![A] b][C][D] [![A]][C] [![A][B] c][C][D] [a ![b [A]][B] c][C][D]
+    int a22 = 0;
 }

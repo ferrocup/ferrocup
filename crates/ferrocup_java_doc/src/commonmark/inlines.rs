@@ -371,7 +371,7 @@ impl Inlines<'_, '_> {
         let whole = self.text.whole.len();
         let end = is_active.then(|| self.link_end(bracket, at)).flatten();
         let is_reference = self.text.whole.len() > whole;
-        if (is_reference || bracket.holds_reference)
+        if ((is_reference && !bracket.is_image) || bracket.holds_reference)
             && let Some(around) = self.brackets.last_mut()
         {
             around.holds_reference = true;

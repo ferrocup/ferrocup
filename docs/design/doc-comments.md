@@ -341,7 +341,8 @@ JDK 27. The maintainer accepted each, but for those that say otherwise:
   Brackets have a backslash before them, and those are `Mark` pieces in the reference. An image
   takes a reference too, though `javadoc` has no use for that. Such a link may be in another link
   that has an address or a definition, as `javadoc` has it: in `[a [B] c](d)` both are links. The
-  specification has no link in a link (section 6.3).
+  specification has no link in a link (section 6.3). It may not be in another link to a program
+  element, but an image with a reference may: `[![A] b][C]` is a link.
 - **A table** is read as the JDK's parser does. The specification has none. Its header is a
   paragraph of one line with a `|`, which may come after definitions, and the line under it has at
   least as many columns, and a `|` too. That line may be indented by any width. White space after

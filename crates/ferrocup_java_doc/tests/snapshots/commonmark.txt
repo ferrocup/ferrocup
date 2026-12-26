@@ -2510,6 +2510,32 @@
     LinkDefinition "[1d]: e"
     marks: [ [ ] ]( ) [ [ ] ][ ] [ [ ] ]( ) [ ] [ ]( ) [ ]:
 
+"/// [![A] b][C][D] [![A]][C] [![A][B] c][C][D] [a ![b [A]][B] c][C][D]"
+    Paragraph "[![A] b][C][D] [![A]][C] [![A][B] c][C][D] [a ![b [A]][B] c][C][D]"
+      Link "[![A] b][C]"
+        Image "![A]"
+          Reference "A"
+        Reference "C"
+      Link "[D]"
+        Reference "D"
+      Link "[![A]][C]"
+        Image "![A]"
+          Reference "A"
+        Reference "C"
+      Link "[![A][B] c][C]"
+        Image "![A][B]"
+          Reference "B"
+        Reference "C"
+      Link "[D]"
+        Reference "D"
+      Image "![b [A]][B]"
+        Link "[A]"
+          Reference "A"
+        Reference "B"
+      Link "[C][D]"
+        Reference "D"
+    marks: [ ![ ] ][ ] [ ] [ ![ ] ][ ] [ ![ ][ ] ][ ] [ ] ![ [ ] ][ ] [ ][ ]
+
 ## commonmark-tables
 
 "/// a|b\n -|-"
