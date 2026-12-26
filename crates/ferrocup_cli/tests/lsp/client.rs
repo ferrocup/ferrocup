@@ -1,10 +1,15 @@
 //! An editor that starts the built `ferr lsp` and speaks the protocol to it.
 
+use std::fmt::Write as _;
 use std::io::{BufReader, Read};
+use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use ferrocup_lsp::{read_message, write_message};
 use serde_json::{Value, json};
+
+use crate::editor_model::{EditorModel, Unit};
+use crate::project::Project;
 
 /// The built `ferr lsp` with these arguments. Its standard streams are pipes.
 fn command(arguments: &[&str]) -> Command {
@@ -39,6 +44,8 @@ pub(crate) struct Client {
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     last_id: u32,
+    /// What it counts in.
+    unit: Unit,
 }
 
 impl Client {
@@ -52,6 +59,7 @@ impl Client {
             input,
             output,
             last_id: 0,
+            unit: Unit::Utf16,
         };
         assert!(client.request("initialize", params).0.is_object());
         client.notify("initialized", &json!({}));
@@ -102,4 +110,78 @@ impl Client {
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
         output.status.code().unwrap()
     }
+}
+
+impl Client {
+    /// Starts a server for an editor that counts in this unit.
+    pub(crate) fn start_with_unit(unit: Unit) -> Self {
+        let offered = match unit {
+            Unit::Bytes => "utf-8",
+            Unit::Utf16 => "utf-16",
+        };
+        let encodings = json!({ "general": { "positionEncodings": [offered] } });
+        let mut client = Self::start(&json!({ "capabilities": encodings }));
+        client.unit = unit;
+        client
+    }
+
+    /// The text that an editor has after it opened `text` as the file at `path` of the project and
+    /// made the edits for it, or `None` when there are none.
+    pub(crate) fn formatted(
+        &mut self,
+        project: &Project,
+        path: &str,
+        text: &str,
+    ) -> Option<String> {
+        let uri = address(&project.folder.join(path));
+        let document = json!({ "uri": uri, "languageId": "java", "version": 1, "text": text });
+        self.notify("textDocument/didOpen", &json!({ "textDocument": document }));
+        let params = json!({ "textDocument": { "uri": uri }, "options": {} });
+        let (edits, _) = self.request("textDocument/formatting", &params);
+        self.notify(
+            "textDocument/didClose",
+            &json!({ "textDocument": { "uri": uri } }),
+        );
+        let number = |value: &Value| u32::try_from(value.as_u64().unwrap()).unwrap();
+        let position = |value: &Value| (number(&value["line"]), number(&value["character"]));
+        let edits: Vec<_> = edits
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|edit| {
+                let text = edit["newText"].as_str().unwrap().to_owned();
+                (
+                    position(&edit["range"]["start"]),
+                    position(&edit["range"]["end"]),
+                    text,
+                )
+            })
+            .collect();
+        if edits.is_empty() {
+            return None;
+        }
+        let mut model = EditorModel::new(text, self.unit);
+        assert!(model.apply(&edits), "{path}: {edits:?}");
+        Some(model.text())
+    }
+}
+
+/// The address of a file, as an editor writes it.
+fn address(path: &Path) -> String {
+    let path = path.to_str().unwrap().replace('\\', "/");
+    // A path of Windows starts with the letter of a drive.
+    let mut uri = if path.starts_with('/') {
+        "file://"
+    } else {
+        "file:///"
+    }
+    .to_owned();
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
+            uri.push(byte.into());
+        } else {
+            write!(uri, "%{byte:02X}").unwrap();
+        }
+    }
+    uri
 }

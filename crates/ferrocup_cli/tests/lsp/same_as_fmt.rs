@@ -1,0 +1,130 @@
+//! The edits of `ferr lsp`, once an editor has made them, against what `ferr fmt` gives.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use ferrocup_config::FERROCUP_VERSION;
+
+use crate::client::Client;
+use crate::editor_model::Unit;
+use crate::project::{CRLF, FORMATTED, Project, toml};
+
+/// A project with the input of every case of the formatter's own tests, each folder of them with its
+/// settings, and the text of each input by its path.
+fn cases() -> (Project, BTreeMap<String, String>) {
+    let project = Project::without_settings();
+    let mut inputs = BTreeMap::new();
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ferrocup_java_format/tests/cases");
+    for folder in fs::read_dir(cases).unwrap() {
+        let folder = folder.unwrap();
+        let folder_name = folder.file_name().into_string().unwrap();
+        // A system may leave files there, which start with a dot.
+        if folder_name.starts_with('.') {
+            continue;
+        }
+        for file in fs::read_dir(folder.path()).unwrap() {
+            let file = file.unwrap();
+            let name = file.file_name().into_string().unwrap();
+            let path = format!("{folder_name}/{name}");
+            if name == "ferrocup.toml" {
+                let settings = fs::read_to_string(file.path()).unwrap();
+                // The cases name no version, which they would have to follow at each release.
+                let settings = format!("ferrocup-version = \"{FERROCUP_VERSION}\"\n{settings}");
+                project.file(&path, settings);
+            // The other files of a case are `<name>.reference.java` and `<name>.expected.java`.
+            } else if name
+                .strip_suffix(".java")
+                .is_some_and(|name| !name.contains('.'))
+            {
+                let text = fs::read_to_string(file.path()).unwrap();
+                project.file(&path, &text);
+                inputs.insert(path, text);
+            }
+        }
+    }
+    (project, inputs)
+}
+
+#[test]
+fn every_case_of_the_formatter_gets_the_bytes_of_ferr_fmt() {
+    let (project, inputs) = cases();
+    let mut answers = Vec::new();
+    // The files on the disk hold the inputs still, so the edits can't come from formatted ones.
+    for unit in [Unit::Bytes, Unit::Utf16] {
+        let mut client = Client::start_with_unit(unit);
+        for (path, text) in &inputs {
+            answers.push((path, unit, client.formatted(&project, path, text)));
+        }
+        assert_eq!(
+            client.request("shutdown", &serde_json::Value::Null).0,
+            serde_json::Value::Null
+        );
+        assert_eq!(client.stop(true), 0);
+    }
+    let ran = project.run(&["."]);
+    assert_eq!(ran.exit, 0, "{}", ran.stderr);
+    let mut changed = 0;
+    for (path, unit, answer) in answers {
+        let expected = project.text(path);
+        let text = answer.unwrap_or_else(|| inputs[path].clone());
+        assert_eq!(text, expected, "{path}, in {unit:?}");
+        changed += usize::from(expected != inputs[path]);
+    }
+    assert!(changed > 0);
+}
+
+#[test]
+fn a_file_that_ferr_fmt_leaves_gets_no_edits() {
+    let project = Project::without_settings();
+    // Every text would be another one if it were formatted.
+    let wrong = "class A {\r\n";
+    let files = [
+        ("Right.java", CRLF),
+        ("SyntaxError.java", wrong),
+        ("Ignored.java", CRLF),
+        ("Excluded.java", CRLF),
+        ("mistake/A.java", CRLF),
+        ("unreadable/A.java", CRLF),
+    ];
+    let settings = toml("exclude = [\"Excluded.java\"]\n");
+    project.file("project/ferrocup.toml", settings);
+    project.file("project/.gitignore", "Ignored.java\n");
+    project.file("project/mistake/ferrocup.toml", toml("exclud = []\n"));
+    // A folder of that name.
+    project.file("project/unreadable/ferrocup.toml/x", "");
+    let files = files.map(|(path, text)| (format!("project/{path}"), text));
+    // This one has no `ferrocup.toml` at or above it.
+    let files = Vec::from_iter(files.into_iter().chain([("A.java".to_owned(), CRLF)]));
+    for (path, text) in &files {
+        project.file(path, text);
+    }
+    let before = project.files();
+    let mut answers = BTreeMap::new();
+    for unit in [Unit::Bytes, Unit::Utf16] {
+        let mut client = Client::start_with_unit(unit);
+        for (path, text) in &files {
+            let answer = client.formatted(&project, path, text);
+            answers.entry(path).or_insert(Vec::new()).push(answer);
+        }
+        assert_eq!(client.stop(true), 1);
+    }
+    assert_eq!(project.files(), before);
+
+    // Each on its own, so that no other's mistake is why it is left.
+    for (path, text) in &files {
+        project.run(&[path]);
+        let after = project.text(path);
+        let expected = (after != *text).then_some(after);
+        assert_eq!(answers[path], [expected.clone(), expected], "{path}");
+    }
+    let formatted: Vec<_> = answers
+        .into_iter()
+        .filter(|(_, it)| it[0].is_some())
+        .collect();
+    let right = Some(FORMATTED.to_owned());
+    assert_eq!(
+        formatted,
+        [(&"project/Right.java".to_owned(), vec![right.clone(), right])]
+    );
+}
