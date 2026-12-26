@@ -328,8 +328,8 @@ The JDK gave the same tree for a Markdown comment at `--release` 8, 21 and 27.
 - **The escapes** `@@`, `@*`, `@/` and `{@@` are read as in a traditional comment.
 
 **Layer 2 follows version 0.31.2 of the CommonMark specification.** These are the places where it
-leaves a choice, where Markdown meets a tag, or where the JDK adds something. Each was seen on JDK
-27, and is proposed; not yet approved by the maintainer:
+leaves a choice, where Markdown meets a tag, or where the JDK adds something. Each was seen on
+JDK 27. The maintainer accepted each, but for those that say otherwise:
 
 - **A tag is one character to it,** U+FFFC. That is a symbol, so `*{@code x}*` is emphasis and
   `a*{@code x}*b` is not (section 6.2). The label of an inline tag is a document of its own, and so
@@ -350,16 +350,17 @@ leaves a choice, where Markdown meets a tag, or where the JDK adds something. Ea
   and has no `|`. A row has no more cells than the header, and what is after them is in no cell. The
   line under the header is `Mark` in the table, and in no row.
 - **A list may start right after a definition** with an empty item or any number, which it may not
-  after a paragraph (section 5.2).
+  after a paragraph (section 5.2). Proposed; not yet approved by the maintainer.
 - **An entity** is anything of the form `&name;`, whether HTML has that name or not. The names would
   be a table of their own, and the text is the same.
 - **No address without `<` and `>` is a link, and `~~` is text,** since the JDK's parser reads
-  neither.
+  neither. Proposed; not yet approved by the maintainer.
 - **Punctuation is what Unicode's categories say** (section 2.1), in the newest version of Unicode's
   data that a pinned JDK has. The table of it is made with that of the characters of a name.
+  Proposed; not yet approved by the maintainer.
 - **What layer 1 reads as code is not always a code block here,** and the other way round. Layer 1
   follows the JDK's search for tags, and layer 2 the JDK's parser, which are two pieces of code
-  there too.
+  there too. Proposed; not yet approved by the maintainer.
 
 The marks of a block are `Mark` pieces, wherever they are: the `>` of a later line is one inside a
 code span that goes over it. White space around a block is in none of its nodes, but for the lines
