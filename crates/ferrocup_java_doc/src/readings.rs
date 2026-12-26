@@ -24,6 +24,10 @@ pub(crate) enum Reading {
     AtSignInRawText,
     /// The name of a block tag in braces is that of an unknown tag.
     BlockNamesInBraces,
+    /// The quote that starts the value of an attribute ends the start of its line, so that an `@`
+    /// after the element is text. Before, a line that ended earlier in the element was the start of
+    /// one also for an `@` in the value.
+    QuoteEndsLineStart,
     /// The label of a tag may hold inline tags.
     TagsInLabels,
     /// A reference may end with an anchor.
@@ -66,7 +70,7 @@ impl Reading {
             Self::DashInNames => JavaVersion::JAVA_9,
             Self::Doctype => JavaVersion::JAVA_10,
             Self::LoneGreaterThan | Self::Modules | Self::AtSignInRawText => JavaVersion::JAVA_15,
-            Self::BlockNamesInBraces => JavaVersion::JAVA_16,
+            Self::BlockNamesInBraces | Self::QuoteEndsLineStart => JavaVersion::JAVA_16,
             Self::TagsInLabels => JavaVersion::JAVA_17,
             Self::Anchors | Self::ValueFormat | Self::Cdata | Self::TypesOnly => {
                 JavaVersion::JAVA_20

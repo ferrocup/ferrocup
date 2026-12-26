@@ -18,6 +18,7 @@ QuotedAttributeEnd
   at-sign-after-a-closing-mark: 17x1
   at-sign-after-a-line-break-in-a-tag: 15x4 17x4
   at-sign-after-a-line-break-in-html: 15x7 16x7 17x7
+  at-sign-after-a-quote: 15x13 16x19 17x19
   attributes: 14x8 17x8
   braces-before-the-end: 16x1 17x1
   code-in-pre: 17x1

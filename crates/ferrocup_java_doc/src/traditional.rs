@@ -1327,8 +1327,14 @@ impl<'a> Parser<'a> {
         let read = match self.attribute_name_and_sign() {
             None => true,
             Some(Some(quote)) => {
+                let mut line_start = false;
+                if self.readings.has(Reading::QuoteEndsLineStart) {
+                    self.on_this_line = self.at;
+                } else {
+                    line_start = self.has_line_end(self.on_this_line);
+                }
                 self.take_mark(1);
-                let read = self.content(Within::Quoted(quote), false, depth);
+                let read = self.content(Within::Quoted(quote), line_start, depth);
                 if read {
                     self.take_mark(1);
                 }
