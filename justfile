@@ -162,6 +162,39 @@ fuzz target seconds="30":
     cd tools/nightly && cargo metadata --locked --format-version 1 > /dev/null
     cd tools/nightly && cargo fuzz run --fuzz-dir fuzz --debug-assertions {{ target }} -- -max_total_time={{ seconds }}
 
+# Format two copies of a folder of Java files, at one thread and at many, and compare them. The copies
+# are made in the system's folder for temporary files, and the folder itself is only read.
+
+# Check on a folder of Java files that the number of threads changes nothing that `ferr fmt` does
+compare-threads folder threads="16":
+    #!/bin/sh
+    set -eu
+    cargo build --quiet --release --locked --package ferrocup_cli
+    ferr=${CARGO_TARGET_DIR:-$PWD/target}/release/ferr
+    copies=$(mktemp -d)
+    trap 'rm -r "$copies"' EXIT
+    for threads in 1 "{{ threads }}"; do
+        copy=$copies/$threads/project
+        mkdir "$copies/$threads"
+        cp -R "{{ folder }}" "$copy"
+        # Most folders to try this on have no settings.
+        if [ ! -e "$copy/ferrocup.toml" ]; then
+            printf 'java-version = 27\nferrocup-version = "%s"\n' "$("$ferr" --version | cut -d ' ' -f 2)" \
+                > "$copy/ferrocup.toml"
+        fi
+        code=0
+        (cd "$copy" && "$ferr" fmt --threads "$threads") 2> "$copies/$threads/reports" || code=$?
+        echo "exit code $code at $threads threads: $(tail -n 1 "$copies/$threads/reports")"
+        # The reports come in any order. Their lines are the same.
+        sort "$copies/$threads/reports" > "$copies/$threads/sorted"
+        echo "$code" >> "$copies/$threads/sorted"
+        # A run that formatted nothing, or that failed, has not passed.
+        case $code in 0 | 3) ;; *) exit 1 ;; esac
+        grep -Eq '^[0-9]+ files? written' "$copies/$threads/reports"
+    done
+    diff -r "$copies/1/project" "$copies/{{ threads }}/project"
+    diff "$copies/1/sorted" "$copies/{{ threads }}/sorted"
+
 # Write the generated code again, after a change to what it is made from
 generate:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar
