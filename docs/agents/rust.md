@@ -79,7 +79,9 @@ same checks on it.
   real key, and never read a private key. Its tests use the example key that RFC 6979 publishes, or
   make their own.
 - **`vectors.json` beside it** holds a signature for each target, by that example key. Its tests
-  write it with `UPDATE_EXPECT=1 cargo test`, run in `tools/stable`.
+  write it with `UPDATE_EXPECT=1 cargo test`, run in `tools/stable`. The VS Code extension's tests
+  check each one, and hold the extension's list of targets to it: after a change to what is signed,
+  change `editors/vscode/src/signature.ts` with it.
 
 ## Code
 
