@@ -1,0 +1,58 @@
+# What cargo-deny checks of the crates that the workspace for stable Rust depends on. It is the root
+# deny.toml, with one exception.
+
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+# A license is listed here only when it lets Ferrocup be offered under the MIT license and under the
+# Apache License 2.0, at the user's choice. docs/agents/provenance.md has the rule.
+[licenses]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
+unused-allowed-license = "allow"
+private = { ignore = true }
+# `subtle` compares secrets in constant time, and `p384`, which signs a release, needs it. Its license is as
+# permissive as the MIT license, and the crate is only built into the signing tool, which never ships.
+exceptions = [{ crate = "subtle", allow = ["BSD-3-Clause"] }]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+# `ferr` never uses the network. A crate that is not here can still open a connection, so reading what a
+# new dependency does is part of approving it.
+deny = [
+  { crate = "async-io", reason = "it waits for sockets" },
+  { crate = "async-net", reason = "it opens connections" },
+  { crate = "async-std", reason = "it opens connections" },
+  { crate = "mio", reason = "it opens connections" },
+  { crate = "net2", reason = "it opens connections" },
+  { crate = "smol", reason = "it opens connections" },
+  { crate = "socket2", reason = "it opens connections" },
+  { crate = "tokio", reason = "it opens connections" },
+  { crate = "dns-lookup", reason = "it looks up names" },
+  { crate = "hickory-resolver", reason = "it looks up names" },
+  { crate = "trust-dns-resolver", reason = "it looks up names" },
+  { crate = "attohttpc", reason = "it opens connections" },
+  { crate = "curl", reason = "it opens connections" },
+  { crate = "curl-sys", reason = "it opens connections" },
+  { crate = "hyper", reason = "it is for connections" },
+  { crate = "isahc", reason = "it opens connections" },
+  { crate = "minreq", reason = "it opens connections" },
+  { crate = "reqwest", reason = "it opens connections" },
+  { crate = "tungstenite", reason = "it opens connections" },
+  { crate = "ureq", reason = "it opens connections" },
+  { crate = "winhttp", reason = "it opens connections" },
+  { crate = "libgit2-sys", reason = "it opens connections" },
+  { crate = "libssh2-sys", reason = "it opens connections" },
+  { crate = "native-tls", reason = "it is for connections" },
+  { crate = "openssl-sys", reason = "it is for connections" },
+  { crate = "quinn", reason = "it opens connections" },
+  { crate = "rustls", reason = "it is for connections" },
+]
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"

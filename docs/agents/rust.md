@@ -24,7 +24,9 @@ What does not ship is in `tools/`, outside the main workspace, as
 [the architecture document](../architecture.md#rules-that-hold-everywhere) says. `just` runs the
 same checks on it.
 
-- **`tools/stable` builds on the toolchain that the root pins.**
+- **`tools/stable` builds on the toolchain that the root pins.** Its `deny.toml` is the root's, but
+  for one more license, for a crate that only the signing tool is built from. Change the rest of
+  both together.
 - **`tools/nightly` builds on a dated nightly,** which `tools/nightly/rust-toolchain.toml` pins.
   rustup picks it only inside that folder, so run Cargo from there. Everything else is built with
   the toolchain that the root pins. Moving the nightly is a change of its own. It is never older
@@ -70,6 +72,14 @@ same checks on it.
   The tool stops when the pinned toolchain moves, until a person has read that file again. Its top
   says where each part of it comes from.
 - **A crate that ships no license text** stops the tool. The message says what to commit, and where.
+
+## The signing tool
+
+- **`tools/stable/sign` makes the release keys and signs a build.** Never run its `keygen` for a
+  real key, and never read a private key. Its tests use the example key that RFC 6979 publishes, or
+  make their own.
+- **`vectors.json` beside it** holds a signature for each target, by that example key. Its tests
+  write it with `UPDATE_EXPECT=1 cargo test`, run in `tools/stable`.
 
 ## Code
 

@@ -1,0 +1,18 @@
+[package]
+name = "ferrocup_tool_sign"
+description = "Makes Ferrocup's release keys, and signs each build of a release"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+p384.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+
+[lints]
+workspace = true

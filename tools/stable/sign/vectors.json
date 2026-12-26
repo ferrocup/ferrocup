@@ -1,0 +1,53 @@
+{
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE7DpOQVtOGaRWhhgCn0J/pdqai8SukuAu\nBqrlKGswDGTe+PDqkFWGYGSiVFFUgLwTgBXZty19VyROqO+awMYhiWcIpZNn+d+5\n9UyoSz8cnbEoiyMcOuDU/nNE/SUzJkcg\n-----END PUBLIC KEY-----\n",
+  "cases": [
+    {
+      "version": "1.0.20",
+      "target": "aarch64-apple-darwin",
+      "binary": "7f0aff0000",
+      "signature": "3065023100a1dc5106b1dac7874869dbf1fbe1604e6a6567d3e0d1f879fe091c899bdee929ab12a31dd59da65611ab822c34ed31bc02304f48c67bde8357ac62379b4ed7230d2a951de63311dad242a6847f5cbcf9da6070bd5047a7810fdb2b9b6c83205028b8"
+    },
+    {
+      "version": "1.1.20",
+      "target": "aarch64-pc-windows-msvc",
+      "binary": "7f0aff0001",
+      "signature": "306402307c5ac462c748d48fd8855439df6cd48d3576d5ee396d493655e29e3fb50349267e717025383fb2a4a974d0ff328c647d02306d9c882020acb453e09a3f780a72cdeb1406aa892ebffabe33491f73a5b576ac54b2649eb63f62d3b8a535052cada09d"
+    },
+    {
+      "version": "1.2.20",
+      "target": "aarch64-unknown-linux-gnu",
+      "binary": "7f0aff0002",
+      "signature": "3065023100d1bce7ad4a7f0694a461b3e7881f87c87708a07f112d61b8929c4b03dc7d77902add1f35b6fc1053931b7ed945df5a3e023025c924f7bc6c2a2175b10095bd91c8a6dede55d8cbf1514f2dd41ec696fbbed6e75b32cb3ce0c0ab61afd9daab1b685f"
+    },
+    {
+      "version": "1.3.20",
+      "target": "aarch64-unknown-linux-musl",
+      "binary": "7f0aff0003",
+      "signature": "306502307496aca6cd8c075cff5aabe5dfb9f21e172da64a43f634e6bf6db7dd331ba988ee872353f10067edbc1134bfc084edfb023100943fa55a0b7232243df60bfaef2097ef214241a82bfdc0770054107461f21c21cf353094de64910f0748264607527736"
+    },
+    {
+      "version": "1.4.20",
+      "target": "x86_64-apple-darwin",
+      "binary": "7f0aff0004",
+      "signature": "306402302f4f7ce6cc659f13f207718dabdc800974ded399c122ab58a6da27b0a48d8b2962bd8a36c8f6efddd013640dbe2e684002303640d05a2a94487e25b8499ce9b59eb2eef9373b1086918855a5859daf20784867e900ad893e16c3b25de7e746f7d7c2"
+    },
+    {
+      "version": "1.5.20",
+      "target": "x86_64-pc-windows-msvc",
+      "binary": "7f0aff0005",
+      "signature": "30660231009009b555613ab41f6fcb8165c00b41a1116fafce097274e5192263a626f63b6d750a874ad89b256790715766f7d8de3a0231009007a04702150eb709402783932b4ae12e9dbfe22343c776ba249f501ec604a57976cf83ae9345d7461250865b43fe14"
+    },
+    {
+      "version": "1.6.20",
+      "target": "x86_64-unknown-linux-gnu",
+      "binary": "7f0aff0006",
+      "signature": "306402307222c5dbb815522d9df4906876c8a9b29217cf5e856fa1282701652f0c5f7ae765bae7cf0e0971ad6fbbb61dc52569da0230685f20ce91959c558a89521fdb8b7345abc24eebeecacf2cdec21d23bdcf876b1e0cc6045819b338f8ace8916ce7b2a4"
+    },
+    {
+      "version": "1.7.20",
+      "target": "x86_64-unknown-linux-musl",
+      "binary": "7f0aff0007",
+      "signature": "306402301b5921238bd7a02182a656b192e62d36e50b347c576c11a12c4329ae840c0f5c1cd2130591e91bf105523a9496c2086c02300f12228955f4dc0e8128bcfadee79c2c745317031a1cd17827e65e82580f03dce0d30b424d19b8a305fa15fe9bdceecf"
+    }
+  ]
+}
