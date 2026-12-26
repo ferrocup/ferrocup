@@ -92,6 +92,8 @@ exit_codes! {
         Reported = 3,
         /// The help, the list of a check or the text of standard input could not be written.
         OutputNotWritten = 4,
+        /// A run that writes files was interrupted.
+        Interrupted = 5,
     }
 }
 

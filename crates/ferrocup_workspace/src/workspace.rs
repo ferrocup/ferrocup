@@ -72,6 +72,11 @@ impl Workspace {
         Self { stop, ..self }
     }
 
+    /// Whether the flag of [`stopped_by`](Self::stopped_by) is set. No write starts then.
+    pub fn is_stopped(&self) -> bool {
+        self.stop.is_set()
+    }
+
     /// Looks into no folder above `highest`. This is for a test, so that what is above its own folder
     /// can't change its answer.
     #[must_use]

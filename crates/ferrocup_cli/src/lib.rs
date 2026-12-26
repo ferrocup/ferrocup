@@ -17,6 +17,7 @@ mod exit;
 mod failure;
 mod fmt;
 mod help;
+mod interrupt;
 mod output;
 mod path;
 

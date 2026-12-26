@@ -381,8 +381,10 @@ the command's own `--help`.
 `lexopt`, `ferrocup_diagnostics`, and `ferrocup_text` through it. `expect-test` and `proptest`, for
 tests only. From milestone 4, `ctrlc`: a command that writes files registers it once, before its
 first write, and its handler sets the stop flag that the design document for the workspace
-describes. A command that writes no file registers nothing, and an interrupt ends it as it ends any
-program. All are already approved. The frame needs no build script.
+describes. When the system refuses the handler, no file is touched, and the command reports that and
+exits as for a run that could not start. That is proposed, and not yet approved by the maintainer. A
+command that writes no file registers nothing, and an interrupt ends it as it ends any program. All
+are already approved. The frame needs no build script.
 
 ## How it is checked
 
@@ -437,12 +439,17 @@ Every check below is a default test.
   and calls it in `unsafe` code with the child's process id: once for the stop, and a second time
   for exit code 5. No shell is run and no dependency is added. The maintainer approved `unsafe` code
   in a test where the test needs it, on Linux, macOS and Windows. It never ships, and the lint
-  settings allow it in the test files that need it and nowhere else. How the test knows that `ferr`
-  has registered its handler before the first interrupt is sent is settled when the test is written.
-  On Windows the same test is tried on a runner in CI when it is built: it starts `ferr` in a
-  process group of its own, and calls the system's function that sends a console control event,
-  declared in the test as `kill` is. If Windows cannot send a child what Ctrl-C sends, there is no
-  such test there, and this document then says so. The maintainer decided this.
+  settings allow it in the test files that need it and nowhere else. The test knows that `ferr` has
+  registered its handler when the first file is written. The files after that one have so many
+  syntax errors that their reports fill the pipe of standard error, which the test does not read
+  until later. So the run is still going on when each interrupt is sent. On Windows the same test is
+  tried on a runner in CI when it is built: it starts `ferr` in a process group of its own, and
+  calls the system's function that sends a console control event, declared in the test as `kill` is.
+  If Windows cannot send a child what Ctrl-C sends, there is no such test there, and this document
+  then says so. The maintainer decided this. It was not tried yet, so nothing shows what an
+  interrupt does on Windows. The source of `ctrlc` 3.5.4 says that there every event of the console
+  counts as an interrupt, such as Ctrl-Break and the closing of the window. Whether Ctrl-C reaches a
+  process in a group of its own is the first thing to find out.
 - **A property test,** with `proptest`, that hands the library any list of arguments, valid Unicode
   or not: it never panics, and when the arguments name no command it ends with 0, 1 or 2.
 - **The test of the exit code enums** described above.

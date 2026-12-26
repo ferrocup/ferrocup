@@ -292,3 +292,33 @@ fn standard_input_that_fails_after_a_part_of_the_text_gives_no_output() {
     assert_eq!((exit, stdout.as_slice()), (3, &b""[..]));
     assert_eq!(stderr, "error: Ferrocup could not read standard input\n");
 }
+
+/// Only one handler can be registered in a process, so the second run finds that it can't.
+#[test]
+fn a_run_that_cannot_catch_an_interrupt_touches_no_file() {
+    let old = "class A {}\r\n";
+    let folder = project(&[("A.java", old)]);
+    let file = folder.join("A.java");
+    let fmt = || {
+        let mut stderr = Vec::new();
+        let exit = run(
+            ["fmt".into(), folder.clone().into()],
+            &mut io::empty(),
+            &mut Output::new(&mut io::sink(), &mut stderr),
+            &Failures::default(),
+        );
+        (exit.number(), String::from_utf8(stderr).unwrap())
+    };
+    assert_eq!(fmt().0, 0);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "class A {}\n");
+    fs::write(&file, old).unwrap();
+    let (exit, stderr) = fmt();
+    let held = fs::read_to_string(&file).unwrap();
+    fs::remove_dir_all(&folder).unwrap();
+    assert_eq!((exit, held.as_str()), (3, old));
+    expect![[r#"
+        error: the system lets Ferrocup catch no interrupt, so nothing was done
+          = note: an interrupt could then leave a file part written
+    "#]]
+    .assert_eq(&stderr);
+}

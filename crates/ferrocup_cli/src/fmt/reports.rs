@@ -114,7 +114,11 @@ impl<'r, 'o> Reports<'r, 'o> {
                 let diagnostic = Diagnostic::error(format!("cannot read this file: {why}"));
                 self.report_file(&path, diagnostic);
             }
-            End::NotWritten(error) => self.report_file(&path, not_written(error)),
+            End::NotWritten(error) => {
+                if let Some(diagnostic) = not_written(error) {
+                    self.report_file(&path, diagnostic);
+                }
+            }
             End::Reported(reported, text) => {
                 self.count_reported();
                 let subject = reported.subject(&path, text.as_deref());
@@ -212,18 +216,34 @@ impl<'r, 'o> Reports<'r, 'o> {
         self.exit()
     }
 
+    /// The same for a run that an interrupt ended. Its last line counts what was done until then.
+    pub(super) fn finish_interrupted(mut self) -> Exit {
+        self.warn();
+        self.ask_for(FmtExit::Interrupted);
+        let diagnostic = Diagnostic::error("the run was interrupted")
+            .with_note("the interrupt cut no write short");
+        report(Subject::Nothing, &[diagnostic], self.output, self.failures);
+        self.output.summary(&self.totals.words(self.mode));
+        self.exit()
+    }
+
     /// The same for a run on standard input, which has no last line.
     pub(super) fn finish_text(mut self) -> Exit {
         self.say_what_is_left();
         self.exit()
     }
 
-    /// Writes the warnings of the run. Says whether there is something to count for its last line.
-    fn say_what_is_left(&mut self) -> bool {
+    /// Writes the warnings of the workspace.
+    fn warn(&mut self) {
         for warning in self.workspace.take_warnings() {
             let diagnostic = warning.to_diagnostic();
             report(warning.subject(), &[diagnostic], self.output, self.failures);
         }
+    }
+
+    /// Writes the warnings of the run. Says whether there is something to count for its last line.
+    fn say_what_is_left(&mut self) -> bool {
+        self.warn();
         // The run then ended early, so the counts are not those of the project.
         if self.exit == Some(FmtExit::OutputNotWritten) {
             return false;
@@ -282,14 +302,15 @@ fn left_out(count: u32) -> Option<Diagnostic> {
     }
 }
 
-/// The words for a file that could not be written. Each says what the file holds now.
-fn not_written(error: WriteError) -> Diagnostic {
-    match error {
+/// The words for a file that could not be written. Each says what the file holds now. There are none
+/// for a write that an interrupt kept from starting, because the interrupt is reported for the run.
+fn not_written(error: WriteError) -> Option<Diagnostic> {
+    let diagnostic = match error {
         WriteError::ChangedSinceRead => Diagnostic::error(
             "this file was changed while Ferrocup formatted it, so it was not written",
         )
         .with_help("run `ferr fmt` again"),
-        WriteError::Stopped => Diagnostic::error("the run was stopped before this file was written"),
+        WriteError::Stopped => return None,
         WriteError::Failed(failure) => {
             let diagnostic = Diagnostic::error(format!("cannot write this file: {}", why(failure)));
             match failure {
@@ -303,7 +324,8 @@ fn not_written(error: WriteError) -> Diagnostic {
         ))
         .with_note("it may hold a part of the new text and a part of the old one")
         .with_help("restore the file from version control"),
-    }
+    };
+    Some(diagnostic)
 }
 
 /// Why a file could not be written.
@@ -371,6 +393,8 @@ mod tests {
         ];
         let mut ends = vec![done(End::NotWritten(WriteError::ChangedSinceRead))];
         ends.extend(kinds.map(|kind| done(End::NotWritten(WriteError::Failed(kind)))));
+        // It is said once for the run, and not for each file.
+        ends.push(done(End::NotWritten(WriteError::Stopped)));
         ends.push(done(End::NotWritten(WriteError::Damaged(
             WriteFailure::NoSpace,
         ))));

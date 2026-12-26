@@ -10,17 +10,19 @@ mod stdin;
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::num::NonZeroUsize;
+use std::ops::ControlFlow;
 use std::path::Path;
 
 use ferrocup_diagnostics::{Diagnostic, Subject};
 use ferrocup_java_syntax::STACK_SIZE;
 use ferrocup_workspace::{
-    Found, PathError, SpawnError, WalkError, Workspace, available_threads, current_folder,
-    run as run_in_parallel,
+    Found, PathError, SpawnError, StopFlag, WalkError, Workspace, available_threads,
+    current_folder, run as run_in_parallel,
 };
 
 use crate::arguments::{Argument, Arguments, mistake};
 use crate::exit::FmtExit;
+use crate::interrupt::{self, NotCaught};
 use crate::{Exit, Failures, Output, help, path, print, report};
 use reports::Reports;
 
@@ -85,7 +87,8 @@ pub(crate) fn run(
     }
 
     let current = current_folder();
-    let mut workspace = Workspace::new(current.clone().ok());
+    let stop = StopFlag::default();
+    let mut workspace = Workspace::new(current.clone().ok()).stopped_by(stop.clone());
     if options.no_gitignore {
         workspace = workspace.without_gitignore();
     }
@@ -109,6 +112,16 @@ pub(crate) fn run(
         && let Some(path) = paths.pop()
     {
         return stdin::format(&workspace, path, options.mode, input, output, failures);
+    }
+    // An interrupt ends a run that writes no file as it ends any other program.
+    if options.mode == Mode::Write
+        && let Err(NotCaught) = interrupt::catch(stop)
+    {
+        let diagnostic =
+            Diagnostic::error("the system lets Ferrocup catch no interrupt, so nothing was done")
+                .with_note("an interrupt could then leave a file part written");
+        report(Subject::Nothing, &[diagnostic], output, failures);
+        return FmtExit::Reported.into();
     }
     let threads = options.threads.flatten().unwrap_or_else(available_threads);
     format_files(
@@ -219,7 +232,7 @@ fn threads(value: &OsStr) -> Result<Threads, Diagnostic> {
 }
 
 /// Formats or checks `files` on up to `threads` threads, and reports what became of them. They are
-/// those of a walk of `workspace`.
+/// those of a walk of `workspace`. The run ends early when the stop flag of `workspace` is set.
 fn format_files<'a>(
     workspace: &'a Workspace,
     files: impl Iterator<Item = Result<Found<'a>, WalkError>> + Send,
@@ -235,9 +248,17 @@ fn format_files<'a>(
         STACK_SIZE,
         |found| file::format(workspace, mode, found),
         || failures.caught(),
-        |outcome| reports.add(outcome),
+        |outcome| {
+            let next = reports.add(outcome);
+            if workspace.is_stopped() {
+                ControlFlow::Break(())
+            } else {
+                next
+            }
+        },
     );
     match result {
+        Ok(()) if workspace.is_stopped() => reports.finish_interrupted(),
         Ok(()) => reports.finish(),
         Err(SpawnError) => no_thread(output, failures),
     }
@@ -251,6 +272,8 @@ fn no_thread(output: &mut Output<'_>, failures: &Failures) -> Exit {
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, iter};
+
     use super::*;
 
     #[test]
@@ -264,6 +287,83 @@ mod tests {
         ] {
             let number = number.and_then(NonZeroUsize::new);
             assert_eq!(threads(value.as_ref()), Ok(number), "{value}");
+        }
+    }
+
+    /// Formats three files on one thread, with the stop flag set when file number `stop_at` is asked
+    /// for, counted from 0. Gives the exit code, the reports and what each file holds.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test makes the files that are formatted"
+    )]
+    fn format_and_stop(stop_at: usize) -> (u8, String, [String; 3]) {
+        let folder = std::env::temp_dir().join(format!(
+            "ferrocup-interrupt-{}-{stop_at}",
+            std::process::id()
+        ));
+        fs::create_dir_all(folder.join(".git")).unwrap();
+        let version = ferrocup_config::FERROCUP_VERSION;
+        let toml = format!("java-version = 17\nferrocup-version = \"{version}\"\n");
+        fs::write(folder.join("ferrocup.toml"), toml).unwrap();
+        let files = ["A.java", "B.java", "C.java"].map(|name| folder.join(name));
+        for file in &files {
+            fs::write(file, "class A {}\r\n").unwrap();
+        }
+
+        let stop = StopFlag::default();
+        let workspace = Workspace::new(None).stopped_by(stop.clone());
+        // Named paths are taken in their order, and a walk of the folder would have none.
+        let paths = files.each_ref().map(|file| workspace.path(file).unwrap());
+        let mut asked_for = 0;
+        let mut walk = workspace.walk(&paths);
+        let found = iter::from_fn(|| {
+            if asked_for == stop_at {
+                stop.set();
+            }
+            asked_for += 1;
+            walk.next()
+        });
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let exit = format_files(
+            &workspace,
+            found,
+            Mode::Write,
+            NonZeroUsize::MIN,
+            &mut Output::new(&mut stdout, &mut stderr),
+            &Failures::default(),
+        );
+        let held = files.map(|file| fs::read_to_string(file).unwrap());
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(stdout, b"");
+        (exit.number(), String::from_utf8(stderr).unwrap(), held)
+    }
+
+    #[test]
+    fn no_file_is_written_once_the_flag_is_set() {
+        let (old, new) = ("class A {}\r\n", "class A {}\n");
+        for (stop_at, held, line) in [
+            (0, [old, old, old], "0 files written"),
+            (
+                1,
+                [new, old, old],
+                "1 file written (1 only for line endings)",
+            ),
+            (
+                2,
+                [new, new, old],
+                "2 files written (2 only for line endings)",
+            ),
+        ] {
+            let (exit, stderr, files) = format_and_stop(stop_at);
+            assert_eq!((exit, files), (5, held.map(str::to_owned)));
+            assert_eq!(
+                stderr,
+                format!(
+                    "error: the run was interrupted\n  \
+                     = note: the interrupt cut no write short\n\n\
+                     {line}, 0 already formatted, 0 reported\n"
+                )
+            );
         }
     }
 }
