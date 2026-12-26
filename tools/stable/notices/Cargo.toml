@@ -1,0 +1,18 @@
+[package]
+name = "ferrocup_tool_notices"
+description = "Lists the license notices of what each build of `ferr` is built from"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+
+[lints]
+workspace = true

@@ -31,7 +31,7 @@ package.json          the npm tools the checks use, installed by `just setup`
 pnpm-workspace.yaml   how pnpm installs them
 crates/               the crates, one folder for each
 editors/vscode/       the VS Code extension, a package of its own in TypeScript
-tools/stable/         the workspace for stable Rust, which holds the tools that do not ship
+tools/stable/         the workspace for stable Rust, which holds the tools, each in its folder
 tools/nightly/        the workspace for nightly Rust, which holds what the fuzz targets are built in
 tools/javac/          the Java program that prints what a JDK's javac reads from a file
 tools/doc-comments/   the Java programs that print how a JDK reads documentation comments, and the

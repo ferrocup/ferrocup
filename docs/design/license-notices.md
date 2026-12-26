@@ -88,10 +88,11 @@ releases, and the maintainer decided that no `ferr` is built without its license
 target and the eight that have a list. No binary then exists that holds another project's code
 without its notice. A new target is added by adding it to the tool, which writes its list.
 
-Cargo 1.88.0 can give each list: `cargo tree` takes `--edges normal,no-proc-macro` and `--target`,
-and `cargo metadata` takes `--filter-platform`. Two things are to be confirmed when the tool is
-written: that what they list for a target is what is linked into a real build for it, and that they
-list a target's crates on a machine of another system.
+Cargo gives each list: `cargo tree` with `--edges normal,no-proc-macro` and `--target` says which
+crates they are, and `cargo metadata` with `--filter-platform` where each is on disk. Run with Cargo
+1.101.0 on macOS, they list the crates of all eight targets, and for macOS on ARM64 the crates are
+the ones that a release build of `ferr` compiled. The other seven are compared with a real build
+when there is one.
 
 ### An entry holds the texts the crate ships
 
@@ -121,8 +122,9 @@ text, which has its own copyright line, is printed in full.
 
 ### The form of the list
 
-Each list is plain text in UTF-8 with line feeds, ordered by crate name and then by version, as
-numbers. Its first line names its target. An entry looks like this:
+Each list is plain text in UTF-8 with line feeds. Its first line names its target. The crates are
+ordered by name and then by version, as numbers. A heading comes before the crates, before the
+toolchain's part and before Unicode's. An entry looks like this:
 
 ```text
 example-crate 1.4.2
@@ -156,7 +158,12 @@ The form is for a person to read. It is not promised to a script, and it may cha
   The tool copies a target's items into that target's list, after the crates and before Unicode's
   texts, and stops when that version is not the pinned one. That is the check that makes a person
   read the part again when the toolchain moves.
-- The supplied texts live in `tools/`, beside the tool.
+- The supplied texts live in `tools/`, beside the tool, in a folder for each crate and version. The
+  line that says where they came from is in a file of its own there, `origin.txt`.
+- The toolchain's part has the form of the list, with a line for the targets in each item. Proposed;
+  not yet approved by the maintainer: an item may have no text, when its terms ask for no notice.
+  The line with its license then says so, and the tool stops on an item with neither. What a linker
+  takes from outside the toolchain is not in the part yet: see "Open questions".
 - Git is told never to convert the line endings of the lists, the two license files, the toolchain's
   part and the supplied texts. A list then has the same bytes wherever it is checked out, which the
   check of the lists and the release job's check of what a build prints both need.
@@ -180,8 +187,9 @@ The tool must:
 - use the locked dependencies and no network, reading only what Cargo has already put on disk. An
   ordinary build may fetch only the crates of its own system, so where a crate of another target is
   not there the tool stops, names it, and names `cargo fetch --locked`, which fetches the crates of
-  every target. The setup for the default checks runs that command first. That it fetches them all
-  is to be confirmed when the tool is written;
+  every target. The setup for the default checks runs that command first. With Cargo 1.101.0 it
+  fetched every crate that the lock file names, and Cargo then answered for all eight targets with
+  no network;
 - give the same bytes on every platform, whatever the platform's path separator or line ending;
 - stop rather than guess: on a crate with no license text, on a text that isn't UTF-8, and on a
   crate that is built in from a path and isn't one of Ferrocup's own.
@@ -269,8 +277,11 @@ own terms.
   license.
 - The Rust 1.88.0 toolchain as installed: it ships a document titled "Copyright notices for The Rust
   Standard Library" and a folder of twelve license texts.
-- Rust 1.88.0 is older than the toolchain the workspace pins. What was seen with it is seen again
-  with the pinned toolchain in the change that relies on it.
+- The Rust 1.101.0 toolchain as installed, for the toolchain's part: the folder of each target's
+  standard library, which shows what crates it holds; the documents COPYRIGHT-library.html and
+  COPYRIGHT.html; and its folder of license texts. The first document leaves out two of the crates,
+  `addr2line` 0.27.1 and `object` 0.39.1, and the second has them. Neither has an entry for the C
+  library of a musl target, musl 1.2.5, or for the start files beside it.
 - The GCC Runtime Library Exception, version 3.1, as SPDX publishes it. It lets a program that GCC's
   runtime is linked into be passed on under terms of the author's choice, when the program was
   compiled by GCC or with no work based on GCC. It asks for no notice.
@@ -286,10 +297,11 @@ own terms.
 
 ## Open questions
 
-| Question                                                                                                                                      | Decided in                 | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which tool lists the notices of the extension's npm packages?                                                                                 | Milestone 6, First release | None yet. The bundler is Rolldown, so the tool is one that reads Rolldown's record of what it bundled. Which one is found from the published documentation when the file is built, and is a dependency for the maintainer to approve                                                                                                                                                                                                                                                                                                    |
-| Which files from outside the Rust toolchain does a real build take in, and do Microsoft's terms cover a C runtime that is linked into `ferr`? | Milestone 6, First release | Find the files from the first real builds, and read the terms of each before the part is written: for Windows, the terms of the Visual Studio edition on the runner and of the Windows SDK. What was read so far is under "What was consulted". The list those terms point to names the runtime's DLLs and no static library, and they ask that those who receive the code agree to terms that protect it. If the terms do not cover a runtime that is linked in, that is brought to the maintainer before a Windows build is published |
+| Question                                                                                                                                                                                                                                            | Decided in                 | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which tool lists the notices of the extension's npm packages?                                                                                                                                                                                       | Milestone 6, First release | None yet. The bundler is Rolldown, so the tool is one that reads Rolldown's record of what it bundled. Which one is found from the published documentation when the file is built, and is a dependency for the maintainer to approve                                                                                                                                                                                                                                                                                                    |
+| Which files from outside the Rust toolchain does a real build take in, and do Microsoft's terms cover a C runtime that is linked into `ferr`?                                                                                                       | Milestone 6, First release | Find the files from the first real builds, and read the terms of each before the part is written: for Windows, the terms of the Visual Studio edition on the runner and of the Windows SDK. What was read so far is under "What was consulted". The list those terms point to names the runtime's DLLs and no static library, and they ask that those who receive the code agree to terms that protect it. If the terms do not cover a runtime that is linked in, that is brought to the maintainer before a Windows build is published |
+| Does what the lists say of musl do? The toolchain ships no copy of musl's own `COPYRIGHT` file. The musl lists name musl's authors and its license as the license of `libm` gives them, and that text leaves out the authors of other parts of musl | Milestone 6, First release | Copy the `COPYRIGHT` file of musl 1.2.5 from musl's own release into the toolchain's part before a musl build is published                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### Options for the tool
 

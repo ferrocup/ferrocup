@@ -224,6 +224,10 @@ generate:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_unicode
 
+# Write the lists of license notices again, after a change to what `ferr` is built from
+notices:
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_notices
+
 # Ask Git again what it ignores, and write its answers into the file of cases
 record-git-ignore:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_git_ignore

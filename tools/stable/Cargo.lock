@@ -219,6 +219,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrocup_tool_notices"
+version = "0.0.1"
+dependencies = [
+ "expect-test",
+ "serde_json",
+]
+
+[[package]]
 name = "ferrocup_tool_reference"
 version = "0.0.1"
 dependencies = [
