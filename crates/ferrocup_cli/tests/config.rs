@@ -282,6 +282,33 @@ fn a_link_is_what_it_leads_to_at_its_own_place() {
     );
 }
 
+/// The system does not say what such links lead to. Windows needs a right to make a link.
+#[cfg(unix)]
+#[test]
+fn links_that_lead_in_a_circle_cannot_be_used() {
+    let project = Project::new("");
+    project.link("a.java", "b.java");
+    project.link("b.java", "a.java");
+    project.check(
+        &["a.java"],
+        &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        a.java: error: cannot use this path: the system reports an error
+    "#]],
+    );
+    project.check(
+        &["a.java/B.java"],
+        &expect![[r#"
+        exit code: 2
+        --- standard output
+        --- standard error
+        a.java/B.java: error: cannot use this path: the system reports an error
+    "#]],
+    );
+}
+
 #[test]
 fn a_path_that_is_left_out() {
     let project = Project::new("exclude = [\"b/\", \"/both/\"]\n");
