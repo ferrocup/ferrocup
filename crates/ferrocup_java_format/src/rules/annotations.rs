@@ -8,7 +8,7 @@ use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, S
 
 use super::lists::annotation_arguments;
 use super::variables::value_after;
-use super::{add, children, first_token};
+use super::{add, children, first_token, last_token};
 use crate::document::IndentKind;
 use crate::formatter::{EmptyLine, Formatter};
 
@@ -145,10 +145,7 @@ fn spaced<'t>(
 
 /// The token after a modifier that the grammar reads.
 fn token_after(part: SyntaxElement<'_>) -> SyntaxToken<'_> {
-    let last = match part {
-        SyntaxElement::Node(node) => node.last_token(),
-        SyntaxElement::Token(token) => token,
-    };
+    let last = last_token(part);
     std::iter::successors(last.next(), |token| token.next())
         .find(|token| !token.is_skipped())
         .unwrap_or(last)

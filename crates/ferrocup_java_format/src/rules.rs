@@ -9,6 +9,7 @@ mod file;
 mod lists;
 mod members;
 mod type_declarations;
+mod types;
 mod variables;
 
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
@@ -63,6 +64,20 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::Parameter | Kind::ReceiverParameter | Kind::RecordComponent => members::parameter,
         Kind::ThrowsClause => members::throws,
         Kind::DefaultValue => members::default_value,
+        Kind::TypeParameters | Kind::TypeArguments => types::list,
+        Kind::TypeParameter => types::parameter,
+        Kind::TypeBound => types::bound,
+        Kind::PrimitiveType
+        | Kind::VoidType
+        | Kind::VarType
+        | Kind::ClassTypePart
+        | Kind::Dimension
+        | Kind::VariableArity => types::annotated,
+        Kind::ClassType => types::class,
+        Kind::ArrayType => types::array,
+        Kind::Wildcard => types::wildcard,
+        Kind::IntersectionType => types::intersection,
+        Kind::Arguments => lists::arguments,
         // The kinds that no layout is described for.
         Kind::ModuleDecl
         | Kind::ModuleBody
@@ -73,11 +88,7 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::UsesDirective
         | Kind::ProvidesDirective
         | Kind::WithClause
-        | Kind::TypeParameters
-        | Kind::TypeParameter
-        | Kind::TypeBound
         | Kind::ArrayInitializer
-        | Kind::VariableArity
         | Kind::Block
         | Kind::LocalVariableDecl
         | Kind::LocalVariableStmt
@@ -114,17 +125,7 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::CatchClause
         | Kind::CatchParameter
         | Kind::FinallyClause
-        | Kind::PrimitiveType
-        | Kind::VoidType
-        | Kind::VarType
-        | Kind::ClassType
-        | Kind::ClassTypePart
-        | Kind::ArrayType
-        | Kind::Dimension
-        | Kind::TypeArguments
-        | Kind::Wildcard
         | Kind::ElementArray
-        | Kind::Arguments
         | Kind::NameExpr
         | Kind::LiteralExpr
         | Kind::ThisExpr
@@ -152,7 +153,6 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::SwitchExpr
         | Kind::PrefixExpr
         | Kind::CastExpr
-        | Kind::IntersectionType
         | Kind::BinaryExpr
         | Kind::InstanceofExpr
         | Kind::ConditionalExpr
@@ -225,6 +225,14 @@ fn separated<'t>(f: &mut Formatter<'t>, items: impl Iterator<Item = SyntaxElemen
 fn first_token(child: SyntaxElement<'_>) -> SyntaxToken<'_> {
     match child {
         SyntaxElement::Node(node) => node.first_token(),
+        SyntaxElement::Token(token) => token,
+    }
+}
+
+/// The last token of a child.
+fn last_token(child: SyntaxElement<'_>) -> SyntaxToken<'_> {
+    match child {
+        SyntaxElement::Node(node) => node.last_token(),
         SyntaxElement::Token(token) => token,
     }
 }

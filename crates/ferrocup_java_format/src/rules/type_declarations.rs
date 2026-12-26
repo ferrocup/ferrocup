@@ -103,7 +103,11 @@ pub(super) fn clause<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         });
     } else {
         f.space();
-        f.group(|f| f.indent(IndentKind::Continuation, |f| separated(f, children)));
+        if node.children().nth(1).is_some() {
+            f.group(|f| f.indent(IndentKind::Continuation, |f| separated(f, children)));
+        } else {
+            children.for_each(|child| add(f, child));
+        }
     }
 }
 

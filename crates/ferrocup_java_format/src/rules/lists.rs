@@ -1,11 +1,15 @@
 //! Lists in brackets, with commas between their items. `docs/design/format-style.md` has the layout,
 //! under "Types and lists".
 
-use ferrocup_java_syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
+use ferrocup_text::text_width;
 
-use super::{children, first_token, separated};
+use super::{add, children, first_token, separated};
 use crate::document::{GroupId, IndentKind};
 use crate::formatter::Formatter;
+
+/// The width of an argument that is short.
+const SHORT: usize = 9;
 
 /// Lays out the parameters of a method or the components of a record, and gives the group of the
 /// items, which is broken when there is one to a line. It gives none when a comment puts the `)` on a
@@ -66,6 +70,184 @@ pub(super) fn annotation_arguments<'t>(
     });
 }
 
+/// Adds type parameters or type arguments to a group that the caller has started, and ends the group.
+/// It is broken after the `<` when it does not fit, with the types on the next line or one to a line.
+///
+/// The `>` is outside the group, so that a line comment before it does not break the list.
+pub(super) fn type_list<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
+    let (open, close) = (list.first_token(), list.last_token());
+    let is_item = |child: &SyntaxElement<'t>| !matches!(child, SyntaxElement::Token(token) if [open, close].contains(token));
+    f.token(open);
+    let mut items = children(list).filter(is_item).peekable();
+    let Some(first) = items.peek() else {
+        f.end();
+        return end_empty(f, close);
+    };
+    let first = first_token(*first);
+    f.indent(IndentKind::Continuation, |f| {
+        f.soft_line();
+        f.comments_before(first);
+        f.group(|f| separated(f, items));
+        f.comments_before(close);
+    });
+    f.end();
+    f.token(close);
+}
+
+/// Lays out the arguments of a call.
+///
+/// They are all on the line of the `(` if they fit, or else all on the next line, or else one to a
+/// line. When each is short, as many go to a line as fit. When they do not fit on the next line
+/// and the first is a format string, that is on a line of its own, and the others are a list after it. The
+/// `)` is in their group, so that a line comment before it breaks them.
+pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
+    let (open, close) = (list.first_token(), list.last_token());
+    let is_item = |child: &SyntaxElement<'t>| !matches!(child, SyntaxElement::Token(token) if [open, close].contains(token));
+    f.token(open);
+    let items: Vec<_> = children(list).filter(is_item).collect();
+    let Some((first, rest)) = items.split_first() else {
+        return end_empty(f, close);
+    };
+    let add_list = |f: &mut Formatter<'t>, items: &[SyntaxElement<'t>], can_fill: bool| {
+        let mut nodes = items.iter().filter_map(|item| item.node());
+        let is_filled = can_fill && items.len() > 1 && nodes.all(is_short);
+        let add_items = |f: &mut Formatter<'t>| separated(f, items.iter().copied());
+        if is_filled {
+            f.fill(add_items);
+        } else {
+            f.group(add_items);
+        }
+    };
+    f.indent(IndentKind::Continuation, |f| {
+        f.group(|f| {
+            f.soft_line();
+            let can_fill = f.has_only_line_comments_before(close);
+            f.comments_before(first_token(*first));
+            match rest {
+                [comma, rest @ ..] if first.node().is_some_and(is_format_string) => {
+                    f.group(|f| {
+                        add(f, *first);
+                        add(f, *comma);
+                        f.line();
+                        let can_fill = f.has_only_line_comments_before(close);
+                        if let Some(first) = rest.first() {
+                            f.comments_before(first_token(*first));
+                        }
+                        add_list(f, rest, can_fill);
+                    });
+                }
+                _ => add_list(f, &items, can_fill),
+            }
+            f.token(close);
+        });
+    });
+}
+
+/// Whether an argument is so short that a list of such arguments is filled. The case
+/// `types/arguments` shows the width.
+fn is_short(argument: SyntaxNode<'_>) -> bool {
+    let mut width = 0;
+    let mut previous = None;
+    for token in argument.tokens().filter(|token| !token.is_skipped()) {
+        let has_space = previous.is_some_and(|previous| has_space(previous, token));
+        width += text_width(token.text()) + usize::from(has_space);
+        // A block or a body with something in it takes several lines.
+        let is_in_body = previous.is_some_and(|previous| {
+            previous.kind() == SyntaxKind::LBrace
+                && matches!(
+                    previous.parent().kind(),
+                    SyntaxKind::Block | SyntaxKind::ClassBody
+                )
+                && token.kind() != SyntaxKind::RBrace
+        });
+        if width > SHORT || is_in_body || token.kind() == SyntaxKind::TextBlock {
+            return false;
+        }
+        previous = Some(token);
+    }
+    true
+}
+
+/// Whether the layout has a space between two tokens of a short expression on one line.
+fn has_space(before: SyntaxToken<'_>, after: SyntaxToken<'_>) -> bool {
+    let is_word = |token: SyntaxToken<'_>| {
+        let mut text = token.text().chars();
+        text.next()
+            .is_some_and(|first| !first.is_ascii_punctuation() || "_$\\\"'".contains(first))
+    };
+    let is_between = |token: SyntaxToken<'_>| {
+        matches!(
+            token.parent().kind(),
+            SyntaxKind::BinaryExpr
+                | SyntaxKind::AssignExpr
+                | SyntaxKind::ConditionalExpr
+                | SyntaxKind::LambdaExpr
+                | SyntaxKind::InstanceofExpr
+                | SyntaxKind::IntersectionType
+        )
+    };
+    // The tokens of `>>` are one operator.
+    let is_joined = before.kind() == SyntaxKind::Gt
+        && before.parent() == after.parent()
+        && before.range().end() == after.range().start();
+    let ends_cast =
+        before.kind() == SyntaxKind::RParen && before.parent().kind() == SyntaxKind::CastExpr;
+    let ends_annotation = before.kind() == SyntaxKind::RParen
+        && before.parent().kind() == SyntaxKind::AnnotationArguments;
+    // Without a space, two signs would be another token.
+    let are_signs = [SyntaxKind::Plus, SyntaxKind::Minus].iter().any(|sign| {
+        let sign = sign.fixed_text().unwrap_or_default();
+        before.text().ends_with(sign) && after.text().starts_with(sign)
+    });
+    let starts_braces = after.kind() == SyntaxKind::LBrace
+        && ![SyntaxKind::LBrace, SyntaxKind::LParen].contains(&before.kind());
+    (is_word(before) && (is_word(after) || after.kind() == SyntaxKind::At))
+        || ends_annotation
+        || are_signs
+        || starts_braces
+        || ((is_between(before) || is_between(after)) && !is_joined)
+        || before.kind() == SyntaxKind::Comma
+        || ends_cast
+}
+
+/// Whether an argument is a string with a `%`, or strings joined by `+` of which one has a `%`. The
+/// reference formatter takes such a one for a format string, whatever is called.
+fn is_format_string(argument: SyntaxNode<'_>) -> bool {
+    let is_string = |node: SyntaxNode<'_>| {
+        node.kind() == SyntaxKind::LiteralExpr
+            && matches!(
+                node.first_token().kind(),
+                SyntaxKind::StringLiteral | SyntaxKind::TextBlock
+            )
+    };
+    let has_percent = |node: SyntaxNode<'_>| {
+        let text = node.first_token().text();
+        text.contains('%') || has_escaped_percent(text)
+    };
+    if argument.kind() == SyntaxKind::BinaryExpr {
+        let is_plus = |part: SyntaxElement<'_>| match part {
+            SyntaxElement::Node(node) => is_string(node),
+            SyntaxElement::Token(token) => token.kind() == SyntaxKind::Plus,
+        };
+        children(argument).all(is_plus) && argument.children().any(has_percent)
+    } else {
+        is_string(argument) && has_percent(argument)
+    }
+}
+
+/// Whether a text has a `%` that is written as a Unicode escape. A `\\` is not the start of one (JLS
+/// 3.3).
+fn has_escaped_percent(text: &str) -> bool {
+    let mut rest = text;
+    while let Some((_, after)) = rest.split_once('\\') {
+        if after.starts_with('u') && after.trim_start_matches('u').starts_with("0025") {
+            return true;
+        }
+        rest = after.strip_prefix('\\').unwrap_or(after);
+    }
+    false
+}
+
 /// Adds the bracket that ends a list without an item. A comment in the list stays there, with a space
 /// after it.
 fn end_empty<'t>(f: &mut Formatter<'t>, close: SyntaxToken<'t>) {
@@ -77,5 +259,81 @@ fn end_empty<'t>(f: &mut Formatter<'t>, close: SyntaxToken<'t>) {
         });
     } else {
         f.token(close);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use ferrocup_java_parser::parse;
+    use ferrocup_java_version::JavaVersion;
+    use ferrocup_text::SourceText;
+
+    use super::*;
+
+    fn with_argument<T>(argument: &str, read: impl FnOnce(SyntaxNode<'_>) -> T) -> T {
+        let text = SourceText::from_string(format!("enum A {{ B({argument}) }}")).unwrap();
+        let parsed = parse(&Arc::new(text), JavaVersion::JAVA_26).unwrap();
+        assert_eq!(parsed.errors, []);
+        let is_list = |node: &SyntaxNode<'_>| node.kind() == SyntaxKind::Arguments;
+        let mut nodes = parsed.tree.root().descendants();
+        read(nodes.find(is_list).unwrap().children().next().unwrap())
+    }
+
+    /// Nine columns are short and ten are not, however the input writes the spaces of the layout.
+    #[test]
+    fn the_width_of_an_argument_is_that_of_its_layout() {
+        for (argument, is_as_expected) in [
+            ("1 + 2 + 3", true),
+            ("1+2+34", false),
+            ("a?b:c", true),
+            ("a?b:cd", false),
+            ("(A&B)c", true),
+            ("(A&B)cd", false),
+            ("a->1234", true),
+            ("a->12345", false),
+            ("a>>>123", true),
+            ("a>>>1234", false),
+            ("(int)123", true),
+            ("(int)1234", false),
+            ("f(1,2,3)", false),
+            ("new A[]{}", false),
+            ("new A(){}", false),
+            ("new @B C()", false),
+            ("(@B()A)c", false),
+            ("- -12345", true),
+            ("- -1234567", false),
+            ("new €bc()", true),
+            ("new €bcd()", false),
+            ("a->{}", true),
+            ("a->{;}", false),
+        ] {
+            assert_eq!(
+                with_argument(argument, is_short),
+                is_as_expected,
+                "{argument}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_format_string_has_a_percent_sign_that_can_be_an_escape() {
+        let escape = format!("{}u", '\\');
+        for (argument, is_as_expected) in [
+            ("\"%s\"".to_owned(), true),
+            ("\"a\" + \"%s\"".to_owned(), true),
+            ("\"%s\" + a".to_owned(), false),
+            ("\"u0025\"".to_owned(), false),
+            (format!("\"{escape}0025\""), true),
+            (format!("\"{escape}u0025\""), true),
+            (format!("\"\\{escape}0025\""), false),
+        ] {
+            assert_eq!(
+                with_argument(&argument, is_format_string),
+                is_as_expected,
+                "{argument}"
+            );
+        }
     }
 }
