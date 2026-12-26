@@ -49,7 +49,7 @@ fn a_file_starts_with_its_first_text_and_ends_after_its_last() {
         ("\u{1A}", "\n"),
         ("class  A{ }", "class A {}\n"),
         ("\n\n  class A { }  \n\n", "class A {}\n"),
-        ("class A {\n\n\n  int a ;}\n", "class A {\n\n  int a ;\n}\n"),
+        ("class A {\n\n\n  int a ;}\n", "class A {\n\n  int a;\n}\n"),
         ("//a", "// a\n"),
         (
             " /* a */ package b; /* c\n*/ ",
@@ -71,7 +71,7 @@ fn a_comment_stays_between_the_tokens_it_is_between() {
         ),
         (
             "package // a\n b // c\n . // d\n\n e; /* f */ // g",
-            "package // a\n    b // c\n    . // d\n\n    e; /* f */ // g\n",
+            "package // a\n    b // c\n    . // d\n    e; /* f */ // g\n",
         ),
         (
             "/* a */ import b.c; /* c */ /** d */ class E { }",
@@ -86,7 +86,7 @@ fn a_comment_stays_between_the_tokens_it_is_between() {
 #[test]
 fn every_line_ends_as_the_option_says() {
     let text = "/*a\nb*/ class A {\r  String b = \"\"\"\r\n    c\n    \"\"\"; //d\n\r}";
-    let result = "/*a\nb*/ class A {\n  String b = \"\"\"\n    c\n    \"\"\"; // d\n}\n";
+    let result = "/*a\nb*/ class A {\n  String b =\n      \"\"\"\n    c\n    \"\"\"; // d\n}\n";
     for ending in [LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr] {
         let result = result.replace('\n', ending.as_str());
         assert_eq!(formatted(text, ending), result);

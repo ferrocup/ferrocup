@@ -230,10 +230,11 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                         *broken = !top.flat;
                     }
                 }
-                Element::Indent(kind) => {
-                    let steps = match kind {
-                        IndentKind::Block => 1,
-                        IndentKind::Continuation => 2,
+                Element::Indent(_) | Element::IndentIfBroken { .. } => {
+                    let steps = match element {
+                        Element::Indent(IndentKind::Block) => 1,
+                        Element::IndentIfBroken { group } if !is_broken(&broken, *group) => 0,
+                        _ => 2,
                     };
                     let columns = u32::from(self.options.indent_width) * steps;
                     around.push(top);
@@ -378,6 +379,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         let source = self.tokens.text();
         let text_of = |range: TextRange| source.as_str().get(range.to_usize()).unwrap_or_default();
         let text = text_of(range);
+        let starts_line = self.place != Place::Text || self.breaks > 0;
         self.start_text(text, Some(range.start()), indent)?;
         let lines = lines(source, range);
         let mut lines = lines.iter().map(|line| text_of(*line));
@@ -393,7 +395,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     self.ahead = 0;
                 }
             }
-            CopyKind::Comment => self.comment(first, &lines.collect::<Vec<_>>())?,
+            CopyKind::Comment => self.comment(first, &lines.collect::<Vec<_>>(), starts_line)?,
         }
         self.end_piece(Some(range));
         let ends_in_comment = is_line_comment(self.tokens.kind(last));
@@ -410,8 +412,10 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
     ///
     /// When each of them starts with `*`, the stars are under the first one. In a documentation
     /// comment, lines with nothing on them do not count for that. Otherwise the lines move together,
-    /// so that the least indented is at the comment's column. Whitespace that ends a line is left off. The cases `comments/block-*` of the reference formatter show each rule.
-    fn comment(&mut self, first: &str, later: &[&str]) -> Result<(), TooLarge> {
+    /// so that the least indented is at the comment's column. After code on its line, they stay where
+    /// they are instead: that is how the body of a native method is written for some compilers.
+    /// Whitespace that ends a line is left off. The cases `comments/block-*` of the reference formatter show each rule.
+    fn comment(&mut self, first: &str, later: &[&str], starts_line: bool) -> Result<(), TooLarge> {
         let mut start = self.column;
         let first = trim_end(first);
         self.write_piece(first)?;
@@ -426,10 +430,13 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             .all(|line| line.starts_with('*') || (is_documentation && line.is_empty()));
         let least = later
             .iter()
-            .filter(|line| !trim_start(line).is_empty())
+            .filter(|line| starts_line && !trim_start(line).is_empty())
             .map(|line| leading(line))
             .min()
             .unwrap_or_default();
+        if !starts_line && !has_stars {
+            start = 0;
+        }
         // A space is written between a carriage return and an escaped line feed. All the lines get
         // one, or the others would be the least indented the next time.
         let is_apart = |line: &&str| !starts_with_escaped_lf(skip(line, least));

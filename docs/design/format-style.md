@@ -809,7 +809,10 @@ rule here covers, the tool is run, and the rule is written here in the change th
 - A comment is indented with the code around it (§4.2, §4.8.6.1).
 - In a block comment that spans lines, later lines that start with `*` have their stars lined up
   under the first star (§4.8.6.1). When some later line has no star, the later lines keep their
-  indentation relative to each other (tool).
+  indentation relative to each other. After code on its line, a comment without such stars keeps its
+  later lines where they are, such as the body of a native method that JSNI reads. The tool does the
+  same after most code, but not in a package declaration, after a modifier or after the name of a
+  class.
 - A `//` comment after code on its line has one space before it (§4.6.2, item 6).
 - The line breaks before and after a comment are those of the input, with at most one blank line
   (tool). The guide allows a comment before any line break (§4.8.6).
@@ -824,6 +827,10 @@ rule here covers, the tool is run, and the rule is written here in the change th
   declaration. What follows the comment is laid out as if it were not there, so `a = /* b */` and
   `1;` on the next line become `a = /* b */ 1;` (tool). A comment right after an opening bracket
   keeps them.
+- Inside a declaration, a block comment that starts a line and has code after it on that line goes
+  where the code goes, so its line break is not kept either: `(` and `/* a */ int b)` on the next
+  line become `(/* a */ int b)` (tool). An empty line after a `//` comment that follows code is not
+  kept there, unless another comment is next (tool).
 - A documentation comment written between `/**` and `*/` is on lines of its own, wherever it is, and
   has no blank line after it, but before another comment (tool). One that starts with a further `*`
   is a banner, and is laid out as any block comment (tool).
@@ -872,15 +879,26 @@ rule here covers, the tool is run, and the rule is written here in the change th
   value is at a continuation (§4.5.2).
 - An array initializer as the value keeps its `{` on the line of the `=` (tool; §4.8.3.1 permits
   it).
+- When the type, the name and the `=` do not fit on one line, the name goes to the next line at a
+  continuation, and the value is indented from the name (tool).
 - A declaration with several variables keeps them, unless the rewrite that splits declarations is
-  on. When they do not fit they go one to a line at a continuation (tool).
+  on. When they do not fit they go one to a line at a continuation, with the first on the line of
+  the type if it fits there (tool).
 - A method's or constructor's name stays attached to its `(` (§4.5.1, item 3), and a comma stays
   attached to what is before it (§4.5.1, item 4).
 - Parameters are all on the line of the name if they fit. Otherwise they are all on the next line at
-  a continuation if they fit there. Otherwise there is one to a line at a continuation (tool).
+  a continuation if they fit there. Otherwise there is one to a line at a continuation (tool). They
+  are never filled. A type and a name that do not fit on one line break between the two (tool).
 - `throws` stays on the line of the `)` if it fits, and otherwise starts the next line at a
-  continuation (tool).
-- A return type and name that do not fit on one line break between the two (tool).
+  continuation. It starts one as well when there is one parameter to a line, unless a comment puts
+  the `)` on a line of its own (tool).
+- A method's header that does not fit breaks after its type parameters first, then between its
+  return type and its name, and then in its parameters, which are indented from the name (tool). The
+  body is indented from the first line.
+- A line comment after the last parameter puts the `)` on the next line at a continuation, and does
+  not break the parameters (tool).
+- A `;`, a `=`, a `default`, a `(` or the `{` of an array that a comment puts on a line of its own
+  is at a continuation (tool). The `{` of a body is at the indentation of the declaration.
 - An empty body is `{}` (§4.1.3).
 
 #### Annotations and modifiers
@@ -1201,8 +1219,8 @@ designed in the design document for the formatter. What the style asks of them i
   version reads differently, and a line that could start with `@deprecated`.
 - The same google-java-format, run on the inputs in `crates/ferrocup_java_format/tests/cases/`, with
   each result kept beside its input. They confirm the **(tool)** rules under "The file", but for the
-  order of imports, and those under "Comments" and "Type declarations", but for a record's
-  components and a value after `default`. The other **(tool)** rules are not confirmed.
+  order of imports, and those under "Comments", "Type declarations" and "Members", but for the value
+  of an array. The other **(tool)** rules are not confirmed.
 
 ## Open questions
 

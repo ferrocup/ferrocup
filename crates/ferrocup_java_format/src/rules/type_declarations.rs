@@ -4,7 +4,8 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use super::declarations::Lines;
-use super::{add, children, first_token, separated};
+use super::lists::parameters;
+use super::{add, children, comments_continued, first_token, separated};
 use crate::document::{GroupId, IndentKind};
 use crate::formatter::{EmptyLine, Formatter};
 
@@ -25,7 +26,11 @@ pub(super) fn type_declaration<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) 
                 type_parameters = Some(child);
                 continue;
             }
-            SyntaxKind::TypeParameters | SyntaxKind::RecordHeader => add(f, child),
+            SyntaxKind::TypeParameters => add(f, child),
+            SyntaxKind::RecordHeader => {
+                comments_continued(f, child);
+                clause = child.node().and_then(|header| parameters(f, header));
+            }
             SyntaxKind::ExtendsClause
             | SyntaxKind::ImplementsClause
             | SyntaxKind::PermitsClause => {
@@ -116,6 +121,8 @@ fn end_body<'t>(f: &mut Formatter<'t>, close: SyntaxToken<'t>, is_empty: bool) {
     if has_comments {
         if is_empty {
             f.first_line_before(close, EmptyLine::Never);
+        } else {
+            f.line_break_before(close, EmptyLine::AsInFile);
         }
         f.comments_before(close);
     }

@@ -72,8 +72,8 @@ fn a_gap_that_changed_is_one_edit_of_what_is_not_the_same() {
 #[test]
 fn a_comment_that_changed_is_one_edit() {
     assert_eq!(
-        edits("a /* b\n c\n d */ e\n", spaced),
-        [(2..15, "/* b\n  c\n  d */".to_owned())]
+        edits("a /* b\n *c\n * d */ e\n", spaced),
+        [(2..18, "/* b\n   *c\n   * d */".to_owned())]
     );
     // The same for text that is copied: whole when its line endings change, and else not at all.
     assert_eq!(edits("a \"\"\"\n  x\n  \"\"\" b\n", spaced), []);

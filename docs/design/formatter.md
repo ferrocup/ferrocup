@@ -180,22 +180,23 @@ The form a layout is described in is the group-and-line model of Wadler's paper 
 printer". A document is one array of elements. A container is a start element and an end element, so
 building a document, printing it and dropping it never recurse.
 
-| Element                                    | Prints as                                                                                              |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| Token                                      | A token's text, taken from the tree by the token's index                                               |
-| Copied text                                | A span of the tree's text that is placed and not laid out                                              |
-| Made text                                  | Text that is not in the input. It exists only inside a rewrite                                         |
-| Filled text                                | A documentation comment or a string, filled by the printer at the column it lands on                   |
-| Space                                      | One space, or nothing at the start of a line                                                           |
-| Line                                       | A space when its group is flat, a line break when the group is broken                                  |
-| Soft line                                  | Nothing when flat, a line break when broken                                                            |
-| Hard line                                  | A line break. The groups around it cannot be flat                                                      |
-| Blank line                                 | A line break and an empty line. The groups around it cannot be flat                                    |
-| Group, to its end                          | Its contents, flat if they fit on the rest of the line, otherwise broken                               |
-| Indent, to its end                         | Its contents, with the lines that start inside it indented by one step of its kind                     |
-| Group that breaks with another, to its end | The same as a group, and broken when a group that started before it is. Inside a flat group it is flat |
-| Fill, to its end                           | Items and separators. A separator breaks only when the next item does not fit                          |
-| Rewrite, to its end                        | Its contents. It names its kind and the span of the input it replaces                                  |
+| Element                                    | Prints as                                                                                                         |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Token                                      | A token's text, taken from the tree by the token's index                                                          |
+| Copied text                                | A span of the tree's text that is placed and not laid out                                                         |
+| Made text                                  | Text that is not in the input. It exists only inside a rewrite                                                    |
+| Filled text                                | A documentation comment or a string, filled by the printer at the column it lands on                              |
+| Space                                      | One space, or nothing at the start of a line                                                                      |
+| Line                                       | A space when its group is flat, a line break when the group is broken                                             |
+| Soft line                                  | Nothing when flat, a line break when broken                                                                       |
+| Hard line                                  | A line break. The groups around it cannot be flat                                                                 |
+| Blank line                                 | A line break and an empty line. The groups around it cannot be flat                                               |
+| Group, to its end                          | Its contents, flat if they fit on the rest of the line, otherwise broken                                          |
+| Indent, to its end                         | Its contents, with the lines that start inside it indented by one step of its kind                                |
+| Group that breaks with another, to its end | The same as a group, and broken when a group that started before it is. Inside a flat group it is flat            |
+| Indent if a group is broken, to its end    | Its contents, with the lines that start inside it at a continuation when a group that started before it is broken |
+| Fill, to its end                           | Items and separators. A separator breaks only when the next item does not fit                                     |
+| Rewrite, to its end                        | Its contents. It names its kind and the span of the input it replaces                                             |
 
 An indent names a kind, such as the inside of a block or the rest of a broken line, and never a
 number of columns. The printer turns a kind into columns from the width of an indent, as the style
@@ -211,9 +212,10 @@ always made. What follows the fill counts toward its last item, because it is on
 
 Further elements are added only when a rule of the style cannot be said with these, and each is
 written into this table with the rule that needs it. The group that breaks with another is there for
-a clause of a header, which breaks when the clause before it took more than one line. Two more are
-expected: an indent that depends on whether a group is broken, and a container that keeps the forced
-breaks inside it from breaking the groups around it, for a block that hangs from the end of a line.
+a clause of a header, which breaks when the clause before it took more than one line. The indent
+that depends on a group is there for what follows a name that went to a line of its own. One more is
+expected: a container that keeps the forced breaks inside it from breaking the groups around it, for
+a block that hangs from the end of a line.
 
 **Why:** the model gives the choices the style needs from a few parts: the outermost group breaks
 first, a forced break breaks everything around it, and a group is measured with what follows it on

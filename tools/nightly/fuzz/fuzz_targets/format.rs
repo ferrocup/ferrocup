@@ -47,7 +47,7 @@ fuzz_target!(|data: &[u8]| {
 });
 
 /// What the pieces of a file are put into, so that most files are valid.
-const FRAMES: [(&str, &str); 11] = [
+const FRAMES: [(&str, &str); 14] = [
     ("", ""),
     ("/*", "*/"),
     ("/**", "*/ class A { }"),
@@ -59,6 +59,9 @@ const FRAMES: [(&str, &str); 11] = [
     ("import a.b;", "class A { }"),
     ("class A ", "{ }"),
     ("enum A { ", " }"),
+    ("class A { ", " }"),
+    ("class A { int a", "; }"),
+    ("class A { void a", "{} }"),
 ];
 
 /// The file that four bits and the rest of the input say: the bytes of a file, words of Java, or

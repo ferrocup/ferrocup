@@ -4,7 +4,6 @@
 
 comments/block-no-stars
 comments/block-stars
-comments/ends-the-line
 comments/space-after-slashes
 comments/under-a-comment
 file/blank-lines
@@ -12,4 +11,3 @@ imports/block-comment
 imports/groups
 indent-4/nested
 line-width-60/arguments
-rewrites-off/every-rewrite

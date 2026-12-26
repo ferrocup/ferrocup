@@ -1,6 +1,6 @@
 package /* a */
 
   a /* b
-    c */
+   * c */
   ; /* d */
 class A {}

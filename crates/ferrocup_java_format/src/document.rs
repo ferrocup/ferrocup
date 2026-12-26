@@ -86,6 +86,9 @@ pub(crate) enum Element {
     },
     /// Its contents, with the lines that start inside it indented.
     Indent(IndentKind),
+    /// Its contents, with the lines that start inside it at a continuation when the group whose
+    /// element has the index `group` is broken.
+    IndentIfBroken { group: u32 },
     /// Items, with separators between them.
     Fill,
     /// What a rewrite puts in the place of the file's bytes in `range`.
@@ -500,6 +503,12 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         self.start(Element::Indent(kind), |around, _| around);
     }
 
+    /// Starts an indent that is a continuation when a group that started before it is broken, and
+    /// nothing when that is flat.
+    pub fn start_indent_if_broken(&mut self, GroupId(group): GroupId) {
+        self.start(Element::IndentIfBroken { group }, |around, _| around);
+    }
+
     /// Starts a fill: items, with a line element between each two. Each of those breaks only when
     /// the item after it does not fit on the line.
     ///
@@ -653,7 +662,10 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
                 *starts_with_space |= *width == 0 && is_space_after;
                 *width = narrow(u64::from(*width) + after_end);
             }
-            Element::Indent(_) | Element::Fill | Element::Rewrite { .. } => {
+            Element::Indent(_)
+            | Element::IndentIfBroken { .. }
+            | Element::Fill
+            | Element::Rewrite { .. } => {
                 after_ends.pop();
             }
             Element::Escaped { .. } => {}

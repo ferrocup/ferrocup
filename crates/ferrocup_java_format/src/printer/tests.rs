@@ -51,13 +51,18 @@ impl<T: ?Sized> Printer<'_, T> {
                 for element in elements[..index].iter().rev() {
                     match element {
                         Element::End => ended += 1,
-                        Element::Group { .. } | Element::Indent(_) | Element::Rewrite { .. }
+                        Element::Group { .. }
+                        | Element::Indent(_)
+                        | Element::IndentIfBroken { .. }
+                        | Element::Rewrite { .. }
                             if ended > 0 =>
                         {
                             ended -= 1;
                         }
                         Element::Fill if ended > 0 => ended -= 1,
-                        Element::Indent(_) | Element::Rewrite { .. } => inside += 1,
+                        Element::Indent(_)
+                        | Element::IndentIfBroken { .. }
+                        | Element::Rewrite { .. } => inside += 1,
                         Element::Fill => {
                             inside += 1;
                             break;
@@ -110,7 +115,7 @@ impl<T: ?Sized> Printer<'_, T> {
                     opened.push(true);
                     continue;
                 }
-                Element::Indent(_) | Element::Rewrite { .. } => {
+                Element::Indent(_) | Element::IndentIfBroken { .. } | Element::Rewrite { .. } => {
                     opened.push(false);
                     continue;
                 }
@@ -251,8 +256,8 @@ fn a_fill_in_a_flat_group_does_not_break_and_soft_separators_print_nothing() {
 }
 
 #[test]
-fn a_group_breaks_with_another() {
-    // `a b` in a group, then a group that is broken with it.
+fn what_depends_on_a_group_follows_it() {
+    // `a b` in a group, then a group that is broken with it, and an indent that is there with it.
     let rule = |b: &mut Builder<'_>, t: &[u32]| {
         let first = b.start_group();
         b.token(t[0]);
@@ -263,10 +268,17 @@ fn a_group_breaks_with_another() {
         b.line();
         b.token(t[2]);
         b.end();
+        b.start_indent_if_broken(first);
+        b.hard_line();
+        b.token(t[3]);
+        b.end();
     };
-    assert_eq!(printed("a b c", rule), "a b c\n");
-    let long = "aaaaaaaaaaaa bbbbbbbbbbbb c";
-    assert_eq!(printed(long, rule), "aaaaaaaaaaaa\nbbbbbbbbbbbb\nc\n");
+    assert_eq!(printed("a b c d", rule), "a b c\nd\n");
+    let long = "aaaaaaaaaaaa bbbbbbbbbbbb c d";
+    assert_eq!(
+        printed(long, rule),
+        "aaaaaaaaaaaa\nbbbbbbbbbbbb\nc\n    d\n"
+    );
 }
 
 #[test]
@@ -547,16 +559,18 @@ fn a_moved_comment_starts_where_it_is_and_ends_the_line_it_is_on() {
             b.end();
         })
     };
-    assert_eq!(after("aa /* b\nc */ d"), "aa /* b\n   c */ d\n");
-    // The last line is five columns and the text, so that twelve more fit after a space.
+    assert_eq!(after("aa /* b\n* c */ d"), "aa /* b\n    * c */ d\n");
+    // The last line is eight columns, so that eleven more fit after a space.
     assert_eq!(
-        after("aa /*\nc */ dddddddddddd"),
-        "aa /*\n   c */ dddddddddddd\n"
+        after("aa /*\n* */ ddddddddddd"),
+        "aa /*\n    * */ ddddddddddd\n"
     );
     assert_eq!(
-        after("aa /*\nc */ ddddddddddddd"),
-        "aa /*\n   c */\nddddddddddddd\n"
+        after("aa /*\n* */ dddddddddddd"),
+        "aa /*\n    * */\ndddddddddddd\n"
     );
+    // Without stars, the later lines stay where they are.
+    assert_eq!(after("aa   /* b\n c\nd */ d"), "aa /* b\n c\nd */ d\n");
 }
 
 #[test]
@@ -568,13 +582,13 @@ fn a_moved_comment_with_an_escaped_line_feed_stays_where_it_is() {
     let first = print_with(options, "/* a\n§000ab\n x */", add_all);
     assert_eq!(first, "/* a\r §000ab\r  x */\r");
     assert_eq!(print_with(options, &first, add_all), first);
-    // Further right there is room for the space already.
+    // The lines after other text do not move, and get the space as well.
     let text = print_with(options, "aa /* a\n§000ab\n x */", |b, t| {
         b.token(t[0]);
         b.space();
         b.token(t[1]);
     });
-    assert_eq!(text, "aa /* a\r   §000ab\r    x */\r");
+    assert_eq!(text, "aa /* a\r §000ab\r  x */\r");
 }
 
 #[test]
@@ -785,6 +799,7 @@ pub(crate) enum Call {
     /// A group that is broken with one before it, by its number.
     GroupWith(usize),
     Indent(IndentKind),
+    IndentIfBroken(usize),
     Fill,
     End,
 }
@@ -798,6 +813,7 @@ pub(crate) fn any_call() -> impl Strategy<Value = Call> {
         Just(Call::BlankLine),
         Just(Call::Group),
         (0..4_usize).prop_map(Call::GroupWith),
+        (0..4_usize).prop_map(Call::IndentIfBroken),
         Just(Call::Indent(IndentKind::Block)),
         Just(Call::Indent(IndentKind::Continuation)),
         Just(Call::Fill),
@@ -907,9 +923,12 @@ pub(crate) fn run(
                 Call::HardLine => b.hard_line(),
                 Call::BlankLine => b.blank_line(),
                 Call::Group => groups.push(b.start_group()),
-                Call::GroupWith(_) if groups.is_empty() => continue,
+                Call::GroupWith(_) | Call::IndentIfBroken(_) if groups.is_empty() => continue,
                 Call::GroupWith(group) => {
                     groups.push(b.start_group_breaking_with(groups[group % groups.len()]));
+                }
+                Call::IndentIfBroken(group) => {
+                    b.start_indent_if_broken(groups[group % groups.len()]);
                 }
                 Call::Indent(kind) => b.start_indent(*kind),
                 Call::Fill => b.start_fill(),
@@ -917,7 +936,11 @@ pub(crate) fn run(
                 Call::End => b.end(),
             }
             match call {
-                Call::Group | Call::GroupWith(_) | Call::Indent(_) | Call::Fill => open += 1,
+                Call::Group
+                | Call::GroupWith(_)
+                | Call::Indent(_)
+                | Call::IndentIfBroken(_)
+                | Call::Fill => open += 1,
                 Call::End => open -= 1,
                 _ => {}
             }

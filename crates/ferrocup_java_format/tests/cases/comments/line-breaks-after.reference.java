@@ -1,4 +1,4 @@
 package /* a */ a /* b
-                  c */; /* d */
+                   * c */; /* d */
 
 class A {}

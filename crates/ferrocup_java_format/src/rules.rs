@@ -5,10 +5,14 @@
 
 mod declarations;
 mod file;
+mod lists;
+mod members;
 mod type_declarations;
+mod variables;
 
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
+use crate::document::IndentKind;
 use crate::formatter::Formatter;
 
 type Rule = for<'f, 't> fn(&'f mut Formatter<'t>, SyntaxNode<'t>);
@@ -44,6 +48,14 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         Kind::ClassBody => type_declarations::class_body,
         Kind::EnumBody => type_declarations::enum_body,
         Kind::EnumConstant => type_declarations::enum_constant,
+        Kind::FieldDecl => members::field,
+        Kind::VariableDeclarator => variables::declarator,
+        Kind::MethodDecl | Kind::ConstructorDecl => members::method,
+        Kind::CompactConstructorDecl | Kind::Initializer => members::spaced,
+        Kind::Parameters | Kind::RecordHeader => members::parameter_list,
+        Kind::Parameter | Kind::ReceiverParameter | Kind::RecordComponent => members::parameter,
+        Kind::ThrowsClause => members::throws,
+        Kind::DefaultValue => members::default_value,
         // The kinds that no layout is described for.
         Kind::ModuleDecl
         | Kind::ModuleBody
@@ -58,20 +70,7 @@ const fn rule(kind: SyntaxKind) -> Option<Rule> {
         | Kind::TypeParameters
         | Kind::TypeParameter
         | Kind::TypeBound
-        | Kind::FieldDecl
-        | Kind::VariableDeclarator
         | Kind::ArrayInitializer
-        | Kind::MethodDecl
-        | Kind::DefaultValue
-        | Kind::ConstructorDecl
-        | Kind::CompactConstructorDecl
-        | Kind::Initializer
-        | Kind::Parameters
-        | Kind::Parameter
-        | Kind::ReceiverParameter
-        | Kind::ThrowsClause
-        | Kind::RecordHeader
-        | Kind::RecordComponent
         | Kind::VariableArity
         | Kind::Block
         | Kind::LocalVariableDecl
@@ -193,6 +192,19 @@ fn add<'t>(f: &mut Formatter<'t>, child: SyntaxElement<'t>) {
         SyntaxElement::Node(node) => f.node(node),
         SyntaxElement::Token(token) => f.token(token),
     }
+}
+
+/// Adds a child that goes on with a declaration, on a line of its own when a comment puts it there.
+fn add_continued<'t>(f: &mut Formatter<'t>, child: SyntaxElement<'t>) {
+    comments_continued(f, child);
+    add(f, child);
+}
+
+/// Adds the comments before such a child.
+fn comments_continued<'t>(f: &mut Formatter<'t>, child: SyntaxElement<'t>) {
+    f.indent(IndentKind::Continuation, |f| {
+        f.comments_before(first_token(child));
+    });
 }
 
 /// Adds the items of a list and the commas between them, with a line element after each comma.
