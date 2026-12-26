@@ -17,9 +17,10 @@ The change that designs or builds a part of Ferrocup adds its area here.
 
 ### CI and supply-chain configuration
 
-- **Covers:** the workflows and actions in `.github/`, `deny.toml`, each `rust-toolchain.toml`, each
-  `package.json`, `pnpm-workspace.yaml`, the files that `.oxfmtrc.json` leaves out, and the recipes
-  of the `justfile` that CI runs. Adding a dependency is not in this area: it needs its own yes.
+- **Covers:** the workflows and actions in `.github/`, `deny.toml`, `.cargo/config.toml`, each
+  `rust-toolchain.toml`, each `package.json`, `pnpm-workspace.yaml`, the files that `.oxfmtrc.json`
+  leaves out, and the recipes of the `justfile` that CI runs. Adding a dependency is not in this
+  area: it needs its own yes.
 - **Why:** this decides whose code runs in CI and on a developer's machine, and what a green result
   means. A check that no longer checks still passes.
 - **A change must:** keep every action from outside this repository pinned to a full commit, with

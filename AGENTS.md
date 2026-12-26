@@ -21,6 +21,7 @@ LICENSE-APACHE        the Apache License 2.0
 AGENTS.md             these instructions
 CLAUDE.md             imports AGENTS.md and adds what only Claude Code needs
 Cargo.toml            the workspace: its version, its lints
+.cargo/config.toml    what Cargo passes to the compiler for the Windows builds
 rust-toolchain.toml   the pinned Rust toolchain
 clippy.toml           the settings of Clippy's lints
 rustfmt.toml          the settings of rustfmt

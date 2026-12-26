@@ -1,0 +1,10 @@
+# How Cargo builds when it runs in this folder or in one below it.
+
+# `ferr` for Windows holds the C runtime, so that it runs without a Visual C++ redistributable.
+# `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` in the environment, even an empty one, replaces these.
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

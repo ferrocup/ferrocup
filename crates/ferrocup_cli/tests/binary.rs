@@ -185,3 +185,8 @@ fn a_standard_output_that_never_could_be_written_to_is_success() {
         );
     }
 }
+
+// `ferr` for Windows holds the C runtime. The setting is in `.cargo/config.toml`, and is the same for
+// this file as for `ferr`. Here Clippy finds it missing too, on any machine.
+#[cfg(all(windows, target_env = "msvc"))]
+const _: () = assert!(cfg!(target_feature = "crt-static"));
