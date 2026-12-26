@@ -1,4 +1,7 @@
-//! What the stages of a release decide.
+//! What the stages of a release decide, and what they make.
+//!
+//! `build <target> <folder>` builds `ferr` for a target, puts it into the folder under the name that a
+//! release gives it, and prints its hash as an output of a job.
 //!
 //! `ready <dry-run or release> <version> <answers>` says whether a release may start. `<answers>` is
 //! a folder with what GitHub answered, as [`ready`] describes it. The run that asks is told by the
@@ -10,10 +13,12 @@
     clippy::disallowed_methods,
     clippy::print_stderr,
     clippy::print_stdout,
-    reason = "a tool that reads files, and says what it found"
+    reason = "a tool that reads and writes files, and says what it found"
 )]
 
+mod build;
 mod changelog;
+mod files;
 mod ready;
 #[cfg(test)]
 mod testing;
@@ -24,7 +29,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <version> <answers>";
+const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <version> <answers>
+       ferrocup_tool_release build <target> <folder>";
 
 /// Whether a run may publish what it makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +89,15 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
         ["ready", kind, version, answers] => {
             let kind = kind_of(kind)?;
             ready::ready(kind, version, &root()?, Path::new(answers), &this_run()?)
+        }
+        ["build", target, folder] => {
+            let names = env::vars_os().map(|(name, _)| name);
+            Ok(vec![build::build(
+                target,
+                &root()?,
+                Path::new(folder),
+                names,
+            )?])
         }
         _ => Err(Failure::Usage),
     }

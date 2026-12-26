@@ -94,6 +94,9 @@ same checks on it.
   kind goes there, with a test for each thing it refuses, and not into a workflow.
 - **`NOT_WAITED_FOR` in its `ready.rs`** names the workflows that a release does not wait for. A new
   workflow is waited for unless it is added there, with the reason.
+- **Its `build` command makes each build of a release,** on a machine of the target's own system and
+  CPU. It refuses to start when `RUSTFLAGS` or another variable of a list it has is set. Add one
+  there when it turns out to change a build.
 - **`.github/workflows/release.yml` runs it.** The tool finds a stage and an earlier run by the
   names that the workflow gives them, so change such a name in both.
 

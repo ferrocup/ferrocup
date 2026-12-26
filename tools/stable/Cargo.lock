@@ -355,7 +355,9 @@ dependencies = [
 name = "ferrocup_tool_release"
 version = "0.0.1"
 dependencies = [
+ "ferrocup_tool_sign",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

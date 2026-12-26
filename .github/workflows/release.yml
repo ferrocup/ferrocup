@@ -77,3 +77,116 @@ jobs:
         run: |
           cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
             --package ferrocup_tool_release -- ready "$KIND" "$VERSION" "$RUNNER_TEMP/answers"
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: ready
+    strategy:
+      matrix:
+        # Each target has a runner of its own system and CPU, so nothing is emulated.
+        include:
+          - { target: aarch64-apple-darwin, runner: macos-26 }
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
+          - { target: x86_64-apple-darwin, runner: macos-26-intel }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2025 }
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04 }
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    # Each job of the matrix sets the hash of its own target alone.
+    outputs:
+      sha256-aarch64-apple-darwin: ${{ steps.build.outputs.sha256-aarch64-apple-darwin }}
+      sha256-aarch64-pc-windows-msvc: ${{ steps.build.outputs.sha256-aarch64-pc-windows-msvc }}
+      sha256-aarch64-unknown-linux-gnu: ${{ steps.build.outputs.sha256-aarch64-unknown-linux-gnu }}
+      sha256-aarch64-unknown-linux-musl:
+        ${{ steps.build.outputs.sha256-aarch64-unknown-linux-musl }}
+      sha256-x86_64-apple-darwin: ${{ steps.build.outputs.sha256-x86_64-apple-darwin }}
+      sha256-x86_64-pc-windows-msvc: ${{ steps.build.outputs.sha256-x86_64-pc-windows-msvc }}
+      sha256-x86_64-unknown-linux-gnu: ${{ steps.build.outputs.sha256-x86_64-unknown-linux-gnu }}
+      sha256-x86_64-unknown-linux-musl: ${{ steps.build.outputs.sha256-x86_64-unknown-linux-musl }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain is the one rust-toolchain.toml names.
+      - if: ${{ !endsWith(matrix.target, '-linux-gnu') }}
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add "$TARGET"
+      - name: Build
+        id: build
+        env:
+          # AlmaLinux 8.10, whose glibc is 2.28. The digest is the one that Docker Hub gives for the tag
+          # `8`, and covers both CPUs. To raise it, pull the tag and take the new digest, then the
+          # versions of the packages that the new image installs with gcc.
+          IMAGE: almalinux@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+        run: |
+          build=(cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml
+            --package ferrocup_tool_release -- build "$TARGET" out)
+          case $TARGET in
+            *-linux-gnu)
+              # The image has no C compiler, which Rust links with, and no Rust. Every package that gcc
+              # brings is named with its version, and the step fails once one is no longer offered.
+              docker run --rm --volume "$PWD:/work" --workdir /work \
+                --volume "$(readlink -f "$(command -v rustup)"):/usr/local/bin/rustup:ro" \
+                "$IMAGE" bash -euc '
+                  dnf --assumeyes --setopt=install_weak_deps=False install \
+                    {cpp,gcc,libasan,libatomic,libgomp,libubsan}-8.5.0-31.el8_10.alma.1 \
+                    glibc-{devel,headers}-2.28-251.el8_10.53 \
+                    isl-0.16.1-6.el8 \
+                    kernel-headers-4.18.0-553.201.1.el8_10 \
+                    libmpc-1.1.0-9.1.el8 \
+                    libxcrypt-devel-4.1.1-6.el8 \
+                    {libpkgconf,pkgconf,pkgconf-m4,pkgconf-pkg-config}-1.4.2-1.el8 >&2
+                  rustup toolchain install --no-self-update >&2
+                  PATH=$(dirname "$(rustup which cargo)"):$PATH
+                  "$@"
+                ' build "${build[@]}"
+              ;;
+            *) "${build[@]}" ;;
+          esac | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  # It is built here so that the job with the key builds nothing.
+  signing-tool:
+    name: Build (signing tool)
+    needs: ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain is the one rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      - name: Build
+        id: build
+        run: |
+          cargo build --locked --release --manifest-path tools/stable/Cargo.toml \
+            --package ferrocup_tool_sign --target-dir target
+          hash="$(sha256sum target/release/ferrocup_tool_sign)"
+          echo "sha256=${hash%% *}" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signing-tool
+          path: target/release/ferrocup_tool_sign
+          if-no-files-found: error
+          retention-days: 7

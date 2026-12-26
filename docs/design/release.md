@@ -268,24 +268,29 @@ repository is set up, and the Ready stage's check of them is the test.
   the same CPU. The build refuses to start when the compiler's host is not the one expected.
 - **All eight run the same build command,** with the locked dependencies and the release profile.
   The build refuses to start when `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` is set, because either
-  would replace the flags the repository's Cargo configuration gives.
+  would replace the flags the repository's Cargo configuration gives. That holds for an empty one
+  too. Proposed; not yet approved by the maintainer: it also refuses the other variables that are
+  known to change a build, such as `CARGO_PROFILE_RELEASE_DEBUG`, `RUSTC_WRAPPER` and
+  `MACOSX_DEPLOYMENT_TARGET`. The tool has the list, which can't be complete.
 - **The glibc builds are made inside a container whose glibc is 2.28,** on each architecture's own
   runner. The image is AlmaLinux 8 itself, with the pinned toolchain installed in it. A Rust build
-  also needs a linker. Whether the image holds one is an open question below. If it does not, the
-  job installs one from AlmaLinux's own repositories, with each package pinned to an exact version,
-  as the maintainer decided. The image then stays AlmaLinux 8 itself. The job fails when a pinned
-  version is no longer offered, and a dry run finds that before a release does.
+  also needs a linker, which it starts through a C compiler. The image for AlmaLinux 8.10 holds `ld`
+  and no C compiler, so the job installs `gcc` 8.5.0 from AlmaLinux's own repositories, with it and
+  each package it brings pinned to an exact version, as the maintainer decided. The image then stays
+  AlmaLinux 8 itself. The job fails when a pinned version is no longer offered, and a dry run finds
+  that before a release does. The toolchain is installed inside the container by the runner's own
+  `rustup`.
 - **The Windows builds link the C runtime into `ferr`,** with the `crt-static` target feature, set
   for the two Windows targets in the repository's Cargo configuration.
 - **A release is built once.** The bytes that are run, checked, signed and published are the same
   files. Ferrocup does not promise that building the commit again gives the same bytes.
 
 GitHub's list of the runners it hosts has a standard runner for each of the six pairs of system and
-CPU, macOS on x86-64 among them, for public and for private repositories. So no pair is dropped.
-Which label the job names for each pair is chosen when the job is written. The maintainer decided
-that a pair with no runner of its own is dropped. No build for it is made on another CPU, and none
-is run under emulation. [The product document](../product.md#releases) says so, and its list of
-builds changes in the change that drops the pair.
+CPU, macOS on x86-64 among them, for public and for private repositories. So no pair is dropped. The
+job names each label with its version, never `-latest`, so that a new system arrives in a change of
+its own. The maintainer decided that a pair with no runner of its own is dropped. No build for it is
+made on another CPU, and none is run under emulation. [The product document](../product.md#releases)
+says so, and its list of builds changes in the change that drops the pair.
 
 ### A build says its version, and nothing of how it was made
 
@@ -740,6 +745,9 @@ relies on it.
   `ubuntu-24.04-arm` and others on ARM64; for macOS, `macos-15-intel` and `macos-26-intel` on x86-64
   and `macos-15` and `macos-26` on ARM64; for Windows, `windows-2025` and others on x86-64 and
   `windows-11-arm` on ARM64. The page marks none of them as a preview or as deprecated.
+- The image of AlmaLinux 8.10 for both CPUs, run: its glibc is 2.28, it holds `ld` from binutils
+  2.30, and neither a C compiler nor glibc's start files. `dnf` said what `gcc` brings on each CPU.
+  On ARM64, `ferr` was built there with the pinned toolchain, and ran in the image as it is.
 - `gh` 2.105.0, for the options its help lists for `gh attestation verify`, and rustup 1.29.3, for
   the components it lists for Rust 1.88.0.
 - The folder of the `llvm-tools` component as installed with Rust 1.100.1 on macOS for ARM64,
@@ -762,7 +770,6 @@ relies on it.
 | How is the next key's private half kept offline?                                                                          | Milestone 6, First release                                                   | None: this is the maintainer's to choose. The options are below                                                                                                                                                            |
 | Is every system where glibc is 2.28 or later sure to have `libgcc_s`?                                                     | Milestone 6, First release                                                   | Find out which libraries a real build needs. If it needs `libgcc_s`, the user guide says so and names the musl build as the way out                                                                                        |
 | Can a rule of GitHub's keep every tag that starts with `v` to the release workflow while the Publish job holds no secret? | Milestone 6, First release                                                   | Find out when the repository is set up. If GitHub has no such rule, drop the rule and keep the Publish job without a secret: an unchangeable release, the signature and the attestation already show which release is real |
-| Does the AlmaLinux 8 image hold a linker?                                                                                 | Milestone 6, First release                                                   | Find out by running the image. If it holds none, the job installs one as the builds' section says                                                                                                                          |
 | Do the bytes of a build hold paths of the runner, such as the places that the message of a panic names?                   | Milestone 6, First release                                                   | Find out from the first real builds. No promise depends on it, because a build is not promised to be the same twice. Whether such paths are taken out, and how, is chosen then                                             |
 | What does 1.0.0 promise, above all for the formatter's output?                                                            | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it                                                                                                              |
 

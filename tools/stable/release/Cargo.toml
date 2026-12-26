@@ -10,6 +10,10 @@ publish.workspace = true
 
 [dependencies]
 serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+ferrocup_tool_sign.workspace = true
 
 [lints]
 workspace = true
