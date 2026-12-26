@@ -207,8 +207,7 @@ out/clone/A.java: warning: Ferrocup does not reach this path when it searches th
 ```
 
 The maintainer decided that this is said, on standard error, with the reason, and that standard
-output and the exit code stay as they are. The rest of this section is proposed; not yet approved by
-the maintainer.
+output and the exit code stay as they are.
 
 - **It is a warning with a note,** because the design document for diagnostics has two severities,
   and a note there is always part of a diagnostic.

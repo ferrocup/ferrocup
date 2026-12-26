@@ -322,8 +322,7 @@ the nested one its own files are not.
 
 `not_reached` says whether a file that is not left out is one of the three exceptions, and which:
 the folder that the walk starts in, the entry at which it stops, and why it passes that entry over.
-The command `ferr config` tells a person. The maintainer decided that it does. How it is worked out,
-as follows, is proposed; not yet approved by the maintainer.
+The command `ferr config` tells a person. The maintainer decided that it does.
 
 - **It takes the walk's own steps along the path.** From the folder where the walk starts, it lists
   each folder, looks for the next name of the path, and asks the one function that decides for the
