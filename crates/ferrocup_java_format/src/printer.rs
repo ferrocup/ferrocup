@@ -9,7 +9,9 @@ use ferrocup_text::{Offset, TextRange, text_width};
 use crate::document::{CopyKind, Document, Element, IndentKind};
 use crate::edits::{Piece, Printed};
 use crate::lines::{escape_at_end, lines};
-use crate::tokens::{Role, Tokens, is_line_comment, role, token_text, trim_end, trim_start};
+use crate::tokens::{
+    Role, Tokens, is_comment, is_line_comment, role, token_text, trim_end, trim_start,
+};
 
 /// The options that the printer reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -299,24 +301,35 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
 
     /// Whether the group whose element has the index `group` is broken, when it is after the element
     /// at `index` with nothing but comments between the two. They are on lines with the indent of
-    /// `top`.
+    /// `top`. When anything else is between, the column where the group starts could only be told by
+    /// printing it, so the answer is no.
     ///
     /// The comments between are read once more here, which is once for each such group.
     fn breaks_later(&self, elements: &[Element], index: usize, group: u32, top: Frame) -> bool {
         let Ok(group) = usize::try_from(group) else {
             return false;
         };
+        if group <= index {
+            // It is known already, and is not broken.
+            return false;
+        }
         let indent = u64::from(top.indent);
         let mut column = indent;
         let mut starts_line = true;
+        let mut rewrites = 0_u32;
         for element in elements.get(index..group).unwrap_or_default() {
             #[cfg(test)]
             crate::work::add(1);
             match element {
-                Element::Token { width, .. } | Element::Made { width, .. } => {
+                Element::Token { token, width, .. }
+                    if self.tokens.kind(*token).is_some_and(is_comment) =>
+                {
                     column += u64::from(*width);
                 }
-                Element::Copied { tokens, .. } => {
+                Element::Made { text, width } if text.as_str().starts_with("//") => {
+                    column += u64::from(*width);
+                }
+                Element::Copied { tokens, kind, .. } if *kind == CopyKind::Comment => {
                     // A comment of several lines, which is one token.
                     let source = self.tokens.text();
                     let text_of = |range: &TextRange| source.as_str().get(range.to_usize());
@@ -334,7 +347,10 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                 Element::Line | Element::SoftLine | Element::HardLine | Element::BlankLine => {
                     column = indent;
                 }
-                _ => {}
+                Element::Rewrite { .. } => rewrites += 1,
+                Element::End if rewrites > 0 => rewrites -= 1,
+                Element::EmptyLineIfBroken { .. } | Element::Escaped { .. } => {}
+                _ => return false,
             }
             starts_line = column == indent;
         }

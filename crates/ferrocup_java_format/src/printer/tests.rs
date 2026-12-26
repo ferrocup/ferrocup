@@ -1032,6 +1032,112 @@ pub(crate) fn run(
     print(&b.finish().unwrap(), tokens, options).unwrap()
 }
 
+#[test]
+fn a_flat_group_before_a_deeper_line_leaves_no_line_empty() {
+    let rule = |b: &mut Builder<'_>, t: &[u32]| {
+        let group = b.start_group();
+        b.token(t[0]);
+        b.line();
+        b.token(t[1]);
+        b.end();
+        b.start_indent(IndentKind::Continuation);
+        b.hard_line();
+        b.token(t[2]);
+        b.empty_line_if_broken(group);
+        b.token(t[3]);
+        b.end();
+    };
+    let text = "aaaaaaaaaa bbbbbbbb\n    c\n    d\n";
+    assert_eq!(printed(text, rule), text);
+}
+
+#[test]
+fn a_changed_comment_and_an_escape_can_be_before_the_group_of_an_empty_line() {
+    let changed = |b: &mut Builder<'_>, t: &[u32]| {
+        b.token(t[0]);
+        let before = b.empty_line_if_next_broken();
+        b.start_rewrite(RewriteKind::LineCommentSpace, t[1]..t[1] + 1);
+        b.made(made("// b"));
+        b.end();
+        b.hard_line();
+        let group = b.start_group();
+        b.set_group(before, group);
+        b.token(t[2]);
+        b.line();
+        b.token(t[3]);
+        b.end();
+    };
+    assert_eq!(
+        printed("a\n//b\ncccccccccccc dddddddddd", changed),
+        "a\n\n// b\ncccccccccccc\ndddddddddd\n"
+    );
+    let escaped = |b: &mut Builder<'_>, t: &[u32]| {
+        b.token(t[0]);
+        let before = b.empty_line_if_next_broken();
+        b.token(t[1]);
+        let group = b.start_group();
+        b.set_group(before, group);
+        b.token(t[2]);
+        b.line();
+        b.token(t[3]);
+        b.end();
+    };
+    assert_eq!(
+        printed("a\n\\u0020cccccccccccc dddddddddd", escaped),
+        // An escape is written right after the text before it.
+        "a§0020\n\ncccccccccccc\ndddddddddd\n"
+    );
+}
+
+/// The random layouts below found these. An indent and code are between the empty line and its group, so
+/// the comment starts at another column than the empty line's.
+#[test]
+fn an_empty_line_goes_with_no_group_that_code_is_before() {
+    let cases = [
+        (
+            "a.1.+a§0020a§0020/**k\r  l*/1int",
+            8,
+            vec![
+                vec![Call::Fill],
+                vec![],
+                vec![Call::Group],
+                vec![],
+                vec![Call::EmptyLineIfNextBroken],
+                vec![],
+                vec![],
+                vec![Call::IndentIfBroken(0), Call::Line],
+            ],
+        ),
+        (
+            "a1. 1a§0020/**k\r  l*/§0020..",
+            6,
+            vec![
+                vec![Call::Group],
+                vec![Call::Space, Call::End],
+                vec![Call::EmptyLineIfNextBroken, Call::Indent(IndentKind::Block)],
+                vec![],
+                vec![Call::Line],
+                vec![],
+            ],
+        ),
+    ];
+    for (text, line_width, calls) in cases {
+        let options = PrintOptions {
+            line_width,
+            line_ending: "\n",
+            ..OPTIONS
+        };
+        let run = |text: &str| {
+            run(&Lexed::new(text), &calls, options, false)
+                .text()
+                .to_owned()
+        };
+        let first = run(&text.replace('§', "\\u"));
+        assert!(!first.contains("\n\n"), "{first}");
+        assert_eq!(run(&first), first);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         cases: 1024,
