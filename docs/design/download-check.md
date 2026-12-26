@@ -117,11 +117,14 @@ The version it reports is the one `ferr` would get only when both were started b
 **Why fall back:** the musl build runs on any Linux, so a wrong first guess costs one more download
 and never leaves a person without `ferr`.
 
-Node 26.12.1 has a diagnostic report with a header and a list of the shared objects it loaded. What
-the report holds on Linux, and the path of the loader the glibc build names, are to be confirmed by
-running: the first on Linux in the tests inside a real editor, the second by the release job, which
-reads the loader of each glibc build and refuses one that is not the path the extension carries, as
-the design document for a release says.
+Node has a diagnostic report with a header and a list of the shared objects it loaded. Node 26 was
+run in containers for both CPUs. On Debian the header names the version of glibc, and the list has
+the loader by the path that a program names: `/lib64/ld-linux-x86-64.so.2` for x86-64 and
+`/lib/ld-linux-aarch64.so.1` for ARM64. On Alpine there is no such version, and the loader is
+musl's. That the report holds the same inside a real editor on Linux is confirmed by the tests
+there. That the glibc build names that path is confirmed by the release job, which reads the loader
+of each glibc build and refuses one that is not the path the extension carries, as the design
+document for a release says.
 
 ### Where a download comes from
 
@@ -369,10 +372,10 @@ The check carries none of the numbered properties of
 The default tests run with the extension's other tests, in the one command that runs every default
 check. They use no network: the server is on the machine itself.
 
-Still to be confirmed by running, each named where it is used above: what the runtime's report holds
-on Linux; the loader the glibc build names; that each path of the cache directory is the one its
-system means for caches; and whether Windows marks a file that the extension writes, which the
-design document for a release also asks.
+Still to be confirmed by running, each named where it is used above: that the runtime's report holds
+the same inside an editor on Linux; the loader the glibc build names; that each path of the cache
+directory is the one its system means for caches; and whether Windows marks a file that the
+extension writes, which the design document for a release also asks.
 
 ## What was consulted
 
@@ -384,6 +387,8 @@ design document for a release also asks.
   its answer for another version in the signed line and for bytes that are not DER; the curve it
   reports for a P-384 key and for a P-256 key; DER signatures of 101 to 104 bytes over 200 made;
   and, on macOS, that its diagnostic report has a header and a list of shared objects.
+- Node 26, run in the containers `node:26` and `node:26-alpine` for x86-64 and ARM64: what its
+  report holds on Linux.
 - The XDG Base Directory Specification, for when `XDG_CACHE_HOME` counts as not set. No copy was
   open while this document was written, so the rule is checked against it when the code is written.
 
