@@ -632,10 +632,9 @@ Code 1 is taken by the protocol, so a mistake in the arguments cannot have the n
 ### The `ferr lsp` command
 
 `ferr lsp` takes no arguments. It accepts `--stdio`, which changes nothing, because language clients
-commonly pass it. Whether the client library of the VS Code extension passes it is to be confirmed
-by running it. `ferr lsp --help` prints help, and ends with code 3 when the help could not be
-written. Any other argument is a mistake, with code 2, and so is a second `--stdio`, as an option
-given twice is for every command.
+commonly pass it. The VS Code extension does not. `ferr lsp --help` prints help, and ends with code
+3 when the help could not be written. Any other argument is a mistake, with code 2, and so is a
+second `--stdio`, as an option given twice is for every command.
 
 What the help says is proposed; not yet approved by the maintainer:
 

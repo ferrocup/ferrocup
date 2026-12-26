@@ -3,16 +3,28 @@
 
 import * as vscode from "vscode";
 
+import { connect } from "./client.ts";
 import { Finder } from "./finder.ts";
+import { launch } from "./launch.ts";
 import { isHandled } from "./messages.ts";
+import { Notices } from "./notices.ts";
+import { Server } from "./server.ts";
+import { Service } from "./service.ts";
+
+/** Stops the server. Set while the extension is active. */
+let stop: (() => Promise<void>) | undefined;
 
 /** VS Code calls this once, when a Java file is opened or the workspace holds a `ferrocup.toml`. */
 export function activate(context: vscode.ExtensionContext): void {
   const log = vscode.window.createOutputChannel("Ferrocup", { log: true });
-  const finder = new Finder({
-    platform: process.platform,
-    settings: () => vscode.workspace.getConfiguration("ferrocup"),
-    isHandledFileOpen: () => vscode.workspace.textDocuments.some(isHandled),
+  const info = (text: string): void => log.info(text);
+  const error = (text: string): void => log.error(text);
+  // Nothing waits for these, so an error that got out would be nobody's.
+  const run = (work: Promise<void>): void => {
+    work.catch((failure: unknown) => console.error("Ferrocup:", failure));
+  };
+  const isHandledFileOpen = (): boolean => vscode.workspace.textDocuments.some(isHandled);
+  const notices = new Notices({
     show: ({ text, buttons }) => vscode.window.showErrorMessage(text, ...buttons),
     press: async (button) => {
       if (button === "Open Setting") {
@@ -21,17 +33,49 @@ export function activate(context: vscode.ExtensionContext): void {
         log.show();
       }
     },
-    info: (text) => log.info(text),
-    error: (text) => log.error(text),
   });
-  // Nothing waits for these, so an error that got out would be nobody's.
-  const run = (work: Promise<void>): void => {
-    work.catch((error: unknown) => console.error("Ferrocup:", error));
+  const service = new Service({
+    isHandledFileOpen,
+    create: (path) => {
+      const server: Server = new Server({
+        path,
+        platform: process.platform,
+        launch,
+        connect: (steps) => connect(steps, () => server.isUsed, log),
+        tell: (cause, message) => run(notices.show(cause, message)),
+        info,
+        error,
+      });
+      return server;
+    },
+  });
+  const finder = new Finder(
+    {
+      platform: process.platform,
+      settings: () => vscode.workspace.getConfiguration("ferrocup"),
+      isHandledFileOpen,
+      wait: () => service.wait(),
+      use: (path) => run(service.use(path)),
+      info,
+      error,
+    },
+    notices,
+  );
+  stop = async () => {
+    finder.dispose();
+    try {
+      await service.use(undefined);
+    } finally {
+      // VS Code disposes the subscriptions without waiting for this, and a log that is disposed throws.
+      log.dispose();
+    }
   };
   context.subscriptions.push(
-    log,
     finder,
-    vscode.workspace.onDidOpenTextDocument(() => run(finder.tell())),
+    vscode.workspace.onDidOpenTextDocument(() => {
+      service.startIfNeeded();
+      run(finder.tell());
+    }),
     vscode.workspace.onDidChangeConfiguration((change) => {
       if (change.affectsConfiguration("ferrocup.path")) {
         run(finder.look());
@@ -39,4 +83,9 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
   run(finder.look());
+}
+
+/** VS Code calls this when the window closes or the extension is turned off, and waits for it. */
+export async function deactivate(): Promise<void> {
+  await stop?.();
 }

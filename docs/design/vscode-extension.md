@@ -198,12 +198,14 @@ That number is Ferrocup's own: it is not the version of the editor protocol, and
   names the version of `ferr`, which the same answer carries, the protocol version it reported and
   the ones the extension works with.
 - **A program that does not answer the opening exchange is stopped** after a limit, with the message
-  that it did not answer as `ferr lsp` does. The limit is 10 seconds, and is not final.
+  that it did not answer as `ferr lsp` does. The limit is 10 seconds, and is not final. The same is
+  said of a program that ends before it answers, or answers with an error.
 - **Neither is started again by itself.** It is started again when the setting changes, when the
   project's `ferrocup-version` changes, or when the person asks for a restart.
-- **The check comes before any document is sent** to the server, if the client library allows that,
-  which is to be confirmed by running it. If it does not, the server is stopped straight after the
-  opening exchange.
+- **The check comes before any document is sent** to the server. The client library gives the
+  extension the answer first, and then opens the documents and only then can be stopped. So the
+  extension holds back everything the library sends for a document until the check has passed, and a
+  server that does not pass gets `initialized`, the shutdown and the exit.
 
 A number that is not among them does not fit, whether it is higher or lower, and neither does a
 value that is not a number, which counts as none reported. The version of `ferr` is named only when
@@ -292,8 +294,12 @@ the version is read again when a document opens.
   `ferrocup.toml` names its version. A window whose documents all name one version has one server.
   When the setting for the path of `ferr` is set there is one binary, and so one server.
 - **The command is the path, with the one argument `lsp`,** started with no shell, over standard
-  input and output. If the client library adds `--stdio` after it, the server accepts that, as its
-  design document says.
+  input and output. The extension's own function starts it, so the client library adds no argument.
+- **The server starts once a file it is sent is open,** so a window whose workspace only holds a
+  `ferrocup.toml` runs none. It then runs until the window closes or the setting changes. A server
+  that is replaced has ended before the next one starts, so there are never two formatters.
+- **A server has 2 seconds to answer the shutdown and 2 more to end,** and is killed after that. One
+  that has not answered the opening exchange yet is ended at once: it holds no document.
 - **The server needs no folder.** It does not use its current folder, so a window with several
   folders, or with none, needs nothing special: each document's settings follow from its own path.
 - **Two kinds of document are sent to the server:** files on disk whose language is `java`, and
@@ -328,6 +334,8 @@ the version is read again when a document opens.
   for a range change only the line endings inside it, as `ferr fmt` does for a range, and VS Code
   has no document with two line endings. So the extension does step 2 for a range and not step 3:
   the selection is formatted, and the file keeps the line ending it had.
+- _(When the server starts, and how long it has to end, is proposed; not yet approved by the
+  maintainer.)_
 - **The edits are changed in the client library's hook** on the answer to a formatting request,
   which is to be confirmed by running it. That VS Code applies an edit unchanged when its new text
   already has the document's line ending is an open question below, with what it does with a lone
@@ -527,6 +535,8 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
   for its extensions, and a throwaway extension written for this document with no dependency. It
   formatted files through VS Code's own Format Document command, saved them and read the bytes from
   disk. The client library was not part of it, and neither Windows nor Linux was run.
+- The source of the client library, `vscode-languageclient` 12.0.0, under the MIT license, for the
+  order of its steps when it starts and stops, and for what it does when a server ends.
 
 ## Open questions
 
@@ -545,6 +555,12 @@ code for the machine, under the same license. The TypeScript compiler is under t
 2.0, and the type packages, with `undici-types`, under the MIT license. None has a build script. The
 last two rows are not chosen, and each is a dependency that needs the maintainer's yes when it is.
 None ships to a person except the client library and what it depends on.
+
+The client library is `vscode-languageclient` 12.0.0, under the MIT license. It brings nine
+packages. `minimatch` and `@isaacs/nonrecursive-glob-match` are under the Blue Oak Model License
+1.0.0, `semver` is under the ISC license, and the other six are under the MIT license. None has a
+build script. Rolldown puts their code into the one file that VS Code loads, so the manifest lists
+the library among the development dependencies and a person installs nothing beside the extension.
 
 | Need                                             | Options                                                                                                                                        | What each costs                                                                                                                                                                                                                                              |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

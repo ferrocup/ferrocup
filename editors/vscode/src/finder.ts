@@ -1,7 +1,8 @@
 // When `ferr` is looked for, and when a person is told that it cannot be used.
 
 import { type Found, type Inspected, type PathProblem, findFerr, ownPath } from "./binary.ts";
-import { type Button, type Message, pathMessage } from "./messages.ts";
+import { pathMessage } from "./messages.ts";
+import type { Notices } from "./notices.ts";
 
 /** What the finder needs of the editor. */
 export interface Editor {
@@ -10,24 +11,27 @@ export interface Editor {
   settings(): { inspect(name: string): Inspected | undefined };
   /** Whether a file that Ferrocup handles is open. */
   isHandledFileOpen(): boolean;
-  show(message: Message): PromiseLike<Button | undefined>;
-  press(button: Button): PromiseLike<void>;
+  /** Starts no server from now on, because the path may be another one. `use` follows. */
+  wait(): void;
+  /** Takes the path of the `ferr` to run from now on, or `undefined` when there is none. */
+  use(path: string | undefined): void;
   info(text: string): void;
   error(text: string): void;
 }
 
 export class Finder {
   readonly #editor: Editor;
+  readonly #notices: Notices;
   readonly #find: typeof findFerr;
-  readonly #shown = new Set<string>();
   /** The number of the newest look. The result of an older one is dropped. */
   #newest = 0;
   /** The result of the newest look, once it is there. */
   #found: Found | undefined;
 
   /** The tests give a `find` that waits. */
-  constructor(editor: Editor, find: typeof findFerr = findFerr) {
+  constructor(editor: Editor, notices: Notices, find: typeof findFerr = findFerr) {
     this.#editor = editor;
+    this.#notices = notices;
     this.#find = find;
   }
 
@@ -36,6 +40,7 @@ export class Finder {
     this.#newest += 1;
     const current = this.#newest;
     this.#found = undefined;
+    this.#editor.wait();
     const path = ownPath(this.#editor.settings().inspect("path"));
     const found = await this.#find(path, this.#editor.platform);
     if (current !== this.#newest) {
@@ -47,6 +52,7 @@ export class Finder {
     } else {
       this.#editor.error(pathMessage(found, this.#editor.platform).text);
     }
+    this.#editor.use(found.kind === "found" ? found.path : undefined);
     await this.tell();
   }
 
@@ -63,15 +69,7 @@ export class Finder {
     if (found.kind === "notSet" && !this.#editor.isHandledFileOpen()) {
       return;
     }
-    const key = keyOf(found);
-    if (this.#shown.has(key)) {
-      return;
-    }
-    this.#shown.add(key);
-    const button = await this.#editor.show(pathMessage(found, this.#editor.platform));
-    if (button !== undefined) {
-      await this.#editor.press(button);
-    }
+    await this.#notices.show(keyOf(found), pathMessage(found, this.#editor.platform));
   }
 
   /** Drops the result of a look that is still on its way. */

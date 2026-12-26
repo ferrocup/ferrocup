@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Found, Inspected } from "../src/binary.ts";
 import { type Editor, Finder } from "../src/finder.ts";
 import type { Button } from "../src/messages.ts";
+import { Notices } from "../src/notices.ts";
 
 /** An editor that keeps what it was asked to do, and a disk whose answers wait for `answer`. */
 function session() {
@@ -22,17 +23,21 @@ function session() {
       get: () => assert.fail("only `inspect` tells whose value it is"),
     }),
     isHandledFileOpen: () => state.isOpen,
+    wait: () => {},
+    use: (path) => void story.push(`use: ${path}`),
+    info: (text) => void story.push(`info: ${text}`),
+    error: (text) => void story.push(`error: ${text}`),
+  };
+  const notices = new Notices({
     show: async ({ text }) => {
       story.push(`shown: ${text}`);
       return state.button;
     },
     press: async (button) => void story.push(`pressed: ${button}`),
-    info: (text) => void story.push(`info: ${text}`),
-    error: (text) => void story.push(`error: ${text}`),
-  };
+  });
   const find = (path: string | undefined): Promise<Found> =>
     new Promise((answer) => looks.push({ path, answer }));
-  const finder = new Finder(editor, find);
+  const finder = new Finder(editor, notices, find);
   /** Sets the path, and answers the look for it with `found`. */
   const set = async (path: string, found: Found): Promise<string[]> => {
     state.settings = { globalValue: path };
@@ -63,21 +68,26 @@ test("the path of a workspace or a folder is never looked at", async () => {
 
 test("a problem is shown once for each value, and is in the log each time", async () => {
   const { set } = session();
-  assert.deepEqual(await set("/gone", gone), [`error: ${goneText}`, `shown: ${goneText}`]);
+  assert.deepEqual(await set("/gone", gone), [
+    `error: ${goneText}`,
+    "use: undefined",
+    `shown: ${goneText}`,
+  ]);
   assert.deepEqual(await set("/ok", { kind: "found", path: "/ok" }), [
     'info: ferrocup.path is "/ok"',
+    "use: /ok",
   ]);
-  assert.deepEqual(await set("/gone", gone), [`error: ${goneText}`]);
+  assert.deepEqual(await set("/gone", gone), [`error: ${goneText}`, "use: undefined"]);
   // Another problem with the same value is news.
   const story = await set("/gone", { kind: "cannotRun", path: "/gone", reason: "EACCES" });
-  assert.equal(story.length, 2);
-  assert.equal((await set("/other", { kind: "noFile", path: "/other" })).length, 2);
+  assert.equal(story.length, 3);
+  assert.equal((await set("/other", { kind: "noFile", path: "/other" })).length, 3);
 });
 
 test("a path that is not set is shown only once a file that Ferrocup handles is open", async () => {
   const { finder, state, story, set } = session();
   state.isOpen = false;
-  assert.deepEqual(await set("", { kind: "notSet" }), [`error: ${notSetText}`]);
+  assert.deepEqual(await set("", { kind: "notSet" }), [`error: ${notSetText}`, "use: undefined"]);
   await finder.tell();
   assert.deepEqual(story, []);
   state.isOpen = true;
@@ -89,7 +99,7 @@ test("a path that is not set is shown only once a file that Ferrocup handles is 
 test("a path that is set wrongly is shown with no file open", async () => {
   const { state, set } = session();
   state.isOpen = false;
-  assert.equal((await set("/gone", gone)).length, 2);
+  assert.equal((await set("/gone", gone)).length, 3);
 });
 
 test("a document opened during a look brings up nothing of the look before it", async () => {
@@ -102,7 +112,7 @@ test("a document opened during a look brings up nothing of the look before it", 
   assert.deepEqual(story, []);
   looks.at(-1)?.answer({ kind: "found", path: "/ok" });
   await look;
-  assert.deepEqual(story, ['info: ferrocup.path is "/ok"']);
+  assert.deepEqual(story, ['info: ferrocup.path is "/ok"', "use: /ok"]);
 });
 
 test("the result of an older look is dropped", async () => {
@@ -113,7 +123,7 @@ test("the result of an older look is dropped", async () => {
   await newer;
   looks[0]?.answer(gone);
   await older;
-  assert.deepEqual(story, ['info: ferrocup.path is "/new"']);
+  assert.deepEqual(story, ['info: ferrocup.path is "/new"', "use: /new"]);
 });
 
 test("nothing is said once the window is closing", async () => {

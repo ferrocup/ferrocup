@@ -3,8 +3,9 @@
 Formats Java files with [Ferrocup](https://github.com/ferrocup/ferrocup), a toolchain for Java
 written in Rust.
 
-The extension is in development and is not published yet. So far it only finds `ferr` and says what
-is wrong when it can't.
+The extension is in development and is not published yet. It needs a `ferr` on your machine, which
+the setting below names. Format Document then formats a Java file with it, and the problems of an
+open `ferrocup.toml` show as you type.
 
 ## Settings
 

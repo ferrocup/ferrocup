@@ -38,6 +38,14 @@ export function pathMessage(problem: PathProblem, platform: NodeJS.Platform): Me
   }
 }
 
+/** What a person is told when the program at the path did not open a session as `ferr lsp` does. */
+export function noAnswerMessage(path: string): Message {
+  return {
+    text: `ferrocup.path is "${path}", and that program did not answer as ferr lsp does.`,
+    buttons: ["Open Setting", "Show Log"],
+  };
+}
+
 /** What a person is told when the extension does not work with the server that `ferr` started. */
 export function protocolMessage(
   path: string,

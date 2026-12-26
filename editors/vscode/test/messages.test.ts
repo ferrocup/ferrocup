@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PathProblem } from "../src/binary.ts";
-import { isHandled, pathMessage, protocolMessage } from "../src/messages.ts";
+import { isHandled, noAnswerMessage, pathMessage, protocolMessage } from "../src/messages.ts";
 
 test("each problem with the path has its words and its buttons", () => {
   const message = (problem: PathProblem) => pathMessage(problem, "linux");
@@ -26,6 +26,13 @@ test("each problem with the path has its words and its buttons", () => {
 
 test("on Windows the example is a path of Windows", () => {
   assert.match(pathMessage({ kind: "notSet" }, "win32").text, /C:\\tools\\ferr\.exe/);
+});
+
+test("a program that does not answer is named by its path", () => {
+  assert.deepEqual(noAnswerMessage("/bin/ls"), {
+    text: 'ferrocup.path is "/bin/ls", and that program did not answer as ferr lsp does.',
+    buttons: ["Open Setting", "Show Log"],
+  });
 });
 
 test("a server that the extension does not work with is named with what it reported", () => {
