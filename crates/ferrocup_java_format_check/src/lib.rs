@@ -53,7 +53,8 @@ impl std::error::Error for Difference {}
 ///
 /// The layout may differ: the whitespace between tokens. What of it is written as a Unicode escape
 /// has to be the same, but for half of a line terminator whose other half is a byte, and for the
-/// Ctrl-Z that ends a file. Everything else has to be the same too, in the same order.
+/// Ctrl-Z that ends a file. In a comment and in a text block, the line endings may differ, and the
+/// spaces before one or between one and an escaped line feed. Everything else has to be the same too, in the same order.
 ///
 /// A tree does not show every error of its file. The caller has the list that the parser gives with
 /// each tree. It never formats a file with an error, and takes a result with one for a difference

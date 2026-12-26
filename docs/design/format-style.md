@@ -783,7 +783,8 @@ rule here covers, the tool is run, and the rule is written here in the change th
   the guide allows only ASCII in a name (§5.1).
 - Module imports form a group of their own, between the two (tool). The guide gives them no place,
   because it does not use them (§3.3.1.1).
-- The file ends with one line ending, and has no blank line at its start or its end (tool).
+- The file ends with one line ending, and has no blank line at its start or its end (tool). A file
+  that holds nothing but whitespace becomes one line ending, and an empty file stays empty (tool).
 - Two top-level declarations have one blank line between them (tool).
 
 #### Comments

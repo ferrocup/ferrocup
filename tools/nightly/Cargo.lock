@@ -75,6 +75,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrocup_java_format"
+version = "0.0.1"
+dependencies = [
+ "ferrocup_config",
+ "ferrocup_java_lexer",
+ "ferrocup_java_syntax",
+ "ferrocup_text",
+]
+
+[[package]]
+name = "ferrocup_java_format_check"
+version = "0.0.1"
+dependencies = [
+ "ferrocup_java_lexer",
+ "ferrocup_java_syntax",
+ "ferrocup_text",
+]
+
+[[package]]
 name = "ferrocup_java_lexer"
 version = "0.0.1"
 dependencies = [
@@ -120,6 +139,8 @@ dependencies = [
  "ferrocup_config",
  "ferrocup_diagnostics",
  "ferrocup_java_doc",
+ "ferrocup_java_format",
+ "ferrocup_java_format_check",
  "ferrocup_java_lexer",
  "ferrocup_java_parser",
  "ferrocup_java_syntax",

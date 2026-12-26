@@ -149,7 +149,7 @@ The change that designs or builds a part of Ferrocup adds its area here.
   may do. Never let text that is not in the file be made outside a rewrite. Never loosen what a
   rewrite may do beyond what the style says of it. Keep a mistake an error that leaves the file as
   it is, in a release build too. Test the count with a rule that is written wrong on purpose for
-  each thing it guards.
+  each thing it guards. Run the fuzz target `format`.
 
 ### The check that formatting kept the program
 
@@ -161,7 +161,7 @@ The change that designs or builds a part of Ferrocup adds its area here.
 - **A change must:** allow only a rewrite that the style lists, as narrowly as its rule can be made,
   and refuse it when its option is off. Keep the crate free of the formatter's code, so that one
   mistake cannot be in both. Come with a pair of files that the check must refuse for each thing it
-  guards.
+  guards. Run the fuzz target `format`.
 
 ### Keeping open documents in step with the editor
 

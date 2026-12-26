@@ -16,6 +16,8 @@ cargo-fuzz = true
 ferrocup_config.workspace = true
 ferrocup_diagnostics.workspace = true
 ferrocup_java_doc.workspace = true
+ferrocup_java_format.workspace = true
+ferrocup_java_format_check.workspace = true
 ferrocup_java_lexer.workspace = true
 ferrocup_java_parser = { workspace = true, features = ["count-looks"] }
 ferrocup_java_syntax.workspace = true
@@ -41,6 +43,13 @@ bench = false
 [[bin]]
 name = "doc_traditional"
 path = "fuzz_targets/doc_traditional.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "format"
+path = "fuzz_targets/format.rs"
 test = false
 doc = false
 bench = false

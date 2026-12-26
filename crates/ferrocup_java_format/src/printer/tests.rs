@@ -293,7 +293,9 @@ fn whitespace_that_meets_is_merged_and_none_is_at_an_end() {
         b.blank_line();
     });
     assert_eq!(text, "a\n\nb\n");
-    assert_eq!(printed("  \n", |b, _| b.blank_line()), "");
+    // A file with no text is one line ending, unless it is empty.
+    assert_eq!(printed("  \n", |b, _| b.blank_line()), "\n");
+    assert_eq!(printed("", |b, _| b.blank_line()), "");
     // What is asked for before the first text is forgotten.
     let text = printed("a b", |b, t| {
         b.blank_line();
@@ -937,4 +939,17 @@ proptest! {
         prop_assert_eq!(contents(&tokens), contents(&again), "{:?}", first);
         prop_assert_eq!(run(&again), first);
     }
+}
+
+#[test]
+fn the_options_are_those_of_the_settings() {
+    let settings = FormatterSettings {
+        indent_width: 3,
+        line_width: 70,
+        line_ending: ferrocup_config::LineEnding::Cr,
+        ..FormatterSettings::default()
+    };
+    let options = PrintOptions::from(&settings);
+    assert_eq!((options.indent_width, options.line_width), (3, 70));
+    assert_eq!(options.line_ending, "\r");
 }

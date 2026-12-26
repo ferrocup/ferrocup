@@ -1,6 +1,9 @@
 //! The formatter.
 //!
-//! A layout is described as a [`Document`], a flat list of elements that a [`DocumentBuilder`] is
+//! [`format`](format()) takes the syntax tree of a file and the options, and gives the edits that lay
+//! the file out. It reads no file and parses nothing.
+//!
+//! Each kind of node has a rule, which describes a layout. A layout is described as a [`Document`], a flat list of elements that a [`DocumentBuilder`] is
 //! given one by one. The text of a document comes from the file's tokens, and the builder counts
 //! them: a document that drops a token, holds one twice or has two in the wrong order is not
 //! finished, and is an [`InternalError`].
@@ -14,14 +17,18 @@ mod count;
 mod document;
 mod edits;
 mod error;
+mod format;
 mod lines;
 mod printer;
 mod rewrites;
+mod rules;
 mod tokens;
+mod tree;
 
 pub use document::{Document, DocumentBuilder, IndentKind};
 pub use edits::Printed;
-pub use error::InternalError;
+pub use error::{FormatError, InternalError};
+pub use format::{format, print_tree};
 pub use printer::{PrintOptions, TooLarge, print};
 pub use rewrites::{MadeText, RewriteKind};
 pub use tokens::Tokens;

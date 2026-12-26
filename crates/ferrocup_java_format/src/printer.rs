@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_text::{Offset, TextRange, text_width};
 
@@ -19,6 +20,16 @@ pub struct PrintOptions {
     pub line_width: u16,
     /// What ends each line: a line feed, a carriage return, or both, the carriage return first.
     pub line_ending: &'static str,
+}
+
+impl From<&FormatterSettings> for PrintOptions {
+    fn from(settings: &FormatterSettings) -> Self {
+        Self {
+            indent_width: settings.indent_width,
+            line_width: settings.line_width,
+            line_ending: settings.line_ending.as_str(),
+        }
+    }
 }
 
 /// The result would have more bytes than a `u32` can count. Nothing is formatted.
@@ -239,7 +250,8 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                 }
             }
         }
-        if self.last.is_some() {
+        // A file with no text in it is one line ending, unless it is empty.
+        if !self.tokens.text().as_str().is_empty() {
             self.write(self.options.line_ending)?;
         }
         Ok(())

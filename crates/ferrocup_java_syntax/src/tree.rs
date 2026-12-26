@@ -30,6 +30,16 @@ impl NodeId {
 }
 
 impl TokenId {
+    /// The number of the token at an index of what the lexer gave. A tree may have no such token.
+    pub const fn new(index: u32) -> Self {
+        Self(index)
+    }
+
+    /// The number itself.
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+
     /// The number as an index into a table with an entry for each token.
     pub const fn index(self) -> usize {
         self.0 as usize
@@ -202,7 +212,8 @@ impl SyntaxTree {
         &self.nodes[id.index()]
     }
 
-    pub(crate) fn token_count(&self) -> u32 {
+    /// The number of its tokens, the skipped ones and the end of the file included.
+    pub fn token_count(&self) -> u32 {
         // The builder makes no tree with more tokens than a number can say.
         u32::try_from(self.token_starts.len()).unwrap_or(u32::MAX)
     }

@@ -1,0 +1,109 @@
+//! What the formatter gives for a whole file.
+#![expect(
+    clippy::unwrap_used,
+    reason = "a helper of tests, whose files can always be read"
+)]
+
+use std::sync::Arc;
+
+use ferrocup_config::{FormatterSettings, LineEnding};
+use ferrocup_java_format::{FormatError, format, print_tree};
+use ferrocup_java_format_check::kept;
+use ferrocup_java_parser::parse;
+use ferrocup_java_syntax::SyntaxTree;
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::{SourceText, apply_edits};
+
+/// The tree of a file. `§` stands for a backslash and a `u`, so that no Unicode escape is written
+/// here. Up to Java 26, a Ctrl-Z that ends a file may be an escape.
+fn tree(text: &str) -> SyntaxTree {
+    let text = SourceText::from_string(text.replace('§', "\\u")).unwrap();
+    let parsed = parse(&Arc::new(text), JavaVersion::JAVA_26).unwrap();
+    assert_eq!(parsed.errors, []);
+    parsed.tree
+}
+
+/// A file as the edits lay it out, once it is known to be the same program and to stay as it is.
+fn formatted(text: &str, line_ending: LineEnding) -> String {
+    let settings = FormatterSettings {
+        line_ending,
+        ..FormatterSettings::default()
+    };
+    let before = tree(text);
+    let edits = format(&before, &settings).unwrap();
+    let result = apply_edits(before.text().as_str(), &edits).unwrap();
+    let printed = print_tree(&before, &settings).unwrap();
+    assert_eq!(result, printed.text());
+    let after = tree(&result);
+    assert_eq!(kept(&before, &after), Ok(()), "{text:?}");
+    assert_eq!(format(&after, &settings), Ok(Vec::new()), "{text:?}");
+    result.replace("\\u", "§")
+}
+
+#[test]
+fn a_file_is_copied_from_its_first_text_to_its_last() {
+    for (text, result) in [
+        ("", ""),
+        (" \n\t\n", "\n"),
+        ("\n", "\n"),
+        ("\u{1A}", "\n"),
+        ("class  A{ }", "class  A{ }\n"),
+        ("\n\n  class A { }  \n\n", "class A { }\n"),
+        ("class A {\n\n\n  int a ;}\n", "class A {\n\n\n  int a ;}\n"),
+        ("//a", "//a\n"),
+        (
+            " /* a */ package b; /* c\n*/ ",
+            "/* a */ package b; /* c\n*/\n",
+        ),
+        ("class A { }\u{1A}", "class A { }\n"),
+        ("class A { }§001a", "class A { }\n"),
+    ] {
+        assert_eq!(formatted(text, LineEnding::Lf), result, "{text:?}");
+    }
+}
+
+#[test]
+fn every_line_ends_as_the_option_says() {
+    let text = "/*a\nb*/ class A {\r  String b = \"\"\"\r\n    c\n    \"\"\"; //d\n\r}";
+    let result = "/*a\nb*/ class A {\n  String b = \"\"\"\n    c\n    \"\"\"; //d\n\n}\n";
+    for ending in [LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr] {
+        let result = result.replace('\n', ending.as_str());
+        assert_eq!(formatted(text, ending), result);
+    }
+}
+
+#[test]
+fn an_escape_stays() {
+    for text in [
+        "§0020",
+        "§000a",
+        "§0020class A { }§0020",
+        "§000a§0020/*a*/§0020§000a",
+        "//a§000a",
+        "§0020 §000a class A { } §0020 \n §0009",
+        "package§0020a§000a;",
+        // The line ending would be one terminator with the escape.
+        "/*\n§000a*/",
+        "/*§000d\r\n*/",
+        "class A { String a = \"\"\"\n§000a  \"\"\"; }",
+    ] {
+        for ending in [LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr] {
+            let result = formatted(text, ending);
+            assert_eq!(
+                result.matches('§').count(),
+                text.matches('§').count(),
+                "{text:?} and {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_file_with_a_syntax_error_is_refused() {
+    let text = Arc::new(SourceText::from_string("class A {".to_owned()).unwrap());
+    let tree = parse(&text, JavaVersion::NEWEST).unwrap().tree;
+    let settings = FormatterSettings::default();
+    assert_eq!(format(&tree, &settings), Err(FormatError::SyntaxError));
+    let error = print_tree(&tree, &settings).unwrap_err();
+    assert_eq!(error.to_string(), "the file has a syntax error");
+}

@@ -55,7 +55,7 @@ fn a_gap_that_changed_is_one_edit_of_what_is_not_the_same() {
         edits("\n\na b", spaced),
         [(0..2, String::new()), (5..5, "\n".to_owned())]
     );
-    assert_eq!(edits("\n\n", spaced), [(0..2, String::new())]);
+    assert_eq!(edits("\n\n", spaced), [(1..2, String::new())]);
     assert_eq!(edits("a b  \n", spaced), [(3..5, String::new())]);
     // The line feed stays, and the spaces after it are another number.
     let broken = |b: &mut DocumentBuilder<'_, Lexed>, t: &[u32]| {

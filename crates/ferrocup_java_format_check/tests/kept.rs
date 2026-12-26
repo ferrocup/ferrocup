@@ -65,6 +65,22 @@ fn a_file_is_the_same_as_itself_and_with_another_layout() {
             "class A { Map<A, List<B>> a; }",
             "class A { Map<A, List<B> > a; }",
         ),
+        // The line endings in a comment and in a text block, and the spaces before one.
+        ("/*a \t\r\n\r b*/", "/*a\n\n b*/"),
+        ("/**a\r\n\u{C}\r*/", "/**a\n\n*/"),
+        (
+            "class A { String a = \"\"\" \r  b \r\"\"\"; }",
+            "class A { String a = \"\"\"\n  b\n\"\"\"; }",
+        ),
+        // The other half of a line ending may be an escape.
+        ("/*a§000d\nb\r§000ac*/", "/*a\nb\nc*/"),
+        // An escape that a line ending would join.
+        ("/*a§000d\r\nb*/", "/*a§000d \nb*/"),
+        ("/*a\n§000ab*/", "/*a\r §000ab*/"),
+        (
+            "class A { String a = \"\"\"\n§000a  \"\"\"; }",
+            "class A { String a = \"\"\"\r §000a  \"\"\"; }",
+        ),
     ] {
         assert_eq!(check(before, after), Ok(()), "{before:?}");
         assert_eq!(check(after, before), Ok(()), "{after:?}");
@@ -111,7 +127,28 @@ fn one_thing_that_changed_is_a_difference() {
         ("/*a*/ /*b*/", "/*b*/ /*a*/", "/*a*/", "/*b*/"),
         ("/** a */", "/** b */", "/** a */", "/** b */"),
         ("/// a", "/// b", "/// a", "/// b"),
-        // The whitespace in a comment and in a text block.
+        // A line ending more or less, and one that is an escape.
+        ("/*a\r\nb*/", "/*a\n\nb*/", "/*a\r\nb*/", "/*a\n\nb*/"),
+        ("/*a\n\rb*/", "/*a\nb*/", "/*a\n\rb*/", "/*a\nb*/"),
+        ("/*a\nb*/", "/*a b*/", "/*a\nb*/", "/*a b*/"),
+        ("/*a§000ab\n*/", "/*a\nb\n*/", "/*a§000ab\n*/", "/*a\nb\n*/"),
+        ("/*a§0020\n*/", "/*a\n*/", "/*a§0020\n*/", "/*a\n*/"),
+        // Whitespace in a comment and in a text block that is not before a line ending.
+        ("/*a */", "/*a*/", "/*a */", "/*a*/"),
+        ("/*a\n */", "/*a\n*/", "/*a\n */", "/*a\n*/"),
+        (
+            "/*a\n §000d*/",
+            "/*a\n§000d*/",
+            "/*a\n §000d*/",
+            "/*a\n§000d*/",
+        ),
+        ("/*a §000a*/", "/*a§000a*/", "/*a §000a*/", "/*a§000a*/"),
+        (
+            "class A { String a = \"\"\"\n  b \"\"\"; }",
+            "class A { String a = \"\"\"\n  b\"\"\"; }",
+            "\"\"\"\n  b \"\"\"",
+            "\"\"\"\n  b\"\"\"",
+        ),
         ("//a \npackage b;", "//a\npackage b;", "//a ", "//a"),
         ("/*a\n b*/", "/*a\nb*/", "/*a\n b*/", "/*a\nb*/"),
         (

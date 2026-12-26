@@ -64,6 +64,8 @@ pub fn format_ranges(
     ranges: &[TextRange],
 ) -> Result<Vec<TextEdit>, FormatError>;
 
+pub fn print_tree(tree: &Tree, settings: &FormatterSettings) -> Result<Printed, FormatError>;
+
 pub enum FormatError {
     /// The tree carries the mark of a syntax error. Nothing is formatted.
     SyntaxError,
@@ -73,6 +75,10 @@ pub enum FormatError {
     Internal(InternalError),
 }
 ```
+
+`print_tree` gives the formatted text with the printer's record, which `format` makes its edits
+from. The tests compare that text with the edits applied. Proposed; not yet approved by the
+maintainer: that this function is public.
 
 The names of the types of other crates are those crates' to choose. The edits are in order, do not
 overlap, and are offsets into the tree's text. An empty list means the file is formatted already: no
@@ -597,10 +603,16 @@ It works in three steps:
    to the type. A removed import and a removed semicolon are the two allowances that are not normal
    forms, and the check judges each from the two trees alone.
 
-Three rules keep it honest:
+These rules keep it honest:
 
 - **It never asks the formatter what it did.** It sees two trees and the settings. The formatter
   never calls it: the formatter reads back a reflowed documentation comment with code of its own.
+- **An allowance arrives with what needs it.** Copying text needs the first one: in a comment that
+  spans lines and in a text block, a line ending that is written out may be another, and plain
+  whitespace may differ before it, and between it and an escaped line feed, because the printer
+  writes a space there to keep a carriage return and a line feed of two terminators apart. The
+  allowance for a comment's lines, above, and the text block's value replace it with the rules that
+  need them.
 - **An allowance is on only when its option is.** With an option off, the check demands that the
   construct is unchanged. So the check also shows that a rewrite is left out when its option says
   so.
@@ -740,6 +752,10 @@ choose the Java version and the options, then a file. If the file parses with no
    range and the gaps around it that the rule for a range keeps, that `kept` holds for the result,
    that the same range formatted again gives no edits, and that formatting the whole result gives
    what formatting the whole input gave.
+
+The file is what the input's bytes say, or words of Java, or pieces of Java's text inside a frame,
+such as a class, a comment or a text block. Without the frames, a run hardly ever has a valid file
+with anything in it. A layout rule that needs another frame adds it.
 
 A finding is reduced to a small case and added to the default tests. Because the options come from
 the input, each rewrite is fuzzed on and off.

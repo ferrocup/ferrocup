@@ -1,6 +1,50 @@
-//! What is wrong when Ferrocup itself is.
+//! Why a file is not formatted.
 
 use std::fmt;
+
+use crate::printer::TooLarge;
+
+/// Why a file is not formatted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormatError {
+    /// The tree shows a syntax error.
+    SyntaxError,
+    /// The result would have more bytes than a `u32` can count.
+    TooLarge,
+    /// The formatter found a mistake in its own work. It says nothing about the file.
+    Internal(InternalError),
+}
+
+impl fmt::Display for FormatError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SyntaxError => f.write_str("the file has a syntax error"),
+            Self::TooLarge => TooLarge.fmt(f),
+            Self::Internal(error) => write!(f, "the formatter made a mistake: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for FormatError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Internal(error) => Some(error),
+            Self::SyntaxError | Self::TooLarge => None,
+        }
+    }
+}
+
+impl From<InternalError> for FormatError {
+    fn from(error: InternalError) -> Self {
+        Self::Internal(error)
+    }
+}
+
+impl From<TooLarge> for FormatError {
+    fn from(_: TooLarge) -> Self {
+        Self::TooLarge
+    }
+}
 
 /// A mistake in the formatter's own code, and never in the file. Nothing is formatted.
 ///

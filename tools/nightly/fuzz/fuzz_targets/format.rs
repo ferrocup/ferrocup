@@ -1,0 +1,125 @@
+//! Formats any file without a syntax error, and checks that the result is the same program and that
+//! formatting it again changes nothing.
+//!
+//! The first bytes pick the Java version, the options as [`options`] says, and how the rest is read,
+//! as [`source`] says.
+#![no_main]
+#![expect(
+    clippy::disallowed_types,
+    reason = "`fuzz_target!` expands to code that opens a file, which no code of Ferrocup does here"
+)]
+#![expect(clippy::expect_used, reason = "a target stops at what is wrong")]
+#![expect(
+    clippy::indexing_slicing,
+    reason = "each index is a remainder of the length"
+)]
+
+use std::sync::Arc;
+use std::thread;
+
+use ferrocup_config::{FormatterSettings, LineEnding};
+use ferrocup_java_format::{format, print_tree};
+use ferrocup_java_format_check::kept;
+use ferrocup_java_parser::{STACK_SIZE, parse};
+use ferrocup_java_syntax::SyntaxTree;
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::{SourceText, apply_edits};
+use ferrocup_tool_fuzz::{java_text, java_version, java_words};
+use libfuzzer_sys::fuzz_target;
+
+fuzz_target!(|data: &[u8]| {
+    let Some((&[first, widths, endings, switches, more], rest)) = data.split_first_chunk() else {
+        return;
+    };
+    if let Some(text) = source(more >> 4, rest) {
+        let text = Arc::new(text);
+        let settings = options(widths, endings, switches, more);
+        // As in the target `parse`.
+        thread::scope(|scope| {
+            thread::Builder::new()
+                .stack_size(4 * STACK_SIZE)
+                .spawn_scoped(scope, || {
+                    check_formatter(&text, java_version(first), &settings);
+                })
+                .expect("the system starts a thread");
+        });
+    }
+});
+
+/// What the pieces of a file are put into, so that most files are valid.
+const FRAMES: [(&str, &str); 7] = [
+    ("", ""),
+    ("/*", "*/"),
+    ("/**", "*/ class A { }"),
+    ("class A { ", " }"),
+    ("class A { String a = \"\"\"\n", "\"\"\"; }"),
+    ("package a;", ""),
+    ("//", "\nclass A { }"),
+];
+
+/// The file that four bits and the rest of the input say: the bytes of a file, words of Java, or
+/// pieces of its text in a frame. It is `None` when no Java file can hold the bytes.
+fn source(how: u8, rest: &[u8]) -> Option<SourceText> {
+    let text = match how {
+        0 => return SourceText::from_bytes(rest.to_vec()).ok(),
+        1 => java_words(rest),
+        _ => {
+            let (start, end) = FRAMES[usize::from(how) % FRAMES.len()];
+            [start, &java_text(rest), end].concat()
+        }
+    };
+    SourceText::from_string(text).ok()
+}
+
+/// The options that four bytes pick. Some are values that a configuration file may not hold, which
+/// the formatter has to work for as well.
+fn options(widths: u8, endings: u8, switches: u8, more: u8) -> FormatterSettings {
+    let is_on = |byte: u8, bit: u8| byte & (1 << bit) == 0;
+    let mut settings = FormatterSettings {
+        indent_width: [2, 4, 0, 1, 3, 8, 16, u8::MAX][usize::from(widths % 8)],
+        line_width: [100, 80, 0, 1, 10, 20, 40, 60, 120, u16::MAX][usize::from(widths / 8 % 10)],
+        line_ending: [LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr][usize::from(endings % 3)],
+        sort_imports: is_on(switches, 0),
+        remove_unused_imports: is_on(switches, 1),
+        reorder_modifiers: is_on(switches, 2),
+        reflow_strings: is_on(switches, 3),
+        format_doc_comments: is_on(switches, 4),
+        remove_redundant_semicolons: is_on(switches, 5),
+        remove_empty_annotation_parentheses: is_on(switches, 6),
+        remove_lambda_parameter_parentheses: is_on(switches, 7),
+        sort_module_directives: is_on(more, 0),
+        add_braces: is_on(more, 1),
+        uppercase_long_suffix: is_on(more, 2),
+        sort_doc_tags: is_on(more, 3),
+        ..FormatterSettings::default()
+    };
+    // Markers that a text of a few words can hold, and two that are the same.
+    match endings / 3 % 4 {
+        0 => {}
+        1 => (settings.off_marker, settings.on_marker) = ("a".to_owned(), "b".to_owned()),
+        2 => (settings.off_marker, settings.on_marker) = ("a".to_owned(), "a".to_owned()),
+        _ => (settings.off_marker, settings.on_marker) = (String::new(), String::new()),
+    }
+    settings
+}
+
+fn check_formatter(text: &Arc<SourceText>, version: JavaVersion, settings: &FormatterSettings) {
+    let Some(before) = tree(text, version) else {
+        return;
+    };
+    let edits = format(&before, settings).expect("the file is formatted");
+    let result = apply_edits(text.as_str(), &edits).expect("the edits are in order");
+    let printed = print_tree(&before, settings).expect("the file is formatted");
+    assert_eq!(result, printed.text());
+
+    let result = Arc::new(SourceText::from_string(result).expect("the result is a file"));
+    let after = tree(&result, version).expect("the result has no syntax error");
+    assert_eq!(kept(&before, &after), Ok(()));
+    assert_eq!(format(&after, settings), Ok(Vec::new()));
+}
+
+/// The tree of a file, or `None` when it has an error.
+fn tree(text: &Arc<SourceText>, version: JavaVersion) -> Option<SyntaxTree> {
+    let parsed = parse(text, version).expect("the parser describes a right tree");
+    parsed.errors.is_empty().then_some(parsed.tree)
+}
