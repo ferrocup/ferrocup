@@ -41,7 +41,7 @@ fn every_target_is_built() {
 }
 
 /// The Run stage has the twelve runs, each on the runner that built, and those in a container have no
-/// network. The archives wait for it, and what signs waits for them.
+/// network. Check compares them, the archives wait for that, and what signs waits for the archives.
 #[test]
 fn every_run_is_made() {
     let build = words(&job("build"));
@@ -83,7 +83,13 @@ fn every_run_is_made() {
     assert_eq!(made, runs);
     assert!(job.contains(" run=(docker run --rm --network none "));
     assert!(job.contains(" include-hidden-files: true "));
-    assert!(words(&self::job("pack")).contains(" needs: [build, run] "));
+    let check = words(&self::job("check"));
+    assert!(check.contains(" needs: run "));
+    assert!(check.contains("--package ferrocup_tool_release -- compare \"$VERSION\" runs"));
+    for part in [" if: ", "||", "continue-on-error"] {
+        assert!(!check.contains(part), "{part}");
+    }
+    assert!(words(&self::job("pack")).contains(" needs: [build, run, check] "));
     for name in ["sign", "sign-dry-run"] {
         let needs = " needs: [ready, build, signing-tool, pack, pack-extension] ";
         assert!(words(&self::job(name)).contains(needs), "{name}");

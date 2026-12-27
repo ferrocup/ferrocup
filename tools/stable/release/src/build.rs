@@ -10,15 +10,15 @@ use std::process::{Command, Stdio};
 
 use crate::files::{self, TARGETS};
 
-/// Builds `ferr` for `target`, and writes it into `folder` under the name that a release gives it, with
-/// what it prints for `ferr licenses` beside it. `variables` is the name of every variable of the
-/// environment. It gives the lines that make the hash of each file an output of a job.
+/// Builds `ferr` for `target`, and writes it into `folder` under the name that a release gives it.
+/// `variables` is the name of every variable of the environment. It gives the line that makes the hash
+/// of the build an output of a job.
 pub(crate) fn build(
     target: &str,
     root: &Path,
     folder: &Path,
     variables: impl IntoIterator<Item = OsString>,
-) -> Result<Vec<String>, String> {
+) -> Result<String, String> {
     if !TARGETS.contains(&target) {
         return Err(format!("{target:?} is not a target of a release"));
     }
@@ -50,17 +50,11 @@ pub(crate) fn build(
     output(&mut cargo)?;
     let made = built.join(target).join("release");
     let made = made.join(format!("ferr{}", files::exe(target)));
-    let notices = output(Command::new(&made).arg("licenses"))?;
-    let write = |output: &str, name: &str, bytes: &[u8]| {
-        fs::create_dir_all(folder)
-            .and_then(|()| fs::write(folder.join(name), bytes))
-            .map_err(|error| format!("cannot write {name}: {error}"))?;
-        Ok::<_, String>(format!("{output}-{target}={}", files::sha256(bytes)))
-    };
-    Ok(vec![
-        write("sha256", &files::binary(target), &files::read(&made)?)?,
-        write("notices", &files::notices(target), notices.as_bytes())?,
-    ])
+    let (name, bytes) = (files::binary(target), files::read(&made)?);
+    fs::create_dir_all(folder)
+        .and_then(|()| fs::write(folder.join(&name), &bytes))
+        .map_err(|error| format!("cannot write {name}: {error}"))?;
+    Ok(format!("sha256-{target}={}", files::sha256(&bytes)))
 }
 
 /// Runs a program, and gives what it writes to standard output. What it writes to standard error is

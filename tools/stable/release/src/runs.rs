@@ -1,7 +1,7 @@
 //! The twelve runs of the builds: the Run stage.
 //!
 //! A run is one build on one system, made by `tools/release-run/run.sh`. The jobs that make them check
-//! what they get and say what they hand on through this module.
+//! what they get and say what they hand on through this module, and so do the jobs that take the runs.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -28,6 +28,41 @@ pub(crate) fn names() -> impl Iterator<Item = String> {
         .flat_map(|target| std::iter::once((*target).to_owned()).chain(in_a_container(target)))
 }
 
+/// The target of the build that a run is of, or nothing for a name that no run has.
+pub(crate) fn target(run: &str) -> Option<&'static str> {
+    TARGETS
+        .into_iter()
+        .find(|target| run == *target || in_a_container(target).as_deref() == Some(run))
+}
+
+/// What each of the twelve runs kept, by its name. `folder` has a folder for each, and `outputs` is the
+/// outputs of the jobs that made them, as a JSON object. Each run has to have the hash that its own job
+/// gave.
+pub(crate) fn taken(folder: &Path, outputs: &str) -> Result<BTreeMap<String, Kept>, String> {
+    let outputs: serde_json::Value = serde_json::from_str(outputs)
+        .map_err(|error| format!("the hashes of the runs: {error}"))?;
+    let mut runs = BTreeMap::new();
+    for name in names() {
+        let given = outputs
+            .get(format!("run-{name}"))
+            .and_then(serde_json::Value::as_str);
+        let given = given.ok_or_else(|| format!("no job gave the hash of the run {name}"))?;
+        let kept = kept(&folder.join(&name))?;
+        if hash(&kept) != given {
+            return Err(format!("the run {name} is not what its job kept"));
+        }
+        runs.insert(name, kept);
+    }
+    let failed = |error| format!("cannot read {}: {error}", folder.display());
+    for entry in fs::read_dir(folder).map_err(failed)? {
+        let name = entry.map_err(failed)?.file_name();
+        if target(&name.to_string_lossy()).is_none() {
+            return Err(format!("{} is not a run of a release", name.display()));
+        }
+    }
+    Ok(runs)
+}
+
 /// Asks that `folder` holds the build for `target` with the hash that its job gave, and lets it be run,
 /// because a file that a job hands on loses that permission. `outputs` is the outputs of the jobs that
 /// built, as a JSON object. It gives the path of the build, with `/` for the shell.
@@ -48,11 +83,14 @@ pub(crate) fn runnable(target: &str, folder: &str, outputs: &str) -> Result<Stri
 
 /// The line that makes the hash of what a run kept, in `folder`, an output of a job.
 pub(crate) fn output(run: &str, folder: &Path) -> Result<String, String> {
-    if !names().any(|name| name == run) {
+    if target(run).is_none() {
         return Err(format!("{run:?} is not a run of a release"));
     }
     Ok(format!("run-{run}={}", hash(&kept(folder)?)))
 }
+
+/// Where a run keeps what `ferr licenses` wrote to standard output.
+pub(crate) const PRINTED_LICENSES: &str = "licenses.out";
 
 /// The files that a run kept, by their paths in its folder, with `/` between the names.
 pub(crate) type Kept = BTreeMap<String, Vec<u8>>;
@@ -159,6 +197,53 @@ mod tests {
                 .contains("not a target")
         );
         assert!(runnable(TARGETS[0], shown, "{}").is_err());
+    }
+
+    #[test]
+    fn only_what_the_jobs_of_the_runs_kept_is_taken() {
+        let folder = Folder::new();
+        let mut outputs = serde_json::Map::new();
+        for name in names() {
+            folder.file(&format!("{name}/version.out"), &name);
+            let line = output(&name, &folder.path().join(&name)).unwrap();
+            let (output, hash) = line.split_once('=').unwrap();
+            outputs.insert(output.to_owned(), json!(hash));
+        }
+        let taken = |outputs: &serde_json::Map<_, _>| {
+            taken(
+                folder.path(),
+                &serde_json::Value::Object(outputs.clone()).to_string(),
+            )
+        };
+        let runs = taken(&outputs).unwrap();
+        assert!(
+            runs.keys()
+                .cloned()
+                .eq(names().collect::<std::collections::BTreeSet<_>>())
+        );
+        for name in names() {
+            assert_eq!(runs[&name]["version.out"], name.as_bytes());
+            let mut without = outputs.clone();
+            without.remove(&format!("run-{name}"));
+            assert!(
+                taken(&without)
+                    .unwrap_err()
+                    .contains("no job gave the hash")
+            );
+            folder.file(&format!("{name}/more"), "");
+            let error = taken(&outputs).unwrap_err();
+            assert!(
+                error.contains(&format!("the run {name} is not what")),
+                "{error}"
+            );
+            folder.remove(&format!("{name}/more"));
+        }
+        folder.file("another/version.out", "");
+        assert!(
+            taken(&outputs)
+                .unwrap_err()
+                .contains("another is not a run")
+        );
     }
 
     #[test]

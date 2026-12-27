@@ -215,8 +215,9 @@ How Ready checks these, and what else holds for a real run:
 - **The Sign stage is skipped when the run was started again without its Ready stage,** as GitHub's
   "Re-run failed jobs" does, since that skips the checks above. Starting all of the jobs again
   checks again.
-- **A real run needs a job for every stage in the table above.** A workflow that lacks one can be
-  tried in a dry run, and can't make a release.
+- **A real run needs a job for every stage in the table above,** and for each of the three parts of
+  Check: the runs, the builds and the traced runs. A workflow that lacks one can be tried in a dry
+  run, and can't make a release.
 - **A real run asks for musl's own `COPYRIGHT` in the notices of the two musl builds,** which the
   design document for the license notices asks for before such a build is published.
 - **While a real run is not over, no change to a file in `.github/workflows` lands on `main`.**
@@ -402,6 +403,11 @@ The comparison passes when:
 When runs differ, the output that most runs gave is taken as the reference and each run that differs
 is named, with a short difference.
 
+Two more things are asked, so that builds that all fail in the same way do not pass: every run holds
+the files that the script makes for the fixed set and no other, and each command ended with the
+right exit code. That is 3 for the commands on the whole set and for each of the two files that are
+reported, and 0 for every other. (Proposed; not yet approved by the maintainer.)
+
 **Why sorted lines:** the order files are reported in is not fixed. Sorting the lines takes the
 order away and still shows any byte that differs. The exact form of one file's report is already
 compared by command 3.
@@ -480,9 +486,8 @@ should get a file that keeps its permission to run and has the licenses beside i
 
 - An archive holds four files and no folder: `ferr` (or `ferr.exe`), `LICENSE-MIT`, `LICENSE-APACHE`
   and `NOTICES.txt`. `NOTICES.txt` is what the build in the archive printed for `ferr licenses` in
-  the compared runs, so each archive holds its own build's notices. Until the job compares the runs,
-  the job that builds a target records what the build prints for it, and Pack refuses a text that
-  does not hold the two license files and end with the target's committed list.
+  the compared runs, so each archive holds its own build's notices. Pack refuses a text that does
+  not hold the two license files and end with the target's committed list.
 - The files are added in that order, each with the commit's time, and `ferr` may be run by everyone
   and written by its owner. The same input always gives the same archive. `tar` writes the `ustar`
   form with no owner's name, through `gzip`, and `zip` leaves out its extra fields.

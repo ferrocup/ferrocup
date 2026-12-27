@@ -4,15 +4,16 @@
 //!   a folder with what GitHub answered, as [`ready`] describes it. The run that asks is told by the
 //!   variables that GitHub sets.
 //! - `build <target> <folder>` builds `ferr` for a target, puts it into the folder under the name that a
-//!   release gives it, with what it prints for `ferr licenses`, and prints the hash of each file as an
-//!   output of a job.
+//!   release gives it, and prints its hash as an output of a job.
 //! - `runnable <target> <folder>` checks that the folder holds the build for the target as its job made
 //!   it, lets it be run, and prints its path. The variable `BUILDS` holds the outputs of the jobs that
 //!   built, as JSON.
 //! - `ran <run> <folder>` prints the hash of what a run of a build kept, as an output of a job.
-//! - `pack <version> <seconds> <builds> <folder>` makes the archives from the folder of the builds, each
-//!   file with the time given, and prints their hashes as `sha256sum` does. The variable `BUILDS` is
-//!   as above.
+//! - `compare <version> <runs>` compares what the twelve runs kept, from a folder that has one for each.
+//!   The variable `RUNS` holds the outputs of the jobs that made them, as JSON.
+//! - `pack <version> <seconds> <builds> <runs> <folder>` makes the archives from the folders of the
+//!   builds and of the runs, each file with the time given, and prints their hashes as `sha256sum`
+//!   does. The variables `BUILDS` and `RUNS` are as above.
 //! - `package <dry-run or release> <version> <package>` checks the package of the VS Code extension:
 //!   that it holds the files that ship and no other, each as the repository has it once the extension
 //!   is built, and that its version and its keys are right. It needs `unzip`.
@@ -34,7 +35,9 @@
 
 mod build;
 mod changelog;
+mod compare;
 mod files;
+mod notices;
 mod pack;
 mod package;
 #[cfg(test)]
@@ -57,7 +60,8 @@ const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <ve
        ferrocup_tool_release build <target> <folder>
        ferrocup_tool_release runnable <target> <folder>
        ferrocup_tool_release ran <run> <folder>
-       ferrocup_tool_release pack <version> <seconds> <builds> <folder>
+       ferrocup_tool_release compare <version> <runs>
+       ferrocup_tool_release pack <version> <seconds> <builds> <runs> <folder>
        ferrocup_tool_release package <dry-run or release> <version> <package>
        ferrocup_tool_release release <version> <made> <folder>
        ferrocup_tool_release notes <version>";
@@ -122,19 +126,37 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
         }
         ["build", target, folder] => {
             let names = env::vars_os().map(|(name, _)| name);
-            Ok(build::build(target, &root()?, Path::new(folder), names)?)
+            Ok(vec![build::build(
+                target,
+                &root()?,
+                Path::new(folder),
+                names,
+            )?])
         }
         ["runnable", target, folder] => {
             Ok(vec![runs::runnable(target, folder, &variable("BUILDS")?)?])
         }
         ["ran", run, folder] => Ok(vec![runs::output(run, Path::new(folder))?]),
-        ["pack", version, seconds, builds, folder] => {
+        ["compare", version, folder] => {
+            let runs = runs::taken(Path::new(folder), &variable("RUNS")?)?;
+            let problems = compare::compare(version, &root()?, &runs)?;
+            if problems.is_empty() {
+                Ok(vec![format!(
+                    "the {} runs gave the same results",
+                    runs.len()
+                )])
+            } else {
+                Err(Failure::Refused(problems))
+            }
+        }
+        ["pack", version, seconds, builds, runs, folder] => {
             let seconds = seconds
                 .parse()
                 .map_err(|_| "the time is not a number of seconds".to_owned())?;
             files::check_builds(Path::new(builds), &variable("BUILDS")?)?;
-            let (builds, folder) = (Path::new(builds), Path::new(folder));
-            Ok(pack::pack(version, seconds, &root()?, builds, folder)?)
+            let runs = runs::taken(Path::new(runs), &variable("RUNS")?)?;
+            let (root, builds, folder) = (root()?, Path::new(builds), Path::new(folder));
+            Ok(pack::pack(version, seconds, &root, builds, &runs, folder)?)
         }
         ["package", kind, version, package] => {
             package::check(kind_of(kind)?, version, &root()?, Path::new(package))

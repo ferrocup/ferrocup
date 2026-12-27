@@ -33,7 +33,6 @@ function release(t: TestContext) {
     writeFileSync(path.join(folder, binaryName(made)), binary);
     writeFileSync(path.join(folder, signatureName(made)), signature);
     builds[`sha256-${made}`] = sha256(binary);
-    builds[`notices-${made}`] = sha256(Buffer.from("other"));
     signatures += `${sha256(signature)}  ${signatureName(made)}\n`;
   }
   const check = (more: Partial<Parameters<typeof problems>[0]> = {}): string[] => {

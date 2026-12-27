@@ -4,27 +4,29 @@
 //! and the notices of that very build, and no folder. The system's own `tar`, `gzip` and `zip` make it,
 //! and the same input always gives the same bytes.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File, FileTimes};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use crate::files::{self, TARGETS};
+use crate::notices::{self, LICENSES};
+use crate::runs::{Kept, PRINTED_LICENSES};
 use crate::version;
 
-/// The files of an archive after the binary, but for the last one, the notices.
-const LICENSES: [&str; 2] = ["LICENSE-MIT", "LICENSE-APACHE"];
 /// The name of the notices in an archive.
 const NOTICES: &str = "NOTICES.txt";
 
-/// Makes the archive of every target in `folder`, which must not be there, from the `builds`. Each file
-/// in it has the time of `seconds` after the start of 1970. It gives a line for each archive, as
-/// `sha256sum` prints it.
+/// Makes the archive of every target in `folder`, which must not be there, from the `builds` and from
+/// what the `runs` of them kept. Each file in it has the time of `seconds` after the start of 1970. It
+/// gives a line for each archive, as `sha256sum` prints it.
 pub(crate) fn pack(
     version: &str,
     seconds: u64,
     root: &Path,
     builds: &Path,
+    runs: &BTreeMap<String, Kept>,
     folder: &Path,
 ) -> Result<Vec<String>, String> {
     if !cfg!(target_os = "linux") {
@@ -44,7 +46,7 @@ pub(crate) fn pack(
             let make = |target: &&str| {
                 let name = files::archive(version, target);
                 let path = folder.join(&name);
-                archive(&path, &contents(target, root, builds)?, time)?;
+                archive(&path, &contents(target, root, builds, runs)?, time)?;
                 Ok(format!("{}  {name}", files::sha256(&files::read(&path)?)))
             };
             TARGETS.iter().map(make).collect()
@@ -52,34 +54,26 @@ pub(crate) fn pack(
 }
 
 /// The files of a target's archive, in their order: the name of each, and its bytes.
-fn contents(target: &str, root: &Path, builds: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+fn contents(
+    target: &str,
+    root: &Path,
+    builds: &Path,
+    runs: &BTreeMap<String, Kept>,
+) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut contents = vec![(
         format!("ferr{}", files::exe(target)),
         files::read(&builds.join(files::binary(target)))?,
     )];
-    let printed = files::read(&builds.join(files::notices(target)))?;
-    let list = files::read(&root.join(format!("crates/ferrocup_cli/notices/{target}.txt")))?;
-    let mut rest = printed.strip_suffix(list.as_slice());
     for name in LICENSES {
-        let license = files::read(&root.join(name))?;
-        rest = rest.and_then(|text| after(text, &license));
-        contents.push((name.to_owned(), license));
+        contents.push((name.to_owned(), files::read(&root.join(name))?));
     }
-    if rest.is_none() {
-        return Err(format!(
-            "what the build for {target} printed is not the two licenses and then its list of notices"
-        ));
-    }
-    contents.push((NOTICES.to_owned(), printed));
+    let printed = runs
+        .get(target)
+        .and_then(|run| run.get(PRINTED_LICENSES))
+        .ok_or_else(|| format!("no run kept what the build for {target} prints of its licenses"))?;
+    notices::before_the_list(target, root, printed)?;
+    contents.push((NOTICES.to_owned(), printed.clone()));
     Ok(contents)
-}
-
-/// What comes after the first `part` in `text`.
-fn after<'a>(text: &'a [u8], part: &[u8]) -> Option<&'a [u8]> {
-    let at = text
-        .windows(part.len().max(1))
-        .position(|window| window == part)?;
-    text.get(at + part.len()..)
 }
 
 /// Makes one archive, a `.zip` or a `.tar.gz` by its name. The first file is the one that can be run.
@@ -146,15 +140,17 @@ mod tests {
     use super::*;
     use crate::testing::Folder;
 
-    /// A repository and the builds of a release.
+    /// A repository, and the builds of a release with their runs.
     struct Made {
         root: Folder,
         builds: Folder,
+        runs: BTreeMap<String, Kept>,
     }
 
     impl Made {
         fn new() -> Self {
             let (root, builds) = (Folder::new(), Folder::new());
+            let mut runs = BTreeMap::new();
             root.file("LICENSE-MIT", "the MIT license\n");
             root.file("LICENSE-APACHE", "the Apache license\n");
             for target in TARGETS {
@@ -162,13 +158,14 @@ mod tests {
                 root.file(&format!("crates/ferrocup_cli/notices/{target}.txt"), &list);
                 builds.file(&files::binary(target), binary(target));
                 let printed = format!("Ferrocup\nthe MIT license\n\nthe Apache license\n\n{list}");
-                builds.file(&files::notices(target), printed);
+                let kept = [(PRINTED_LICENSES.to_owned(), printed.into_bytes())];
+                runs.insert(target.to_owned(), kept.into());
             }
-            Self { root, builds }
+            Self { root, builds, runs }
         }
 
         fn contents(&self, target: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
-            contents(target, self.root.path(), self.builds.path())
+            contents(target, self.root.path(), self.builds.path(), &self.runs)
         }
     }
 
@@ -199,7 +196,7 @@ mod tests {
 
     #[test]
     fn notices_that_are_not_the_builds_own_are_refused() {
-        let made = Made::new();
+        let mut made = Made::new();
         let [one, other, ..] = TARGETS;
         for text in [
             format!("the MIT license\nthe Apache license\nnotices for {other}\n"),
@@ -208,10 +205,13 @@ mod tests {
             format!("the MIT license\nthe Apache license\nnotices for {one}\nmore\n"),
             String::new(),
         ] {
-            made.builds.file(&files::notices(one), &text);
+            let kept = made.runs.get_mut(one).unwrap();
+            kept.insert(PRINTED_LICENSES.to_owned(), text.clone().into_bytes());
             let error = made.contents(one).unwrap_err();
             assert!(error.contains("is not the two licenses"), "{text}");
         }
+        made.runs.remove(one);
+        assert!(made.contents(one).unwrap_err().contains("no run kept"));
     }
 
     #[cfg(target_os = "linux")]
@@ -223,7 +223,7 @@ mod tests {
 
         fn pack(made: &Made, folder: &Path) -> Result<Vec<String>, String> {
             let (root, builds) = (made.root.path(), made.builds.path());
-            super::pack("1.2.0", SECONDS, root, builds, folder)
+            super::pack("1.2.0", SECONDS, root, builds, &made.runs, folder)
         }
 
         fn run(program: &str, option: &str, archive: &Path, more: &[&str]) -> Vec<u8> {

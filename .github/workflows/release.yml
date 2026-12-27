@@ -102,7 +102,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-    # Each job of the matrix sets the hashes of its own target alone.
+    # Each job of the matrix sets the hash of its own build alone.
     outputs:
       sha256-aarch64-apple-darwin: ${{ steps.build.outputs.sha256-aarch64-apple-darwin }}
       sha256-aarch64-pc-windows-msvc: ${{ steps.build.outputs.sha256-aarch64-pc-windows-msvc }}
@@ -113,17 +113,6 @@ jobs:
       sha256-x86_64-pc-windows-msvc: ${{ steps.build.outputs.sha256-x86_64-pc-windows-msvc }}
       sha256-x86_64-unknown-linux-gnu: ${{ steps.build.outputs.sha256-x86_64-unknown-linux-gnu }}
       sha256-x86_64-unknown-linux-musl: ${{ steps.build.outputs.sha256-x86_64-unknown-linux-musl }}
-      notices-aarch64-apple-darwin: ${{ steps.build.outputs.notices-aarch64-apple-darwin }}
-      notices-aarch64-pc-windows-msvc: ${{ steps.build.outputs.notices-aarch64-pc-windows-msvc }}
-      notices-aarch64-unknown-linux-gnu:
-        ${{ steps.build.outputs.notices-aarch64-unknown-linux-gnu }}
-      notices-aarch64-unknown-linux-musl:
-        ${{ steps.build.outputs.notices-aarch64-unknown-linux-musl }}
-      notices-x86_64-apple-darwin: ${{ steps.build.outputs.notices-x86_64-apple-darwin }}
-      notices-x86_64-pc-windows-msvc: ${{ steps.build.outputs.notices-x86_64-pc-windows-msvc }}
-      notices-x86_64-unknown-linux-gnu: ${{ steps.build.outputs.notices-x86_64-unknown-linux-gnu }}
-      notices-x86_64-unknown-linux-musl:
-        ${{ steps.build.outputs.notices-x86_64-unknown-linux-musl }}
     defaults:
       run:
         shell: bash
@@ -276,6 +265,34 @@ jobs:
           include-hidden-files: true
           retention-days: 35
 
+  check:
+    name: Check (runs)
+    needs: run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain is the one rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: run-*
+          path: runs/
+          merge-multiple: true
+      - name: Compare the runs
+        env:
+          RUNS: ${{ toJSON(needs.run.outputs) }}
+        run: |
+          cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
+            --package ferrocup_tool_release -- compare "$VERSION" runs
+
   # It is built here so that the job with the key builds nothing.
   signing-tool:
     name: Build (signing tool)
@@ -308,7 +325,7 @@ jobs:
 
   pack:
     name: Pack
-    needs: [build, run]
+    needs: [build, run, check]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -330,17 +347,24 @@ jobs:
           pattern: build-*
           path: builds/
           merge-multiple: true
+      # Each archive holds the notices that its build printed.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: run-*
+          path: runs/
+          merge-multiple: true
       - name: Pack
         id: pack
         env:
           BUILDS: ${{ toJSON(needs.build.outputs) }}
+          RUNS: ${{ toJSON(needs.run.outputs) }}
         run: |
           # Every file in an archive gets the time of the commit.
           seconds="$(git show --no-patch --format=%ct HEAD)"
           {
             echo 'sums<<END'
             cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
-              --package ferrocup_tool_release -- pack "$VERSION" "$seconds" builds archives
+              --package ferrocup_tool_release -- pack "$VERSION" "$seconds" builds runs archives
             echo END
           } | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

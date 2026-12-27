@@ -108,7 +108,8 @@ same checks on it.
   nothing, and stays within POSIX `sh`, because it must also run in the shell of a bare Alpine. Its
   test is in `ferrocup_cli`, which has the built `ferr`.
 - **`runs.rs` in the release tool names the twelve runs of a release.** The workflow has a job for
-  each, and a test holds the two lists equal.
+  each, and a test holds the two lists equal. `compare.rs` compares them, and has the names of the
+  set's files that `ferr` reports or leaves out: change them there with the set.
 - **The tests of the archives run on Linux alone,** and need `zip` and `unzip` there.
 - **`.github/workflows/release.yml` runs it.** The tool finds a stage and an earlier run by the
   names that the workflow gives them, so change such a name in both.

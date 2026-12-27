@@ -53,20 +53,11 @@ pub(crate) fn package(version: &str) -> String {
     format!("ferrocup-{version}.vsix")
 }
 
-/// The name under which the job hands on what the build for `target` printed for `ferr licenses`. It
-/// is no file of a release.
-pub(crate) fn notices(target: &str) -> String {
-    format!("notices-{target}.txt")
-}
-
 /// Everything that the jobs of the Build stage hand on, by the name of the output that has its hash.
 pub(crate) fn of_builds() -> impl Iterator<Item = (String, String)> {
-    TARGETS.iter().flat_map(|target| {
-        [
-            (format!("sha256-{target}"), binary(target)),
-            (format!("notices-{target}"), notices(target)),
-        ]
-    })
+    TARGETS
+        .iter()
+        .map(|target| (format!("sha256-{target}"), binary(target)))
 }
 
 /// The hash of each file that the jobs of the Build stage handed on, by the name of the file. `outputs`
