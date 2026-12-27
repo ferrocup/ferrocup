@@ -245,6 +245,11 @@ tag and in the line that `ferr --version` prints. Each is a copy of the one vers
 fails when one differs, so preparing a release updates the guide. The example of `ferr --version`
 shows that line whole, because nothing in it differs from one build to the next.
 
+The extension's own README names the version too: in its links to the guide, which are whole
+addresses at a tag because the registries show the page, and in its example of a `ferrocup.toml`.
+The extension's tests hold each to the one version. They also ask that each linked page is in the
+repository and has the heading that the link names.
+
 **Exit codes.** A command's table gives each code the meaning the product document gives it. Each
 code in the table also has an example that ends with it, where a test can reach it. Code 101 can't
 be reached on purpose, and the page says what it means without an example.

@@ -1,33 +1,66 @@
 # Ferrocup for VS Code
 
-Formats Java files with [Ferrocup](https://github.com/ferrocup/ferrocup), a toolchain for Java
-written in Rust.
+Formats Java files with [Ferrocup](https://github.com/ferrocup/ferrocup), in the style of the Google
+Java Style Guide. It needs no Java installation.
 
-The extension is in development and is not published yet. Format Document formats a Java file with
-`ferr`, and gives the file the line ending that `ferrocup.toml` sets. Format Selection formats the
-statements and declarations that the selection touches, and the file keeps its line ending. The
-problems of an open `ferrocup.toml` show as you type.
+- **Format Document and format on save** give the same result as `ferr fmt` on the command line.
+- **Format Selection** formats the statements and declarations that the selection touches, and
+  nothing else.
+- **Each project names its version** of Ferrocup in `ferrocup.toml`, so everyone formats alike.
+- **Mistakes in `ferrocup.toml`** show as you type.
 
-Each project names the version of Ferrocup that it uses, in its `ferrocup.toml`. The extension runs
-the installed copy of that version, once it has checked that the copy is a release of Ferrocup. When
-there is none, it offers to download that version from GitHub, and downloads nothing before you say
-yes. Two projects of different versions can be open in one window. The key for that check is not in
-the extension yet, so for now it needs a `ferr` of your own, which the first setting below names.
+## Start
+
+1. Create a file named `ferrocup.toml` in the top folder of your project, with the version of
+   Ferrocup and the version of Java that the project uses:
+
+   ```toml
+   ferrocup-version = "0.0.1"
+   java-version = 21
+   ```
+
+2. Add this to your `settings.json`:
+
+   ```json
+   {
+     "[java]": {
+       "editor.defaultFormatter": "ferrocup.ferrocup",
+       "editor.formatOnSave": true
+     }
+   }
+   ```
+
+3. Open a Java file. The extension offers to download that version of Ferrocup. Choose **Download**.
+
+## What it downloads
+
+The extension contains no `ferr`. It downloads the version that a project names from
+[Ferrocup's releases on GitHub](https://github.com/ferrocup/ferrocup/releases), and asks first. It
+checks the signature of each download, and never runs a file that is not a release of Ferrocup.
+
+The extension's own version does not decide which `ferr` runs: your project's `ferrocup-version`
+does.
+
+To use a `ferr` of your own instead, set `ferrocup.path`.
 
 ## Settings
 
-- `ferrocup.path`: the absolute path of a `ferr` program of your own, which then serves every
-  project, in the place of the version that each names. On Windows it includes `.exe`. Only your own
-  settings can set it: a value in the settings of a workspace or a folder is ignored. `ferr` is
-  never looked for anywhere else.
-- `ferrocup.download`: what to do when the version that a project names is not installed. `ask`, the
-  default, offers the download. `always` downloads without asking, and `never` downloads nothing. It
-  has no effect while `ferrocup.path` is set. Only your own settings can set it.
-- `ferrocup.workers`: the number of workers that `ferr` starts, a whole number. With `0`, or when it
-  is not set, it is as many as the system can run at once. Only your own settings can set it.
+| Setting             | What it sets                                                             | Default |
+| ------------------- | ------------------------------------------------------------------------ | ------- |
+| `ferrocup.path`     | The absolute path of a `ferr` of your own                                | Not set |
+| `ferrocup.download` | Whether a missing version is downloaded: `ask`, `always` or `never`      | `ask`   |
+| `ferrocup.workers`  | How many workers `ferr` starts, or `0` for as many as the system can run | Not set |
 
-## Commands
+Only your own settings can set them, and not a workspace. Formatting is set in `ferrocup.toml`.
 
-- **Ferrocup: Restart Server** starts `ferr` afresh, such as after you built a new one at the same
-  path. A server that stops by itself is started again without it, unless it keeps stopping.
-- **Ferrocup: Show Log** opens the log. It says which `ferr` runs, and why a file was left as it is.
+## Learn more
+
+[The user guide](https://github.com/ferrocup/ferrocup/blob/v0.0.1/docs/guide/README.md) says more,
+such as
+[what to do when something goes wrong](https://github.com/ferrocup/ferrocup/blob/v0.0.1/docs/guide/editor.md#when-something-goes-wrong).
+
+Ferrocup does not lint yet.
+
+## License
+
+The MIT license or the Apache License 2.0, at your choice.
