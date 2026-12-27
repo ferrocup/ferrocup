@@ -1,11 +1,13 @@
 //! Sessions in which the test says when a worker is done, and what it gives. Nothing here waits for a
-//! time: each step waits for the one before it.
+//! time: each step waits for the one before it. Only a server that never takes a step is waited for
+//! up to a limit, and the test then fails.
 
 use std::io::{self, Read, Write};
 use std::num::NonZeroUsize;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
+use std::thread;
+use std::time::Duration;
 
 use ferrocup_diagnostics::Subject;
 use gen_lsp_types::{Diagnostic, Position, Range, TextEdit};
@@ -16,6 +18,19 @@ use crate::framing::{read_message, write_message};
 use crate::message::Params;
 use crate::work::{Outcome, Task};
 use crate::workers::{Ended, Finished, PanicReport, Workers};
+
+/// How long a test waits for what the server must send or do. Only a server that is wrong takes so
+/// long, and a test that waited for ever would not say which one it is.
+const LIMIT: Duration = Duration::from_secs(60);
+
+/// What the server's threads hand to the test, each waited for up to the limit.
+struct Awaited<T>(Receiver<T>);
+
+impl<T> Awaited<T> {
+    fn recv(&self) -> Result<T, RecvTimeoutError> {
+        self.0.recv_timeout(LIMIT)
+    }
+}
 
 const URI: &str = "file:///C:/A.java";
 const CONFIGURATION: &str = "file:///C:/ferrocup.toml";
@@ -65,12 +80,13 @@ impl Write for Output {
 /// An editor with a server of its own, whose workers do what the test says.
 struct Editor {
     input: Sender<Vec<u8>>,
-    messages: Receiver<Value>,
+    messages: Awaited<Value>,
     /// The text of each piece of work, when a worker begins it.
-    begun: Receiver<String>,
+    begun: Awaited<String>,
     /// What the workers give, one for each piece of work, in the order that they ask.
     results: Sender<Outcome>,
-    server: JoinHandle<(Stopped, Vec<String>)>,
+    /// How the server stopped, and what it said outside the protocol, once it has stopped.
+    server: Awaited<(Stopped, Vec<String>)>,
 }
 
 impl Editor {
@@ -92,7 +108,8 @@ impl Editor {
             to_begun.send(text.as_str().to_owned()).unwrap();
             wanted.lock().unwrap().recv().unwrap()
         };
-        let server = thread::spawn(move || {
+        let (to_stopped, server) = mpsc::channel();
+        thread::spawn(move || {
             let mut said = Vec::new();
             let input = Input {
                 bytes,
@@ -112,14 +129,15 @@ impl Editor {
                 Some(PanicReport { place, message })
             };
             let stopped = serve_with(input, output, log, take_panic, workers, work);
-            (stopped, said)
+            // A test that failed waits for nothing.
+            let _ = to_stopped.send((stopped, said));
         });
         let editor = Self {
             input,
-            messages,
-            begun,
+            messages: Awaited(messages),
+            begun: Awaited(begun),
             results,
-            server,
+            server: Awaited(server),
         };
         let params = json!({ "initializationOptions": options });
         editor.send(&json!({ "id": 0, "method": "initialize", "params": params }));
@@ -193,7 +211,7 @@ impl Editor {
     /// Waits until the server has handled every message sent so far, and gives what it sent for them.
     fn catch_up(&self) -> Vec<Value> {
         self.send(&json!({ "id": "caught up", "method": "unknown" }));
-        let messages = self.messages.iter();
+        let messages = std::iter::repeat_with(|| self.receive());
         messages
             .take_while(|message| message["id"] != "caught up")
             .collect()
@@ -203,8 +221,8 @@ impl Editor {
     /// outside the protocol.
     fn end(self) -> (Stopped, Vec<Value>, Vec<String>) {
         drop(self.input);
-        let (stopped, said) = self.server.join().unwrap();
-        (stopped, self.messages.iter().collect(), said)
+        let (stopped, said) = self.server.recv().unwrap();
+        (stopped, self.messages.0.iter().collect(), said)
     }
 }
 
