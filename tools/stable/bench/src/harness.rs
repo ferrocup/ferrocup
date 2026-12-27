@@ -1,10 +1,12 @@
-//! Runs a benchmark and times it.
+//! Runs a benchmark, times it and counts its memory.
 //!
 //! A benchmark prepares its input and checks one iteration before the clock starts. Then it warms
-//! up, and gives samples. A sample is as many iterations as last for the time a [`Plan`] names.
+//! up, and gives samples. A sample is as many iterations as last for the time a [`Plan`] names. One
+//! more iteration, after the last sample, is counted and not timed.
 
 use std::time::Duration;
 
+use crate::allocator::memory_of;
 use crate::record::{Fingerprint, Record};
 use crate::statistics::{Tenths, Times};
 
@@ -12,9 +14,13 @@ use crate::statistics::{Tenths, Times};
 pub trait Work {
     /// One iteration: the call that is measured, and the dropping of what it gives back. What goes in
     /// and what comes out pass through [`std::hint::black_box`].
+    ///
+    /// It leaves what it keeps as it found it. How many iterations came before the one whose memory
+    /// is counted depends on the clock, so something that grew would be counted in one run and not in
+    /// the next.
     fn iterate(&mut self);
 
-    /// Ends what the benchmark kept alive, after the last sample.
+    /// Ends what the benchmark kept alive, after the last iteration.
     ///
     /// # Errors
     ///
@@ -28,9 +34,10 @@ pub trait Work {
 pub struct Prepared {
     /// The fingerprint of its input.
     pub input: Fingerprint,
-    /// What is counted, such as the tokens of the input. No machine changes one of these.
+    /// What is counted, such as the tokens of the input. No machine changes one of these. The harness
+    /// adds the counts of memory.
     pub counts: Vec<(&'static str, u64)>,
-    /// What is timed.
+    /// What is timed, and whose memory is counted.
     pub work: Box<dyn Work>,
 }
 
@@ -78,7 +85,8 @@ pub fn check_build(has_debug_assertions: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Prepares a benchmark, times it and closes it. `now` is the time since any fixed moment.
+/// Prepares a benchmark, times it, counts the memory of one iteration and closes it. `now` is
+/// the time since any fixed moment.
 ///
 /// # Errors
 ///
@@ -93,7 +101,13 @@ pub fn measure(
     let mut prepared = (benchmark.prepare)().map_err(in_benchmark)?;
     let times = time(plan, now, || prepared.work.iterate());
     let times = times.ok_or_else(|| in_benchmark("the plan asks for no sample".into()))?;
+    let memory = memory_of(|| prepared.work.iterate());
     prepared.work.close().map_err(in_benchmark)?;
+    prepared.counts.extend([
+        ("allocations", memory.allocations),
+        ("allocated-bytes", memory.allocated_bytes),
+        ("peak-bytes", memory.peak_bytes),
+    ]);
     let counts = prepared.counts.into_iter();
     Ok(Record {
         name: name.clone(),
@@ -133,6 +147,7 @@ fn time(plan: Plan, now: impl Fn() -> Duration, mut iterate: impl FnMut()) -> Op
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};
+    use std::hint::black_box;
     use std::rc::Rc;
 
     use super::*;
@@ -187,7 +202,10 @@ mod tests {
         assert_eq!(times.third_quartile, Tenths(90_000));
     }
 
-    /// Work that writes down what is done with it.
+    /// Far more than the other tests allocate meanwhile.
+    const BLOCK: usize = 10_000_000;
+
+    /// Work that writes down what is done with it, and allocates three blocks in turn.
     struct Told {
         clock: Rc<Clock>,
         log: Rc<RefCell<Vec<&'static str>>>,
@@ -198,6 +216,9 @@ mod tests {
         fn iterate(&mut self) {
             self.clock.iterate();
             self.log.borrow_mut().push("iterate");
+            for _ in 0..3 {
+                drop(black_box(vec![1_u8; BLOCK]));
+            }
         }
 
         fn close(self: Box<Self>) -> Result<(), String> {
@@ -235,14 +256,24 @@ mod tests {
     #[test]
     fn a_benchmark_is_closed_after_its_last_sample() {
         let (record, log) = measured(Ok(()));
-        let iterations = ["iterate"; 4];
+        let iterations = ["iterate"; 5];
         assert_eq!(log.first(), Some(&"prepare"));
-        assert_eq!(log[1..5], iterations);
-        assert_eq!(log[5..], ["close"]);
+        assert_eq!(log[1..6], iterations);
+        assert_eq!(log[6..], ["close"]);
         let record = record.unwrap();
         assert_eq!(record.name, "stage/input");
         assert_eq!(record.input, Fingerprint::of(["ab"]));
-        assert_eq!(record.counts, [("tokens".to_owned(), 3)]);
+        let counts = record.counts.iter().map(|(name, _)| name.as_str());
+        assert_eq!(
+            counts.collect::<Vec<_>>(),
+            ["tokens", "allocations", "allocated-bytes", "peak-bytes"]
+        );
+        let counts: Vec<u64> = record.counts.iter().map(|(_, count)| *count).collect();
+        let block = BLOCK as u64;
+        assert_eq!(counts[0], 3);
+        assert!((3..block).contains(&counts[1]), "{counts:?}");
+        assert!((3 * block..4 * block).contains(&counts[2]), "{counts:?}");
+        assert!((block..2 * block).contains(&counts[3]), "{counts:?}");
         assert_eq!(record.times.median, Tenths(10_000));
     }
 

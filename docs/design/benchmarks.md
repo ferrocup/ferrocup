@@ -398,9 +398,13 @@ is written as a `C` record: `allocations`, `allocated-bytes` and `peak-bytes`.
 
 These three are not like the other counts. They depend on the target, whose pointers have a size,
 and on the compiler, whose standard library decides how a collection grows. So they compare only
-where the target and the compiler are the same. In a benchmark of the language server, the most
-bytes live at once also depends on how the server's threads happened to overlap, so it can differ
-from one run to the next.
+where the target and the compiler are the same. In a benchmark of the language server they also
+depend on what the server's threads were doing as the iteration started and ended, and how they
+overlapped, so each can differ from one run to the next.
+
+An iteration leaves what it keeps as it found it. How many iterations come before the counted one
+depends on the clock, so something that grew from one to the next would be counted in one run and
+not in another.
 
 - **This is the one place with `unsafe` code outside a test.** The standard library's trait for an
   allocator cannot be implemented without it. The code is one small file of a tool that never ships,
@@ -408,8 +412,13 @@ from one run to the next.
   a high-risk change.
 - **The counters are atomic,** so the allocations of every thread are counted, which the benchmarks
   of the language server need.
-- **Counting costs a little for each allocation.** Whether the timed samples and the counted
-  iteration are the same runs is settled when it is built, by timing one benchmark both ways.
+- **The counted iteration is one of its own,** after the last sample, so nothing is read or reset
+  inside the clock. The allocator still adds to its counters in every sample, which costs a little
+  for each allocation. How much is an open question below. Proposed; not yet approved by the
+  maintainer.
+- **A block that changes its size counts as one more allocation, with all of its new size.** For the
+  most bytes live at once it takes the place of the old block, though the system may hold both for a
+  moment while it copies. Proposed; not yet approved by the maintainer.
 - **The memory of a process the harness starts is not measured at first.** That is `ferr-fmt`. The
   standard library reports no memory for a child process, so a number waits for a tool of each
   system that is run and not depended on.
@@ -568,8 +577,8 @@ itself there, and is written beside the numbers.
    shows is what is read: it is the noise of that machine at that sitting, and it is written beside
    the numbers.
 8. **The counts are read first.** Where the counts are equal and the time moved, the same work is
-   done in another way. Where the counts moved, the work changed, and that is certain. The peak of
-   memory in a benchmark of the language server is the one count that can move by itself.
+   done in another way. Where the counts moved, the work changed, and that is certain. Only the
+   counts of memory in a benchmark of the language server can move by themselves.
 9. **A difference is acted on when it is seen twice:** once in each order, the earlier build first
    and the later build first. Its size is the ratio, read with the two ranges.
 10. **The work was done.** Each benchmark checks one iteration's result before the clock starts:
@@ -688,4 +697,6 @@ program that measures, because a mistake in it gives a number that looks right.
 
 ## Open questions
 
-None.
+| Question                                                                                                                                                                                                                      | Decided in                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| How much time does counting memory add to a sample? It is measured by comparing a build with one that uses the system's allocator directly. If it is more than the noise, samples are timed in a program that does not count. | Milestone 2, with the first numbers |
