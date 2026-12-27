@@ -676,9 +676,9 @@ These parts of the layout say what "as written" and "the same words" are taken t
   and `a} b` below it become `{@code a} b`. The documentation tool puts the end of that line on the
   page, where it does not show after other white space. So it is done where white space, the start
   of a line or the start of a block is before the tag. In `({@code` and `a})` the line break stays,
-  because the page would have one space less, and so it does in a tag without a text, in the label
-  of a link and in a value of an attribute. Elsewhere in the code, and in preformatted text, nothing
-  changes.
+  because the page would have one space less. It also stays in a tag without a text, in the label of
+  a link, right after the reference of a `@see` and in a value of an attribute. Elsewhere in the
+  code, and in preformatted text, nothing changes.
 - **For the same reason no line ends or stops ending right after the name of `{@literal`** when none
   of those is before the tag. A space there stays one, and any other white space has the whole tag
   copied.

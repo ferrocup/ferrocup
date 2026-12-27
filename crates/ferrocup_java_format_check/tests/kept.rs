@@ -2200,6 +2200,39 @@ fn text_may_come_up_to_the_name_of_its_tag_where_the_page_stays_the_same() {
             ["\n * ", " "].map(|space| format!(" a ({{@link A {{@{tag}{space}b}}}}) c "));
         assert!(!takes_comment(VERSION, &before, &after, &settings), "{tag}");
     }
+    // The same for a `@see`, whose label the page can have right after a name it does not know.
+    for (before, after) in [
+        ("a\n\n@see B {@code\nb} c", "a\n\n@see B {@code b} c"),
+        ("a\n\n@see B {@literal\nb} c", "a\n\n@see B {@literal b} c"),
+    ] {
+        assert!(!takes(before, after), "{before:?}");
+    }
+    assert!(takes(
+        "a\n\n@see B b {@code\nb} c",
+        "a\n\n@see B b {@code b} c"
+    ));
+    // The parts of a `{@return}` that start on a line of the page.
+    for start in ["<p>", "<br>", "<ul><li>", "</ul>", "<h1>", "<blockquote>"] {
+        for tag in ["code", "literal"] {
+            let [before, after] =
+                ["\n * ", " "].map(|space| format!(" {{@return a {start}{{@{tag}{space}b}}}} "));
+            assert!(
+                takes_comment(VERSION, &before, &after, &settings),
+                "{before}"
+            );
+        }
+    }
+    assert!(takes_lines(">{@literal b}", "> {@literal b}", &settings));
+    assert!(!takes_lines(
+        ">{@literal b}",
+        "> {@literal\n> b}",
+        &settings
+    ));
+    // White space after a `<br>` shows nowhere.
+    for tag in ["code", "literal"] {
+        let [before, after] = ["\n", " "].map(|space| format!("a<br>{{@{tag}{space}b}} c"));
+        assert!(takes_lines(&before, &after, &settings), "{before:?}");
+    }
     // The parts of a comment that start on a line of the page.
     for start in ["<p>", "a<br>", "<ul><li>", "<h1>", "<pre>a</pre>"] {
         let [before, after] = ["\n * ", " "].map(|space| format!(" {start}{{@code{space}b}} "));

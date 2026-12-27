@@ -10,7 +10,9 @@ use std::fmt::Write as _;
 use std::iter::successors;
 use std::ops::Range;
 
-use ferrocup_java_doc::{DocComment, DocNode, DocPiece, NodeKind, PieceKind, parse_traditional};
+use ferrocup_java_doc::{
+    DocComment, DocElement, DocNode, DocPiece, NodeKind, PieceKind, parse_traditional,
+};
 use ferrocup_java_lexer::{UnitValue, units};
 use ferrocup_java_syntax::{SyntaxKind, SyntaxToken};
 use ferrocup_java_version::JavaVersion;
@@ -345,8 +347,11 @@ struct Places {
     exact: Vec<Range<usize>>,
     /// What an empty line does not part.
     whole: Vec<Range<usize>>,
-    /// For each `{@code}` and `{@literal}`, where it starts, and the white space after its name.
-    spaces: Vec<(usize, TagSpace)>,
+    /// For each `{@code}` and `{@literal}`, where it starts, whether what is right before it ends a line of
+    /// the page, and the white space after its name.
+    spaces: Vec<(usize, bool, TagSpace)>,
+    /// Where the last node ends that ends a line of the page.
+    line_end: usize,
 }
 
 /// An element whose text is kept, while its end is looked for.
@@ -447,8 +452,12 @@ impl Places {
             self.exact
                 .extend(quote.map(|quote| range.start + quote..range.end));
         }
+        let is_after_line = self.line_end == range.start;
         self.spaces
-            .extend(TagSpace::of(node).map(|space| (range.start, space)));
+            .extend(TagSpace::of(node).map(|space| (range.start, is_after_line, space)));
+        if ends_line_of_page(node) {
+            self.line_end = range.end;
+        }
         if is_kept {
             self.exact.push(range.clone());
         }
@@ -504,6 +513,53 @@ pub(crate) struct TagSpace {
     is_in_other: bool,
 }
 
+/// Whether what comes right after a node starts a line of the page.
+fn ends_line_of_page(node: DocNode<'_>) -> bool {
+    let is_start = match node.kind() {
+        NodeKind::HtmlStartTag => true,
+        NodeKind::HtmlEndTag => false,
+        NodeKind::InlineTag => return name(node) == "snippet",
+        _ => return false,
+    };
+    match name(node).to_ascii_lowercase().as_str() {
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "dl" | "blockquote" => true,
+        "p" | "br" | "li" | "dt" | "dd" => is_start,
+        "pre" | "table" => !is_start,
+        _ => false,
+    }
+}
+
+/// Whether nothing but white space is between a node and the reference of a `@see`. When the JDK does not
+/// find what that names, the page has no space there.
+fn is_after_reference(node: DocNode<'_>) -> bool {
+    let is_blank = |piece: DocPiece<'_>| {
+        piece.kind().is_frame() || piece.text().trim_matches(BLANKS).is_empty()
+    };
+    let start = node.range().start();
+    let mut before = None;
+    // Markdown has a description with paragraphs in between.
+    let mut around = successors(node.parent(), |around| around.parent())
+        .skip_while(|around| matches!(around.kind(), NodeKind::Paragraph | NodeKind::Description));
+    let around = around.next().filter(|around| name(*around) == "see");
+    for item in around.into_iter().flat_map(DocNode::children_with_pieces) {
+        match item {
+            DocElement::Node(child) if child.kind() == NodeKind::Reference => before = Some(child),
+            DocElement::Node(child) => {
+                let mut pieces = child.pieces().filter(|piece| !is_blank(*piece));
+                let first = pieces.next().map(|piece| piece.range().start());
+                return before.is_some() && first == Some(start);
+            }
+            DocElement::Piece(piece) => {
+                let is_name = matches!(piece.kind(), PieceKind::Mark | PieceKind::Name);
+                if !is_name && !is_blank(piece) {
+                    return false;
+                }
+            }
+        }
+    }
+    false
+}
+
 impl TagSpace {
     /// That of a node, or `None` for one that is no such tag.
     pub(crate) fn of(node: DocNode<'_>) -> Option<Self> {
@@ -537,7 +593,7 @@ impl TagSpace {
                 // The page has a word before what is in it.
                 NodeKind::InlineTag => name(node) != "return",
                 _ => false,
-            }),
+            }) || is_after_reference(node),
         })
     }
 
@@ -669,8 +725,10 @@ impl Text {
             if matches!(at, Some((Place::Paragraph | Place::Break | Place::End, _))) {
                 continue;
             }
-            if let Some((_, next)) = spaces.next_if(|(start, _)| *start <= range.start) {
-                space = self.space_of_tag(next, comment.source().as_str());
+            if let Some((_, is_after_line, next)) =
+                spaces.next_if(|(start, ..)| *start <= range.start)
+            {
+                space = self.space_of_tag(next, *is_after_line, comment.source().as_str());
             }
             if let Some(exact) = exact.next_if(|exact| exact.start <= range.start) {
                 self.word("");
@@ -718,9 +776,11 @@ impl Text {
     fn space_of_tag<'t>(
         &self,
         space: &TagSpace,
+        is_after_line: bool,
         source: &'t str,
     ) -> Option<(Range<usize>, &'t str)> {
-        let is_after_space = self.has_space || !matches!(self.last, Last::Word | Last::Comment);
+        let is_after_space =
+            is_after_line || self.has_space || !matches!(self.last, Last::Word | Last::Comment);
         let text = if space.may_be_one_space(is_after_space) {
             Some(" ")
         } else {

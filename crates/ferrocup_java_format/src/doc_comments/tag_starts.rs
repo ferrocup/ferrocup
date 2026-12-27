@@ -10,6 +10,7 @@ use std::ops::Range;
 
 use ferrocup_java_doc::{DocComment, DocNode, NodeKind, PieceKind};
 
+use super::markdown::is_line_break;
 use super::structure::{is_blank, is_in_attribute, name};
 
 /// How a tag starts whose white space takes more than its kind to lay out.
@@ -78,6 +79,8 @@ fn is_block(node: DocNode<'_>) -> bool {
     let name = name(node).to_ascii_lowercase();
     match node.kind() {
         NodeKind::InlineTag => name == "snippet",
+        // The other elements of a line in Markdown get no line of their own.
+        NodeKind::HtmlInline => is_line_break(node.text()),
         NodeKind::HtmlStartTag => matches!(
             name.as_str(),
             "p" | "br"
@@ -114,11 +117,35 @@ fn is_block(node: DocNode<'_>) -> bool {
 }
 
 /// Whether the white space before a tag can be some that the page does not have: that before the label of
-/// a link, or in an attribute. A `{@return}` has text of its own before what is in it.
+/// a link or a `@see`, or in an attribute. A `{@return}` has text of its own before what is in it.
 fn is_at_start_of_other(tag: DocNode<'_>) -> bool {
     let mut around = std::iter::successors(tag.parent(), |node| node.parent());
     is_in_attribute(tag)
+        || is_first_in_label(tag)
         || around.any(|node| node.kind() == NodeKind::InlineTag && name(node) != "return")
+}
+
+/// Whether a tag is the first thing after the reference of a `@see`. The page can have a reference that is
+/// not found with nothing after it.
+fn is_first_in_label(tag: DocNode<'_>) -> bool {
+    // In Markdown the label is a description with paragraphs.
+    let mut around = std::iter::successors(tag.parent(), |node| node.parent())
+        .skip_while(|node| matches!(node.kind(), NodeKind::Paragraph | NodeKind::Description));
+    let see = around.next().filter(|around| name(*around) == "see");
+    let Some((see, reference)) = see.and_then(|see| Some((see, see.children().next()?))) else {
+        return false;
+    };
+    let end = reference.range().end();
+    let mut between = see
+        .pieces()
+        .skip_while(|piece| piece.range().start() < end)
+        .take_while(|piece| piece.range().start() < tag.range().start());
+    reference.kind() == NodeKind::Reference
+        && between.all(|piece| {
+            piece.kind().is_frame()
+                || piece.kind() == PieceKind::LineBreak
+                || piece.text().trim_matches(is_blank).is_empty()
+        })
 }
 
 fn tag_start(tag: DocNode<'_>, is_after_space: bool) -> Option<TagStart> {

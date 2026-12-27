@@ -93,6 +93,7 @@ pub(crate) fn content(
         parts: vec![Part::default()],
         open: Vec::new(),
         before: Before::Start,
+        break_end: 0,
         last_line: 0,
         is_preformatted: false,
     };
@@ -322,6 +323,8 @@ struct Said<'t> {
     /// The kinds of the nodes that are open.
     open: Vec<NodeKind>,
     before: Before,
+    /// Where the last `<br>` ends.
+    break_end: usize,
     /// The line of the last text.
     last_line: usize,
     /// Whether HTML that shows its white space was started and not ended.
@@ -691,6 +694,7 @@ impl<'t> Said<'t> {
             self.before = if is_block(kind) {
                 Before::Start
             } else if kind == NodeKind::HtmlInline && tag_name == Some("br") {
+                self.break_end = range.end;
                 Before::TextAndSpace
             } else {
                 Before::Text
@@ -737,8 +741,9 @@ impl<'t> Said<'t> {
         let source = self.comment.source().as_str();
         let line = self.lines.get(self.line_at(range.start));
         let before = line.and_then(|line| source.get(line.start..range.start));
-        let is_after_space =
-            before.is_none_or(|before| before.is_empty() || before.ends_with(BLANKS));
+        let is_after_space = self.before == Before::Start
+            || self.break_end == range.start
+            || before.is_none_or(|before| before.is_empty() || before.ends_with(BLANKS));
         // The mark of a quote would be a part of the text.
         if space.may_be_one_space(is_after_space) && self.count(NodeKind::BlockQuote) == 0 {
             self.write("{@code ");

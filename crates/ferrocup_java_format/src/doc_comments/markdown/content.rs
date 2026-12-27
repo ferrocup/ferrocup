@@ -114,7 +114,7 @@ fn is_reference_of_link(node: DocNode<'_>, quotes: usize) -> bool {
 }
 
 /// Whether an HTML tag is a `<br>`.
-fn is_line_break(tag: &str) -> bool {
+pub(in super::super) fn is_line_break(tag: &str) -> bool {
     let tag = tag.trim_start_matches('<').trim_end_matches(['>', '/']);
     let name = tag.split_whitespace().next();
     name.is_some_and(|name| name.eq_ignore_ascii_case("br"))

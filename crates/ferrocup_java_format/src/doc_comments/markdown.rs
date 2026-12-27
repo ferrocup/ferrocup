@@ -17,7 +17,7 @@ use ferrocup_java_doc::{DocComment, DocNode, NodeKind, PieceKind};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
 
-pub(super) use content::content;
+pub(super) use content::{content, is_line_break};
 use lines::CommentLines;
 use words::Segment;
 
