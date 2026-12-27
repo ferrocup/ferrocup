@@ -241,6 +241,43 @@ test("a good copy that another window puts there in the meantime is kept", async
   }
 });
 
+test("a copy that another window replaces before the move is checked afresh", async () => {
+  // The other window's copy is there by the time the system says that the bad one is gone.
+  for (const [isGood, kind] of [
+    [true, "good"],
+    [false, "movedAside"],
+  ] as const) {
+    const place = newPlace();
+    await put(place, version, target, "1.1.0");
+    let moves = 0;
+    const second = {
+      ...place,
+      rename: async (from: string, to: string) => {
+        moves += 1;
+        if (moves === 1) {
+          assert.equal((await check(place)).kind, "movedAside");
+          await put(place, version, target, isGood ? version : "1.1.0");
+          throw systemError("ENOENT");
+        }
+        await rename(from, to);
+      },
+    };
+    assert.equal((await check(second)).kind, kind);
+    assert.equal(moves, isGood ? 1 : 2);
+  }
+});
+
+test("a move that always finds nothing to move ends as one that is refused", async () => {
+  const place = newPlace();
+  const folder = await put(place, version, target, "1.1.0");
+  const rename = (): Promise<void> => Promise.reject(systemError("ENOENT"));
+  assert.deepEqual(await check({ ...place, rename }), {
+    kind: "stuck",
+    folder,
+    reason: "ENOENT: refused",
+  });
+});
+
 test("eight windows that find one bad copy at once move it aside once", async () => {
   const place = newPlace();
   await put(place, version, target, "1.1.0");

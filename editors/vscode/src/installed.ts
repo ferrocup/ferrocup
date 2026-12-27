@@ -28,13 +28,14 @@ export type Copy =
 /**
  * Checks the copy of one version for one target, against the version and the target that its folder
  * is for. Only a `good` one may be started, right away, and each start has a check of its own. It
- * never throws.
+ * never throws. `rechecks` is how often it starts again when a copy is replaced before it is moved.
  */
 export async function checkCopy(
   version: string,
   target: Target,
   keys: readonly string[],
   place: Omit<Place, "temporary">,
+  rechecks = 3,
 ): Promise<Copy> {
   if (keys.length === 0) {
     return { kind: "noKeys" };
@@ -89,6 +90,10 @@ export async function checkCopy(
       if (!(await isThere(folder).catch(() => true))) {
         return { kind: "notInstalled" };
       }
+      // It did, and what is there now was put there since.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT" && rechecks > 0) {
+        return checkCopy(version, target, keys, place, rechecks - 1);
+      }
       // Another window that reads the files holds them up for a moment, and one that runs `ferr`
       // from them for longer.
       if (!mayBeHeld(error, platform) || Date.now() >= until) {
@@ -103,7 +108,7 @@ export async function checkCopy(
     if (!(await isThere(folder).catch(() => true))) {
       await move(movedTo, folder).catch(() => {});
     }
-    return checkCopy(version, target, keys, place);
+    return checkCopy(version, target, keys, place, rechecks);
   }
   return { kind: "movedAside", folder, movedTo };
 }
