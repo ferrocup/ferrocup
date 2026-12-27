@@ -94,6 +94,9 @@ fn fits(case: usize, work: Work, size: Option<usize>) -> bool {
         "{:?}: {said}",
         NESTED[case]
     );
+    // A process that ran no test has not tried anything.
+    let ran = String::from_utf8_lossy(&tried.stdout).contains("1 passed");
+    assert!(overflowed || ran, "the test was not found");
     !overflowed
 }
 

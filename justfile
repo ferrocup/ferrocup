@@ -452,6 +452,7 @@ corpus:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus
 
 # The stack is measured in three builds: with no optimization, for development, and as `ferr` is released.
+# Each overflow ends a process, and macOS may write a crash report for it.
 
 # Measure how deep the corpus is, the parser's looks on it, and the stack that code at the limit uses
 parser-limits:
