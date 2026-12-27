@@ -729,17 +729,18 @@ copied, and more comments are only re-indented:
   tag in a paragraph whose text shows its white space, or in a heading, a table or a block of HTML
   that ends before it does; one with text on the line on which a snippet ends, or with a line after
   it that could start a table, code, HTML or another block; one with a line that ends in a `[` or
-  starts with a `]`; one with a line that ends in a `\` before an empty one; one with a fence that
-  nothing closes; one with the lines of a table in a paragraph, or with an item there that is four
-  or more columns in, which are text on the page; one with a snippet in an item and a later line
-  that is four or more columns in, or a line of the same paragraph that is less far in than its
-  first; one with code between fences right after the name of a tag, unless it is two columns in;
-  one where a line in what counts as the summary would start with another mark or with none, or a
-  mark there that is four or more columns in would be less far in, as in a list in a list; one with
-  an item that starts with nothing, with code or with another item; one with a list on the line of a
-  tag that is more than one item of one paragraph; one with a line in a tag that starts as an item
-  does and is text, with more after its paragraph; and one with a white space that is a Unicode
-  escape next to its lines.
+  starts with a `]`; one with a line that ends in a `\` before an empty one, or with a `\` right
+  before the last character of the comment or of a tag; one with a fence that nothing closes; one
+  with the lines of a table in a paragraph, or with an item there that is four or more columns in,
+  which are text on the page; one with a snippet in an item and a later line that is four or more
+  columns in, or a line of the same paragraph that is less far in than its first; one with code
+  between fences right after the name of a tag, unless it is two columns in; one where a line in
+  what counts as the summary would start with another mark or with none, or a mark there that is
+  four or more columns in would be less far in, as in a list in a list; one with an item that starts
+  with nothing, with code or with another item; one with a list on the line of a tag that is more
+  than one item of one paragraph; one with a line in a tag that starts as an item does and is text,
+  with more after its paragraph; and one with a white space that is a Unicode escape next to its
+  lines.
 - **So is one that the JDK may read in another way than Ferrocup,** as the maintainer decided. The
   design document for the documentation comment parser lists those readings, such as that of a
   backtick that starts no code or of a pair of brackets in another one. Each is found by what it
@@ -754,17 +755,18 @@ be in a comment that somebody writes:
   columns in. An inline tag there can become text on the page, or stop being text.
 
 The others are not likely, and each was found in comments made at random: white space at the end of
-the line of an inline tag or a reference, before an empty line, which goes in every comment, and
-which ended the first sentence; two spaces at the end of a paragraph, right before a numbered list,
-which were a line break in the summary only; an item with a heading or an HTML comment and two empty
-lines after it, whose list has less space between its items with one; a line of text that starts as
-a numbered item does, such as `1986. And`, before indented code with an inline tag in it, which is
-text on the page once the line is joined; a line that ends in a `\` before a line that starts with a
-backtick; white space alone on the line after one that ends in a `\`, which goes in every comment,
-and with which a tag after it was one; a quote with a fence and an inline tag in it, with no space
-after the `>`; a snippet in a quote with fewer `>` on its first line or on the next one than the
-quote has; and white space alone on the first line, which goes in every comment, and with which
-there was no summary.
+the line of an inline tag or a reference, before an empty line, a list, a heading or a quote, which
+goes in every comment, and which ended the first sentence; a space at the end of a comment, after a
+`\` and one more character, which goes in every comment, and without which the page has a character
+too many; two spaces at the end of a paragraph, right before a numbered list, which were a line
+break in the summary only; an item with a heading or an HTML comment and two empty lines after it,
+whose list has less space between its items with one; a line of text that starts as a numbered item
+does, such as `1986. And`, before indented code with an inline tag in it, which is text on the page
+once the line is joined; a line that ends in a `\` before a line that starts with a backtick; white
+space alone on the line after one that ends in a `\`, which goes in every comment, and with which a
+tag after it was one; a quote with a fence and an inline tag in it, with no space after the `>`; a
+snippet in a quote with fewer `>` on its first line or on the next one than the quote has; and white
+space alone on the first line, which goes in every comment, and with which there was no summary.
 
 What a Markdown comment says is the tree of its blocks, the words in it, the lines of what is
 copied, and, in what counts as the summary, where its empty lines and its lines with a mark are. In

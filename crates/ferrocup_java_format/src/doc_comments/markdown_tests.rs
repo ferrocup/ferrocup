@@ -304,6 +304,13 @@ const UNFOLLOWED: &[(&str, &str)] = &[
     ("a\\\n\n@param b", "a\\\n@param b"),
     ("a\\\n \n@param b", "a\n\n@param b"),
     ("a\\\n\nb\nc", "a\\b\n\nb\nc"),
+    // One right before the last character of the comment, or of a tag that could come to be the last.
+    ("a\nb \\*", "a\nb \\* c"),
+    ("a\nb \\*\n", "a\nb \\* c\n"),
+    (
+        "a\nb\n@throws C d\\e\n\n@return f",
+        "a\nb\n@throws C d\\ee\n\n@return f",
+    ),
     // An end of a line after another, before a line that ends in a mark or in an inline.
     ("a  \n*b*\nc", "a\n*b*\nc"),
     ("a  \nb*\nc", "a  \nb\nc"),

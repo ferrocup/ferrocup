@@ -7,7 +7,7 @@
 
 use std::iter::successors;
 
-use ferrocup_java_doc::{DocComment, DocNode, NodeKind, PieceKind};
+use ferrocup_java_doc::{DocComment, DocNode, DocPiece, NodeKind, PieceKind};
 
 use super::super::slice;
 use super::super::structure::name;
@@ -28,6 +28,10 @@ pub(super) fn has_unfollowed(comment: &DocComment, lines: &CommentLines<'_>) -> 
         .collect();
     // The JDK stops with an error, or takes the end of the comment for a part of what is there.
     comment.root().text().trim_end().ends_with(['\\', '{'])
+        || comment
+            .nodes()
+            .any(|node| node.kind() == NodeKind::BlockTag && ends_in_hidden(node))
+        || ends_in_hidden(comment.root())
         // It loses the end of a line after this.
         || comment.root().text().contains("{@@")
         // Backticks that start no code. The JDK is then wrong about some of the lines after them.
@@ -89,6 +93,14 @@ fn has_hidden_line_end(text: &str) -> bool {
     let after = text.lines().skip(1);
     let mut pairs = text.lines().zip(after);
     pairs.any(|(line, after)| line.ends_with('\\') && after.trim().is_empty())
+}
+
+/// Whether a backslash is right before the last character of a part of a comment. It hides two characters
+/// from the JDK, which writes one more on the page when that part is the last and nothing is after it.
+fn ends_in_hidden(node: DocNode<'_>) -> bool {
+    let pieces = node.pieces().filter(|piece| !piece.kind().is_frame());
+    let text: String = pieces.map(DocPiece::text).collect();
+    text.trim_end().chars().rev().nth(1) == Some('\\')
 }
 
 /// Whether four columns and a `>` are after another one, on its line or on the line after it.
