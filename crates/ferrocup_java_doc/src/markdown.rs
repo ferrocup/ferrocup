@@ -165,9 +165,11 @@ impl Parser<'_> {
                     braces -= 1;
                     self.take_text(1);
                 }
-                // It hides two characters.
+                // It hides two UTF-16 code units, so one character that has a surrogate pair.
                 '\\' => {
-                    let hidden = self.items.len().min(self.at + 3) - self.at;
+                    let is_pair = self.value(self.at + 1).is_some_and(|c| c.len_utf16() == 2);
+                    let length = if is_pair { 2 } else { 3 };
+                    let hidden = self.items.len().min(self.at + length) - self.at;
                     self.take_text(hidden);
                 }
                 '`' => self.backticks(),

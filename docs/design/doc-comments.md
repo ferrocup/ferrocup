@@ -333,7 +333,9 @@ The JDK gave the same tree for a Markdown comment at `--release` 8, 21 and 27.
 - **A code span** ends at the next run of as many backticks. When there is none, a run of one fewer
   is looked for, and so on. The search goes no further than the paragraph, and stops at a fence of
   backticks of another length.
-- **A backslash** hides the two characters after it, also the end of a line.
+- **A backslash** hides the two characters after it, also the end of a line. The JDK counts UTF-16
+  code units, so a character from outside the Basic Multilingual Plane is hidden alone, and a
+  surrogate with no partner counts as one.
 - **A block tag** may follow the markers of list items. A `Mark` holds each marker, outside every
   node. When the tag before is erroneous, the markers are part of that, as the JDK has it.
 - **The indentation of a first line is content** when the description starts on a line of its own:
