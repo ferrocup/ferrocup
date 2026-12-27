@@ -10,7 +10,7 @@ version = "0.0.1"
 edition = "2024"
 rust-version = "1.101"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/nrayburn-tech/ferrocup"
+repository = "https://github.com/ferrocup/ferrocup"
 publish = false
 
 [workspace.dependencies]
