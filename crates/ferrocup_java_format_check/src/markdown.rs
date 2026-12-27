@@ -397,6 +397,15 @@ impl<'t> Said<'t> {
         }
     }
 
+    /// Whether a place is in an inline tag, with text before it on its line. How far in it is says where the
+    /// tag is on that line.
+    fn is_after_text_of_a_tag(&self, at: usize) -> bool {
+        let line = self.lines.get(self.line_at(at));
+        let before = line.and_then(|line| self.comment.source().as_str().get(line.start..at));
+        self.count(NodeKind::InlineTag) > 0
+            && before.is_some_and(|before| !before.trim_matches(BLANKS).is_empty())
+    }
+
     /// Whether the lines of a node show on the page as they are.
     fn shows_lines(&self, node: DocNode<'_>) -> bool {
         self.is_preformatted || node.descendants().any(is_preformatted)
@@ -493,7 +502,7 @@ impl<'t> Said<'t> {
         if kind == NodeKind::Paragraph && self.count(NodeKind::ListItem) > 0 {
             self.write_outside(node);
         }
-        if kind == NodeKind::HtmlBlock {
+        if kind == NodeKind::HtmlBlock && !self.is_after_text_of_a_tag(range.start) {
             // The page can show how much further in it is than the text of the item or the quote.
             let item = node
                 .parent()

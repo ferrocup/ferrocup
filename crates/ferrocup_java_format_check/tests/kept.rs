@@ -1833,6 +1833,7 @@ fn a_markdown_comment_may_have_its_words_on_other_lines_while_the_option_is_on()
         ("> ```\n>  x\n> ```", ">```\n>  x\n>```"),
         ("a <br>b", "a <br>\nb"),
         ("a <pre></pre>\n  b\n  ===", "a <pre></pre>\nb\n==="),
+        ("a {@index b <c>}", "a\n{@index b <c>}"),
         ("@return a\n@param b\n    c", "@param b c\n@return a"),
     ] {
         assert!(
