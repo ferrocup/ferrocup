@@ -150,7 +150,7 @@ and no trigger from a push, a tag or a pull request. Its stages, in order:
 | Ready     | Checks that the release may start (below)                                                                                                                                                        | No             |
 | Build     | Builds the eight targets from the one commit, and the signing tool                                                                                                                               | No             |
 | Run       | The twelve runs                                                                                                                                                                                  | No             |
-| Check     | Compares the runs; checks what each glibc and Windows build needs; checks that no traced run used the network                                                                                    | No             |
+| Check     | Compares the runs; checks what each build but the musl ones needs of its system; checks that no traced run used the network                                                                      | No             |
 | Pack      | Makes the archives and the extension's package                                                                                                                                                   | No             |
 | Sign      | Waits for the maintainer, then signs each build. Does nothing else                                                                                                                               | The key        |
 | Verify    | On each platform, checks each signature with the extension's own checker and the public keys in the packed extension. One job then makes the list of checksums, now that every other file exists | No             |
@@ -417,9 +417,9 @@ every platform. If Windows printed another separator, the runs could not be the 
 
 ### A glibc build that needs too much is refused
 
-The tool runs `readelf --wide --program-headers --dynamic --version-info` on each glibc build and
-reads its output. `readelf` is a tool of the runner's. The maintainer approved its use here, and the
-roadmap names it. The build is refused when:
+The tool runs `readelf --wide --program-headers --dynamic --version-info --dyn-syms` on each glibc
+build and reads its output. `readelf` is a tool of the runner's. The maintainer approved its use
+here, and the roadmap names it. The build is refused when:
 
 - it asks for a `GLIBC_` symbol version above 2.28, or one that is not a number;
 - it needs a library that is not on a short list: glibc's own libraries, the loader of its CPU, and
@@ -714,13 +714,15 @@ Three checks, each of a different kind:
    that uses it, in every crate that ships, and the check of dependencies forbids a list of crates
    that open connections. Both are default checks.
 2. **The builds.** The job reads what each build imports, with `readelf --dyn-syms` for a glibc
-   build, `nm` for a macOS build and `llvm-readobj` for a Windows build. It fails when the output
-   lists no import at all, since each of these builds has some, and when the build imports a
-   function that opens a connection or looks up a name, such as `socket`, `connect` or
-   `getaddrinfo`. On macOS with Rust 1.88.0, a program that never uses `std::net` imports none of
-   these and one that does imports all three. Whether the same holds for the glibc and Windows
-   builds is to be confirmed by running. A musl build imports nothing, so this check does not cover
-   it.
+   build, `nm -u` for a macOS build and `llvm-readobj --coff-imports` for a Windows build. It fails
+   when the output lists no import at all, since each of these builds has some, and when the build
+   imports a function that opens a connection or looks up a name, such as `socket`, `connect` or
+   `getaddrinfo`. The tool has the list. It also fails for a function that a Windows build imports
+   by its number alone, which does not say what it is. (Proposed; not yet approved by the
+   maintainer.) On macOS with Rust 1.88.0, a program that never uses `std::net` imports none of
+   these and one that does imports all three. The macOS and glibc builds of `ferr` import none of
+   them. Whether the same holds for the Windows builds is to be confirmed by running. A musl build
+   imports nothing, so this check does not cover it.
 3. **The runs.** On Linux, each of the four native runs is made under a tracer of system calls, and
    the job fails if `ferr` makes any network call. The four runs in containers are made with the
    network off and must still give the same results.
@@ -766,7 +768,7 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 | Each Ready check refuses what it should, the checks that only a real run makes included                             | Made-up inputs: a manifest, a change log, a list of tags, an earlier run that signed the version, and answers written as GitHub gives them | Default test                                                                                                                        |
 | The loader the extension expects for each CPU is the one the tool expects of a glibc build                          | Each other                                                                                                                                 | Default test                                                                                                                        |
 | No crate that ships uses `std::net`, and no dependency is on the list of crates that open connections               | The lint, and the check of dependencies                                                                                                    | Default check                                                                                                                       |
-| The check of imports refuses a build that imports a function that opens a connection or looks up a name             | Output kept from real builds, and changed copies of it                                                                                     | Default test                                                                                                                        |
+| The check of imports refuses a build that imports a function that opens a connection or looks up a name             | Output kept from real builds, and changed copies of it. For Windows, a text written by hand until there is a real build                    | Default test                                                                                                                        |
 | The check of a traced run refuses a run that made a network call                                                    | Output kept from a real traced run, and a changed copy of it                                                                               | Default test                                                                                                                        |
 | The check of the ARM64 macOS build refuses a build with no ad hoc signature                                         | Output kept from a real build, and a changed copy of it                                                                                    | Default test                                                                                                                        |
 
@@ -775,7 +777,7 @@ No test of any stage uses the real key, and none publishes.
 Still to be confirmed by running, each named where it is used above: GitHub's environments, rules
 for tags and unchangeable releases; the output of `readelf` and of `llvm-readobj`; what each
 registry's trusted publishing accepts; what macOS and Windows do with a marked build; and what the
-glibc and Windows builds import.
+Windows builds import.
 
 Rust 1.88.0, which most of what was run for this document used, is older than the toolchain the
 workspace pins. Each thing seen with it is seen again with the pinned toolchain in the change that

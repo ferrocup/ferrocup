@@ -96,19 +96,27 @@ fn every_run_is_made() {
     }
 }
 
-/// Every glibc build is checked for what it needs, and the archives wait for that.
+/// Every build but the musl ones, which need nothing of a system, is checked for what it needs, and the
+/// archives wait for that.
 #[test]
 fn what_a_build_needs_is_checked() {
-    let check = words(&job("check-builds")).replace("\\ ", "");
-    let targets: Vec<&str> = TARGETS
-        .into_iter()
-        .filter(|target| target.ends_with("-linux-gnu"))
+    let lines = job("check-builds");
+    let mut checked: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| line.trim().strip_prefix("targets: "))
+        .flat_map(str::split_whitespace)
         .collect();
-    let command = format!(
-        "--package ferrocup_tool_release -- check builds {}",
-        targets.join(" ")
-    );
-    assert!(check.ends_with(&command), "{check}");
+    checked.sort_unstable();
+    let targets = TARGETS
+        .into_iter()
+        .filter(|target| !target.ends_with("-linux-musl"));
+    assert_eq!(checked, targets.collect::<Vec<_>>());
+    let check = words(&lines);
+    assert!(check.contains(" TARGETS: ${{ matrix.targets }} "));
+    assert!(check.ends_with(
+        " read -ra targets <<< \"$TARGETS\" cargo run --quiet --locked --manifest-path \
+         tools/stable/Cargo.toml \\ --package ferrocup_tool_release -- check builds \"${targets[@]}\""
+    ));
     for part in [" if: ", "||", "continue-on-error"] {
         assert!(!check.contains(part), "{part}");
     }

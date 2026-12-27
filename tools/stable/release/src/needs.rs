@@ -30,19 +30,87 @@ const LOADERS: [(&str, &str); 2] = [
     ("x86_64-unknown-linux-gnu", "/lib64/ld-linux-x86-64.so.2"),
 ];
 
+/// The functions that open a connection, talk over one or look up a name, in glibc, macOS and Windows.
+/// `ferr` never uses the network, so it has no use for any of them.
+const NETWORK: [&str; 68] = [
+    "CFHostStartInfoResolution",
+    "CFReadStreamCreateForHTTPRequest",
+    "CFSocketCreate",
+    "CFSocketCreateWithNative",
+    "CFStreamCreatePairWithSocketToCFHost",
+    "CFStreamCreatePairWithSocketToHost",
+    "DNSServiceGetAddrInfo",
+    "DNSServiceQueryRecord",
+    "DnsQueryEx",
+    "DnsQuery_A",
+    "DnsQuery_UTF8",
+    "DnsQuery_W",
+    "GetAddrInfoExA",
+    "GetAddrInfoExW",
+    "GetAddrInfoW",
+    "GetNameInfoW",
+    "InternetOpenA",
+    "InternetOpenW",
+    // Every class of macOS, such as `NSURLSession`. `ferr` uses none.
+    "OBJC_CLASS_",
+    "WSAAccept",
+    "WSAConnect",
+    "WSAConnectByList",
+    "WSAConnectByNameA",
+    "WSAConnectByNameW",
+    "WSAIoctl",
+    "WSARecv",
+    "WSARecvFrom",
+    "WSASend",
+    "WSASendTo",
+    "WSASocketA",
+    "WSASocketW",
+    "WSAStartup",
+    "WinHttpOpen",
+    "accept",
+    "accept4",
+    "bind",
+    "connect",
+    "connectx",
+    "getaddrinfo",
+    "getaddrinfo_a",
+    "gethostbyaddr",
+    "gethostbyaddr_r",
+    "gethostbyname",
+    "gethostbyname2",
+    "gethostbyname2_r",
+    "gethostbyname_r",
+    "getnameinfo",
+    "listen",
+    "nw_connection_create",
+    "nw_listener_create",
+    "recv",
+    "recvfrom",
+    "recvmmsg",
+    "recvmsg",
+    "res_9_nquery",
+    "res_9_nsearch",
+    "res_9_query",
+    "res_9_search",
+    "res_nquery",
+    "res_nsearch",
+    "res_query",
+    "res_search",
+    "send",
+    "sendmmsg",
+    "sendmsg",
+    "sendto",
+    "socket",
+    "socketpair",
+];
+
 /// Checks the builds for `targets` in `folder`, each of which has to be the one that its job made.
 /// `outputs` is the outputs of those jobs, as a JSON object. It gives everything that is wrong.
 pub(crate) fn check(folder: &Path, targets: &[&str], outputs: &str) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     for target in targets {
         let build = files::build(target, folder, outputs)?;
-        let found = match loader(target) {
-            Some(loader) => {
-                let options = ["--wide", "--program-headers", "--dynamic", "--version-info"];
-                of_glibc(loader, &printed("readelf", &options, &build)?)
-            }
-            None => return Err(format!("there is no check of the build for {target}")),
-        };
+        let found = found(target, |program, options| printed(program, options, &build))?;
         problems.extend(
             found
                 .into_iter()
@@ -50,6 +118,35 @@ pub(crate) fn check(folder: &Path, targets: &[&str], outputs: &str) -> Result<Ve
         );
     }
     Ok(problems)
+}
+
+/// What is wrong with the build for `target`. `ask` gives what a program prints about it.
+fn found(
+    target: &str,
+    ask: impl Fn(&str, &[&str]) -> Result<String, String>,
+) -> Result<Vec<String>, String> {
+    let found = if let Some(loader) = loader(target) {
+        let options = [
+            "--wide",
+            "--program-headers",
+            "--dynamic",
+            "--version-info",
+            "--dyn-syms",
+        ];
+        let printed = ask("readelf", &options)?;
+        let mut found = of_glibc(loader, &printed);
+        found.extend(network(&imports_of_glibc(&printed)));
+        found
+    } else if target.ends_with("-apple-darwin") {
+        network(&imports_of_macos(&ask("nm", &["-u"])?))
+    } else if target.ends_with("-windows-msvc") {
+        let printed = ask("llvm-readobj", &["--coff-imports"])?;
+        network(&imports_of_windows(&printed))
+    } else {
+        // A musl build imports nothing.
+        return Err(format!("there is no check of the build for {target}"));
+    };
+    Ok(found)
 }
 
 /// The loader that the build for `target` has to name, if it is a glibc build.
@@ -119,6 +216,64 @@ fn of_glibc(loader: &str, printed: &str) -> Vec<String> {
     problems
 }
 
+/// What is wrong with the names of the functions that a build imports.
+fn network(imports: &[&str]) -> Vec<String> {
+    // Each of these builds imports some, so without any the output was not understood.
+    if imports.is_empty() {
+        return vec!["no function that it imports was found".to_owned()];
+    }
+    imports
+        .iter()
+        .filter_map(|name| match *name {
+            "" => Some("it imports a function by its number, which does not say what it is".into()),
+            name if name.contains(char::is_whitespace) => Some(format!(
+                "it imports {name:?}, which is not the name of a function"
+            )),
+            name if NETWORK.contains(&name) => {
+                Some(format!("it imports {name}, which uses the network"))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The functions that a glibc build imports, by the symbols that `readelf` printed. After the name is
+/// the version of it, as in `read@GLIBC_2.17`.
+fn imports_of_glibc(printed: &str) -> Vec<&str> {
+    printed
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            words.next()?.strip_suffix(':')?.parse::<u32>().ok()?;
+            // The section that has the symbol, which is none, and then the name.
+            words.find(|word| *word == "UND")?;
+            words.next()?.split('@').next()
+        })
+        .collect()
+}
+
+/// The functions that a macOS build imports, by what `nm -u` printed: a name on each line, with a `_` in
+/// front, and on x86-64 sometimes with a variant behind it, as in `_close$NOCANCEL`. A line of another
+/// form is given whole.
+fn imports_of_macos(printed: &str) -> Vec<&str> {
+    printed
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .filter_map(|line| line.strip_prefix('_').unwrap_or(line).split('$').next())
+        .collect()
+}
+
+/// The functions that a Windows build imports, by what `llvm-readobj` printed. After the name is a number
+/// in brackets. A function that is imported by its number alone has an empty name.
+fn imports_of_windows(printed: &str) -> Vec<&str> {
+    printed
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("Symbol:"))
+        .map(|name| name.rsplit_once('(').map_or(name, |(name, _)| name).trim())
+        .collect()
+}
+
 /// What each line of `text` has between `start` and the next `end`, or the end of the line.
 fn between<'a>(text: &'a str, start: &'a str, end: &'a str) -> impl Iterator<Item = &'a str> {
     text.lines()
@@ -138,6 +293,28 @@ mod tests {
         include_str!("../outputs/aarch64-unknown-linux-gnu.txt"),
         include_str!("../outputs/x86_64-unknown-linux-gnu.txt"),
     ];
+
+    /// What `nm` printed for a real build of each target.
+    const MACOS: [&str; 2] = [
+        include_str!("../outputs/aarch64-apple-darwin.txt"),
+        include_str!("../outputs/x86_64-apple-darwin.txt"),
+    ];
+    /// Written by hand, in the form that `llvm-readobj` of LLVM 23.1.5 prints for another program. No
+    /// build of `ferr` for Windows has been read yet, and no program that imports a function by its
+    /// number.
+    const WINDOWS: &str = "
+File: ferr-x86_64-pc-windows-msvc.exe
+Format: COFF-x86-64
+Arch: x86_64
+AddressSize: 64bit
+Import {
+  Name: KERNEL32.dll
+  ImportLookupTableRVA: 0x2C094
+  ImportAddressTableRVA: 0x2C404
+  Symbol: CloseHandle (141)
+  Symbol: ReadFile (1172)
+}
+";
 
     /// What is wrong with the first build once `from` is `to` in what was printed for it.
     fn changed(from: &str, to: &str) -> Vec<String> {
@@ -219,6 +396,67 @@ mod tests {
     }
 
     #[test]
+    fn a_build_that_imports_the_network_is_refused() {
+        type Imports = fn(&str) -> Vec<&str>;
+        let outputs: [(&str, Imports, [&str; 3]); 5] = [
+            (PRINTED[0], imports_of_glibc, [" ", "getcwd", "@"]),
+            (PRINTED[1], imports_of_glibc, [" ", "getcwd", "@"]),
+            (MACOS[0], imports_of_macos, ["\n_", "getcwd", "\n"]),
+            (MACOS[1], imports_of_macos, ["\n_", "close", "$"]),
+            (WINDOWS, imports_of_windows, [": ", "ReadFile", " "]),
+        ];
+        for (printed, imports, [before, name, after]) in outputs {
+            assert_eq!(network(&imports(printed)), [""; 0]);
+            let with = |function: &str| {
+                let changed = printed.replace(
+                    &format!("{before}{name}{after}"),
+                    &format!("{before}{function}{after}"),
+                );
+                network(&imports(&changed))
+            };
+            for function in NETWORK {
+                assert_eq!(
+                    with(function),
+                    [format!("it imports {function}, which uses the network")]
+                );
+            }
+            // A longer name that ends with one of them.
+            assert_eq!(with("disconnect"), [""; 0]);
+        }
+        let by_number = WINDOWS.replace("ReadFile", "");
+        assert_eq!(
+            network(&imports_of_windows(&by_number)),
+            ["it imports a function by its number, which does not say what it is"]
+        );
+    }
+
+    #[test]
+    fn every_import_is_read() {
+        assert_eq!(imports_of_glibc(PRINTED[0]).len(), 90);
+        assert_eq!(imports_of_glibc(PRINTED[1]).len(), 90);
+        assert_eq!(imports_of_macos(MACOS[0]).len(), 93);
+        assert_eq!(imports_of_macos(MACOS[1]).len(), 93);
+        assert_eq!(imports_of_windows(WINDOWS), ["CloseHandle", "ReadFile"]);
+        // A form of `nm` that is not the one it has today.
+        for line in ["U _socket", "_socket (from libSystem)"] {
+            assert_eq!(
+                network(&imports_of_macos(line)),
+                [format!(
+                    "it imports {:?}, which is not the name of a function",
+                    line.trim_start_matches('_')
+                )]
+            );
+        }
+        assert_eq!(network(&imports_of_macos("\n")).len(), 1);
+        for imports in [imports_of_glibc, imports_of_windows] {
+            assert_eq!(
+                network(&imports("nothing of the kind\n")),
+                ["no function that it imports was found"]
+            );
+        }
+    }
+
+    #[test]
     fn the_extension_expects_the_same_loaders() {
         let extension = include_str!("../../../../editors/vscode/src/target.ts");
         for (target, loader) in LOADERS {
@@ -228,6 +466,56 @@ mod tests {
             );
         }
         assert_eq!(extension.matches("/ld-").count(), LOADERS.len());
+    }
+
+    /// Each check is made for the targets that it is for.
+    #[test]
+    fn every_check_is_made() {
+        /// What each program prints, and then what is changed in it.
+        type Pairs<'a> = &'a [(&'a str, &'a str)];
+        let [arm64, x64] = PRINTED;
+        let cases: &[(&str, Pairs, Pairs)] = &[
+            (
+                LOADERS[0].0,
+                &[("readelf", arm64)],
+                &[("_2.28 ", "_2.29 "), (" read@", " send@")],
+            ),
+            (
+                LOADERS[1].0,
+                &[("readelf", x64)],
+                &[("_2.28 ", "_2.29 "), (" read@", " send@")],
+            ),
+            (
+                "aarch64-apple-darwin",
+                &[("nm", MACOS[0])],
+                &[("_read\n", "_send\n")],
+            ),
+            (
+                "x86_64-apple-darwin",
+                &[("nm", MACOS[1])],
+                &[("_getenv\n", "_send\n")],
+            ),
+            (
+                "aarch64-pc-windows-msvc",
+                &[("llvm-readobj", WINDOWS)],
+                &[("ReadFile", "send")],
+            ),
+            (
+                "x86_64-pc-windows-msvc",
+                &[("llvm-readobj", WINDOWS)],
+                &[("ReadFile", "send")],
+            ),
+        ];
+        for (target, outputs, changes) in cases {
+            for (from, to) in [("", "")].iter().chain(*changes) {
+                let problems = found(target, |program, _| {
+                    let output = outputs.iter().find(|(name, _)| *name == program);
+                    Ok(output.unwrap().1.replace(from, to))
+                });
+                let is_wrong = !from.is_empty();
+                assert_eq!(!problems.unwrap().is_empty(), is_wrong, "{target}: {to}");
+            }
+        }
     }
 
     #[test]

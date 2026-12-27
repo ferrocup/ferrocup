@@ -12,7 +12,7 @@
 //! - `compare <version> <runs>` compares what the twelve runs kept, from a folder that has one for each.
 //!   The variable `RUNS` holds the outputs of the jobs that made them, as JSON.
 //! - `check <builds> <target>...` checks what the builds for the targets need of the system they run on.
-//!   It needs `readelf`. The variable `BUILDS` is as above.
+//!   It needs `readelf` for Linux, `nm` for macOS and `llvm-readobj` for Windows. The variable `BUILDS` is as above.
 //! - `pack <version> <seconds> <builds> <runs> <folder>` makes the archives from the folders of the
 //!   builds and of the runs, each file with the time given, and prints their hashes as `sha256sum`
 //!   does. The variables `BUILDS` and `RUNS` are as above.

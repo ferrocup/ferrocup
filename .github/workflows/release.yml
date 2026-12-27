@@ -294,9 +294,22 @@ jobs:
             --package ferrocup_tool_release -- compare "$VERSION" runs
 
   check-builds:
-    name: Check (builds)
+    name: Check (builds) (${{ matrix.system }})
     needs: build
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        # Only macOS has the programs that read its builds. The musl builds need nothing of a system.
+        include:
+          - system: Linux
+            runner: ubuntu-24.04
+            targets: aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
+          - system: macOS
+            runner: macos-26
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+          - system: Windows
+            runner: ubuntu-24.04
+            targets: aarch64-pc-windows-msvc x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -314,13 +327,17 @@ jobs:
           pattern: build-*
           path: builds/
           merge-multiple: true
-      - name: Check what the glibc builds need
+      - name: Check what the builds need
         env:
           BUILDS: ${{ toJSON(needs.build.outputs) }}
+          TARGETS: ${{ matrix.targets }}
         run: |
+          # `llvm-readobj`, which reads the builds for Windows, is in a component of the toolchain.
+          rustup component add llvm-tools
+          PATH="$(rustc --print target-libdir)/../bin:$PATH"
+          read -ra targets <<< "$TARGETS"
           cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
-            --package ferrocup_tool_release -- check builds \
-            aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
+            --package ferrocup_tool_release -- check builds "${targets[@]}"
 
   # It is built here so that the job with the key builds nothing.
   signing-tool:
