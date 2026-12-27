@@ -1246,7 +1246,8 @@ impl<'t> Formatter<'t> {
 
     /// Starts the first line inside a `{`.
     ///
-    /// A line comment after the `{` stays on its line, and any other goes to a line of its own.
+    /// A line comment after the `{` stays on its line. Any other goes to a line of its own, and so does one
+    /// that documents something.
     pub(crate) fn first_line_before(&mut self, token: SyntaxToken<'t>, empty: EmptyLine) {
         self.first_line_up_to(token.id().get(), empty);
     }
@@ -1260,9 +1261,14 @@ impl<'t> Formatter<'t> {
         let next = self
             .peek_comment()
             .filter(|comment| comment.token.get() < end);
+        // A documentation comment goes on a line of its own. A banner is none.
         let is_line_comment = |comment: Comment| {
-            let kind = self.tree.token(comment.token).map(SyntaxToken::kind);
-            is_line_comment(kind)
+            self.tree
+                .token(comment.token)
+                .is_some_and(|token| match token.kind() {
+                    SyntaxKind::DocLineComment => token.text().starts_with("////"),
+                    kind => is_line_comment(Some(kind)),
+                })
         };
         if let Some(comment) = next
             && self.breaks_at(comment.token.get()) == Breaks::None
