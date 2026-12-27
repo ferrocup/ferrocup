@@ -815,6 +815,11 @@ the main thread has 8 MiB on both, which is enough for that build too.
 elsewhere. The second rule and the last one are not shown for it. The architecture document has the
 open question.
 
+**In CI, `.github/workflows/parser-limits.yml` runs it** on Linux, macOS and Windows: by hand on any
+branch, and every night when the newest commit on `main` has not passed it yet. It is not run for
+each change, because it builds the parser three times and starts more than a thousand processes for
+each build. Its run on Windows is what answers the open question.
+
 ### The fuzz target
 
 The target arrives with the parser's frame. Its input is a recipe: the first byte picks the Java
