@@ -217,6 +217,6 @@ Each is answered in the milestone named: in a design document, or, for a number 
 measured, by the change that measures it. When one is answered, the answer is written into this
 document and the question is deleted.
 
-| Question                                                                                                                                                                                                                                  | Decided in  |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| Is a stack of 64 MiB at least twice what code at the limit on nesting uses on Windows too? Nothing was measured there. Until it is, the limit and the stack are the same there as elsewhere. Proposed; not yet approved by the maintainer | Milestone 2 |
+| Question                                                                                                                                                                                                            | Decided in  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Is a stack of 64 MiB at least twice what code at the limit on nesting uses on Windows too? Nothing was measured there. Until it is, the maintainer decided, the limit and the stack are the same there as elsewhere | Milestone 2 |

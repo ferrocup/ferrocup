@@ -811,9 +811,9 @@ thread. So the test of the built binary is run there on a build with
 `CARGO_PROFILE_DEV_OPT_LEVEL=0`. It can show the difference only for a thread that `ferr` starts:
 the main thread has 8 MiB on both, which is enough for that build too.
 
-**Windows is not measured.** Until it is, both numbers are the same there as elsewhere, and the
-second rule and the last one are not shown for it. The architecture document has the open question.
-Proposed; not yet approved by the maintainer.
+**Windows is not measured.** Until it is, the maintainer decided, both numbers are the same there as
+elsewhere. The second rule and the last one are not shown for it. The architecture document has the
+open question.
 
 ### The fuzz target
 
