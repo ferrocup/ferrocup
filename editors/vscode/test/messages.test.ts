@@ -8,6 +8,8 @@ import {
   noAnswerMessage,
   pathMessage,
   protocolMessage,
+  stoppedMessage,
+  workersMessage,
 } from "../src/messages.ts";
 
 test("each problem with the path has its words and its buttons", () => {
@@ -56,8 +58,26 @@ test("a server that the extension does not work with is named with what it repor
   );
 });
 
+test("a server that keeps stopping is named by its path", () => {
+  assert.deepEqual(stoppedMessage("/a/ferr"), {
+    text: 'The Ferrocup server at "/a/ferr" keeps stopping, so it is not started again.',
+    buttons: ["Restart Server", "Show Log"],
+  });
+});
+
+test("a number of workers that is none is shown, with the setting to open", () => {
+  assert.deepEqual(workersMessage('"four"'), {
+    text: 'ferrocup.workers must be a whole number, such as 4, or 0 for as many as the system can run at once. It is "four".',
+    buttons: ["Open Setting"],
+    setting: "ferrocup.workers",
+  });
+});
+
 test("the end of a server is put in words", () => {
   assert.equal(endText(0, null), "ended with exit code 0: it was shut down");
+  assert.equal(endText(1, null), "ended with exit code 1: it was stopped without a shutdown");
+  assert.equal(endText(2, null), "ended with exit code 2: it can't use its arguments");
+  assert.equal(endText(3, null), "ended with exit code 3: the stream of messages was broken");
   assert.equal(endText(101, null), "ended with exit code 101: Ferrocup itself failed");
   assert.equal(endText(42, null), "ended with exit code 42");
   assert.equal(endText(null, "SIGKILL"), "was ended by SIGKILL");

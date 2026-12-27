@@ -17,6 +17,15 @@ test("the version is the one of the root Cargo.toml", () => {
   assert.equal(manifest.version, version);
 });
 
+test("it is Ferrocup's formatter, under both of Ferrocup's licenses", () => {
+  const { name, publisher, displayName, license, categories } = manifest;
+  // VS Code names an extension by its publisher and its name, and a setting that picks a formatter
+  // holds that name.
+  assert.deepEqual([publisher, name, displayName], ["ferrocup", "ferrocup", "Ferrocup"]);
+  assert.equal(license, "MIT OR Apache-2.0");
+  assert.deepEqual(categories, ["Formatters"]);
+});
+
 test("the package is private, so nothing publishes it by accident", () => {
   assert.equal(manifest.private, true);
 });
