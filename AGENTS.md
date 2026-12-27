@@ -39,6 +39,7 @@ tools/doc-comments/   the Java programs that print how a JDK reads documentation
 tools/jdks.txt        the build of the JDK that answers for each Java version in a check
 docs/product.md       what Ferrocup promises, and to whom
 docs/architecture.md  the planned crates and the rules between them
+docs/benchmarks.md    the numbers of the benchmarks, as measured
 docs/design/          the design documents, one for each component
 docs/roadmap.md       the milestones, in order
 docs/agents/          agent guidance: provenance, high-risk areas, Rust, verification
