@@ -67,8 +67,14 @@ test("a copy that is not there is not installed, and nothing is made or moved", 
   await put(place, "1.3.0");
   await put(place, version, other);
   const before = copies(place);
-  const rename = (): Promise<void> => assert.fail("another window's copy may be on its way");
-  assert.deepEqual(await check({ ...place, rename }), { kind: "notInstalled" });
+  // Another window's copy may be on its way. The check catches what a rename throws, so it is counted.
+  let moves = 0;
+  const counted = async (from: string, to: string): Promise<void> => {
+    moves += 1;
+    await rename(from, to);
+  };
+  assert.deepEqual(await check({ ...place, rename: counted }), { kind: "notInstalled" });
+  assert.equal(moves, 0);
   assert.deepEqual(copies(place), before);
   const long = `1.2.${"3".repeat(300)}`;
   assert.deepEqual(await checkCopy(long, target, keys, place), { kind: "notInstalled" });
