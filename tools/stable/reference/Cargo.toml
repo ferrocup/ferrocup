@@ -10,6 +10,9 @@ publish.workspace = true
 
 [dependencies]
 ferrocup_config.workspace = true
+ferrocup_java_format.workspace = true
+ferrocup_java_parser.workspace = true
+ferrocup_java_version.workspace = true
 ferrocup_text.workspace = true
 sha2.workspace = true
 

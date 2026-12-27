@@ -821,15 +821,49 @@ counts are held in a snapshot, so that a file that is left out by a mistake is s
 
 ### The comparison on the corpus
 
-A second mode of the comparison runs both formatters on every file of the corpus and counts the
-files that are the same and the lines that differ. The counts are written down. Files that the tool
-refuses, files that Ferrocup reports, and files with a region where formatting is off are left out
-and counted apart.
+`just compare-corpus` runs both formatters on every file of the corpus, and counts the files that
+are the same and the lines that differ. It is asked for, needs the JDK of the comparison, and leaves
+what each formatter gave, and the differences, in the build folder. Ferrocup has its defaults there,
+with the rewrites that the tool does not make turned off, and both read a file as the newest Java.
+Files that the tool refuses, files that Ferrocup reports, and files with a region where formatting
+is off are left out and counted apart. The tool is run on its own output until nothing changes, as
+for a case.
 
 A line that differs is a departure the style lists, a mistake in Ferrocup, or a new question for the
 maintainer. The milestone is not done while one is left that no departure explains. A difference
 that a test needs is reduced first to a case that does not come from the file it was found in, as
 the architecture document says.
+
+With google-java-format 2.0.0, on the corpus as it is pinned now:
+
+| What was counted                      | Count |
+| ------------------------------------- | ----- |
+| Files that are the same               | 464   |
+| Files that differ                     | 137   |
+| Files left out because of a region    | 37    |
+| Files that the tool refuses           | 0     |
+| Files that Ferrocup reports           | 0     |
+| Lines that only the tool's output has | 1,382 |
+| Lines that only Ferrocup's output has | 1,438 |
+
+The lines that differ are in 496 places. Each but one was tied to a departure, and six of them to
+two:
+
+| Departure                    | Places |
+| ---------------------------- | ------ |
+| `doc-comment-code`           | 333    |
+| `long-line-comment`          | 124    |
+| `doc-comment-end-tag`        | 26     |
+| `doc-comment-moved`          | 13     |
+| `comment-mark`               | 1      |
+| `doc-comment-margin`         | 1      |
+| `doc-comment-spaces`         | 1      |
+| `doc-comment-type-parameter` | 1      |
+| `line-unit`                  | 1      |
+| None                         | 1      |
+
+The last is a block comment on a line of its own before the `}` of an array's values. The style has
+it under its open questions.
 
 ### The fuzz target
 

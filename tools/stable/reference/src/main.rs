@@ -8,8 +8,10 @@
 //!   those of a folder with an option that it has no flag for. It writes nothing, and fails when a
 //!   reference file is not what the formatter gives.
 //! - With `--record` it writes the reference files.
+//! - With `--corpus` it runs both formatters on every file of the fetched corpus, and prints how many
+//!   files are the same and how many lines differ.
 //!
-//! The last two run the fetched file on the JDK that `JAVA_HOME` names.
+//! All but the first run the fetched file on the JDK that `JAVA_HOME` names.
 #![expect(
     clippy::disallowed_methods,
     clippy::print_stderr,
@@ -18,6 +20,7 @@
 
 mod cases;
 mod compare;
+mod corpus;
 mod folder;
 mod jar;
 mod pin;
@@ -41,8 +44,9 @@ fn main() -> ExitCode {
         [option] if option == "--fetch" => fetch(),
         [option] if option == "--check" => compare(false),
         [option] if option == "--record" => compare(true),
+        [option] if option == "--corpus" => compare_corpus(),
         _ => {
-            eprintln!("usage: ferrocup_tool_reference (--fetch | --check | --record)");
+            eprintln!("usage: ferrocup_tool_reference (--fetch | --check | --record | --corpus)");
             return ExitCode::from(2);
         }
     };
@@ -66,6 +70,18 @@ fn start() -> Result<(PathBuf, Pin), String> {
         .map_err(|error| format!("cannot read {PIN}: {error}"))?;
     let pin = pin::read(&text).map_err(|error| format!("{PIN}: {error}"))?;
     Ok((root, pin))
+}
+
+/// Compares the two formatters on the corpus, and says where the differences are.
+fn compare_corpus() -> Result<(), String> {
+    let (root, pin) = start()?;
+    let jar = jar::pinned(&root, &pin)?;
+    let formatter = Formatter::new(&pin, &jar)?;
+    let out = root.join("target/reference-corpus");
+    let counts = corpus::compare(&formatter, &root.join("target/corpus"), &out)?;
+    eprint!("{counts}");
+    eprintln!("the differences are in target/reference-corpus/differences.diff");
+    Ok(())
 }
 
 fn fetch() -> Result<(), String> {

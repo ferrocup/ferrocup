@@ -220,6 +220,11 @@ record-reference: fetch-reference
 check-reference: fetch-reference
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_reference -- --check
 
+# Compare Ferrocup with the reference formatter on every file of the corpus, which needs JAVA_HOME
+compare-corpus: fetch-reference
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_reference -- --corpus
+
 # Check that the generated code is up to date, and change nothing
 check-generated:
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_grammar -- --check
