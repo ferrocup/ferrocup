@@ -251,7 +251,7 @@ pub(crate) fn at_pattern(parser: &Parser) -> bool {
 /// Whether what looks like a type is made of comparisons, as in `a < b & c > d` and `a < b ? c > d ? e : f : g`.
 /// No type argument has an `&` (JLS 4.5.1), or a `?` that is not at its start. An annotation may have both in a
 /// value, and no constant has one.
-fn are_comparisons(parser: &Parser, first: usize, end: usize) -> bool {
+pub(crate) fn are_comparisons(parser: &Parser, first: usize, end: usize) -> bool {
     const BEFORE_WILDCARD: TokenSet = TokenSet::new(&[SyntaxKind::Lt, SyntaxKind::Comma]);
     let mut are = false;
     for ahead in first..end {

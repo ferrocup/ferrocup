@@ -306,7 +306,11 @@ is a name, so `case a(_):` is a call there.
 From Java 17 on javac takes some constants for the start of a pattern and refuses the rest of them,
 such as `case (a()):`, `case a() + 1:`, `case a.<B>c():` and `case (a), B b:`. No program that
 compiles has those, but `case a < b ? c > d ? 1 : 2 : 3:` is a constant (15.29), and javac is wrong
-to refuse it. Ferrocup reads each at every version. The other way around, the javac of Java 21 to 23
+to refuse it. Ferrocup reads each at every version. Before a `->`, parentheses that start with such
+comparisons, as in `case (a < b ? c > d ? 1 : 2 : 3) ->`, are no parameters of a lambda, in a
+constant or in a guard. javac takes them for parameters where they end after the second name, as in
+`case B b when (c < d & e > f) ->`, and refuses that at every version, though a guard may be any
+expression (14.11.1). Ferrocup refuses it too. The other way around, the javac of Java 21 to 23
 refuses `case a<b>.c d:`, and that of 21 to 26 `case a<b>[] c:`, though 14.30.1 has both and javac
 reads them after a `final`. Ferrocup reads them.
 

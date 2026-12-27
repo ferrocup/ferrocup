@@ -9,6 +9,7 @@ use super::annotations::annotations_end;
 use super::declarations::{MODIFIERS, modifiers, variable_arity};
 use super::expressions::expression;
 use super::members::{at_receiver, receiver, unnamed_brackets, unnamed_variable};
+use super::patterns::are_comparisons;
 use super::statements::block;
 use super::types::{at_type, dimensions, restricted_type_name, scan_name, scan_type, type_};
 use super::{Items, bracketed, name_part};
@@ -54,7 +55,12 @@ fn has_no_names_alone(parser: &Parser) -> bool {
     };
     parser.nth_at(1, SyntaxKind::RParen)
         || parser.nth_at_set(modifier, MODIFIERS)
-        || scan_type(parser, 1).is_some_and(|end| parser.nth_at_set(end, AFTER_TYPE))
+        || scan_type(parser, 1).is_some_and(|end| {
+            // `(a < b ? c > d ? 1 : 2 : 3)` starts with comparisons and no type. javac takes `(a < b & c > d)`
+            // before a `->` for parameters, for a name and the end come after what looks like a type.
+            parser.nth_at_set(end, AFTER_TYPE)
+                && (parser.nth_at(end + 1, SyntaxKind::RParen) || !are_comparisons(parser, 1, end))
+        })
 }
 
 /// Whether the lambda that is next may not stand where it is, in the label of a `switch`. No constant has

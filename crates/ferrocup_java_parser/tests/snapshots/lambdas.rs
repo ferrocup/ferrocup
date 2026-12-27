@@ -439,6 +439,49 @@ fn a_guard_has_a_lambda_whose_parameters_are_no_names_alone() {
     );
 }
 
+#[test]
+fn comparisons_in_the_parentheses_of_a_label_are_no_parameters() {
+    let rule = |label: &str| format!("class A {{ {{ switch (a) {{ {label} -> b(); }} }} }}");
+    for constant in [
+        "(c < d ? e > f ? 1 : 2 : 3)",
+        "(c.d < e.f ? g > h ? 1 : 2 : 3)",
+        "(c < d ? e < f ? g >> h : 1 : 2)",
+        "(c < d & e > f.g)",
+        "(c < d & e > f && g)",
+        "(c < d & e ? f > g : h)",
+    ] {
+        let text = rule(&format!("case {constant}"));
+        for version in JavaVersion::all().filter(|version| *version >= JavaVersion::JAVA_14) {
+            assert_eq!(parsed(&text, version).errors, [], "{text} at {version}");
+        }
+        let text = rule(&format!("case B b when {constant}"));
+        assert_eq!(parsed(&text, JavaVersion::NEWEST).errors, [], "{text}");
+    }
+    reports(
+        &[
+            // javac takes these for parameters at every version.
+            "class A { { switch (a) { case (b < c & d > e) -> f(); } } }",
+            "class A { { switch (a) { case B b when (c < d & e > f) -> g(); } } }",
+            "class A { { switch (a) { case (B<? extends C> d) -> e(); } } }",
+        ],
+        &expect![[r#"
+            class A { { switch (a) { case (b < c & d > e) -> f(); } } }
+            30..31: a lambda cannot stand in the label of a `switch`
+            37..38: expected `>`, found `&`
+            52..52: expected `:`
+
+            class A { { switch (a) { case B b when (c < d & e > f) -> g(); } } }
+            46..47: expected `>`, found `&`
+            61..61: expected `:`
+
+            class A { { switch (a) { case (B<? extends C> d) -> e(); } } }
+            30..31: a lambda cannot stand in the label of a `switch`
+            55..55: expected `:`
+
+        "#]],
+    );
+}
+
 fn is_right_at_every_version(text: &str) {
     for version in JavaVersion::all() {
         assert_eq!(parsed(text, version).errors, [], "{text} at {version}");

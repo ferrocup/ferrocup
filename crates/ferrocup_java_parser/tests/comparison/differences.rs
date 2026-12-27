@@ -409,6 +409,7 @@ impl Difference {
                 ("call-with-type-arguments-in-a-label", 17..=27, 1),
                 ("operation-on-a-call-in-a-label", 19..=27, 1),
                 ("comparisons-around-a-question-mark", 17..=27, 1),
+                ("rule-with-comparisons-in-parentheses", 17..=27, 1),
                 ("comparisons-and-parentheses", 19..=27, 1),
                 ("comparison-before-parentheses", 19..=27, 1),
             ],
