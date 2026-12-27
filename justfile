@@ -161,13 +161,11 @@ test-in-editor:
 
 # `pnpm audit` has no `--locked`, so the lock file is checked first. It says nothing of pnpm itself.
 
-# Check the crates and the npm packages for security advisories, which needs the network
+# Check what ships, in ferr and in the extension, for security advisories, which needs the network
 advisories:
-    cargo deny --locked check advisories
-    cd tools/nightly && cargo deny --locked check advisories
-    cd tools/stable && cargo deny --locked check advisories
+    cargo deny --locked --manifest-path crates/ferrocup_cli/Cargo.toml --exclude-dev check advisories
     pnpm install --frozen-lockfile --lockfile-only
-    pnpm audit
+    pnpm audit --prod
 
 # Each line runs in the folder of the workspace, so that rustup picks the toolchain pinned there.
 # `cargo fmt` has no `--all`, which would format the crates of the main workspace too.

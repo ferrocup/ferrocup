@@ -25,8 +25,8 @@ What does not ship is in `tools/`, outside the main workspace, as
 same checks on it.
 
 - **`tools/stable` builds on the toolchain that the root pins.** Its `deny.toml` is the root's, but
-  for one more license, for a crate that only the signing tool is built from. Change the rest of
-  both together.
+  for one more license, for a crate that only the signing tool is built from, and for the
+  advisories, which only what ships is checked for. Change the rest of both together.
 - **`tools/nightly` builds on a dated nightly,** which `tools/nightly/rust-toolchain.toml` pins.
   rustup picks it only inside that folder, so run Cargo from there. Everything else is built with
   the toolchain that the root pins. Moving the nightly is a change of its own. It is never older
@@ -38,9 +38,9 @@ same checks on it.
   a test of the benchmarks compares. Clippy finds the root `clippy.toml` by itself, and cargo-deny
   finds the root `deny.toml` unless the workspace has one.
 - **`tools/nightly` departs from the root in three places.** Its `deny.toml` allows one more
-  license, for the crate that runs a fuzz target alone. It also lacks the root's list of refused
-  crates, which is there for what ships. Its lints leave out the one for unused dependencies. Change
-  the rest of both together.
+  license, for the crate that runs a fuzz target alone. It also lacks the root's advisories and its
+  list of refused crates, which are there for what ships. Its lints leave out the one for unused
+  dependencies. Change the rest of both together.
 - **A package is in a folder named for what it does,** and is named `ferrocup_tool_` and that name.
 - **A fuzz target is `tools/nightly/fuzz/fuzz_targets/<name>.rs`,** with a `[[bin]]` of that name in
   the package's `Cargo.toml`. What targets share is in the package's `src/lib.rs`. An input that

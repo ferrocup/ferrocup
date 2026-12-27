@@ -1,7 +1,7 @@
 // What package.json declares to VS Code and to the registries.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 
@@ -66,6 +66,26 @@ test("the types are those of the oldest VS Code that is supported", () => {
   assert.equal(manifest.engines.vscode, `^${manifest.devDependencies["@types/vscode"]}`);
 });
 
+test("what the extension imports is a dependency, because a release looks only there for advisories", () => {
+  const source = path.join(import.meta.dirname, "..", "src");
+  const imported = new Set<string>();
+  for (const file of readdirSync(source, { recursive: true, encoding: "utf8" })) {
+    if (!file.endsWith(".ts")) {
+      continue;
+    }
+    const text = readFileSync(path.join(source, file), "utf8");
+    for (const [, name = ""] of text.matchAll(
+      /\b(?:from|import)\s*\(?\s*"([@./\w-]+(?::[/\w-]+)?)"/g,
+    )) {
+      // VS Code gives the extension the module `vscode`.
+      if (!name.startsWith(".") && !name.startsWith("node:") && name !== "vscode") {
+        imported.add(name.split("/", name.startsWith("@") ? 2 : 1).join("/"));
+      }
+    }
+  }
+  assert.deepEqual([...imported].sort(), Object.keys(manifest.dependencies).sort());
+});
+
 test("the settings are these, and no workspace can set one", () => {
   const { properties } = manifest.contributes.configuration;
   assert.deepEqual(Object.keys(properties), [
@@ -96,10 +116,6 @@ test("the commands are these, each under the name of the extension", () => {
       ["ferrocup.showLog", "Ferrocup: Show Log"],
     ],
   );
-});
-
-test("nothing is installed with the extension", () => {
-  assert.ok(!("dependencies" in manifest));
 });
 
 test("nothing that the extension declares names the network", () => {

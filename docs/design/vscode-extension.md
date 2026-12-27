@@ -624,15 +624,18 @@ two:
   needs. They tell text from binary where the tool looks for secrets in the files, and are used as
   they are.
 
-The tool asks for a version of `minimatch` that has two security advisories, so
-`pnpm-workspace.yaml` gives it the fixed one that the client library has. (Proposed; not yet
-approved by the maintainer.)
-
 The client library is `vscode-languageclient` 12.0.0, under the MIT license. It brings nine
 packages. `minimatch` and `@isaacs/nonrecursive-glob-match` are under the Blue Oak Model License
 1.0.0, `semver` is under the ISC license, and the other six are under the MIT license. None has a
-build script. Rolldown puts their code into the one file that VS Code loads, so the manifest lists
-the library among the development dependencies and a person installs nothing beside the extension.
+build script. Rolldown puts their code into the one file that VS Code loads, so a person installs
+nothing beside the extension.
+
+The manifest lists what ships under `dependencies` and everything else under `devDependencies`,
+because a release checks the first for security advisories and not the second, as
+[the design document for a release](release.md#one-job-makes-a-release-in-stages) says. A default
+test holds the two apart: a package that the extension's code imports has to be under
+`dependencies`. Rolldown is the one exception. A few of its helpers are in the bundle, but as a
+dependency it would bring the whole build tool into that check. The maintainer decided this.
 
 | Need                                             | Options                                                                                                                                                           | What each costs                                                                                                                                                                                                                                              |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

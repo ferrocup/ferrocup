@@ -5,6 +5,8 @@ all-features = true
 
 [advisories]
 yanked = "deny"
+# Without this, only the crates that a crate of Ferrocup depends on directly are looked at for it.
+unsound = "all"
 
 # A license is listed here only when it lets Ferrocup be offered under the MIT license and under the
 # Apache License 2.0, at the user's choice. docs/agents/provenance.md has the rule.

@@ -598,7 +598,7 @@ pub(crate) mod tests {
                 "CHANGELOG.md",
                 "## 1.2.0\nhttps://github.com/ferrocup/ferrocup/tree/v1.2.0/docs/guide\n",
             );
-            for workflow in ["ci.yml", "advisories.yml", "title.yml", "notes.txt"] {
+            for workflow in ["ci.yml", "javac.yml", "title.yml", "notes.txt"] {
                 root.file(&format!("{WORKFLOWS}/{workflow}"), "");
             }
             for target in TARGETS {
@@ -615,7 +615,7 @@ pub(crate) mod tests {
                 "workflow_runs",
                 &[
                     check_run("ci.yml", 3, Some("success")),
-                    check_run("advisories.yml", 4, Some("success")),
+                    check_run("javac.yml", 4, Some("success")),
                 ],
             );
             made.list(
@@ -794,10 +794,10 @@ pub(crate) mod tests {
     #[test]
     fn every_workflow_that_is_waited_for_has_passed_on_the_commit() {
         let made = Made::new();
-        let advisories = check_run("advisories.yml", 4, Some("success"));
+        let javac = check_run("javac.yml", 4, Some("success"));
         let with = |ci: &[Value]| {
             let mut runs = ci.to_vec();
-            runs.push(advisories.clone());
+            runs.push(javac.clone());
             made.list("runs", "workflow_runs", &runs);
         };
         with(&[]);
@@ -1108,7 +1108,7 @@ pub(crate) mod tests {
     #[test]
     fn the_folder_of_the_workflows_has_a_check() {
         let made = Made::new();
-        for workflow in ["ci.yml", "advisories.yml"] {
+        for workflow in ["ci.yml", "javac.yml"] {
             made.root.remove(&format!("{WORKFLOWS}/{workflow}"));
         }
         made.refuses("holds no check");
