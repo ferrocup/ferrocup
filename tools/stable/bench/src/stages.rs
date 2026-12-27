@@ -21,6 +21,12 @@ use crate::shapes::{Shape, Size, source};
 /// The version that every input is read at.
 pub(crate) const VERSION: JavaVersion = JavaVersion::NEWEST;
 
+/// The same version inside the clock, where the compiler must not know it. It would build a parser for
+/// that version alone, which `ferr` never runs.
+pub(crate) fn timed_version() -> JavaVersion {
+    black_box(VERSION)
+}
+
 /// What the text of a file goes through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stage {
@@ -86,8 +92,10 @@ fn benchmark(stage: Stage, input: Input) -> Benchmark {
         prepare: Box::new(move || {
             let files = input.files()?;
             let mut prepared = match stage {
-                Stage::Lex => each_file(&files, check_lexer, |text| lex(text, VERSION)),
-                Stage::Parse => each_file(&files, check_parser, |text| parse(text, VERSION)),
+                Stage::Lex => each_file(&files, check_lexer, |text| lex(text, timed_version())),
+                Stage::Parse => {
+                    each_file(&files, check_parser, |text| parse(text, timed_version()))
+                }
                 Stage::Lines => {
                     each_file(&files, check_lines, |text| LineIndex::new(text.as_str()))
                 }
@@ -109,7 +117,7 @@ fn benchmark(stage: Stage, input: Input) -> Benchmark {
 fn parse_on_a_new_thread(text: &Arc<SourceText>) {
     let text = Arc::clone(text);
     let thread = thread::Builder::new().stack_size(STACK_SIZE);
-    let thread = thread.spawn(move || drop(black_box(parse(&text, VERSION))));
+    let thread = thread.spawn(move || drop(black_box(parse(&text, timed_version()))));
     let thread = thread.expect("the system starts a thread");
     thread.join().expect("the parser does not panic");
 }

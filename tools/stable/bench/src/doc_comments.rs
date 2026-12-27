@@ -13,7 +13,7 @@ use ferrocup_text::{SourceText, TextRange};
 
 use crate::harness::{Prepared, Work};
 use crate::record::{COMMENT_BYTES, Fingerprint};
-use crate::stages::VERSION;
+use crate::stages::{VERSION, timed_version};
 
 /// Where a documentation comment is, in the form that its parser takes.
 enum Place {
@@ -42,8 +42,8 @@ impl Work for EachComment {
 
 fn read(text: &Arc<SourceText>, comment: &Place) -> Result<DocComment, DocError> {
     match comment {
-        Place::Traditional(range) => parse_traditional(text, *range, VERSION),
-        Place::Markdown(lines) => parse_markdown(text, lines, VERSION),
+        Place::Traditional(range) => parse_traditional(text, *range, timed_version()),
+        Place::Markdown(lines) => parse_markdown(text, lines, timed_version()),
     }
 }
 
