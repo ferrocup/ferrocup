@@ -7,6 +7,7 @@ pub mod allocator;
 pub mod compare;
 pub mod corpus;
 mod doc_comments;
+mod formatting;
 pub mod harness;
 pub mod record;
 pub mod shapes;

@@ -7,16 +7,18 @@ use std::hint::black_box;
 use std::sync::Arc;
 use std::thread;
 
+use ferrocup_config::FormatterSettings;
 use ferrocup_java_lexer::lex;
 use ferrocup_java_parser::{STACK_SIZE, parse};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{LineIndex, SourceText};
 
 use crate::corpus::Project;
-use crate::doc_comments;
+use crate::formatting::layout_alone;
 use crate::harness::{Benchmark, Prepared, Work};
 use crate::record::Fingerprint;
 use crate::shapes::{Shape, Size, source};
+use crate::{doc_comments, formatting};
 
 /// The version that every input is read at.
 pub(crate) const VERSION: JavaVersion = JavaVersion::NEWEST;
@@ -34,6 +36,10 @@ enum Stage {
     Parse,
     Lines,
     Doc,
+    /// The formatter with the default options.
+    Format,
+    /// The formatter with every switch off.
+    FormatLayout,
 }
 
 /// What a benchmark reads.
@@ -63,7 +69,7 @@ struct Files {
 /// Every benchmark of a stage: on each shape at these sizes, and on each project.
 pub fn benchmarks(sizes: &[Size], projects: &[Project]) -> Vec<Benchmark> {
     let mut benchmarks = Vec::new();
-    for stage in [Stage::Lex, Stage::Parse, Stage::Lines, Stage::Doc] {
+    for stage in Stage::ALL {
         for shape in Shape::ALL {
             for size in sizes {
                 if stage.reads(shape) {
@@ -100,6 +106,8 @@ fn benchmark(stage: Stage, input: Input) -> Benchmark {
                     each_file(&files, check_lines, |text| LineIndex::new(text.as_str()))
                 }
                 Stage::Doc => doc_comments::prepare(&files.texts),
+                Stage::Format => formatting::prepare(&files.texts, FormatterSettings::default()),
+                Stage::FormatLayout => formatting::prepare(&files.texts, layout_alone()),
             }?;
             if files.refused > 0 {
                 prepared.counts.push(("refused-files", files.refused));
@@ -156,23 +164,35 @@ fn each_file<T>(
 }
 
 impl Stage {
+    const ALL: [Self; 6] = [
+        Self::Lex,
+        Self::Parse,
+        Self::Lines,
+        Self::Doc,
+        Self::Format,
+        Self::FormatLayout,
+    ];
+
     fn name(self) -> &'static str {
         match self {
             Self::Lex => "lex",
             Self::Parse => "parse",
             Self::Lines => "lines",
             Self::Doc => "doc",
+            Self::Format => "format",
+            Self::FormatLayout => "format-layout",
         }
     }
 
     /// Whether the shape tells something about the stage. An index of lines depends on how long the
     /// lines are and on whether they are ASCII, and on nothing else in them. The other shapes have few
-    /// documentation comments.
+    /// documentation comments. The formatter takes no file with a syntax error.
     fn reads(self, shape: Shape) -> bool {
         match self {
             Self::Lex | Self::Parse => true,
             Self::Lines => matches!(shape, Shape::Members | Shape::Comments | Shape::NonAscii),
             Self::Doc => matches!(shape, Shape::Comments | Shape::Markdown),
+            Self::Format | Self::FormatLayout => shape != Shape::Broken,
         }
     }
 }
@@ -304,12 +324,39 @@ mod tests {
             "doc/comments-256k",
             "doc/markdown-1m",
             "doc/corpus-one",
+            "format/chain-256k",
+            "format/corpus-one",
+            "format-layout/members-1m",
+            "format-layout/corpus-one",
             "lines/corpus-one",
             "thread/empty",
         ] {
             assert!(names.contains(name), "{name}");
         }
         assert!(names.iter().all(|name| !name.contains([' ', '|'])));
+        assert!(!names.contains("format/broken-256k"));
+    }
+
+    /// It starts no benchmark: it formats one unit of each shape, and checks the result.
+    #[test]
+    fn each_shape_that_the_formatter_reads_can_be_formatted() {
+        let check = || {
+            for shape in Shape::ALL {
+                for (stage, settings) in [
+                    (Stage::Format, FormatterSettings::default()),
+                    (Stage::FormatLayout, layout_alone()),
+                ] {
+                    if stage.reads(shape) {
+                        let files = Input::Shape(shape, Size::Unit).files().unwrap();
+                        let prepared = formatting::prepare(&files.texts, settings);
+                        let error = prepared.err();
+                        assert_eq!(error, None, "{shape:?} for {}", stage.name());
+                    }
+                }
+            }
+        };
+        let thread = thread::Builder::new().stack_size(STACK_SIZE);
+        thread.spawn(check).unwrap().join().unwrap();
     }
 
     #[test]
