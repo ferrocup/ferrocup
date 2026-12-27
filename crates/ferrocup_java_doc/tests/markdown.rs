@@ -383,6 +383,38 @@ fn a_label_that_names_a_program_element_is_a_reference() {
 }
 
 #[test]
+fn an_underscore_in_a_reference_is_no_mark_of_emphasis() {
+    expect![[r#"
+        Paragraph "[_a_] [__a__#b][] ![_a_.B]"
+          Link "[_a_]"
+            Reference "_a_"
+          Link "[__a__#b][]"
+            Reference "__a__#b"
+          Image "![_a_.B]"
+            Reference "_a_.B"
+        Paragraph "_[_a_]_ [_a_] _b_ _c [_a_] d_"
+          Emphasis "_[_a_]_"
+            Link "[_a_]"
+              Reference "_a_"
+          Link "[_a_]"
+            Reference "_a_"
+          Emphasis "_b_"
+          Emphasis "_c [_a_] d_"
+            Link "[_a_]"
+              Reference "_a_"
+        Paragraph "[_x_][_a_] [_x_][y]"
+          Link "[_x_][_a_]"
+            Emphasis "_x_"
+            Reference "_a_"
+          Link "[_x_][y]"
+            Emphasis "_x_"
+        LinkDefinition "[y]: z"
+    "#]].assert_eq(&markdown(
+        "[_a_] [__a__#b][] ![_a_.B]\n\n_[_a_]_ [_a_] _b_ _c [_a_] d_\n\n[_x_][_a_] [_x_][y]\n\n[y]: z",
+    ));
+}
+
+#[test]
 fn a_tag_is_one_symbol_to_markdown() {
     // The same marks are emphasis around a tag, and none between a tag and a letter.
     expect![[r#"

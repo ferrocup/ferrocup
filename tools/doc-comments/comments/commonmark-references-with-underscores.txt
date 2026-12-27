@@ -1,0 +1,294 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F ok commonmark-references-with-underscores.java
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok commonmark-references-with-underscores.java
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok commonmark-references-with-underscores.java
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok commonmark-references-with-underscores.java
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok commonmark-references-with-underscores.java
+D
+N 0 22 53 DOC_COMMENT
+N 1 22 53 MARKDOWN
+M 0 22 53 Paragraph
+M 1 22 23 Text
+M 1 23 26 Emphasis
+M 2 24 25 Text
+M 1 26 29 Text
+M 1 29 34 StrongEmphasis
+M 2 31 32 Text
+M 1 34 37 Text
+M 1 37 44 Emphasis
+M 2 38 43 StrongEmphasis
+M 3 40 41 Text
+M 1 44 47 Text
+M 1 47 52 Emphasis
+M 2 48 51 Text
+M 1 52 53 Text
+L _a_
+L __a__
+L ___a___
+L _a_b_
+D
+N 0 79 135 DOC_COMMENT
+N 1 79 135 MARKDOWN
+M 0 79 135 Paragraph
+M 1 79 80 Text
+M 1 80 83 Emphasis
+M 2 81 82 Text
+M 1 83 90 Text
+M 1 90 95 StrongEmphasis
+M 2 92 93 Text
+M 1 95 100 Text
+M 1 100 103 Emphasis
+M 2 101 102 Text
+M 1 103 110 Text
+M 1 110 113 Emphasis
+M 2 111 112 Text
+M 1 113 116 Text
+M 1 116 119 Emphasis
+M 2 117 118 Text
+M 1 119 125 Text
+M 1 125 128 Emphasis
+M 2 126 127 Text
+M 1 128 135 Text
+L _a_.B
+L __a__#b
+L _a_#b_c
+L _a_#b(_c_ d)
+L _a_##b_c_
+D
+N 0 161 186 DOC_COMMENT
+N 1 161 186 MARKDOWN
+M 0 161 186 Paragraph
+M 1 161 162 Text
+M 1 162 165 Emphasis
+M 2 163 164 Text
+M 1 165 171 Text
+M 1 171 174 Emphasis
+M 2 172 173 Text
+M 1 174 178 Text
+M 1 178 181 Emphasis
+M 2 179 180 Text
+M 1 181 186 Text
+L _a_
+D
+N 0 212 255 DOC_COMMENT
+N 1 212 233 MARKDOWN
+N 1 242 255 MARKDOWN
+M 0 212 255 Paragraph
+M 1 212 214 Text
+M 1 214 217 Emphasis
+M 2 215 216 Text
+M 1 217 221 Text
+M 1 221 224 Emphasis
+M 2 222 223 Text
+M 1 224 230 Text
+M 1 230 233 Emphasis
+M 2 231 232 Text
+M 1 - - SoftLineBreak
+M 1 242 247 Text
+M 1 247 250 Emphasis
+M 2 248 249 Text
+M 1 250 255 Text
+L  _a_ 
+L _a_ .B
+L _a_ .B
+L _a_[]
+D
+N 0 281 320 DOC_COMMENT
+N 1 281 320 MARKDOWN
+M 0 281 320 Paragraph
+M 1 281 285 Text
+M 1 285 288 Emphasis
+M 2 286 287 Text
+M 1 288 293 Text
+M 1 293 296 Emphasis
+M 2 294 295 Text
+M 1 296 300 Text
+M 1 300 303 Emphasis
+M 2 301 302 Text
+M 1 303 316 Text
+M 1 316 319 Emphasis
+M 2 317 318 Text
+M 1 319 320 Text
+L _a_
+L A#_a_
+L #_a_
+L java.base/_a_
+D
+N 0 346 374 DOC_COMMENT
+N 1 346 374 MARKDOWN
+M 0 346 374 Paragraph
+M 1 346 349 Text
+M 1 349 352 Emphasis
+M 2 350 351 Text
+M 1 352 360 Text
+M 1 360 374 Link
+M 2 361 364 Text
+M 2 364 367 Emphasis
+M 3 365 366 Text
+M 2 367 370 Text
+L C
+L _a_
+D
+N 0 400 424 DOC_COMMENT
+N 1 400 408 MARKDOWN
+N 1 417 424 MARKDOWN
+M 0 400 424 BlockQuote
+M 1 402 424 BulletList
+M 2 402 424 ListItem
+M 3 404 424 Paragraph
+M 4 404 405 Text
+M 4 405 408 Emphasis
+M 5 406 407 Text
+M 4 - - SoftLineBreak
+M 4 421 424 Text
+L _a_ #b
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok commonmark-references-with-underscores.java
+D
+N 0 22 53 DOC_COMMENT
+N 1 22 53 MARKDOWN
+M 0 22 53 Paragraph
+M 1 22 23 Text
+M 1 23 26 Emphasis
+M 2 24 25 Text
+M 1 26 29 Text
+M 1 29 34 StrongEmphasis
+M 2 31 32 Text
+M 1 34 37 Text
+M 1 37 44 Emphasis
+M 2 38 43 StrongEmphasis
+M 3 40 41 Text
+M 1 44 47 Text
+M 1 47 52 Emphasis
+M 2 48 51 Text
+M 1 52 53 Text
+L _a_
+L __a__
+L ___a___
+L _a_b_
+D
+N 0 79 135 DOC_COMMENT
+N 1 79 135 MARKDOWN
+M 0 79 135 Paragraph
+M 1 79 80 Text
+M 1 80 83 Emphasis
+M 2 81 82 Text
+M 1 83 90 Text
+M 1 90 95 StrongEmphasis
+M 2 92 93 Text
+M 1 95 100 Text
+M 1 100 103 Emphasis
+M 2 101 102 Text
+M 1 103 110 Text
+M 1 110 113 Emphasis
+M 2 111 112 Text
+M 1 113 116 Text
+M 1 116 119 Emphasis
+M 2 117 118 Text
+M 1 119 125 Text
+M 1 125 128 Emphasis
+M 2 126 127 Text
+M 1 128 135 Text
+L _a_.B
+L __a__#b
+L _a_#b_c
+L _a_#b(_c_ d)
+L _a_##b_c_
+D
+N 0 161 186 DOC_COMMENT
+N 1 161 186 MARKDOWN
+M 0 161 186 Paragraph
+M 1 161 162 Text
+M 1 162 165 Emphasis
+M 2 163 164 Text
+M 1 165 171 Text
+M 1 171 174 Emphasis
+M 2 172 173 Text
+M 1 174 178 Text
+M 1 178 181 Emphasis
+M 2 179 180 Text
+M 1 181 186 Text
+L _a_
+D
+N 0 212 255 DOC_COMMENT
+N 1 212 233 MARKDOWN
+N 1 242 255 MARKDOWN
+M 0 212 255 Paragraph
+M 1 212 214 Text
+M 1 214 217 Emphasis
+M 2 215 216 Text
+M 1 217 221 Text
+M 1 221 224 Emphasis
+M 2 222 223 Text
+M 1 224 230 Text
+M 1 230 233 Emphasis
+M 2 231 232 Text
+M 1 - - SoftLineBreak
+M 1 242 247 Text
+M 1 247 250 Emphasis
+M 2 248 249 Text
+M 1 250 255 Text
+L  _a_ 
+L _a_ .B
+L _a_ .B
+L _a_[]
+D
+N 0 281 320 DOC_COMMENT
+N 1 281 320 MARKDOWN
+M 0 281 320 Paragraph
+M 1 281 285 Text
+M 1 285 288 Emphasis
+M 2 286 287 Text
+M 1 288 293 Text
+M 1 293 296 Emphasis
+M 2 294 295 Text
+M 1 296 300 Text
+M 1 300 303 Emphasis
+M 2 301 302 Text
+M 1 303 316 Text
+M 1 316 319 Emphasis
+M 2 317 318 Text
+M 1 319 320 Text
+L _a_
+L A#_a_
+L #_a_
+L java.base/_a_
+D
+N 0 346 374 DOC_COMMENT
+N 1 346 374 MARKDOWN
+M 0 346 374 Paragraph
+M 1 346 349 Text
+M 1 349 352 Emphasis
+M 2 350 351 Text
+M 1 352 360 Text
+M 1 360 374 Link
+M 2 361 364 Text
+M 2 364 367 Emphasis
+M 3 365 366 Text
+M 2 367 370 Text
+L C
+L _a_
+D
+N 0 400 424 DOC_COMMENT
+N 1 400 408 MARKDOWN
+N 1 417 424 MARKDOWN
+M 0 400 424 BlockQuote
+M 1 402 424 BulletList
+M 2 402 424 ListItem
+M 3 404 424 Paragraph
+M 4 404 405 Text
+M 4 405 408 Emphasis
+M 5 406 407 Text
+M 4 - - SoftLineBreak
+M 4 421 424 Text
+L _a_ #b

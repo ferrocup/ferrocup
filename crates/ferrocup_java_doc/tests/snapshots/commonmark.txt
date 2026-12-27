@@ -2566,6 +2566,88 @@
     LinkDefinition "[1d]: e"
     marks: ![ ][ ] [ ![ ][ ] ][ ] [ ] [ ]( ) ![ [ ] ][ ] [ ]:
 
+## commonmark-references-with-underscores
+
+"/// [_a_] [__a__] [___a___] [_a_b_]"
+    Paragraph "[_a_] [__a__] [___a___] [_a_b_]"
+      Link "[_a_]"
+        Reference "_a_"
+      Link "[__a__]"
+        Reference "__a__"
+      Link "[___a___]"
+        Reference "___a___"
+      Link "[_a_b_]"
+        Reference "_a_b_"
+    marks: [ ] [ ] [ ] [ ]
+
+"/// [_a_.B] c [__a__#b] [_a_#b_c] [_a_#b(_c_ d)] [_a_##b_c_]"
+    Paragraph "[_a_.B] c [__a__#b] [_a_#b_c] [_a_#b(_c_ d)] [_a_##b_c_]"
+      Link "[_a_.B]"
+        Reference "_a_.B"
+      Link "[__a__#b]"
+        Reference "__a__#b"
+      Link "[_a_#b_c]"
+        Reference "_a_#b_c"
+      Link "[_a_#b(_c_ d)]"
+        Reference "_a_#b(_c_ d)"
+      Link "[_a_##b_c_]"
+        Reference "_a_##b_c_"
+    marks: [ . ] [ # ] [ # ] [ # ( ) ] [ ## ]
+
+"/// [_a_][] ![_a_] ![_a_.B][]"
+    Paragraph "[_a_][] ![_a_] ![_a_.B][]"
+      Link "[_a_][]"
+        Reference "_a_"
+      Image "![_a_]"
+        Reference "_a_"
+      Image "![_a_.B][]"
+        Reference "_a_.B"
+    marks: [ ][] ![ ] ![ . ][]
+
+"/// [ _a_ ] [_a_ .B] [_a_\n .B] [_a_\\[\\]]"
+    Paragraph "[ _a_ ] [_a_ .B] [_a_\n .B] [_a_\\[\\]]"
+      Link "[ _a_ ]"
+        Reference "_a_"
+      Link "[_a_ .B]"
+        Reference "_a_ .B"
+      Link "[_a_\n .B]"
+        Reference "_a_\n .B"
+      Link "[_a_\\[\\]]"
+        Reference "_a_\\[\\]"
+    marks: [ ] [ . ] [ . ] [ \ [ \ ] ]
+
+"/// [t][_a_] [A#_a_] [#_a_] [java.base/_a_]"
+    Paragraph "[t][_a_] [A#_a_] [#_a_] [java.base/_a_]"
+      Link "[t][_a_]"
+        Reference "_a_"
+      Link "[A#_a_]"
+        Reference "A#_a_"
+      Link "[#_a_]"
+        Reference "#_a_"
+      Link "[java.base/_a_]"
+        Reference "java.base/_a_"
+    marks: [ ][ ] [ # ] [ # ] [ . / ]
+
+"/// [![_a_] b][C] [x [_a_] y](d)"
+    Paragraph "[![_a_] b][C] [x [_a_] y](d)"
+      Link "[![_a_] b][C]"
+        Image "![_a_]"
+          Reference "_a_"
+        Reference "C"
+      Link "[x [_a_] y](d)"
+        Link "[_a_]"
+          Reference "_a_"
+    marks: [ ![ ] ][ ] [ [ ] ]( )
+
+"/// > - [_a_\n >   #b]"
+    BlockQuote "> - [_a_\n >   #b]"
+      List "- [_a_\n >   #b]"
+        ListItem "- [_a_\n >   #b]"
+          Paragraph "[_a_\n >   #b]"
+            Link "[_a_\n >   #b]"
+              Reference "_a_\n >   #b"
+    marks: > - [ > # ]
+
 ## commonmark-tables
 
 "/// a|b\n -|-"

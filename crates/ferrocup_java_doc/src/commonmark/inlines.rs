@@ -379,7 +379,15 @@ impl Inlines<'_, '_> {
         let Some(end) = end else {
             return after;
         };
-        self.emphasis(bracket.runs);
+        let close = self.place(at);
+        let last = self.text.whole.last();
+        if is_reference && last.is_some_and(|(cells, _)| cells.start < close) {
+            // The reference is between these brackets, not in a label after them. A `_` in a name is no
+            // mark.
+            self.runs.truncate(bracket.runs);
+        } else {
+            self.emphasis(bracket.runs);
+        }
         let kind = if bracket.is_image {
             NodeKind::Image
         } else {

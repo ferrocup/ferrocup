@@ -304,11 +304,13 @@ fn an_answer_that_is_changed_is_a_difference() {
             // What the JDK's parser gives beside these is not compared.
             let text = ["Text", "SoftLineBreak", "TableHead", "TableBody"];
             let is_markdown = line.starts_with("M ") && !text.iter().any(|it| line.ends_with(it));
-            // The type arguments of `[List<String>]` are HTML to that parser, which is not compared.
+            // The type arguments of `[List<String>]` are HTML to that parser, and `[_a_]` has emphasis.
+            // What it has in a reference is not compared.
             // Neither is a cell with nothing in it, nor a comment that the JDK loses the end of.
             let is_left_out = line.ends_with(" - - TableCell")
                 || (name == "markdown-inline-tag-as-a-block-tag" && is_markdown)
-                || name == "commonmark-references" && line.ends_with(" HtmlInline");
+                || name == "commonmark-references" && line.ends_with(" HtmlInline")
+                || name == "commonmark-references-with-underscores" && line.ends_with("Emphasis");
             if is_left_out || (!is_node && !is_markdown) {
                 continue;
             }
