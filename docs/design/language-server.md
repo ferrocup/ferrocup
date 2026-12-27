@@ -411,9 +411,8 @@ A request to format is work for one version of one document:
   in it gives no edits.
 - **A range that ends before it starts** is answered with `InvalidParams` too, compared as the
   editor wrote it, as for a change. The document is not let go, because a request changes no text.
-  Proposed; not yet approved by the maintainer.
 - **A request has one range.** The server says nothing of requests with several, so an editor asks
-  for each range on its own. Proposed; not yet approved by the maintainer.
+  for each range on its own.
 - **The options of the request are not read.** The size of a tab and the rest come from
   `ferrocup.toml` alone, so the editor's own settings cannot change the result.
 - **A document with no path, one that is let go, or one that was never opened** is answered with an
