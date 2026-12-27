@@ -14,6 +14,8 @@ node_modules/
 
 # What the build of the VS Code extension writes
 /editors/vscode/dist/
+# Its bundler writes its own settings here while it reads them, and then removes the file
+/editors/vscode/rolldown.config.*.js
 
 # Personal agent overrides (shared settings live in .claude/settings.json)
 .claude/settings.local.json
