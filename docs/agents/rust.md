@@ -74,7 +74,8 @@ same checks on it.
   new version of the bundler.
 - **What the toolchain builds into `ferr`** is in `toolchain.txt` beside that tool, kept by hand.
   The tool stops when the pinned toolchain moves, until a person has read that file again. Its top
-  says where each part of it comes from.
+  says where each part of it comes from. A release waits for the items of musl, of GCC's start files
+  and of the C runtime of Windows, and `ready.rs` in the release tool finds them by their names.
 - **A crate that ships no license text** stops the tool. The message says what to commit, and where.
 
 ## The signing tool

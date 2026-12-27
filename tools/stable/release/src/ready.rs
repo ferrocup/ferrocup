@@ -140,6 +140,7 @@ fn for_a_release(
         never_signed(kind, answers, version, run),
         read(root, KEYS).map(|keys| two_keys(&keys).into_iter().collect()),
         musl_notice(root),
+        linked_notices(root),
     ] {
         problems.extend(found.unwrap_or_else(|problem| vec![problem]));
     }
@@ -427,6 +428,35 @@ fn musl_notice(root: &Path) -> Result<Vec<String>, String> {
     Ok(problems)
 }
 
+/// Asks that the notices of each glibc build name the start files of GCC, and those of each Windows build
+/// the C runtime. The linkers take both from outside the Rust toolchain, and a person writes the items.
+fn linked_notices(root: &Path) -> Result<Vec<String>, String> {
+    let mut problems = Vec::new();
+    for target in TARGETS {
+        let (is_it, what): (fn(&str) -> bool, _) = if target.ends_with("-linux-gnu") {
+            (
+                |name| name.starts_with("Start files of GCC "),
+                "GCC's start files",
+            )
+        } else if target.ends_with("-windows-msvc") {
+            (|name| name.contains("C runtime"), "the C runtime")
+        } else {
+            continue;
+        };
+        let path = format!("crates/ferrocup_cli/notices/{target}.txt");
+        let list = read(root, &path)?;
+        // The line after the name of an item is the one with its license.
+        let mut items = list
+            .lines()
+            .zip(list.lines().skip(1))
+            .filter(|(_, next)| next.starts_with("license: "));
+        if !items.any(|(name, _)| is_it(name)) {
+            problems.push(format!("{path} has no item for {what}"));
+        }
+    }
+    Ok(problems)
+}
+
 /// What every public key in a text starts with.
 const KEY_START: &str = "-----BEGIN PUBLIC KEY-----";
 const KEY_END: &str = "-----END PUBLIC KEY-----";
@@ -537,6 +567,11 @@ pub(crate) mod tests {
 
     const VERSION: &str = "1.2.0";
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+    /// The item of musl, and that of GCC's files as the list of the ARM64 glibc build has it.
+    const MUSL: &str = "musl 1.2.5\nlicense: MIT\n\n\n--- COPYRIGHT\nmusl\n";
+    const GCC: &str = "Start files of GCC 8.5.0, crtbeginS and crtendS\nlicense: GPL-3.0-or-later WITH GCC-exception-3.1, which asks for no notice\n";
+    /// Made up: no list has it yet.
+    const C_RUNTIME: &str = "The C runtime 1.0\nlicense: another\n";
 
     /// A repository and GitHub's answers, all of them as a release needs them.
     struct Made {
@@ -603,10 +638,13 @@ pub(crate) mod tests {
                 root.file(&format!("{WORKFLOWS}/{workflow}"), "");
             }
             for target in TARGETS {
-                made.notices(
-                    target,
-                    "musl 1.2.5\nlicense: MIT\n\n\n--- COPYRIGHT\nmusl\n",
-                );
+                let item = match target.rsplit('-').next() {
+                    Some("musl") => MUSL,
+                    Some("gnu") => GCC,
+                    Some("msvc") => C_RUNTIME,
+                    _ => "",
+                };
+                made.notices(target, item);
             }
             made.stages(&STAGES);
             made.answer("main", &json!([{"object": {"sha": COMMIT}}]));
@@ -893,8 +931,40 @@ pub(crate) mod tests {
         }
         // The others hold nothing of musl.
         let made = Made::new();
-        made.notices("x86_64-unknown-linux-gnu", "");
+        made.notices("x86_64-unknown-linux-gnu", GCC);
         assert!(made.ready(Kind::Release).is_ok());
+    }
+
+    #[test]
+    fn a_glibc_build_and_a_windows_build_name_what_their_linkers_add() {
+        for (target, item, what) in [
+            ("aarch64-unknown-linux-gnu", GCC, "GCC's start files"),
+            ("x86_64-unknown-linux-gnu", GCC, "GCC's start files"),
+            ("aarch64-pc-windows-msvc", C_RUNTIME, "the C runtime"),
+            ("x86_64-pc-windows-msvc", C_RUNTIME, "the C runtime"),
+        ] {
+            let (name, _) = item.split_once('\n').unwrap();
+            for other in [
+                String::new(),
+                MUSL.to_owned(),
+                // The words in the text of another item, and in its license.
+                format!("another 1.0.0\nlicense: MIT\n\n\n--- COPYING\n{name}\nand more\n"),
+                format!("another 1.0.0\nlicense: MIT\n\n\n--- {name}\ntext\n"),
+                format!("another 1.0.0\nlicense: {name}\n"),
+            ] {
+                let made = Made::new();
+                made.notices(target, &other);
+                made.refuses(&format!("{target}.txt has no item for {what}"));
+            }
+        }
+    }
+
+    /// The one list that has the item shows how its name starts.
+    #[test]
+    fn the_list_of_the_arm64_glibc_build_names_gccs_files() {
+        let list =
+            include_str!("../../../../crates/ferrocup_cli/notices/aarch64-unknown-linux-gnu.txt");
+        assert!(list.contains(&format!("\n\n{GCC}")));
     }
 
     #[test]

@@ -227,7 +227,12 @@ How Ready checks these, and what else holds for a real run:
   Check, which are the runs, the builds and the traced runs, and for each of the two registries. A
   workflow that lacks one can be tried in a dry run, and can't make a release.
 - **A real run asks for musl's own `COPYRIGHT` in the notices of the two musl builds,** which the
-  design document for the license notices asks for before such a build is published.
+  design document for the license notices asks for before such a build is published. It also asks
+  that each of the two glibc lists has an item whose name starts with `Start files of GCC `, and
+  each of the two Windows lists one whose name holds `C runtime`. That document says that those
+  lists name these files, and the later stages only compare what `ferr` prints with the list that is
+  committed. The part on GCC's files and the C runtime is proposed; not yet approved by the
+  maintainer.
 - **While a real run is not over, no change to a file in `.github/workflows` lands on `main`.**
   GitHub's documentation of its API for releases says that a token without the permission to change
   workflows can't make a release of a commit whose workflows differ from those of `main`, and the
