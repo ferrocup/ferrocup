@@ -1947,6 +1947,20 @@ fn a_markdown_comment_that_says_something_else_is_a_difference() {
     }
 }
 
+/// The page shows the white space in the two tags. That before other lines of a heading it does not.
+#[test]
+fn a_heading_with_other_white_space_in_a_tag_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for tag in ["literal", "code"] {
+        let text = |space: &str| format!("a <pre>{{@{tag} b\n{space}c}}</pre>\n===");
+        assert!(!takes_lines(&text("     "), &text(""), &settings), "{tag}");
+        assert!(!takes_lines(&text(""), &text(" "), &settings), "{tag}");
+        assert!(takes_lines(&text("  "), &text("  "), &settings), "{tag}");
+    }
+    let text = |space: &str| format!("a <pre>{{@literal b}}\n{space}c</pre>\n===");
+    assert!(takes_lines(&text("   "), &text(""), &settings));
+}
+
 /// The rest of the line after such a tag is no Markdown to the JDK, and the next line is.
 #[test]
 fn a_markdown_comment_with_another_line_end_by_html_in_a_tag_is_a_difference() {

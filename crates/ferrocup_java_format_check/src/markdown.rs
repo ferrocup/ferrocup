@@ -573,7 +573,8 @@ impl<'t> Said<'t> {
             self.write_rest_of_line(range.end);
         }
         let keeps = match kind {
-            // The white space of the text in it shows, but for what starts a line of a heading.
+            // The white space of the text in it shows, but for what starts a line of a heading outside of
+            // `{@literal` and `{@code`.
             NodeKind::Heading if self.shows_lines(node) => Some(Keeps::Text),
             NodeKind::Paragraph if self.shows_lines(node) => Some(Keeps::All),
             NodeKind::CodeBlock => Some(Keeps::Columns),
@@ -599,9 +600,9 @@ impl<'t> Said<'t> {
             _ => None,
         };
         if let Some(keeps) = keeps {
-            for line in self.kept_lines(&range, keeps) {
-                self.write(&line);
-                self.write("\n");
+            self.write_lines(&range, keeps);
+            if kind == NodeKind::Heading {
+                self.write_copied(node);
             }
             self.write(")");
             // White space after a `<br>` shows nowhere.
@@ -640,10 +641,7 @@ impl<'t> Said<'t> {
             let address = pieces.find(|piece| piece.text() == "](");
             if let Some(address) = address {
                 let address = address.range().to_usize().start..range.end;
-                for line in self.kept_lines(&address, Keeps::Text) {
-                    self.write(&line);
-                    self.write("\n");
-                }
+                self.write_lines(&address, Keeps::Text);
             }
         }
         true
@@ -660,6 +658,24 @@ impl<'t> Said<'t> {
                 inside.strip_prefix(' ').unwrap_or(inside).len()
             }
             _ => at - start,
+        }
+    }
+
+    /// Writes each of the lines of a part of the comment.
+    fn write_lines(&mut self, range: &Range<usize>, keeps: Keeps) {
+        for line in self.kept_lines(range, keeps) {
+            self.write(&line);
+            self.write("\n");
+        }
+    }
+
+    /// Writes the lines of the tags in a heading whose white space the page can show.
+    fn write_copied(&mut self, heading: DocNode<'t>) {
+        let is_copied = |node: &DocNode<'_>| {
+            node.kind() == NodeKind::InlineTag && matches!(name(*node), "literal" | "code")
+        };
+        for tag in heading.descendants().filter(is_copied) {
+            self.write_lines(&tag.range().to_usize(), Keeps::All);
         }
     }
 
