@@ -39,7 +39,7 @@ interface, and it does not replace javac's errors, which
 | The size of that stack is one constant, and every thread that such code runs on is started with it. A test of the built binary on deeply nested input shows that it is                                                                                                                                                                        | The architecture document                                                         |
 | The constant lives in `ferrocup_java_syntax`, so that a reader of the tree, which may not depend on the parser, can name it                                                                                                                                                                                                                   | Decided by the maintainer; recorded in the design document for the syntax tree    |
 | A run of operators of one precedence, a chain of `else if`, and a chain of calls and selections are each one node of the tree, so a long chain is not deep                                                                                                                                                                                    | The architecture document                                                         |
-| The limit on nesting depth and the size of the stack are set in milestone 2, after measuring what they cost                                                                                                                                                                                                                                   | The architecture document, as an open question                                    |
+| The limit on nesting depth is 1,000 nodes, and the stack is 64 MiB. Both were set after measuring what they cost, on macOS and Linux                                                                                                                                                                                                          | The architecture document                                                         |
 | Ferrocup reads Java 8 through the newest release that is generally available. A file is read as one Java version. Something newer than that version is an error that names the version it needs. Preview features are not supported                                                                                                           | [The product document](../product.md#java)                                        |
 | A file with a syntax error is reported and left as it is, and no rule runs on it. In an editor, the syntax errors of a Java file are not marked on its text                                                                                                                                                                                   | The product document                                                              |
 | A position is a `u32` byte offset. A file that isn't UTF-8, starts with a byte-order mark or is too large is refused before it is read as Java                                                                                                                                                                                                | The architecture document                                                         |
@@ -762,12 +762,9 @@ catches that. What holds the rule is the test of the built binary on deeply nest
 architecture document asks for: it runs `ferr` on input at the limit, on the threads that `ferr`
 itself starts. That test belongs to the design document of each command that parses.
 
-### The first numbers, and how the final ones are set
+### The limit and the stack are set by measuring
 
-Until they are measured, `NESTING_LIMIT` is 1,000 nodes and `STACK_SIZE` is 64 MiB, and both are
-marked in the code as not final.
-
-The change that measures them sets both, by these rules:
+`NESTING_LIMIT` is 1,000 nodes and `STACK_SIZE` is 64 MiB. They are set by these rules:
 
 - **The limit is at least four times the deepest tree in the corpus.**
 - **The stack is at least twice what a debug build uses** to parse, and then to walk by recursion, a
@@ -782,7 +779,41 @@ The change that measures them sets both, by these rules:
   frames are larger, and this document then says that the release build does not show it on that
   platform. The maintainer decided this.
 
-The measured numbers are written into the architecture document, whose open question they answer.
+`just parser-limits` measures both and fails where one of the first two rules does not hold. It
+measures the parsing of each construct that nests, and a walk by recursion over its tree, in steps
+of 16 KiB. A real reader that recurses may use more for each level than that walk, so the design
+document for it says how its own use is checked.
+
+The deepest tree of the corpus, which is one project so far, has 31 levels. The limit is 32 times
+that, so the first rule holds.
+
+This is the stack that parsing code at the limit uses, for the construct that uses the most. That is
+a parenthesized expression or a lambda, or one of them around a method reference:
+
+| Platform                  | No optimization | The build for development | The release build |
+| ------------------------- | --------------: | ------------------------: | ----------------: |
+| macOS 27.2 on ARM64       |       6,608 KiB |                 1,760 KiB |         1,456 KiB |
+| Linux, Debian 12 on ARM64 |       6,624 KiB |                 1,776 KiB |         1,408 KiB |
+| Windows                   |    Not measured |              Not measured |      Not measured |
+
+The walk used 448 KiB at most with no optimization, and no more than 128 KiB, the least that was
+tried, in the two other builds. So the stack is 9.9 times the most that was used, and the second
+rule holds on macOS and Linux.
+
+With no optimization, the code for x86-64 on macOS used 6,032 KiB. It ran on a Mac with ARM64,
+through Rosetta, which stopped with an error of its own in the two other builds. They are not
+measured on x86-64, and neither is Linux on it.
+
+**The release build does not show the difference on macOS and Linux.** It parses code at the limit
+on a thread of the default size, which is 2 MiB for a thread that Rust starts. So does the build for
+development, which is optimized a little. With no optimization the same code overflows such a
+thread. So the test of the built binary is run there on a build with
+`CARGO_PROFILE_DEV_OPT_LEVEL=0`. It can show the difference only for a thread that `ferr` starts:
+the main thread has 8 MiB on both, which is enough for that build too.
+
+**Windows is not measured.** Until it is, both numbers are the same there as elsewhere, and the
+second rule and the last one are not shown for it. The architecture document has the open question.
+Proposed; not yet approved by the maintainer.
 
 ### The fuzz target
 

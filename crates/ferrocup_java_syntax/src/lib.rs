@@ -51,6 +51,7 @@ pub use tree::{NodeId, SyntaxTree, TokenId};
 /// The size of the stack, in bytes, of every thread that runs code which recurses over nested Java:
 /// the parser, and a reader of a tree that recurses.
 ///
-/// This is not the final number. It is set, together with the limit on nesting, once what the parser
-/// uses is measured.
+/// The parser uses about a tenth of it on code at the limit on nesting, in a build with no
+/// optimization on macOS and Linux. `docs/design/parser.md` has the rules that set the two together.
+/// Windows is not measured yet.
 pub const STACK_SIZE: usize = 64 * 1024 * 1024;

@@ -269,9 +269,9 @@ stack. The parser is such code, and so is a reader that recurses, as the formatt
 starts no thread and recurses nowhere. It holds the constant because every piece of such code
 already depends on it, and a reader may not depend on the parser.
 
-A crate that starts threads and does not depend on this one is handed the number by its caller. The
-design document for the parser gives the first number, and the rules by which milestone 2 sets the
-final one together with the limit on nesting.
+A crate that starts threads and does not depend on this one is handed the number by its caller. It
+is 64 MiB. The design document for the parser has the rules that set it together with the limit on
+nesting, and the measurements behind it.
 
 ### The builder records calls and lays the tree out at the end
 

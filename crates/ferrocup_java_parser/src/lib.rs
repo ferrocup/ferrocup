@@ -30,8 +30,8 @@ use parser::Parser;
 
 /// How deep nodes may nest in a tree, the root and one last error node included.
 ///
-/// This is not the final number. It is set, together with [`STACK_SIZE`], once what the parser uses
-/// is measured.
+/// It is 32 times the depth of the deepest tree in the corpus. `docs/design/parser.md` has the rules
+/// that set it, together with [`STACK_SIZE`]. Windows is not measured yet.
 pub const NESTING_LIMIT: usize = 1_000;
 
 /// What the parser makes of a file.

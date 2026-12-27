@@ -627,8 +627,10 @@ time, and it stays the parser's. The benchmarks give the other half of "what the
   and joining a thread took about 40 microseconds with the default stack, with 64 MiB and with 1 GiB
   alike. Linux and Windows are to be measured.
 - **The memory of the stack is not measured here.** How much of a large stack a system gives real
-  memory to cannot be read with the standard library alone. The change that sets the stack size
-  finds it out with the system's own tools, on each of the three platforms, and writes it down.
+  memory to cannot be read with the standard library alone. The system's own count of a process's
+  memory shows it. A process that parses deep code on one thread took as much with 64 MiB of stack
+  as with 2 MiB and with 1 GiB, to within 20 KB: 4.6 MB at most on macOS, and 8.8 MB on Linux, both
+  on ARM64. So only the part of a stack that is used takes memory there. Windows is not measured.
 
 **Whether the count of looks is kept in every build.** The maintainer decided that it is kept,
 unless `parse` on the corpus is seen to be slower with it, twice, by more than one part in a

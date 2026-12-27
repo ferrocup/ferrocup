@@ -124,12 +124,15 @@ Three boundaries in this table carry most of the design:
   backtrack, and its work grows linearly with the size of the file.
 - **Deep nesting has a limit.** Code that recurses over nested Java, such as the parser, runs on a
   thread with a large stack, and the stack is not grown as it runs. The size of that stack is one
-  constant, and every thread of `ferr` that such code runs on is started with it. A test of the
-  built binary on deeply nested input shows that it is. A check that does not ship, such as a fuzz
-  target or a measurement of the stack, may use another size that it works out from the constant.
-  Nesting deeper than a fixed limit is reported as an error and not followed. A run of operators of
-  one precedence, a chain of `else if`, and a chain of calls and selections are each one node of the
-  tree, so a long chain is not deep.
+  constant, 64 MiB, and every thread of `ferr` that such code runs on is started with it. A test of
+  the built binary on deeply nested input shows that it is. A check that does not ship, such as a
+  fuzz target or a measurement of the stack, may use another size that it works out from the
+  constant. Nesting deeper than a fixed limit, 1,000 nodes of the tree, is reported as an error and
+  not followed. The deepest tree of the corpus has 31. Code at the limit uses at most 6.5 MiB of
+  stack in a build with no optimization, and 1.5 MiB in the release build, measured on macOS and
+  Linux on ARM64. [The design document for the parser](design/parser.md) has the measurements and
+  the rules. A run of operators of one precedence, a chain of `else if`, and a chain of calls and
+  selections are each one node of the tree, so a long chain is not deep.
 - **No `unsafe` code in what ships.** There are two exceptions, and neither ships. One is the
   allocator that counts memory for the benchmarks, in the benchmark package under `tools/`. The
   other is test code: a test may use `unsafe` code on Linux, macOS or Windows where it needs a call
@@ -214,6 +217,6 @@ Each is answered in the milestone named: in a design document, or, for a number 
 measured, by the change that measures it. When one is answered, the answer is written into this
 document and the question is deleted.
 
-| Question                                                                                                     | Decided in  |
-| ------------------------------------------------------------------------------------------------------------ | ----------- |
-| What is the limit on nesting depth, and how large is the stack? Both are set after measuring what they cost. | Milestone 2 |
+| Question                                                                                                                                                                                                                                  | Decided in  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Is a stack of 64 MiB at least twice what code at the limit on nesting uses on Windows too? Nothing was measured there. Until it is, the limit and the stack are the same there as elsewhere. Proposed; not yet approved by the maintainer | Milestone 2 |
