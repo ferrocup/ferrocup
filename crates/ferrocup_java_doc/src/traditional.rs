@@ -384,7 +384,7 @@ impl<'a> Parser<'a> {
         self.problems.truncate(mark.problems);
     }
 
-    /// Lists a problem with the content between `start` and `end`.
+    /// Lists a problem with the content between `start` and `end`, which is not empty.
     fn report(&mut self, kind: DocProblemKind, start: usize, end: usize) {
         let first = self.items.get(start);
         let last = end.checked_sub(1).and_then(|last| self.items.get(last));
@@ -939,8 +939,10 @@ impl<'a> Parser<'a> {
             let end = self.at;
             let trimmed = self.trimmed(mark.at, end);
             // Everything after what the tag took is erroneous, and the tag stays.
-            self.fail(mark, trimmed, DocProblemKind::UnclosedInlineTag);
-            if trimmed == mark.at {
+            if trimmed > mark.at {
+                self.fail(mark, trimmed, DocProblemKind::UnclosedInlineTag);
+            } else {
+                self.go_back(mark);
                 self.report(DocProblemKind::UnclosedInlineTag, tag, tag + 2);
             }
             self.take(PieceKind::Text, end);

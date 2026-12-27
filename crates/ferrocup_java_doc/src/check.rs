@@ -24,7 +24,7 @@ pub enum BrokenDocComment {
     /// The node with this kind at this range does not hold what is in it: a child is empty, reaches
     /// outside it, overlaps the one before it or names another parent, or there is a gap.
     Node(NodeKind, TextRange),
-    /// This problem is not inside the comment.
+    /// This problem is not inside the comment, or its range is empty.
     Problem(DocProblem),
 }
 
@@ -40,7 +40,11 @@ impl fmt::Display for BrokenDocComment {
                 write!(f, "the {kind:?} at {range} does not hold what is in it")
             }
             Self::Problem(problem) => {
-                write!(f, "the problem at {} is not in the comment", problem.range)
+                write!(
+                    f,
+                    "the problem at {} is empty or not in the comment",
+                    problem.range
+                )
             }
         }
     }
@@ -56,7 +60,7 @@ impl std::error::Error for BrokenDocComment {}
 /// - No piece is empty, cuts a character or cuts a Unicode escape.
 /// - The root is the first node, is the only comment, and holds every piece.
 /// - What a node holds is inside it, in order, with no gap and no overlap.
-/// - Each problem is inside the comment.
+/// - Each problem is inside the comment, and its range is not empty.
 ///
 /// # Errors
 ///
@@ -117,10 +121,12 @@ pub fn check(comment: &DocComment) -> Result<(), BrokenDocComment> {
         return Err(BrokenDocComment::Root);
     }
 
-    let outside = |problem: &&DocProblem| {
-        problem.range.start() < range.start() || problem.range.end() > range.end()
+    let is_wrong = |problem: &&DocProblem| {
+        problem.range.start() < range.start()
+            || problem.range.end() > range.end()
+            || problem.range.is_empty()
     };
-    match comment.problems().iter().find(outside) {
+    match comment.problems().iter().find(is_wrong) {
         Some(&problem) => Err(BrokenDocComment::Problem(problem)),
         None => Ok(()),
     }
@@ -251,14 +257,16 @@ mod tests {
             broken(|comment| comment.nodes[1].parent = 1),
             BrokenDocComment::Numbers(Some(1))
         );
-        let problem = DocProblem {
-            kind: DocProblemKind::MissingTagName,
-            range: range(8, 9),
-        };
-        assert_eq!(
-            broken(|comment| comment.problems.push(problem)),
-            BrokenDocComment::Problem(problem)
-        );
+        for range in [range(8, 9), range(4, 4)] {
+            let problem = DocProblem {
+                kind: DocProblemKind::MissingTagName,
+                range,
+            };
+            assert_eq!(
+                broken(|comment| comment.problems.push(problem)),
+                BrokenDocComment::Problem(problem)
+            );
+        }
     }
 
     #[test]

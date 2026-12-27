@@ -42,6 +42,7 @@ pub(crate) fn check_promises(comment: &DocComment, range: TextRange) -> Result<(
             .is_sorted_by_key(|problem| problem.range.start())
     );
     for problem in comment.problems() {
+        prop_assert!(!problem.range.is_empty(), "{problem:?}");
         prop_assert!(range.start() <= problem.range.start() && problem.range.end() <= range.end());
     }
     let mut tags = comment

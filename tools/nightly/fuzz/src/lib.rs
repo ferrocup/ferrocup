@@ -537,8 +537,8 @@ pub fn markdown_text(bytes: &[u8]) -> String {
 /// # Panics
 ///
 /// Stops when the pieces are not the comment, a piece is empty or cuts anything, nodes do not nest or
-/// nest deeper than the limit, a problem is outside the comment or out of order, or the two trees are
-/// not the same.
+/// nest deeper than the limit, a problem is empty, outside the comment or out of order, or the two
+/// trees are not the same.
 pub fn check_comment(comment: &DocComment, again: &DocComment) {
     assert_eq!(check(comment), Ok(()));
     assert!(

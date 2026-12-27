@@ -374,3 +374,26 @@ fn each_problem_is_listed_where_it_is() {
         " {@ a} {@index} {@value #a b} {@link 1} < &a &#x;\n * @\n * @param\n * @param 1\n * @see \"a\" b\n * @code a\n * b\n * @throws A#b c {@foo",
     ));
 }
+
+#[test]
+fn a_tag_that_ends_at_a_block_tag_is_one_problem() {
+    // Before Java 21 an `@` at the start of a line ends a tag that takes a label.
+    for (content, tag) in [
+        (" {@index a\n * @param b c ", "{@"),
+        (" {@link A\n * @param b c ", "{@"),
+        (" {@return\n * @param b c ", "{@"),
+        (" {@index a b\n * @param b c ", "b"),
+    ] {
+        let comment = parsed(content, JavaVersion::JAVA_17);
+        let text = comment.source().as_str();
+        let problems = comment.problems().iter();
+        let problems: Vec<_> = problems
+            .map(|it| (it.kind, &text[it.range.to_usize()]))
+            .collect();
+        assert_eq!(
+            problems,
+            [(DocProblemKind::UnclosedInlineTag, tag)],
+            "{content:?}"
+        );
+    }
+}

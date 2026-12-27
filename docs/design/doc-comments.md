@@ -211,6 +211,9 @@ a `{@link}` with nothing in it, and from 16 the name of a block tag in braces, w
 unknown tag. The maintainer decided the two about a tag that holds the wrong thing or is in the
 wrong form.
 
+A problem's range is never empty, as each is about something that is written: a tag that ends before
+its label has begun is a problem at its `{@`. What is wrong is listed once.
+
 A problem in a comment is not a syntax error of the file, and it does not stop the file from being
 formatted. What a reader does with an `Erroneous` node is that reader's decision. The tree lets it
 leave the node's bytes as they are written. Nothing prints a problem in milestone 2. From milestone
@@ -743,7 +746,7 @@ parses it and checks what the crate promises:
 - the pieces, in order, are the comment, byte for byte;
 - no piece is empty, splits a character or splits a Unicode escape;
 - a node's children are inside it, in order, and do not overlap;
-- each problem's range is inside the comment;
+- each problem's range is inside the comment, and is not empty;
 - parsing the same text again gives the same tree.
 
 A time limit on one input makes work that is not linear a finding. An input that finds a bug is
