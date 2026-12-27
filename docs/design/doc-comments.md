@@ -402,8 +402,9 @@ read to the end and go back. After 64 steps of such work for each character, the
 tag is erroneous at once, also of one that is well formed. The JDK has no such limit, and a comment
 needs many such elements to reach it. The maintainer decided this limit. The places where a careless
 parser does more are known: a run of unclosed tags, a search for a closing quote or backtick string
-that is repeated from each opener, a long run of emphasis marks, and brackets nested in brackets.
-Each has a test that doubles the input and counts the parser's steps.
+that is repeated from each opener, the many attributes of one element, each of which asks whether a
+line has ended in the element, a long run of emphasis marks, and brackets nested in brackets. Each
+has a test that doubles the input and counts the parser's steps.
 
 **Why a limit of its own:** a reader calls these parsers from wherever it is, not from the thread
 with a large stack that the Java parser runs on. Bounded nesting is what keeps any recursion in the

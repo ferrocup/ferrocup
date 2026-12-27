@@ -235,7 +235,7 @@ pub(crate) struct Parser<'a> {
     is_at_a_tag: bool,
     /// The end of the last thing in a value of an attribute after which an `@` is not the first of its
     /// line, until a line ends again. Text is none, as the JDK has it. In a tag, the same for
-    /// what it takes.
+    /// what it takes. It may also be a later place, when no line ends between the two.
     pub(crate) on_this_line: usize,
     pub(crate) steps: u64,
     /// What is known of the lines, when the comment is a Markdown one.
@@ -746,11 +746,17 @@ impl<'a> Parser<'a> {
         last.is_none_or(|last| self.value(last) == Some('\n'))
     }
 
-    /// Whether a line ends between a place and here.
-    fn has_line_end(&mut self, from: usize) -> bool {
-        let passed = self.items.get(from..self.at).unwrap_or_default();
-        self.steps += passed.len() as u64;
-        passed.iter().any(|item| item.value == '\n')
+    /// Whether a line ends between `on_this_line` and here. That place moves on to the end of the
+    /// line, or to here when there is none, so that nothing is looked at twice: an element asks this
+    /// for each of its attributes.
+    fn has_line_end(&mut self) -> bool {
+        let passed = self.items.get(self.on_this_line..self.at);
+        let passed = passed.unwrap_or_default();
+        let line_end = passed.iter().position(|item| item.value == '\n');
+        let looked_at = line_end.unwrap_or(passed.len());
+        self.steps += looked_at as u64 + 1;
+        self.on_this_line += looked_at;
+        line_end.is_some()
     }
 
     /// Whether an `@` at the start of a line ends the content that it is in.
@@ -879,8 +885,7 @@ impl<'a> Parser<'a> {
                 self.finish();
                 // A link has a label for the JDK also when nothing is in the tag.
                 tag != InlineTag::Link
-                    && (self.starts_line(self.at - 1)
-                        || (passes_text && self.has_line_end(self.on_this_line)))
+                    && (self.starts_line(self.at - 1) || (passes_text && self.has_line_end()))
             }
             Ok(Some(line_start)) => {
                 // `{@return}` had inline tags in it from its start, a version before the others.
@@ -917,7 +922,7 @@ impl<'a> Parser<'a> {
                     || self.starts_line(self.at)
                     || (problem != DocProblemKind::MalformedReference
                         && self.starts_line(self.at - 1))
-                    || (passes_text && self.has_line_end(self.on_this_line))
+                    || (passes_text && self.has_line_end())
             }
         }
     }
@@ -1081,7 +1086,7 @@ impl<'a> Parser<'a> {
         if self.peek() == Some('}') {
             return Ok(None);
         }
-        Ok(Some(self.has_line_end(self.on_this_line)))
+        Ok(Some(self.has_line_end()))
     }
 
     fn system_property(&mut self) -> ReadTag {
@@ -1173,7 +1178,7 @@ impl<'a> Parser<'a> {
                 _ => false,
             };
             if read {
-                return self.has_line_end(self.on_this_line);
+                return self.has_line_end();
             }
             self.not_html.insert((mark.at, depth));
             // What was wasted inside is part of the steps since then.
@@ -1331,7 +1336,7 @@ impl<'a> Parser<'a> {
                 if self.readings.has(Reading::QuoteEndsLineStart) {
                     self.on_this_line = self.at;
                 } else {
-                    line_start = self.has_line_end(self.on_this_line);
+                    line_start = self.has_line_end();
                 }
                 self.take_mark(1);
                 let read = self.content(Within::Quoted(quote), line_start, depth);
@@ -1428,6 +1433,9 @@ mod tests {
         ("<a ", "b ", ""),
         ("<a ", "b", ""),
         ("<a ", "b=c ", ""),
+        ("<a ", "b=\"c\" ", ">"),
+        ("<a\n", "b='c' ", ">"),
+        ("<a ", "b='{@value\n}' ", ">"),
         ("", "<a b=", ""),
         ("", "<a b=\"", ""),
         ("", "<a b='", "\""),
