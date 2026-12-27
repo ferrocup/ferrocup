@@ -70,6 +70,21 @@ mod tests {
         assert_eq!(super::section("### 1.2.0\n", "1.2.0"), None);
     }
 
+    /// Every version in the repository's own change log can be released with what is said of it.
+    #[test]
+    fn the_change_log_is_in_the_right_form() {
+        let log = include_str!("../../../../CHANGELOG.md");
+        let versions: Vec<&str> = log
+            .lines()
+            .filter_map(|line| line.strip_prefix("## ")?.split(' ').next())
+            .collect();
+        assert_ne!(versions, [""; 0]);
+        for version in versions {
+            assert_eq!(problem(log, version), None);
+            assert!(notes(log, version).is_ok(), "{version}");
+        }
+    }
+
     #[test]
     fn a_link_may_end_a_sentence() {
         let link = guide("tree", "1.2.0");
