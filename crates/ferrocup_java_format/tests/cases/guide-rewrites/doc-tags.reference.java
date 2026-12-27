@@ -24,7 +24,7 @@ class DocTags<T> {
   }
 
   /**
-   * Other tags stay where they are.
+   * One tag before them, and others after.
    *
    * @see #kinds
    * @return the count

@@ -1656,12 +1656,19 @@ fn block_tags_are_in_the_order_of_the_guide_or_as_they_were() {
         format!(" a\n *\n * {} ", tags.join("\n * "))
     };
     let all = [0, 1, 2, 3, 4, 5, 6];
-    let right = [5, 1, 6, 3, 2, 4, 0];
+    let right = [5, 6, 3, 2, 4, 0, 1];
     for version in [JavaVersion::JAVA_8, JavaVersion::JAVA_17, VERSION] {
         let takes =
             |after: &[usize], settings| takes_comment(version, &tags(&all), &tags(after), settings);
         assert!(takes(&right, &sorted));
         assert!(!takes(&right, &written));
+        // Among the places that they held is no order of the guide.
+        assert!(!takes(&[5, 1, 6, 3, 2, 4, 0], &sorted));
+        // What is before the first of them stays there.
+        let before = tags(&[1, 3, 5]);
+        let takes_before = |after: &[usize]| takes_comment(version, &before, &tags(after), &sorted);
+        assert!(takes_before(&[1, 5, 3]));
+        assert!(!takes_before(&[5, 3, 1]));
         assert!(takes(&all, &sorted));
         assert!(takes(&all, &written));
         // Two in each other's place, and one that is gone.

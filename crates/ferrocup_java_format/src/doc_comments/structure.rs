@@ -138,7 +138,7 @@ impl Structure {
     }
 }
 
-/// The place of a block tag in the order of the style (§7.1.3), or `None` for one that is not moved.
+/// The place of a block tag in the order of the style (§7.1.3), or `None` for any other tag.
 pub(super) fn place_in_order(tag: &str) -> Option<u8> {
     match tag {
         "@param" => Some(0),
@@ -150,22 +150,16 @@ pub(super) fn place_in_order(tag: &str) -> Option<u8> {
     }
 }
 
-/// Block tags, those that have a place in the order sorted among the places that they are in.
-pub(super) fn sorted<T>(tags: Vec<(Option<u8>, T)>) -> Vec<T> {
-    let is_moved: Vec<bool> = tags.iter().map(|(place, _)| place.is_some()).collect();
-    let (mut moved, others): (Vec<_>, Vec<_>) =
-        tags.into_iter().partition(|(place, _)| place.is_some());
-    moved.sort_by_key(|(place, _)| *place);
-    let (mut moved, mut others) = (moved.into_iter(), others.into_iter());
-    let tags = is_moved.into_iter().filter_map(|is_moved| {
-        let next = if is_moved {
-            moved.next()
-        } else {
-            others.next()
-        };
-        next.map(|(_, tag)| tag)
-    });
-    tags.collect()
+/// Block tags, those that have a place in the order together, where the first of them stood. The others
+/// come before and after them in their old order.
+pub(super) fn sorted<T>(mut tags: Vec<(Option<u8>, T)>) -> Vec<T> {
+    let is_moved = |(place, _): &(Option<u8>, T)| place.is_some();
+    let first = tags.iter().position(is_moved).unwrap_or(tags.len());
+    if let Some(tags) = tags.get_mut(first..) {
+        // The sort is stable, and one without a place goes after all that have one.
+        tags.sort_by_key(|(place, _)| place.unwrap_or(u8::MAX));
+    }
+    tags.into_iter().map(|(_, tag)| tag).collect()
 }
 
 /// Whether something that is wrong in a comment keeps it from being laid out.

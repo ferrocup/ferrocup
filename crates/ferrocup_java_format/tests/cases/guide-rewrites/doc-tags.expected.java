@@ -24,12 +24,12 @@ class DocTags<T> {
   }
 
   /**
-   * Other tags stay where they are.
+   * One tag before them, and others after.
    *
    * @see #kinds
    * @param first the first
-   * @since 1.0
    * @return the count
+   * @since 1.0
    * @hidden
    */
   int others(int first) {

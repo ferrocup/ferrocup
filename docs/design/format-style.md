@@ -877,17 +877,18 @@ rewrites leave alone.
 - **The uppercase `L` (§4.8.8).** The suffix `l` of a `long` literal is written `L` (section
   3.10.1), also where it is written as a Unicode escape. The digits stay as they are written.
 - **The order of block tags (§7.1.3).** The tags `@param`, `@return`, `@throws` and `@deprecated` of
-  a documentation comment are put in that order, among the places those four kinds held. Tags of one
-  kind keep their order, and any other tag keeps its place. `@exception` is sorted as `@throws`,
-  because the two are one kind to the documentation tool. Each `@deprecated` still starts a line, so
-  the mark javac reads is kept. It is made only in a comment that the formatter reflows, so not
-  while `format-doc-comments` is off, not in a region with formatting turned off, and not in a
-  comment that is only re-indented. One that a new order would let the JDK read in another way, such
-  as with a `{@link` without an end in a tag that would come to be the last, is only re-indented as
-  well.
+  a documentation comment are put together in that order, where the first of them stood. Tags of one
+  kind keep their order. So do the other tags: one that is before the first of the four stays there,
+  and the rest follow the last of the four. So `@throws`, `@since`, `@return`, `@param` become
+  `@param`, `@return`, `@throws`, `@since`. `@exception` is sorted as `@throws`, because the two are
+  one kind to the documentation tool. Each `@deprecated` still starts a line, so the mark javac
+  reads is kept. It is made only in a comment that the formatter reflows, so not while
+  `format-doc-comments` is off, not in a region with formatting turned off, and not in a comment
+  that is only re-indented. One that a new order would let the JDK read in another way, such as with
+  a `{@link` without an end in a tag that would come to be the last, is only re-indented as well.
 
   A tag is moved with all that is in it, to the next tag or the end of the comment. The name has to
-  be written exactly so: `@Param` keeps its place, and so does a name with a Unicode escape in it. A
+  be written exactly so: `@Param` is another tag, and so is a name with a Unicode escape in it. A
   tag of the four that has something wrong in it, such as a `@param` without a name, is moved as any
   other.
 

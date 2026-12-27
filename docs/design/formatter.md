@@ -667,8 +667,8 @@ It works in three steps:
    comment given the space after its `//` where the style puts one, and each text block reduced to
    its value as section 3.10.6 of the Java Language Specification gives it. The six rewrites that
    the guide asks for add theirs: a string literal, a character literal and a `long` literal each
-   reduced to its value, a module's directives sorted, the four kinds of block tag sorted among
-   their places, a declaration of several variables made one declaration for each, and brackets
+   reduced to its value, a module's directives sorted, the four kinds of block tag put together in
+   the guide's order, a declaration of several variables made one declaration for each, and brackets
    after a name moved to the type. A removed import, a removed semicolon, the removed parentheses of
    an annotation or of a lambda, and new braces are allowances that are not normal forms, and the
    check judges each from the two trees alone.

@@ -285,15 +285,17 @@ fn a_mark_that_javac_reads_is_counted_as_it_reads_it() {
 
 /// Each tag is written with its number in the comment.
 #[test]
-fn block_tags_are_sorted_among_the_places_of_the_four_kinds() {
+fn the_block_tags_of_the_four_kinds_are_put_together_in_their_order() {
     for (tags, sorted) in [
         ("@deprecated @throws @return @param", "4 3 2 1"),
         ("@param @return @throws @deprecated", "1 2 3 4"),
         // Tags of one kind keep their order, and `@exception` is of the kind of `@throws`.
         ("@throws @param @exception @param @throws", "2 4 1 3 5"),
-        // Any other tag keeps its place.
-        ("@see @return @since @param @unknown", "1 4 3 2 5"),
-        ("@Param @throws @paramx @param @returns", "1 4 3 2 5"),
+        // They go where the first of them stood, and any other tag after that one follows them.
+        ("@see @return @since @param @unknown", "1 4 2 3 5"),
+        ("@Param @throws @paramx @param @returns", "1 4 2 3 5"),
+        ("@since @see @author", "1 2 3"),
+        ("@param @see @param @since @author", "1 3 2 4 5"),
     ] {
         let tags = tags.split(' ').zip(1..);
         let lines: Vec<String> = tags

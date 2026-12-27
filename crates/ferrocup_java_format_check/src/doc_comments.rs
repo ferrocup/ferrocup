@@ -127,32 +127,24 @@ pub(crate) fn content(token: SyntaxToken<'_>, sorts_tags: bool) -> Option<String
     Some(content)
 }
 
-/// Puts the block tags that the guide orders in that order (§7.1.3). Each stays in a place that one of
-/// them had, and no other part is moved.
-fn sort(parts: &mut [Part]) {
-    let kind = |part: &Part| match part.tag.as_str() {
-        "@param" => Some(0),
-        "@return" => Some(1),
-        "@throws" | "@exception" => Some(2),
-        "@deprecated" => Some(3),
-        _ => None,
+/// Puts the block tags that the guide orders in that order (§7.1.3), all of them where the first stood.
+/// The parts before that one stay, and the other tags after it follow the ones that are ordered.
+fn sort(parts: &mut Vec<Part>) {
+    let kinds: [&[&str]; 4] = [
+        &["@param"],
+        &["@return"],
+        &["@throws", "@exception"],
+        &["@deprecated"],
+    ];
+    let is_ordered = |part: &Part| kinds.concat().contains(&part.tag.as_str());
+    let Some(first) = parts.iter().position(is_ordered) else {
+        return;
     };
-    // The sort is stable, so tags of one kind stay in their order.
-    let places: Vec<usize> = parts
-        .iter()
-        .enumerate()
-        .filter_map(|(at, part)| kind(part).map(|_| at))
-        .collect();
-    let mut tags: Vec<Part> = Vec::new();
-    for at in &places {
-        tags.extend(parts.get_mut(*at).map(std::mem::take));
+    let mut others = parts.split_off(first);
+    for kind in kinds {
+        parts.extend(others.extract_if(.., |part| kind.contains(&part.tag.as_str())));
     }
-    tags.sort_by_key(kind);
-    for (at, tag) in places.into_iter().zip(tags) {
-        if let Some(part) = parts.get_mut(at) {
-            *part = tag;
-        }
-    }
+    parts.append(&mut others);
 }
 
 /// Whether a node is wrong and more than words is in it, which the tree does not show: an element, a
