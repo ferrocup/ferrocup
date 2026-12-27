@@ -6,10 +6,15 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
+use ferrocup_java_doc::{
+    DocComment, DocNode, DocProblemKind, NodeKind, PieceKind, parse_traditional,
+};
 use ferrocup_java_lexer::{UnitValue, name_text, units};
 use ferrocup_java_syntax::{SyntaxKind, SyntaxToken, SyntaxTree};
+use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
+use crate::doc_comments::has_changing_space;
 use crate::entries::Entry;
 use crate::regions::touches_region;
 
@@ -523,6 +528,7 @@ impl Removal {
                 .parts
                 .last()
                 .is_some_and(|name| !self.names.contains(name))
+            && !self.names.contains(&import.parts.join("."))
     }
 }
 
@@ -557,7 +563,7 @@ fn word(token: SyntaxToken<'_>) -> Option<String> {
 }
 
 /// The names that may stand for an import somewhere outside the imports: in the code, or in a
-/// documentation comment, of which any word counts.
+/// documentation comment.
 fn names(tree: &SyntaxTree) -> HashSet<String> {
     let mut names = HashSet::new();
     // The last token that the grammar reads.
@@ -565,7 +571,11 @@ fn names(tree: &SyntaxTree) -> HashSet<String> {
     let mut is_import = false;
     for token in tree.tokens() {
         match token.kind() {
-            SyntaxKind::DocComment | SyntaxKind::DocLineComment => add_words(token, &mut names),
+            SyntaxKind::DocComment | SyntaxKind::DocLineComment => {
+                for (range, is_reference) in naming(token) {
+                    add_words(token, range, is_reference, &mut names);
+                }
+            }
             _ if token.is_skipped() => {}
             kind => {
                 is_import |= kind == SyntaxKind::ImportKw;
@@ -620,20 +630,153 @@ fn is_defined(name: SyntaxToken<'_>) -> bool {
     is_of_type || is_of_member || is_of_variable || is_label
 }
 
-/// Adds the words of a comment, with its Unicode escapes translated.
-///
-/// A word ends at a character of ASCII that can be in no name. It may end at any other character that
-/// is no letter and no digit, so what is between two of those is added too.
-fn add_words(comment: SyntaxToken<'_>, names: &mut HashSet<String>) {
-    let units = units(comment.tree().text(), comment.range());
+/// The parts of a documentation comment that may name an import: all of a Markdown comment and of one
+/// that is wrong in a way that hides something, and otherwise the references, and each tag that can
+/// name a type in its text or that is not known. Each is given with whether it is a reference.
+fn naming(comment: SyntaxToken<'_>) -> Vec<(TextRange, bool)> {
+    let all = vec![(comment.range(), false)];
+    if comment.kind() != SyntaxKind::DocComment {
+        return all;
+    }
+    let tree = comment.tree();
+    let Ok(read) = parse_traditional(tree.text(), comment.range(), tree.version()) else {
+        return all;
+    };
+    let hides = |kind| {
+        !matches!(
+            kind,
+            DocProblemKind::MalformedEntity | DocProblemKind::MalformedHtml
+        )
+    };
+    let mut problems = read.problems().iter();
+    if problems.any(|problem| hides(problem.kind)) || has_newer_markup(comment, &read) {
+        return all;
+    }
+    let nodes = read.nodes().filter(|node| match node.kind() {
+        NodeKind::Reference => true,
+        NodeKind::BlockTag | NodeKind::InlineTag => {
+            let name = node.pieces().find(|piece| piece.kind() == PieceKind::Name);
+            let name = name.map_or("", |name| name.text());
+            let is_block = node.kind() == NodeKind::BlockTag;
+            let mut known = WITHOUT_OTHER_NAMES.iter();
+            let is_known = known.any(|&(tag, since)| {
+                tag == name && (tree.version() >= since || (is_block && tag == "return"))
+            });
+            !is_known || has_tag_as_text(*node, name, comment)
+        }
+        _ => false,
+    });
+    nodes
+        .map(|node| (node.range(), node.kind() == NodeKind::Reference))
+        .collect()
+}
+
+/// The tags that name a type only as a reference, each with the first version that reads it so. A newer
+/// JDK may read the comment, and finds references in a tag that the version takes for text.
+/// `{@snippet}` and `{@inheritDoc}` are none of them, and `return` is for the one in braces.
+const WITHOUT_OTHER_NAMES: [(&str, JavaVersion); 25] = [
+    ("author", JavaVersion::OLDEST),
+    ("code", JavaVersion::OLDEST),
+    ("deprecated", JavaVersion::OLDEST),
+    ("docRoot", JavaVersion::OLDEST),
+    ("exception", JavaVersion::OLDEST),
+    ("hidden", JavaVersion::OLDEST),
+    ("index", JavaVersion::JAVA_9),
+    ("link", JavaVersion::OLDEST),
+    ("linkplain", JavaVersion::OLDEST),
+    ("literal", JavaVersion::OLDEST),
+    ("param", JavaVersion::OLDEST),
+    ("provides", JavaVersion::JAVA_9),
+    ("return", JavaVersion::JAVA_16),
+    ("see", JavaVersion::OLDEST),
+    ("serial", JavaVersion::OLDEST),
+    ("serialData", JavaVersion::OLDEST),
+    ("serialField", JavaVersion::OLDEST),
+    ("since", JavaVersion::OLDEST),
+    // It can be text to a newer JDK until then, in a value or after a name.
+    ("spec", JavaVersion::JAVA_24),
+    ("summary", JavaVersion::JAVA_10),
+    ("systemProperty", JavaVersion::JAVA_12),
+    ("throws", JavaVersion::OLDEST),
+    ("uses", JavaVersion::JAVA_9),
+    ("value", JavaVersion::OLDEST),
+    ("version", JavaVersion::OLDEST),
+];
+
+/// Whether the JDK of the version reads a tag in the text of this one as text, which it is not from 17
+/// on. In `{@code}` and `{@literal}` it is always text.
+fn has_tag_as_text(tag: DocNode<'_>, name: &str, comment: SyntaxToken<'_>) -> bool {
+    tag.kind() == NodeKind::InlineTag
+        && comment.tree().version() < JavaVersion::JAVA_17
+        && !matches!(name, "code" | "literal")
+        && translated(comment, tag.range()).matches("{@").count() > 1
+}
+
+/// Whether a comment has a CDATA section, a doctype or the name of an attribute with a `-`, that is text
+/// to the JDK of the version. To a newer one it can hide a reference, or end what hides one. White space
+/// that says something else once the comment is moved can do the same.
+fn has_newer_markup(comment: SyntaxToken<'_>, read: &DocComment) -> bool {
+    let text = translated(comment, comment.range()).to_ascii_uppercase();
+    let newer = [
+        ("<!DOCTYPE", JavaVersion::JAVA_10),
+        ("<![CDATA[", JavaVersion::JAVA_20),
+    ];
+    has_changing_space(&text)
+        || newer
+            .iter()
+            .any(|&(mark, since)| comment.tree().version() < since && text.contains(mark))
+        || comment.tree().version() == JavaVersion::JAVA_8
+            && !read.problems().is_empty()
+            // The marks of an attribute with a `-` in its name, in any order: tags can be sorted.
+            && ['-', '='].iter().all(|mark| text.contains(*mark))
+}
+
+/// The characters of a part of a comment, with its Unicode escapes translated.
+fn translated(comment: SyntaxToken<'_>, range: TextRange) -> String {
+    let units = units(comment.tree().text(), range);
     let characters = units.into_iter().flatten().map(|unit| match unit.value {
         UnitValue::Character(character) => character,
         UnitValue::Surrogate(_) => ' ',
     });
-    let text: String = characters.collect();
+    characters.collect()
+}
+
+/// Adds the words of a part of a comment, with its Unicode escapes translated.
+///
+/// A word ends at a character of ASCII that can be in no name. It may end at any other character that
+/// is no letter and no digit, so what is between two of those is added too. In a reference, a word right
+/// after a `.` or a `#` is a member of what is before it.
+fn add_words(
+    comment: SyntaxToken<'_>,
+    range: TextRange,
+    is_reference: bool,
+    names: &mut HashSet<String>,
+) {
+    let version = comment.tree().version();
+    let text = translated(comment, range);
     let is_letter = |part: char| part.is_alphanumeric() || part == '_' || part == '$';
-    for word in text.split(|part: char| part.is_ascii() && !is_letter(part)) {
-        names.insert(name_text(word, comment.tree().version()).into_owned());
+    let mut before = None;
+    let mut path = Vec::new();
+    for word in text.split_inclusive(|part: char| part.is_ascii() && !is_letter(part)) {
+        let sign = word
+            .chars()
+            .next_back()
+            .filter(|part| part.is_ascii() && !is_letter(*part));
+        let word = sign.map_or(word, |sign| word.trim_end_matches(sign));
+        let is_member = is_reference && matches!(before, Some('.' | '#'));
+        // The JDK of version 8 finds a type by its full name only with an import of it.
+        if !matches!(before, Some('.' | '#')) {
+            path.clear();
+        }
+        path.push(name_text(word, version).into_owned());
+        if is_reference && version == JavaVersion::JAVA_8 && path.len() > 1 {
+            names.insert(path.join("."));
+        }
+        before = sign;
+        if is_member {
+            continue;
+        }
+        names.insert(name_text(word, version).into_owned());
         names.extend(word.split(|part| !is_letter(part)).map(str::to_owned));
     }
 }

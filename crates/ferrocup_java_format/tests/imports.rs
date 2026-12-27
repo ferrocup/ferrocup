@@ -175,6 +175,215 @@ fn a_semicolon_before_the_first_import_parts_no_comment_from_it() {
     }
 }
 
+/// Documentation comments, each with those of the imports `A`, `B` and `C` that it uses.
+const USES: &[(JavaVersion, &str, &str)] = &[
+    (JavaVersion::JAVA_8, "/** A {@code B} <b>C</b> */", ""),
+    (
+        JavaVersion::JAVA_8,
+        "/** {@link A} {@linkplain p.B C} */",
+        "A",
+    ),
+    (JavaVersion::JAVA_8, "/** {@link A#B(C)} */", "AC"),
+    (JavaVersion::JAVA_8, "/** {@link #A(B, C.A)} */", "BC"),
+    (JavaVersion::JAVA_8, "/** {@link §0041} */", "A"),
+    (JavaVersion::JAVA_8, "/** @see A\n * @throws B C */", "AB"),
+    (JavaVersion::JAVA_8, "/** @param A b\n * @author C */", ""),
+    (
+        JavaVersion::JAVA_8,
+        "/** {@code {@link A}} <!-- {@link B} --> {@literal @see C} */",
+        "",
+    ),
+    // One that is no tag of the JDK, and one that takes no type at the version, which is an error.
+    (JavaVersion::JAVA_8, "/** A {@b B}\n * @c C */", "BC"),
+    (JavaVersion::JAVA_8, "/** A {@inheritDoc B} */", "AB"),
+    (JavaVersion::NEWEST, "/** A {@inheritDoc B} */", "B"),
+    (
+        JavaVersion::NEWEST,
+        "/** A {@snippet :\n * B b; // @link substring=b target=C\n * } */",
+        "BC",
+    ),
+    // One that only a newer JDK reads for its references.
+    (
+        JavaVersion::JAVA_11,
+        "/** {@summary See {@link A}.} */",
+        "A",
+    ),
+    (
+        JavaVersion::JAVA_16,
+        "/** {@summary See {@link A}.} */",
+        "A",
+    ),
+    (
+        JavaVersion::JAVA_16,
+        "/** {@index c see {@link A}} {@return b {@link B}} */",
+        "AB",
+    ),
+    (
+        JavaVersion::JAVA_16,
+        "/** {@return b {@link A c {@link B}}} */",
+        "AB",
+    ),
+    (
+        JavaVersion::JAVA_17,
+        "/** {@summary C {@link A}} {@index c B {@link A}} */",
+        "A",
+    ),
+    (
+        JavaVersion::JAVA_11,
+        "/** {@code C {@link A}} {@literal {@link B}} */",
+        "",
+    ),
+    (JavaVersion::JAVA_8, "/** {@link A §007b@link B}} */", "AB"),
+    (
+        JavaVersion::JAVA_8,
+        "/** <![CDATA[ {@code ]]> {@link B} } */",
+        "B",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** <![CDATA[ <!-- ]]> {@link B} --> */",
+        "B",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** <!doctype <!--> {@link B} --> */",
+        "B",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** @spec {@code {@inheritDoc A}A} {@link z} */",
+        "A",
+    ),
+    (
+        JavaVersion::JAVA_20,
+        "/** a\n * @author @spec {@link A} b */",
+        "A",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** <a data-x=\"<!--\">b</a> {@link B} --> */",
+        "B",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** <a data-x=\"\n * y\"> @see B */",
+        "B",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** a < b - {@link C} List<A> - B */",
+        "C",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** <a x=\">\" data-y=\"\n * y\"> @see B */",
+        "B",
+    ),
+    (JavaVersion::JAVA_25, "/***\u{2003}@throws C: b\n c */", "C"),
+    (
+        JavaVersion::JAVA_8,
+        "/** <a data-y x=\"\n * y\"> @see B */",
+        "B",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** <a data-y\n * =\"\n * y\"> @see B */",
+        "B",
+    ),
+    (JavaVersion::JAVA_8, "/** x\n * @deprecated\tuse B */", ""),
+    // The layout adds a `<p>` before the second paragraph, which is no reason to count other words.
+    (JavaVersion::JAVA_8, "/** <@see C b\n *\n * B-x= */", "BC"),
+    // JDK 8 finds a type by its full name only with the import, and by no other name.
+    (
+        JavaVersion::JAVA_8,
+        "/** {@link q.A} {@link q.B.D#m(q.C)} */",
+        "ABC",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** {@link r.A} {@link q.r.B} {@code q.C} */",
+        "",
+    ),
+    (
+        JavaVersion::JAVA_8,
+        "/** <!-- {@link A} {@link q.B} --> */",
+        "",
+    ),
+    (
+        JavaVersion::JAVA_9,
+        "/** {@link q.A} {@link q.B.D#m(q.C)} */",
+        "",
+    ),
+    (JavaVersion::JAVA_8, "/** {@return {@link A}} */", "A"),
+    (
+        JavaVersion::JAVA_8,
+        "/** {@index b {@link A}} {@summary {@link B}} */",
+        "AB",
+    ),
+    (JavaVersion::JAVA_8, "/** {@link A c {@link B}} */", "AB"),
+    (JavaVersion::NEWEST, "/** {@link A C {@link B}} */", "AB"),
+    (JavaVersion::NEWEST, "/** {@return B {@link A}} */", "A"),
+    // One that is wrong, and one with a sign that is text.
+    (JavaVersion::JAVA_8, "/** A {@link B */", "AB"),
+    (JavaVersion::JAVA_8, "/** A < B & {@link C} */", "C"),
+    (JavaVersion::NEWEST, "/// A `B`", "AB"),
+];
+
+/// At Java 8, the full name of a static import counts too, with a `#` or a `.` before the member.
+#[test]
+fn a_static_import_that_a_reference_names_in_full_stays_at_java_8() {
+    let text = "import static q.A.a;\nimport static q.A.b;\nimport static q.A.c;\n\n\
+        /** {@link q.A#a}\n * @see q.A.b */\nclass X {}\n";
+    let settings = FormatterSettings {
+        format_doc_comments: false,
+        ..FormatterSettings::default()
+    };
+    for (version, stays) in [(JavaVersion::JAVA_8, true), (JavaVersion::JAVA_9, false)] {
+        let before = tree(text.to_owned(), version).unwrap();
+        let result = formatted(&before, &settings);
+        for (name, stays) in [("a", stays), ("b", stays), ("c", false)] {
+            let import = format!("import static q.A.{name};\n");
+            assert_eq!(result.contains(&import), stays, "{result}");
+            let without = tree(text.replace(&import, ""), version).unwrap();
+            assert!(
+                !stays || kept(&before, &without, &settings).is_err(),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// The check, which reads the comment by itself, has to find the same uses: it refuses a result without
+/// an import that is used.
+#[test]
+fn a_documentation_comment_uses_the_imports_that_its_references_name() {
+    for (version, comment, used) in USES.iter().copied() {
+        let comment = comment.replace('§', "\\u");
+        let imports = |names: &str| {
+            let imports = names.chars().map(|name| format!("import q.{name};\n"));
+            imports.collect::<String>()
+        };
+        let file = |names: &str| {
+            let gap = if names.is_empty() { "" } else { "\n" };
+            format!("{}{gap}{comment}\nclass X {{}}\n", imports(names))
+        };
+        let settings = FormatterSettings {
+            format_doc_comments: false,
+            ..FormatterSettings::default()
+        };
+        let before = tree(file("ABC"), version).unwrap();
+        let result = formatted(&before, &settings);
+        assert!(result.starts_with(&imports(used)), "{result}");
+        assert_eq!(result.matches("import").count(), used.len(), "{result}");
+        for name in ["A", "B", "C"] {
+            let names = "ABC".replace(name, "");
+            let after = tree(file(&names), version).unwrap();
+            let is_taken = kept(&before, &after, &settings).is_ok();
+            assert_eq!(is_taken, !used.contains(name), "{comment} without {name}");
+        }
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 4_000, failure_persistence: None, ..ProptestConfig::default() })]
 

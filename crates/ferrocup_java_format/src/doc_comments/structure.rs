@@ -226,13 +226,6 @@ fn translated(source: &SourceText, range: TextRange) -> Option<String> {
 /// Whether a comment has white space that a JDK reads in one way beside a line break and in another
 /// way beside a space.
 fn has_unusual_space(comment: &str, version: JavaVersion) -> bool {
-    // JDKs disagree about whether a form feed parts two words, and whether an `@` after it starts a tag.
-    // One at the start or the end of a line is taken away, however the comment is laid out.
-    let inside = comment.strip_suffix("*/").unwrap_or(comment);
-    let mut lines = inside.split(['\r', '\n']);
-    if lines.any(|line| line.trim_matches(is_blank).contains('\u{C}')) {
-        return true;
-    }
     // With an annotation processor, javac does not see the tag when a tab is before its text.
     let hides_a_tag = |after: &str| {
         let text = after.trim_start_matches(is_blank);
@@ -240,7 +233,17 @@ fn has_unusual_space(comment: &str, version: JavaVersion) -> bool {
         after.starts_with('\t') && !is_end
     };
     let mut after_tags = comment.split("@deprecated").skip(1);
-    if version < JavaVersion::JAVA_21 && after_tags.any(hides_a_tag) {
+    has_changing_space(comment) || version < JavaVersion::JAVA_21 && after_tags.any(hides_a_tag)
+}
+
+/// Whether a comment has white space that says something else once a line starts or ends beside it, or
+/// once the comment is moved.
+pub(crate) fn has_changing_space(comment: &str) -> bool {
+    // JDKs disagree about whether a form feed parts two words, and whether an `@` after it starts a tag.
+    // One at the start or the end of a line is taken away, however the comment is laid out.
+    let inside = comment.strip_suffix("*/").unwrap_or(comment);
+    let mut lines = inside.split(['\r', '\n']);
+    if lines.any(|line| line.trim_matches(is_blank).contains('\u{C}')) {
         return true;
     }
     // It is taken from the start of a line, also after other white space, and an `@` after it can

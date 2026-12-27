@@ -8,12 +8,18 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
+use ferrocup_java_doc::{
+    DocComment, DocNode, DocProblemKind, NodeKind, PieceKind, parse_traditional,
+};
 use ferrocup_java_lexer::{TokenKind, UnitValue, name_text, units};
 use ferrocup_java_syntax::ast::{ImportDecl, Name, PackageDecl, TypedNode};
 use ferrocup_java_syntax::{
     SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree, TokenId,
 };
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::TextRange;
 
+use crate::doc_comments::has_changing_space;
 use crate::regions::{Regions, is_marker};
 use crate::removals::Removals;
 use crate::tokens::{Role, is_comment, is_doc_block, role};
@@ -379,7 +385,7 @@ fn split_removed<'t>(
         let mut is_unused = || {
             import.single_name().is_some_and(|name| {
                 let uses: &HashSet<String> = uses.get_or_insert_with(|| used_names(tree));
-                !uses.contains(name)
+                !uses.contains(name) && !uses.contains(&import.name)
             })
         };
         let is_needed = after_last.is_some() && members.is_some_and(|members| members.has(&import));
@@ -405,10 +411,7 @@ fn has_documentation(tree: &SyntaxTree, mut tokens: Range<u32>) -> bool {
 }
 
 /// The names that a file may look up in its imports: each identifier outside them that
-/// [`is_looked_up`], and each word of a documentation comment.
-///
-/// A documentation comment uses an import with the types that its references name. Nothing here reads
-/// it as one, so any word of it counts, which only keeps an import.
+/// [`is_looked_up`], and those of the documentation comments, of which some are full names.
 fn used_names(tree: &SyntaxTree) -> HashSet<String> {
     let mut names = HashSet::new();
     let mut imports = tree
@@ -422,7 +425,9 @@ fn used_names(tree: &SyntaxTree) -> HashSet<String> {
         while imports.next_if(|import| import.end <= index).is_some() {}
         let is_in_import = imports.peek().is_some_and(|import| import.contains(&index));
         match token.kind() {
-            SyntaxKind::DocComment | SyntaxKind::DocLineComment => add_words(token, &mut names),
+            SyntaxKind::DocComment => add_references(token, &mut names),
+            // Nothing reads the references of a Markdown comment yet, so any word of it counts.
+            SyntaxKind::DocLineComment => add_words(token, token.range(), &mut names),
             _ if !is_in_import && is_name(token) && is_looked_up(token) => {
                 names.insert(text_of_name(token));
             }
@@ -432,18 +437,147 @@ fn used_names(tree: &SyntaxTree) -> HashSet<String> {
     names
 }
 
-/// Adds each word of a comment. A character that can be ignored in a name, or a backslash of
-/// Markdown, ends a word and does not, both.
-fn add_words(comment: SyntaxToken<'_>, names: &mut HashSet<String>) {
-    let text: String = units(comment.tree().text(), comment.range())
-        .into_iter()
-        .flatten()
-        .map(|unit| match unit.value {
-            UnitValue::Character(character) => character,
-            UnitValue::Surrogate(_) => ' ',
+/// Adds the names that the references of a traditional documentation comment look up.
+///
+/// Any word counts where the comment, or a tag in it, is not understood, which only keeps an import.
+fn add_references(comment: SyntaxToken<'_>, names: &mut HashSet<String>) {
+    let tree = comment.tree();
+    let read = parse_traditional(tree.text(), comment.range(), tree.version());
+    let is_understood = |comment: &DocComment| {
+        let mut problems = comment.problems().iter();
+        // One `<` or `&` is text, and what is after it is read as ever.
+        problems.all(|problem| {
+            matches!(
+                problem.kind,
+                DocProblemKind::MalformedHtml | DocProblemKind::MalformedEntity
+            )
         })
-        .collect();
-    let is_plain = |character: char| character.is_ascii_alphanumeric() || "_$".contains(character);
+    };
+    let read = read.ok().filter(is_understood);
+    let Some(read) = read.filter(|read| !is_read_in_another_way(comment, read)) else {
+        return add_words(comment, comment.range(), names);
+    };
+    for node in read.nodes() {
+        match node.kind() {
+            NodeKind::Reference => add_looked_up(comment, node.range(), names),
+            NodeKind::BlockTag | NodeKind::InlineTag if !is_known_tag(node, comment) => {
+                add_words(comment, node.range(), names);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether a newer documentation tool reads all of a comment in another way than the JDK of the file's
+/// version. A doctype, a CDATA section or an element that has an attribute with a `-` in its name can
+/// hide what comes after it, or show it. So can unusual white space, once the comment is moved.
+///
+/// The element itself is not looked for, only the marks of such an attribute in any order. A layout can
+/// add a `<p>` before them, and sort the tags that they are in.
+fn is_read_in_another_way(comment: SyntaxToken<'_>, read: &DocComment) -> bool {
+    let version = comment.tree().version();
+    let text = characters(comment, comment.range()).to_ascii_lowercase();
+    has_changing_space(&text)
+        || version < JavaVersion::JAVA_20 && text.contains("<![cdata[")
+        || version < JavaVersion::JAVA_10 && text.contains("<!doctype")
+        || version < JavaVersion::JAVA_9
+            && !read.problems().is_empty()
+            && text.contains('-')
+            && text.contains('=')
+}
+
+/// Whether a tag names types with nothing but the references in it, also to a documentation tool that
+/// is newer than the file's version, as one that builds the documentation of an older release is.
+///
+/// A `{@snippet}` can name one in a comment of its code, and an `{@inheritDoc}` takes a type only from
+/// Java 22 on. The version may not know a tag, or a tag in the text of another one, and then has no
+/// reference for what is in it.
+fn is_known_tag(tag: DocNode<'_>, comment: SyntaxToken<'_>) -> bool {
+    let mut pieces = tag.pieces();
+    let name = pieces.find(|piece| piece.kind() == PieceKind::Name);
+    let name = name.map_or("", |name| name.text());
+    let version = comment.tree().version();
+    let has_tag_in_it = || characters(comment, tag.range()).matches("{@").count() > 1;
+    if tag.kind() == NodeKind::InlineTag && version < JavaVersion::JAVA_17 && has_tag_in_it() {
+        return matches!(name, "code" | "literal");
+    }
+    match name {
+        "author" | "code" | "deprecated" | "docRoot" | "exception" | "hidden" | "link"
+        | "linkplain" | "literal" | "param" | "see" | "serial" | "serialData" | "serialField"
+        | "since" | "throws" | "value" | "version" => true,
+        "index" | "provides" | "uses" => version >= JavaVersion::JAVA_9,
+        "summary" => version >= JavaVersion::JAVA_10,
+        "systemProperty" => version >= JavaVersion::JAVA_12,
+        "return" => tag.kind() == NodeKind::BlockTag || version >= JavaVersion::JAVA_16,
+        // Until then, what looks like one in a value or after a name can be text to a newer JDK.
+        "spec" => version >= JavaVersion::JAVA_24,
+        _ => false,
+    }
+}
+
+/// Adds the words of a reference, but for those after a `.` or a `#`, which are found in what is
+/// before them. The first of the type is looked up, and so is that of each parameter's type.
+fn add_looked_up(comment: SyntaxToken<'_>, range: TextRange, names: &mut HashSet<String>) {
+    let text = characters(comment, range);
+    let mut start = 0;
+    for (at, sign) in text.match_indices(['.', '#', ',', '(', ')', '/']) {
+        add_words_of(comment, text.get(start..at).unwrap_or_default(), names);
+        start = at + sign.len();
+        if matches!(sign, "." | "#") {
+            let rest = text.get(start..).unwrap_or_default();
+            let is_part = |character: char| !character.is_ascii() || is_plain(character);
+            start += rest.len() - rest.trim_start_matches(is_part).len();
+        }
+    }
+    add_words_of(comment, text.get(start..).unwrap_or_default(), names);
+    if comment.tree().version() < JavaVersion::JAVA_9 {
+        add_full_names(comment, &text, names);
+    }
+}
+
+/// Adds each name with a `.` in it of a reference, and each start of it that is one. A `#` counts as a
+/// `.`, as in the name of a static import. The documentation tool of JDK 8 finds a type by its full name
+/// only where the file has an import of it.
+fn add_full_names(comment: SyntaxToken<'_>, reference: &str, names: &mut HashSet<String>) {
+    let is_end = |character: char| character.is_ascii() && !is_plain(character) && character != '.';
+    for name in reference.replace('#', ".").split(is_end) {
+        let mut full = String::new();
+        for word in name.split('.') {
+            let word = name_text(word, comment.tree().version());
+            if full.is_empty() {
+                full.push_str(&word);
+            } else {
+                full.push('.');
+                full.push_str(&word);
+                names.insert(full.clone());
+            }
+        }
+    }
+}
+
+/// A character of ASCII that can be in a name.
+fn is_plain(character: char) -> bool {
+    character.is_ascii_alphanumeric() || matches!(character, '_' | '$')
+}
+
+/// The characters of a part of a comment, with its Unicode escapes translated.
+fn characters(comment: SyntaxToken<'_>, range: TextRange) -> String {
+    let units = units(comment.tree().text(), range).into_iter().flatten();
+    let characters = units.map(|unit| match unit.value {
+        UnitValue::Character(character) => character,
+        UnitValue::Surrogate(_) => ' ',
+    });
+    characters.collect()
+}
+
+/// Adds each word of a part of a comment.
+fn add_words(comment: SyntaxToken<'_>, range: TextRange, names: &mut HashSet<String>) {
+    add_words_of(comment, &characters(comment, range), names);
+}
+
+/// Adds each word of some text of a comment. A character that can be ignored in a name, or a backslash of
+/// Markdown, ends a word and does not, both.
+fn add_words_of(comment: SyntaxToken<'_>, text: &str, names: &mut HashSet<String>) {
     let is_part = |character: char| is_plain(character) || character.is_alphanumeric();
     let is_doubtful =
         |character: char| character == '\\' || (!character.is_ascii() && !is_part(character));

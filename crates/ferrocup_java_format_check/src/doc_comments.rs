@@ -183,6 +183,21 @@ fn has_unread_parts(node: DocNode<'_>) -> bool {
 /// Whether a JDK can read a comment in another way when its lines break elsewhere, in a way that the
 /// parser does not show.
 fn depends_on_lines(text: &str, version: JavaVersion) -> bool {
+    if has_changing_space(text) {
+        return true;
+    }
+    // The value of an attribute that starts with `@`, which is an error when a line ends before it.
+    let is_before_value = |character: char| character.is_whitespace() || "*\"'".contains(character);
+    version < JavaVersion::JAVA_16
+        && text
+            .match_indices('@')
+            .filter_map(|(at, _)| text.get(..at))
+            .any(|before| before.trim_end_matches(is_before_value).ends_with('='))
+}
+
+/// Whether a comment has white space that can come to say something else once a line starts or ends
+/// beside it, or once the comment is moved.
+pub(crate) fn has_changing_space(text: &str) -> bool {
     // It is read as a space by some, and as nothing by others. It may go from a line's start and end.
     let inside = text.strip_suffix("*/").unwrap_or(text);
     let mut lines = inside.split(['\r', '\n']);
@@ -204,13 +219,7 @@ fn depends_on_lines(text: &str, version: JavaVersion) -> bool {
         }
         before = character;
     }
-    // The value of an attribute that starts with `@`, which is an error when a line ends before it.
-    let is_before_value = |character: char| character.is_whitespace() || "*\"'".contains(character);
-    version < JavaVersion::JAVA_16
-        && text
-            .match_indices('@')
-            .filter_map(|(at, _)| text.get(..at))
-            .any(|before| before.trim_end_matches(is_before_value).ends_with('='))
+    false
 }
 
 /// Whether a node is a part of the tree that every comment has, or a marker that the style adds,

@@ -17,7 +17,7 @@ use proptest::prelude::*;
 
 /// What a comment is made of. A `§` is the start of a Unicode escape, which is built here so that no
 /// tool translates it.
-const PIECES: [&str; 126] = [
+const PIECES: [&str; 138] = [
     "a",
     "bb",
     "ccc",
@@ -139,6 +139,18 @@ const PIECES: [&str; 126] = [
     "alt=\"b\">",
     "\u{A0}",
     "\u{2003}",
+    "{@link p.A#b(B, C.c)}",
+    "{@link A.\n * B#\n * c}",
+    "{@inheritDoc A}",
+    "{@return {@link A}}",
+    "{@link q.A}",
+    "{@link q.\n * B}",
+    "{@summary b {@link A}}",
+    "<![CDATA[",
+    "<!doctype",
+    "data-x=",
+    "{@link A c {@link B}}",
+    "a < b",
     "\u{2003}@since",
     "\u{B}@deprecated",
     "\u{C}",
@@ -167,12 +179,16 @@ const BETWEEN: [&str; 16] = [
 ];
 
 /// What a comment is before.
-const FRAMES: [(&str, &str); 5] = [
+const FRAMES: [(&str, &str); 6] = [
     ("", " class A {}"),
     ("package p;\n", "\nimport q.R;\nclass A { R r; }"),
     ("class A { class B { class C { ", " int d; } } }"),
     ("class A { int b = ", " 1; }"),
     ("class A { void b(", " int c) { } }"),
+    (
+        "import q.A;\nimport q.B;\nimport q.String;\nimport static q.C.b;\nimport q.c;\n",
+        " class X {}",
+    ),
 ];
 
 const VERSIONS: [JavaVersion; 6] = [

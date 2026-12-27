@@ -439,6 +439,33 @@ Four kinds of import declaration are removed:
   of a comment, by `{@code}` or by `<code>`. It also removes one whose name stands only where the
   four exceptions say: run on an input written for this document, it removed an import named only by
   a declared name, by a label, by the name after `::` or by a name after a `.`.
+
+  In a file for Java 8, an import also stays when a reference has its full name, as
+  `{@link q.Store}` has that of `import q.Store;`, because the documentation tool of JDK 8 finds the
+  type only with an import. Any import of the package is enough for it, but only that one counts. A
+  reference in an HTML comment keeps no import, though JDK 8 warns when it cannot find its type. The
+  page is the same.
+
+  Where the references of a comment do not say all that it can name, each word counts as a use. That
+  is so in a comment with something wrong in it other than a `<` or an `&` that is text; in a
+  `{@snippet}`, whose code can name a type in a comment; in an `{@inheritDoc}`; and in a tag that is
+  not one of the standard doclet's at the file's version. A project for an older release may use a
+  newer documentation tool, which finds references where the older one has text. So each word also
+  counts before Java 17 in an inline tag with another one in it, before Java 24 in a `@spec`, and in
+  a comment with a doctype before Java 10, with a CDATA section before Java 20, or before Java 9
+  with a `-` and a `=` when something in the comment is wrong, because an attribute such as
+  `data-x="a"` may be what is wrong. Moving a comment can change what it says when white space of
+  Unicode or a control character is where a line could start with it, so each word counts there too.
+  A known limit is left for comments that nobody would write, whose import goes though a newer JDK
+  finds a reference: one with a `-` right after the name of a block tag, as in `@since-@see B`, and
+  before Java 21 an `{@index}` whose text has a brace or a quote that is not closed on its line.
+  `{@code}` and `{@literal}` have no references at any version. A Markdown comment is not read for
+  its references yet, so each of its words is a use.
+
+  Two things here are proposed, and not yet approved by the maintainer: which comments and tags
+  count with each word, and that a static import stays at Java 8 as well when a reference has its
+  full name, as `{@link q.Store#open}` has that of `import static q.Store.open;`.
+
 - **A repeated one.** An import declaration that is the same as an earlier one, of any kind, a
   module import included.
 - **One of the file's own package (tool).** A single-type import of a top-level type of the package

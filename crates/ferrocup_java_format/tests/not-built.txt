@@ -3,4 +3,3 @@
 # has its right result, and when one that is not here has another.
 
 comments/space-after-slashes
-imports/doc-comment-words

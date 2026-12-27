@@ -25,6 +25,8 @@ use ferrocup_java_doc::{DocComment, parse_traditional};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextRange};
 
+pub(crate) use structure::has_changing_space;
+
 /// A documentation comment, cut into words. It holds places in the text of the file, and not the
 /// words themselves.
 ///
