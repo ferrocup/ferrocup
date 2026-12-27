@@ -83,7 +83,8 @@ pub(crate) fn check(
 /// run started `binary`.
 fn wrong(trace: &str, binary: &str, commands: usize) -> Vec<String> {
     let mut problems = Vec::new();
-    let (mut seen, mut ended) = (BTreeSet::new(), BTreeSet::new());
+    // The processes whose end has still to come. The system can use the number of one that ended again.
+    let mut running = BTreeSet::new();
     let mut started = 0;
     // The processes that were ended before a call.
     let mut cut = BTreeSet::new();
@@ -98,12 +99,13 @@ fn wrong(trace: &str, binary: &str, commands: usize) -> Vec<String> {
             continue;
         };
         let event = event.trim_start();
-        seen.insert(process);
         if event.starts_with("+++ ") {
-            ended.insert(process);
+            running.remove(process);
             cut.remove(process);
+            asked.remove(process);
             continue;
         }
+        running.insert(process);
         if cut.contains(process) {
             problems.push(format!(
                 "it made a call that the trace does not name: {event}"
@@ -144,7 +146,7 @@ fn wrong(trace: &str, binary: &str, commands: usize) -> Vec<String> {
             "it shows {started} starts of {binary}, and the run has {commands}"
         ));
     }
-    for process in seen.difference(&ended) {
+    for process in running {
         problems.push(format!("it does not show the end of process {process}"));
     }
     problems
@@ -227,6 +229,31 @@ mod tests {
             let problems = changed(START, &format!("{START}{line}\n"));
             assert_eq!(problems, [format!("{line:?} is not a line of a trace")]);
         }
+    }
+
+    /// The system gives the number of a process that ended to a later one.
+    #[test]
+    fn a_process_whose_number_is_used_again_has_to_end_again() {
+        let end = "165   +++ exited with 0 +++\n";
+        let again = "165   execve(\"/usr/bin/mkdir\", [\"mkdir\"], 0xffffd7e8 /* 5 vars */) = 0\n";
+        assert_eq!(
+            changed(end, &format!("{end}{again}")),
+            ["it does not show the end of process 165"]
+        );
+        assert_eq!(changed(end, &format!("{end}{again}{end}")), [""; 0]);
+        // One that was ended while it asked to become the build never was it, and the next process with
+        // its number is another program.
+        let asked = format!("173   execve(\"/x/{BINARY}\", [\"x\"], 0x1 <unfinished ...>\n");
+        let killed = "173   +++ killed by SIGKILL +++\n";
+        let trace = format!(
+            "{asked}{killed}{}{}",
+            again.replace("165", "173"),
+            end.replace("165", "173")
+        );
+        assert_eq!(
+            wrong(&trace, BINARY, 1),
+            [format!("it shows 0 starts of {BINARY}, and the run has 1")]
+        );
     }
 
     #[test]
