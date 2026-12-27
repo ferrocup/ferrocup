@@ -306,6 +306,7 @@ mod tests {
     fn a_benchmark_is_named_by_its_stage_and_its_input() {
         let project = Project {
             name: "one".into(),
+            folder: "one".into(),
             files: vec![PathBuf::from("one/A.java")],
         };
         let benchmarks = benchmarks(&[Size::Small, Size::Large], &[project]);

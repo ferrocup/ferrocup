@@ -15,6 +15,8 @@ use ferrocup_text::SourceText;
 pub struct Project {
     /// The name of its folder.
     pub name: String,
+    /// That folder.
+    pub folder: PathBuf,
     /// Its Java files, in the order in which every check of the corpus reads them.
     pub files: Vec<PathBuf>,
 }
@@ -53,6 +55,7 @@ fn read_list(folder: &Path, text: &str) -> Result<Vec<Project>, String> {
             Some(project) => project.files.push(file),
             None => projects.push(Project {
                 name: name.into(),
+                folder: folder.join(name),
                 files: vec![file],
             }),
         }
@@ -96,10 +99,12 @@ mod tests {
         let projects = read_list(folder, "one/b/B.java\none/A.java\ntwo/C.java\n").unwrap();
         let one = Project {
             name: "one".into(),
+            folder: folder.join("one"),
             files: vec![folder.join("one/b/B.java"), folder.join("one/A.java")],
         };
         let two = Project {
             name: "two".into(),
+            folder: folder.join("two"),
             files: vec![folder.join("two/C.java")],
         };
         assert_eq!(projects, [one, two]);
@@ -122,6 +127,7 @@ mod tests {
         fs::write(&files[1], [0xff, 0xfe]).unwrap();
         let mut project = Project {
             name: "one".into(),
+            folder: folder.clone(),
             files: files.to_vec(),
         };
         let read = project.read().unwrap();

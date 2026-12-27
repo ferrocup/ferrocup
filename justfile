@@ -682,7 +682,11 @@ build-bench checkout:
     #!/bin/sh
     set -eu
     unset CARGO_BUILD_TARGET
-    cd {{ quote(checkout) }}/tools/stable
+    cd {{ quote(checkout) }}
+    # An earlier commit may have no benchmark that starts `ferr`.
+    [ ! -f tools/stable/bench/src/ferr_fmt.rs ] ||
+        cargo build --quiet --release --locked --target-dir target --package ferrocup_cli
+    cd tools/stable
     cargo build --quiet --release --locked --target-dir target --package ferrocup_tool_bench
 
 # The program that was built in a checkout measures it, and writes the result to a file.
@@ -698,6 +702,9 @@ run-bench checkout commit tree output filter:
         --target "$(echo "$rustc" | sed -n 's/^host: //p')" \
         --machine {{ quote(bench_machine) }} --output {{ quote(output) }} \
         --corpus target/corpus ${FERROCUP_BENCH_REQUIRE_CORPUS:+--require-corpus}
+    # The program of such a commit does not know the option.
+    [ ! -f {{ quote(checkout) }}/tools/stable/bench/src/ferr_fmt.rs ] ||
+        set -- "$@" --ferr {{ quote(checkout) }}/target/release/ferr
     filter={{ quote(filter) }}
     [ -z "$filter" ] || set -- "$@" "$filter"
     {{ quote(checkout) }}/tools/stable/target/release/ferrocup_tool_bench run "$@"

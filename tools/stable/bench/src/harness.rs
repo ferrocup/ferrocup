@@ -2,7 +2,8 @@
 //!
 //! A benchmark prepares its input and checks one iteration before the clock starts. Then it warms
 //! up, and gives samples. A sample is as many iterations as last for the time a [`Plan`] names. One
-//! more iteration, after the last sample, is counted and not timed.
+//! more iteration, after the last sample, is counted and not timed. Where an iteration is a process, each
+//! is a sample of its own, and no memory is counted.
 
 use std::time::Duration;
 
@@ -20,6 +21,30 @@ pub trait Work {
     /// the next.
     fn iterate(&mut self);
 
+    /// Whether an iteration starts a process and waits for its end. The harness then calls
+    /// [`Self::make_ready`] before each one and [`Self::check`] after it, both outside the clock.
+    fn is_a_process(&self) -> bool {
+        false
+    }
+
+    /// Makes ready what the next process changes.
+    ///
+    /// # Errors
+    ///
+    /// Says what could not be made ready. The benchmark then stops.
+    fn make_ready(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Checks how the process ended.
+    ///
+    /// # Errors
+    ///
+    /// Says what it did not do. The benchmark then stops.
+    fn check(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Ends what the benchmark kept alive, after the last iteration.
     ///
     /// # Errors
@@ -34,8 +59,8 @@ pub trait Work {
 pub struct Prepared {
     /// The fingerprint of its input.
     pub input: Fingerprint,
-    /// What is counted, such as the tokens of the input. No machine changes one of these. The harness
-    /// adds the counts of memory.
+    /// What is counted, such as the tokens of the input. No machine changes one of these, but
+    /// for the threads that a process is given. The harness adds the counts of memory, but for a process.
     pub counts: Vec<(&'static str, u64)>,
     /// What is timed, and whose memory is counted.
     pub work: Box<dyn Work>,
@@ -99,15 +124,22 @@ pub fn measure(
     let name = &benchmark.name;
     let in_benchmark = |error: String| format!("{name}: {error}");
     let mut prepared = (benchmark.prepare)().map_err(in_benchmark)?;
-    let times = time(plan, now, || prepared.work.iterate());
+    let times = if prepared.work.is_a_process() {
+        time_processes(plan, now, &mut *prepared.work).map_err(in_benchmark)?
+    } else {
+        time(plan, now, || prepared.work.iterate())
+    };
     let times = times.ok_or_else(|| in_benchmark("the plan asks for no sample".into()))?;
-    let memory = memory_of(|| prepared.work.iterate());
+    // The allocator sees nothing of another process.
+    if !prepared.work.is_a_process() {
+        let memory = memory_of(|| prepared.work.iterate());
+        prepared.counts.extend([
+            ("allocations", memory.allocations),
+            ("allocated-bytes", memory.allocated_bytes),
+            ("peak-bytes", memory.peak_bytes),
+        ]);
+    }
     prepared.work.close().map_err(in_benchmark)?;
-    prepared.counts.extend([
-        ("allocations", memory.allocations),
-        ("allocated-bytes", memory.allocated_bytes),
-        ("peak-bytes", memory.peak_bytes),
-    ]);
     let counts = prepared.counts.into_iter();
     Ok(Record {
         name: name.clone(),
@@ -142,6 +174,32 @@ fn time(plan: Plan, now: impl Fn() -> Duration, mut iterate: impl FnMut()) -> Op
         Tenths::each(now().saturating_sub(start), wanted)
     });
     Times::of(samples.collect())
+}
+
+/// Times processes, one for each sample, or gives `None` for a plan with no sample. Only the processes
+/// themselves count for the time of the warm-up.
+fn time_processes(
+    plan: Plan,
+    now: impl Fn() -> Duration,
+    work: &mut dyn Work,
+) -> Result<Option<Times>, String> {
+    let mut run = || {
+        work.make_ready()?;
+        let start = now();
+        work.iterate();
+        let time = now().saturating_sub(start);
+        work.check()?;
+        Ok::<_, String>(time)
+    };
+    let mut warm_up = Duration::ZERO;
+    loop {
+        warm_up += run()?;
+        if warm_up >= plan.warm_up {
+            break;
+        }
+    }
+    let samples = (0..plan.samples).map(|_| Ok(Tenths::each(run()?, 1)));
+    Ok(Times::of(samples.collect::<Result<_, String>>()?))
 }
 
 #[cfg(test)]
@@ -270,6 +328,94 @@ mod tests {
             record.unwrap_err(),
             "stage/input: the server is still there"
         );
+    }
+
+    /// A process that is told by a clock alone. What is done around it takes time too.
+    struct Process {
+        clock: Rc<Clock>,
+        log: Rc<RefCell<Vec<&'static str>>>,
+        /// How many end as they should.
+        good: usize,
+    }
+
+    impl Process {
+        fn log(&self, what: &'static str) {
+            self.log.borrow_mut().push(what);
+        }
+
+        fn pass_time(&self) {
+            let now = self.clock.now.get();
+            self.clock.now.set(now + Duration::from_secs(1));
+        }
+    }
+
+    impl Work for Process {
+        fn iterate(&mut self) {
+            self.clock.iterate();
+            self.log("run");
+        }
+
+        fn is_a_process(&self) -> bool {
+            true
+        }
+
+        fn make_ready(&mut self) -> Result<(), String> {
+            self.pass_time();
+            self.log("ready");
+            Ok(())
+        }
+
+        fn check(&mut self) -> Result<(), String> {
+            self.pass_time();
+            self.log("check");
+            let is_good = self.clock.iterations.get() <= self.good;
+            is_good.then_some(()).ok_or_else(|| "it failed".into())
+        }
+    }
+
+    fn measured_process(good: usize) -> (Result<Record, String>, Vec<&'static str>) {
+        let clock = Clock::new(&[60, 50, 7, 9, 8]);
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let benchmark = Benchmark {
+            name: "process/input".into(),
+            prepare: Box::new({
+                let (clock, log) = (Rc::clone(&clock), Rc::clone(&log));
+                move || {
+                    Ok(Prepared {
+                        input: Fingerprint::of(["ab"]),
+                        counts: vec![("threads", 1)],
+                        work: Box::new(Process {
+                            clock: Rc::clone(&clock),
+                            log: Rc::clone(&log),
+                            good,
+                        }),
+                    })
+                }
+            }),
+        };
+        let record = measure(&benchmark, PLAN, || clock.now.get());
+        drop(benchmark);
+        (record, log.take())
+    }
+
+    #[test]
+    fn a_process_is_a_sample_and_what_is_around_it_is_not_timed() {
+        let (record, log) = measured_process(5);
+        let record = record.unwrap();
+        // Two processes warm up, and three are samples though each is shorter than one should be.
+        assert_eq!(log, ["ready", "run", "check"].repeat(5));
+        assert_eq!((record.times.samples, record.times.median), (3, Tenths(80)));
+        assert_eq!(record.times.lowest, Tenths(70));
+        assert_eq!(record.counts, [("threads".to_owned(), 1)]);
+    }
+
+    #[test]
+    fn a_process_that_fails_ends_the_benchmark() {
+        for good in [0, 3] {
+            let (record, log) = measured_process(good);
+            assert_eq!(record.unwrap_err(), "process/input: it failed");
+            assert_eq!(log.len(), 3 * (good + 1));
+        }
     }
 
     #[test]

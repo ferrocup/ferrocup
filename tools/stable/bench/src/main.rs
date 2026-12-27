@@ -14,6 +14,7 @@ use std::{env, fs, thread};
 use ferrocup_java_parser::STACK_SIZE;
 use ferrocup_tool_bench::compare::compare;
 use ferrocup_tool_bench::corpus::projects;
+use ferrocup_tool_bench::ferr_fmt;
 use ferrocup_tool_bench::harness::{Benchmark, Plan, check_build, measure};
 use ferrocup_tool_bench::record::{Header, Results, TABLE_HEAD};
 use ferrocup_tool_bench::shapes::Size;
@@ -23,7 +24,8 @@ const USAGE: &str = "\
 usage: ferrocup_tool_bench list [--corpus <folder>]
        ferrocup_tool_bench run --commit <hash> --tree <clean|dirty> --rustc <version>
            --target <triple> --machine <label> [--output <file>]
-           [--corpus <folder> [--require-corpus]] [<part of a name>]
+           [--corpus <folder> [--require-corpus]] [--ferr <program>]
+           [<part of a name>]
        ferrocup_tool_bench compare --earlier <file>... --later <file>...";
 
 /// What went wrong: the words were not understood, or the work failed.
@@ -60,15 +62,19 @@ fn main() -> ExitCode {
 }
 
 fn list(corpus: Option<&str>) -> Result<(), Failure> {
-    for benchmark in all(corpus, false).map_err(Failure::Work)? {
+    for benchmark in all(corpus, false, Some("ferr")).map_err(Failure::Work)? {
         println!("{}", benchmark.name);
     }
     Ok(())
 }
 
 /// Every benchmark. Those on the corpus are left out where it was not fetched, which a line says, or
-/// which is an error where it is required.
-fn all(corpus: Option<&str>, is_required: bool) -> Result<Vec<Benchmark>, String> {
+/// which is an error where it is required. So are those of `ferr` where no program is named.
+fn all(
+    corpus: Option<&str>,
+    is_required: bool,
+    ferr: Option<&str>,
+) -> Result<Vec<Benchmark>, String> {
     let corpus = match corpus {
         Some(folder) => projects(Path::new(folder))?,
         None => None,
@@ -81,7 +87,13 @@ fn all(corpus: Option<&str>, is_required: bool) -> Result<Vec<Benchmark>, String
         eprintln!("The benchmarks on the corpus are left out: {message}");
     }
     let sizes = [Size::Small, Size::Large];
-    Ok(benchmarks(&sizes, &corpus.unwrap_or_default()))
+    let corpus = corpus.unwrap_or_default();
+    let mut all = benchmarks(&sizes, &corpus);
+    match ferr {
+        Some(ferr) => all.extend(ferr_fmt::benchmarks(Path::new(ferr), &corpus)),
+        None => eprintln!("The benchmarks of `ferr` are left out: `--ferr` names no program"),
+    }
+    Ok(all)
 }
 
 /// The files before `--later` and those after it, when there are some of each.
@@ -117,6 +129,7 @@ struct Options<'a> {
     output: Option<&'a str>,
     corpus: Option<&'a str>,
     requires_corpus: bool,
+    ferr: Option<&'a str>,
     filter: &'a str,
 }
 
@@ -126,6 +139,7 @@ fn read_options<'a>(arguments: &[&'a str]) -> Result<Options<'a>, String> {
     let mut output = None;
     let mut corpus = None;
     let mut requires_corpus = false;
+    let mut ferr = None;
     let mut filter = None;
     let mut arguments = arguments.iter().copied();
     while let Some(argument) = arguments.next() {
@@ -142,6 +156,8 @@ fn read_options<'a>(arguments: &[&'a str]) -> Result<Options<'a>, String> {
             (&mut output, arguments.next())
         } else if argument == "--corpus" {
             (&mut corpus, arguments.next())
+        } else if argument == "--ferr" {
+            (&mut ferr, arguments.next())
         } else if argument.starts_with('-') {
             return Err(format!("`{argument}` is no option of `run`"));
         } else {
@@ -181,6 +197,7 @@ fn read_options<'a>(arguments: &[&'a str]) -> Result<Options<'a>, String> {
         output,
         corpus,
         requires_corpus,
+        ferr,
         filter: filter.unwrap_or_default(),
     })
 }
@@ -200,7 +217,7 @@ fn on_a_large_stack(run: impl FnOnce() -> Result<(), String> + Send) -> Result<(
 
 fn run(options: Options<'_>) -> Result<(), String> {
     check_build(cfg!(debug_assertions))?;
-    let mut benchmarks = all(options.corpus, options.requires_corpus)?;
+    let mut benchmarks = all(options.corpus, options.requires_corpus, options.ferr)?;
     benchmarks.retain(|benchmark| benchmark.name.contains(options.filter));
     if benchmarks.is_empty() {
         return Err(format!("no benchmark has `{}` in its name", options.filter));
@@ -252,11 +269,14 @@ mod tests {
         assert_eq!((options.corpus, options.requires_corpus), (None, false));
         more.extend(["--output", "result.txt", "stage/"]);
         more.extend(["--require-corpus", "--corpus", "a folder"]);
+        assert_eq!(options.ferr, None);
+        more.extend(["--ferr", "target/release/ferr"]);
         let options = read_options(&more).ok().unwrap();
         assert_eq!(options.output, Some("result.txt"));
         assert_eq!(options.filter, "stage/");
         assert_eq!(options.corpus, Some("a folder"));
         assert!(options.requires_corpus);
+        assert_eq!(options.ferr, Some("target/release/ferr"));
     }
 
     #[test]
