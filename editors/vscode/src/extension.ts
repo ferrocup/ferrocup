@@ -158,6 +158,8 @@ export function activate(context: vscode.ExtensionContext): void {
     folders: () => ReadonlySet<string>,
   ): Runner => {
     const starter = new Starter(version, copies);
+    // A file that was closed is one of the folders' until the versions are next looked for.
+    const isOpen = (): boolean => documentFolders().some((it) => folders().has(it));
     const failed = async (problem: Problem): Promise<void> => {
       const { failure, next } = await versionFailure(version, problem, starter);
       if (failure !== undefined) {
@@ -168,11 +170,17 @@ export function activate(context: vscode.ExtensionContext): void {
         info(`The system did not run "${starter.binary}", so another build is used from now on`);
         await service.retry();
       } else if (next === "get" && target !== undefined) {
-        const isInstalled = await downloads.need(version, target);
+        const met = await downloads.need(version, target);
         // While the offer waited, another version may have shown that the system needs the other build.
-        if (isInstalled || copies.target.current !== target) {
+        if (met === true || copies.target.current !== target) {
           // Another need may have started it by now, and that server stays.
           await service.update(true);
+        } else if (met === "notNeeded") {
+          await service.forget();
+          // The next document starts it, and one may have been opened meanwhile.
+          if (isOpen()) {
+            service.startIfNeeded();
+          }
         }
       }
     };
@@ -191,11 +199,7 @@ export function activate(context: vscode.ExtensionContext): void {
           },
         ),
     });
-    // A file that was closed is one of the folders' until the versions are next looked for.
-    waiting.set(
-      version,
-      () => service.isMissing && documentFolders().some((it) => folders().has(it)),
-    );
+    waiting.set(version, () => service.isMissing && isOpen());
     run(service.use(version));
     return {
       letGo: () => service.letGo(),

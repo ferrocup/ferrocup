@@ -201,6 +201,22 @@ test("a server that failed is not started again when its documents come and go",
   assert.deepEqual(story, ["refresh /a"]);
 });
 
+test("a server that failed and is let go of is started with the next document", async () => {
+  const { service, story, state, ends } = session();
+  await service.use("/a");
+  // One that is alive stays.
+  await service.forget();
+  assert.deepEqual(story.splice(0), ["start /a"]);
+  state.isAlive = false;
+  const forgotten = service.forget();
+  ends[0]?.();
+  await forgotten;
+  assert.deepEqual(story.splice(0), ["stop /a"]);
+  state.isAlive = true;
+  await service.update();
+  assert.deepEqual(story, ["start /a"]);
+});
+
 test("another try gives a new server, but not once the program is not to run", async () => {
   const { service, story, ends } = session();
   await service.use("/a");

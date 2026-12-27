@@ -83,6 +83,18 @@ export class Service<S extends Running, P> {
     await this.#stopped;
   }
 
+  /**
+   * Lets go of a server that failed, and starts nothing. The next `update` or `startIfNeeded` then
+   * starts another one, as if there had been none.
+   */
+  async forget(): Promise<void> {
+    const server = this.#server;
+    if (server !== undefined && !server.isAlive) {
+      this.#server = undefined;
+      await this.#end(server);
+    }
+  }
+
   /** Tells the server that documents are not its own any more. */
   letGo(): void {
     this.#server?.refresh();
@@ -91,7 +103,7 @@ export class Service<S extends Running, P> {
   /**
    * Starts the server when it is needed, and stops it when it is not. Called when its documents may
    * have changed. A server that failed stays the one there is, so that only `use` tries again, unless
-   * `isNew` says that the program was asked for afresh.
+   * `isNew` says that the program was asked for afresh, or `forget` let go of it.
    */
   async update(isNew = false): Promise<void> {
     const server = this.#server;

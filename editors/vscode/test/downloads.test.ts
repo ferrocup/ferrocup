@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Answer, type Asking, Downloads, ownAsking } from "../src/downloads.ts";
+import { type Answer, type Asking, Downloads, type Met, ownAsking } from "../src/downloads.ts";
 import type { Obtained } from "../src/install.ts";
 import type { Target } from "../src/signature.ts";
 
@@ -49,10 +49,10 @@ function session(asking?: Asking) {
     info: () => {},
     error: (text) => void story.push(text),
   });
-  const need = (version = "1.0.0", target: Target = TARGET): Promise<boolean> =>
+  const need = (version = "1.0.0", target: Target = TARGET): Promise<Met> =>
     downloads.need(version, target);
   /** Needs a build, and answers the offer for it. */
-  const answered = async (answer?: Answer): Promise<boolean> => {
+  const answered = async (answer?: Answer): Promise<Met> => {
     const result = need();
     await settle();
     assert.equal(offers.length, 1, "it is offered");
@@ -200,7 +200,7 @@ test("an offer is shown again when it is needed again, and an old answer is not 
   assert.equal(await second, true);
 });
 
-test("nothing is downloaded that no file waits for any more", async () => {
+test("nothing is downloaded that no file waits for any more, and the next need offers it", async () => {
   // Such as when the project names another version meanwhile, or another window installed it.
   for (const how of ["Download", "Always Download", "setting"] as const) {
     const { story, state, need, offers, downloads } = session("ask");
@@ -213,8 +213,16 @@ test("nothing is downloaded that no file waits for any more", async () => {
     } else {
       offers[0]?.(how);
     }
-    assert.equal(await result, false);
+    assert.equal(await result, "notNeeded");
     assert.ok(!story.some((line) => line.startsWith("obtain")), story.join("\n"));
+    // It is neither a failure nor "Not Now".
+    state.isNeeded = true;
+    state.asking = "ask";
+    const next = need();
+    await settle();
+    assert.equal(story.at(-1), "offer 1.0.0");
+    offers[1]?.("Download");
+    assert.equal(await next, true);
   }
 });
 

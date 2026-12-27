@@ -52,10 +52,16 @@ interface Offer {
   readonly drop: () => void;
 }
 
+/**
+ * Whether a build was installed, or `notNeeded` when no file waits for it any more. That is no failure
+ * and no answer, so the next file that needs the build has it offered again.
+ */
+export type Met = boolean | "notNeeded";
+
 export class Downloads {
   readonly #options: DownloadsOptions;
   /** The needs that are not met yet, by build. */
-  readonly #needs = new Map<string, Promise<boolean>>();
+  readonly #needs = new Map<string, Promise<Met>>();
   readonly #offers = new Map<string, Offer>();
   /** The builds whose offer was turned down. */
   readonly #declined = new Set<string>();
@@ -75,7 +81,7 @@ export class Downloads {
    * Gets a build that is not installed, when that is allowed. Gives whether it was installed, so that
    * a start can be tried again, which checks the copy. A second need for a build joins the first.
    */
-  need(version: string, target: Target): Promise<boolean> {
+  need(version: string, target: Target): Promise<Met> {
     const key = `${version} ${target}`;
     let need = this.#needs.get(key);
     if (need === undefined) {
@@ -101,10 +107,11 @@ export class Downloads {
     }
   }
 
-  async #get(version: string, target: Target, key: string): Promise<boolean> {
+  async #get(version: string, target: Target, key: string): Promise<Met> {
     const { asking, obtain, tell, info } = this.#options;
-    if (!(await this.#isAllowed(version, target, key))) {
-      return false;
+    const allowed = await this.#isAllowed(version, target, key);
+    if (allowed !== true) {
+      return allowed;
     }
     this.#tried.add(key);
     info(`Downloading version ${version} for ${target}`);
@@ -130,7 +137,7 @@ export class Downloads {
   }
 
   /** Whether the settings, or a person's answer, allow the download. */
-  async #isAllowed(version: string, target: Target, key: string): Promise<boolean> {
+  async #isAllowed(version: string, target: Target, key: string): Promise<Met> {
     const { asking: ask, isNeeded, tell, info } = this.#options;
     const cause = `${versionCause(version)}notInstalled`;
     let isAnswered = false;
@@ -166,7 +173,7 @@ export class Downloads {
       }
       if (!isStillNeeded) {
         info(`Version ${version} for ${target} is not needed any more, so it is not downloaded`);
-        return false;
+        return "notNeeded";
       }
     }
   }
