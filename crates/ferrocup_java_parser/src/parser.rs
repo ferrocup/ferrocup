@@ -64,15 +64,19 @@ struct Around {
     is_left_open: bool,
 }
 
-/// Whether a label of a `switch` is being read, where a `->` ends it.
+/// Whether an expression in the label of a `switch` is being read, where a `->` ends the label.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Label {
     /// None is, or something is open in it that ends before the label does and has its own expressions.
     None,
-    /// No bracket is open in it.
-    Outside,
-    /// Something of the label's own expression is open, such as parentheses.
-    Inside,
+    /// A constant, with no bracket open in it.
+    Constant,
+    /// A constant, with something of its own expression open, such as parentheses.
+    InConstant,
+    /// A guard, with no bracket open in it.
+    Guard,
+    /// A guard, with something of its own expression open.
+    InGuard,
 }
 
 /// A run of modifiers, which may be empty. More than one block may ask about the same one, and more than one
@@ -226,7 +230,7 @@ impl Parser {
         name_text(self.written(), self.version).into_owned()
     }
 
-    /// Whether a label of a `switch` is being read.
+    /// Whether an expression in the label of a `switch` is being read.
     pub(crate) fn label(&self) -> Label {
         self.label
     }
@@ -243,7 +247,8 @@ impl Parser {
     pub(crate) fn inside<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
         let label = match self.label {
             Label::None => Label::None,
-            Label::Outside | Label::Inside => Label::Inside,
+            Label::Constant | Label::InConstant => Label::InConstant,
+            Label::Guard | Label::InGuard => Label::InGuard,
         };
         self.with_label(label, read)
     }

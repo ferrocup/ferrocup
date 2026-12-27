@@ -20,7 +20,7 @@ use crate::parser::{Finished, Label, Parser};
 /// label of a `switch`, that `->` ends the label, unless the parentheses can only be of parameters or
 /// more is open than the label (JLS 14.11.1).
 pub(crate) fn at_lambda(parser: &Parser) -> bool {
-    let is_outside = parser.label() == Label::Outside;
+    let is_outside = matches!(parser.label(), Label::Constant | Label::Guard);
     if parser.at(SyntaxKind::Identifier) {
         return !is_outside && parser.nth_at(1, SyntaxKind::Arrow);
     }
@@ -28,21 +28,51 @@ pub(crate) fn at_lambda(parser: &Parser) -> bool {
         && parser
             .closer(0)
             .is_some_and(|closer| parser.nth_at(closer + 1, SyntaxKind::Arrow))
-        && (!is_outside || are_parameters(parser))
+        && (!is_outside
+            || has_no_names_alone(parser)
+            || parser.nth_at(1, SyntaxKind::Identifier) && parser.nth_at(2, SyntaxKind::Comma))
 }
 
-/// Whether the parentheses that are next can only hold the parameters of a lambda, and no expression.
-fn are_parameters(parser: &Parser) -> bool {
+/// Whether the parentheses that are next can only hold the parameters of a lambda, and there are none or
+/// the first has a type.
+fn has_no_names_alone(parser: &Parser) -> bool {
     const AFTER_TYPE: TokenSet = TokenSet::new(&[SyntaxKind::Identifier, SyntaxKind::Ellipsis]);
+    let is_constant = matches!(parser.label(), Label::Constant | Label::InConstant);
+    let has_annotated_arity = !is_constant
+        && scan_type(parser, 1).is_some_and(|end| {
+            // `(A @B ... c)` (JLS 8.4.1).
+            parser.nth_at(annotations_end(parser, end), SyntaxKind::Ellipsis)
+        });
+    if has_annotated_arity {
+        return true;
+    }
+    let modifier = if is_constant {
+        // `(@A final B c) -> d` is read as parentheses there, and gets the errors of those.
+        1
+    } else {
+        annotations_end(parser, 1)
+    };
     parser.nth_at(1, SyntaxKind::RParen)
-        || parser.nth_at_set(1, MODIFIERS)
-        || parser.nth_at(1, SyntaxKind::Identifier) && parser.nth_at(2, SyntaxKind::Comma)
+        || parser.nth_at_set(modifier, MODIFIERS)
         || scan_type(parser, 1).is_some_and(|end| parser.nth_at_set(end, AFTER_TYPE))
+}
+
+/// Whether the lambda that is next may not stand where it is, in the label of a `switch`. No constant has
+/// one (JLS 15.29). A guard is any expression (JLS 14.11.1), but javac's parser takes no lambda in it whose
+/// parameters are names alone.
+fn is_forbidden(parser: &Parser) -> bool {
+    match parser.label() {
+        Label::None => false,
+        Label::Constant | Label::InConstant => true,
+        Label::Guard | Label::InGuard => {
+            !parser.at(SyntaxKind::LParen) || !has_no_names_alone(parser)
+        }
+    }
 }
 
 /// `a -> b` or `(int a, int b) -> {}` (JLS 15.27). [`at_lambda`] says yes.
 pub(crate) fn lambda(parser: &mut Parser) -> Option<Finished> {
-    if parser.label() != Label::None {
+    if is_forbidden(parser) {
         parser.invalid(parser.range(), Rule::LambdaInLabel);
     }
     let node = parser.start();

@@ -78,7 +78,7 @@ pub(crate) enum Difference {
     AnnotatedExpression,
     /// The javac of each version takes some lambdas as the constant of a label, as in `case (() -> a):`,
     /// and refuses others, by how the parameters are written. No constant is a lambda (JLS 14.11.1 and
-    /// 15.29), and a `->` ends a label.
+    /// 15.29), and a `->` ends a label. A guard is any expression, and is no part of this.
     LambdaInLabel,
     /// The javac of Java 8 to 10 takes some receivers as the parameter of a lambda, as in
     /// `(A a.this) -> b`. Only a method has one (JLS 8.4 and 15.27.1).

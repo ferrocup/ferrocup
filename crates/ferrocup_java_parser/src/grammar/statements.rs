@@ -593,7 +593,7 @@ fn switch_label(parser: &mut Parser) {
             }
             let guard = parser.start();
             parser.bump(SyntaxKind::WhenKw);
-            parser.with_label(Label::Outside, need_expression);
+            parser.with_label(Label::Guard, need_expression);
             guard.finish(parser, SyntaxKind::Guard);
         }
     }
@@ -629,7 +629,7 @@ fn case_item(parser: &mut Parser, before: CaseItem) -> CaseItem {
     if is_null {
         parser.needs_version(Construct::CaseNull);
     }
-    parser.with_label(Label::Outside, need_expression);
+    parser.with_label(Label::Constant, need_expression);
     if is_null {
         CaseItem::Null
     } else {

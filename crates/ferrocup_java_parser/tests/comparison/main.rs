@@ -508,6 +508,15 @@ fn taken(tree: &SyntaxTree, error: &SyntaxError) -> Option<Difference> {
             });
             is_it.then_some(Difference::DefaultInitializer)
         }
+        SyntaxErrorKind::Invalid(Rule::LambdaInLabel) => {
+            // A guard is no constant, and a lambda that javac reads in one is right.
+            let around = tree.root().descendants().filter(|node| {
+                let is_part = matches!(node.kind(), SyntaxKind::SwitchLabel | SyntaxKind::Guard);
+                is_part && node.range().start() <= start && start < node.range().end()
+            });
+            let is_constant = around.last()?.kind() == SyntaxKind::SwitchLabel;
+            is_constant.then_some(Difference::LambdaInLabel)
+        }
         _ => listed(error),
     }
 }
@@ -533,7 +542,6 @@ fn listed(error: &SyntaxError) -> Option<Difference> {
         SyntaxErrorKind::Invalid(Rule::InferredWithBrackets) => {
             Some(Difference::InferredWithAnnotatedBrackets)
         }
-        SyntaxErrorKind::Invalid(Rule::LambdaInLabel) => Some(Difference::LambdaInLabel),
         SyntaxErrorKind::Invalid(Rule::ReceiverNotFirst) => Some(Difference::ReceiverOfALambda),
         SyntaxErrorKind::Invalid(Rule::AnnotatedIndex) => Some(Difference::AnnotatedIndex),
         SyntaxErrorKind::Invalid(Rule::TypeArgumentsBeforeEquals) => {
@@ -999,6 +1007,35 @@ fn a_semicolon_before_an_import_is_not_the_one_before_a_record() {
         " ; class A {}",
     ] {
         assert!(!is_listed(text), "{text}");
+    }
+}
+
+/// If a javac read such a lambda, the comparison would have to fail.
+#[test]
+fn a_lambda_in_a_guard_is_no_known_difference() {
+    let known = |label: &str| {
+        let text = format!("class A {{ {{ switch (a) {{ {label} b(); }} }} }}");
+        let text = Arc::new(SourceText::from_string(text).expect("a short text"));
+        taken_by_javac(&parse(&text, JavaVersion::NEWEST).expect("a tree"))
+    };
+    for label in [
+        "case (b -> c):",
+        "case b[c -> d] ->",
+        "case B b when switch (c) { case (() -> d): }:",
+    ] {
+        assert_eq!(
+            known(label),
+            Some(vec![Difference::LambdaInLabel]),
+            "{label}"
+        );
+    }
+    for label in [
+        "case B b when (c -> d):",
+        "case B b when ((C) (d) -> e).f() ->",
+        "case B b when c[d -> e] ->",
+        "case B b when c ? d -> e : f:",
+    ] {
+        assert_eq!(known(label), None, "{label}");
     }
 }
 

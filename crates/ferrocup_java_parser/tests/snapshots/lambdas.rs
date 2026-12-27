@@ -385,6 +385,60 @@ fn an_arrow_ends_a_label_unless_a_bracket_is_open() {
     );
 }
 
+#[test]
+fn a_guard_has_a_lambda_whose_parameters_are_no_names_alone() {
+    for guard in [
+        "((C) (D d) -> e).f()",
+        "((C) () -> d).e()",
+        "(() -> { return d; }).e()",
+        "((C) (@D final E e) -> f).g()",
+        "((C) (int @D ... d) -> e).f()",
+        "((C) (@D E<F>[] @G(h) @I ... j) -> k).l()",
+        "(d.e @F ... f) -> { }",
+        "((C) () -> (D) e -> f).g()",
+        "c[((D) (int e) -> e).f()]",
+        "c ? (D d) -> e : f",
+        "!((C) (D d, E e) -> f).g() && h",
+        "() -> { }",
+        "(final D d) -> { }",
+        "(@C final D d) -> { }",
+    ] {
+        let text = format!("class A {{ {{ switch (a) {{ case B b when {guard} -> c(); }} }} }}");
+        assert_eq!(parsed(&text, JavaVersion::NEWEST).errors, [], "{guard}");
+    }
+    reports(
+        &[
+            "class A { { switch (a) { case B b when (c -> d) -> e(); } } }",
+            "class A { { switch (a) { case B b when ((C) (d) -> e).f() -> g(); } } }",
+            "class A { { switch (a) { case B b when ((C) (d, e) -> f).g() -> h(); } } }",
+            "class A { { switch (a) { case B b when c[d -> e] -> f(); } } }",
+            "class A { { switch (a) { case B b when c ? d -> e : f -> g(); } } }",
+            // The constants of another `switch` in a guard have none.
+            "class A { { switch (a) { case B b when switch (c) { case (() -> d): } -> e(); } } }",
+        ],
+        &expect![[r#"
+            class A { { switch (a) { case B b when (c -> d) -> e(); } } }
+            40..41: a lambda cannot stand in the label of a `switch`
+
+            class A { { switch (a) { case B b when ((C) (d) -> e).f() -> g(); } } }
+            44..45: a lambda cannot stand in the label of a `switch`
+
+            class A { { switch (a) { case B b when ((C) (d, e) -> f).g() -> h(); } } }
+            44..45: a lambda cannot stand in the label of a `switch`
+
+            class A { { switch (a) { case B b when c[d -> e] -> f(); } } }
+            41..42: a lambda cannot stand in the label of a `switch`
+
+            class A { { switch (a) { case B b when c ? d -> e : f -> g(); } } }
+            43..44: a lambda cannot stand in the label of a `switch`
+
+            class A { { switch (a) { case B b when switch (c) { case (() -> d): } -> e(); } } }
+            58..59: a lambda cannot stand in the label of a `switch`
+
+        "#]],
+    );
+}
+
 fn is_right_at_every_version(text: &str) {
     for version in JavaVersion::all() {
         assert_eq!(parsed(text, version).errors, [], "{text} at {version}");

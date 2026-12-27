@@ -225,7 +225,7 @@ test.
 | The start of a statement in a block                | A local variable declaration (14.4) or an expression statement (14.8)   | A modifier or an annotation means a declaration. Otherwise scan the shape of a type. If a name or `_` follows it, a declaration                                                                                                                                                                                                                                           |
 | `yield` at the start of a statement, from Java 14  | A `yield` statement (14.21) or a name                                   | By the token after it, as the paragraphs below the table say                                                                                                                                                                                                                                                                                                              |
 | After `case` (14.11.1)                             | A constant, which is an expression, or a pattern (14.30)                | Scan the shape of a type. A name or `_` after it means a type pattern. A `(` after it means a record pattern or a call, told apart by whether the first thing inside is itself a pattern. Empty parentheses are a record pattern's if a `,`, a `:`, a `->` or a `when` comes after them                                                                                   |
-| `->` in a `case` label or its guard                | The end of the label, or the start of a lambda                          | At the top level of the label or guard, the end. Inside arguments and bodies that open within it, a lambda may start                                                                                                                                                                                                                                                      |
+| `->` in a `case` label or its guard                | The end of the label, or the start of a lambda                          | At the top level of the label or guard, the end. Inside arguments and bodies that open within it, a lambda may start, and anywhere in a guard one whose parentheses can only hold parameters                                                                                                                                                                              |
 | A word that is a keyword only in some places (3.9) | The keyword or a name                                                   | A keyword only where the grammar has that keyword and the next tokens confirm it. `non-sealed` is `non`, `-` and `sealed` with nothing between them                                                                                                                                                                                                                       |
 
 The javac of each version from 14 to 27 was run on `yield` with each token after it. It starts a
@@ -274,15 +274,26 @@ A lambda is an operand, as javac's parser has it, though section 15.27 has it as
 `a + b -> c` and `b -> {}.d()` are read. A `switch` with a value is an operand too, and nothing but
 an operator can come after it, so `switch (a) {}.b()` is an error.
 
-No constant expression is a lambda (15.29), so a program that compiles has none in a label of a
-`switch`, outside a body or arguments. The javac of each version takes some there and refuses
-others, by how the parameters are written: `case (b -> c):` up to Java 11, `case (int b) -> c:` up
-to Java 16, `case () -> b:` up to Java 19, and `case (() -> b):` at every version. Ferrocup has one
-rule for every version. The first `->` that is in no brackets ends the label. A lambda before it, in
+No constant expression is a lambda (15.29), so a program that compiles has none in a constant of a
+label, outside a body or arguments. The javac of each version takes some there and refuses others,
+by how the parameters are written: `case (b -> c):` up to Java 11, `case (int b) -> c:` up to Java
+16, `case () -> b:` up to Java 19, and `case (() -> b):` at every version. Ferrocup has one rule for
+every version. The first `->` that is in no brackets ends the label. A lambda before it, in
 parentheses, in an index or in the middle of a `? :`, and parentheses that can only be a lambda's
 parameters, are the error `LambdaInLabel`. Inside arguments, array values, annotations and bodies a
 lambda is read. At Java 8 to 11, `case a -> b:` is a label with a lambda to javac, and Ferrocup
 reports a rule that needs Java 14.
+
+A guard is any expression (14.11.1), so a program that compiles may have a lambda in one, as in
+`case B b when ((C) (int d) -> e).f() -> g();`. The javac of each version from 21 to 27 was run on
+lambdas in the parentheses, the indexes, the arguments, the bodies and the operands of a guard.
+Outside arguments, array values and bodies it reads one that has no parameters, or whose first has a
+type, `var` or a modifier, and Ferrocup reads the same. It refuses one whose parameters are names
+alone, as in `((C) d -> e).f()` and `((C) (d) -> e).f()`, though no section forbids it. Ferrocup
+follows it there, with the error `LambdaInLabel`. That was found with a type pattern before the
+guard. After a record pattern the javac of Java 21 and 22 refuses some guards that start with a `(`
+and have a lambda in those parentheses, such as `case B(C c) when ((D) () -> e).f() -> g();`, and
+that of 23 to 27 reads them. Ferrocup reads them from Java 21, as section 14.11.1 has them.
 
 A label is read in one way at every version, though before Java 21 no pattern can be in it. The
 javac of Java 8 to 18 reads `case a():` as a call, and that of 8 to 16 reads `case a<b> c:` as two

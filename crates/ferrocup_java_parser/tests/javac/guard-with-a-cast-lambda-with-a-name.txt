@@ -1,0 +1,269 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F error guard-with-a-cast-lambda-with-a-name.java
+E 31 31 31 compiler.err.expected
+E 38 38 38 compiler.err.expected
+E 41 42 41 compiler.err.not.stmt
+E 42 42 42 compiler.err.expected
+E 44 50 44 compiler.err.not.stmt
+E 50 50 50 compiler.err.expected
+E 55 55 55 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 SWITCH
+T 19 20 LPAREN
+T 20 21 IDENTIFIER
+T 21 22 RPAREN
+T 23 24 LBRACE
+T 25 29 CASE
+T 30 31 IDENTIFIER
+T 32 33 IDENTIFIER
+T 34 38 IDENTIFIER
+T 39 40 LPAREN
+T 40 41 LPAREN
+T 41 42 IDENTIFIER
+T 42 43 RPAREN
+T 44 45 IDENTIFIER
+T 46 48 ARROW
+T 49 50 IDENTIFIER
+T 50 51 RPAREN
+T 51 52 DOT
+T 52 53 IDENTIFIER
+T 53 54 LPAREN
+T 54 55 RPAREN
+T 56 58 ARROW
+T 59 60 IDENTIFIER
+T 60 61 LPAREN
+T 61 62 RPAREN
+T 62 63 SEMI
+T 64 65 RBRACE
+T 66 67 RBRACE
+T 68 69 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error guard-with-a-cast-lambda-with-a-name.java
+E 31 31 31 compiler.err.expected
+E 38 38 38 compiler.err.expected
+E 41 42 41 compiler.err.not.stmt
+E 42 42 42 compiler.err.expected
+E 44 50 44 compiler.err.not.stmt
+E 50 50 50 compiler.err.expected
+E 55 55 55 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 SWITCH
+T 19 20 LPAREN
+T 20 21 IDENTIFIER
+T 21 22 RPAREN
+T 23 24 LBRACE
+T 25 29 CASE
+T 30 31 IDENTIFIER
+T 32 33 IDENTIFIER
+T 34 38 IDENTIFIER
+T 39 40 LPAREN
+T 40 41 LPAREN
+T 41 42 IDENTIFIER
+T 42 43 RPAREN
+T 44 45 IDENTIFIER
+T 46 48 ARROW
+T 49 50 IDENTIFIER
+T 50 51 RPAREN
+T 51 52 DOT
+T 52 53 IDENTIFIER
+T 53 54 LPAREN
+T 54 55 RPAREN
+T 56 58 ARROW
+T 59 60 IDENTIFIER
+T 60 61 LPAREN
+T 61 62 RPAREN
+T 62 63 SEMI
+T 64 65 RBRACE
+T 66 67 RBRACE
+T 68 69 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error guard-with-a-cast-lambda-with-a-name.java
+E 30 30 30 compiler.err.preview.feature.disabled.plural
+E 33 33 33 compiler.err.expected2
+E 55 55 55 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 SWITCH
+T 19 20 LPAREN
+T 20 21 IDENTIFIER
+T 21 22 RPAREN
+T 23 24 LBRACE
+T 25 29 CASE
+T 30 31 IDENTIFIER
+T 32 33 IDENTIFIER
+T 34 38 IDENTIFIER
+T 39 40 LPAREN
+T 40 41 LPAREN
+T 41 42 IDENTIFIER
+T 42 43 RPAREN
+T 44 45 IDENTIFIER
+T 46 48 ARROW
+T 49 50 IDENTIFIER
+T 50 51 RPAREN
+T 51 52 DOT
+T 52 53 IDENTIFIER
+T 53 54 LPAREN
+T 54 55 RPAREN
+T 56 58 ARROW
+T 59 60 IDENTIFIER
+T 60 61 LPAREN
+T 61 62 RPAREN
+T 62 63 SEMI
+T 64 65 RBRACE
+T 66 67 RBRACE
+T 68 69 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error guard-with-a-cast-lambda-with-a-name.java
+E 45 45 45 compiler.err.expected
+E 49 50 49 compiler.err.not.stmt
+E 50 50 50 compiler.err.expected
+E 51 52 51 compiler.err.expected3
+E 52 53 52 compiler.err.expected3
+E 53 54 53 compiler.err.expected3
+E 54 55 54 compiler.err.expected3
+E 56 58 56 compiler.err.expected3
+E 59 60 59 compiler.err.expected3
+E 60 61 60 compiler.err.expected3
+E 61 62 61 compiler.err.expected3
+E 62 63 62 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 SWITCH
+T 19 20 LPAREN
+T 20 21 IDENTIFIER
+T 21 22 RPAREN
+T 23 24 LBRACE
+T 25 29 CASE
+T 30 31 IDENTIFIER
+T 32 33 IDENTIFIER
+T 34 38 IDENTIFIER
+T 39 40 LPAREN
+T 40 41 LPAREN
+T 41 42 IDENTIFIER
+T 42 43 RPAREN
+T 44 45 IDENTIFIER
+T 46 48 ARROW
+T 49 50 IDENTIFIER
+T 50 51 RPAREN
+T 51 52 DOT
+T 52 53 IDENTIFIER
+T 53 54 LPAREN
+T 54 55 RPAREN
+T 56 58 ARROW
+T 59 60 IDENTIFIER
+T 60 61 LPAREN
+T 61 62 RPAREN
+T 62 63 SEMI
+T 64 65 RBRACE
+T 66 67 RBRACE
+T 68 69 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error guard-with-a-cast-lambda-with-a-name.java
+E 45 45 45 compiler.err.expected
+E 49 50 49 compiler.err.not.stmt
+E 50 50 50 compiler.err.expected
+E 51 52 51 compiler.err.expected3
+E 52 53 52 compiler.err.expected3
+E 53 54 53 compiler.err.expected3
+E 54 55 54 compiler.err.expected3
+E 56 58 56 compiler.err.expected3
+E 59 60 59 compiler.err.expected3
+E 60 61 60 compiler.err.expected3
+E 61 62 61 compiler.err.expected3
+E 62 63 62 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 SWITCH
+T 19 20 LPAREN
+T 20 21 IDENTIFIER
+T 21 22 RPAREN
+T 23 24 LBRACE
+T 25 29 CASE
+T 30 31 IDENTIFIER
+T 32 33 IDENTIFIER
+T 34 38 IDENTIFIER
+T 39 40 LPAREN
+T 40 41 LPAREN
+T 41 42 IDENTIFIER
+T 42 43 RPAREN
+T 44 45 IDENTIFIER
+T 46 48 ARROW
+T 49 50 IDENTIFIER
+T 50 51 RPAREN
+T 51 52 DOT
+T 52 53 IDENTIFIER
+T 53 54 LPAREN
+T 54 55 RPAREN
+T 56 58 ARROW
+T 59 60 IDENTIFIER
+T 60 61 LPAREN
+T 61 62 RPAREN
+T 62 63 SEMI
+T 64 65 RBRACE
+T 66 67 RBRACE
+T 68 69 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error guard-with-a-cast-lambda-with-a-name.java
+E 45 45 45 compiler.err.expected
+E 49 50 49 compiler.err.not.stmt
+E 50 50 50 compiler.err.expected
+E 51 52 51 compiler.err.expected3
+E 52 53 52 compiler.err.expected3
+E 53 54 53 compiler.err.expected3
+E 54 55 54 compiler.err.expected3
+E 56 58 56 compiler.err.expected3
+E 59 60 59 compiler.err.expected3
+E 60 61 60 compiler.err.expected3
+E 61 62 61 compiler.err.expected3
+E 62 63 62 compiler.err.expected3
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 18 SWITCH
+T 19 20 LPAREN
+T 20 21 IDENTIFIER
+T 21 22 RPAREN
+T 23 24 LBRACE
+T 25 29 CASE
+T 30 31 IDENTIFIER
+T 32 33 IDENTIFIER
+T 34 38 IDENTIFIER
+T 39 40 LPAREN
+T 40 41 LPAREN
+T 41 42 IDENTIFIER
+T 42 43 RPAREN
+T 44 45 IDENTIFIER
+T 46 48 ARROW
+T 49 50 IDENTIFIER
+T 50 51 RPAREN
+T 51 52 DOT
+T 52 53 IDENTIFIER
+T 53 54 LPAREN
+T 54 55 RPAREN
+T 56 58 ARROW
+T 59 60 IDENTIFIER
+T 60 61 LPAREN
+T 61 62 RPAREN
+T 62 63 SEMI
+T 64 65 RBRACE
+T 66 67 RBRACE
+T 68 69 RBRACE
