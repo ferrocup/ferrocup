@@ -397,6 +397,11 @@ impl<'t> Said<'t> {
         }
     }
 
+    /// Whether the lines of a node show on the page as they are.
+    fn shows_lines(&self, node: DocNode<'_>) -> bool {
+        self.is_preformatted || node.descendants().any(is_preformatted)
+    }
+
     /// Writes whether a snippet of a paragraph in an item, or a line after that, starts further out than the
     /// paragraph. For the JDK it is no part of the item then.
     fn write_outside(&mut self, paragraph: DocNode<'t>) {
@@ -545,12 +550,9 @@ impl<'t> Said<'t> {
             .map(|part| write!(part.content, "\n{kind:?}("));
         self.write_places(node, rest);
         let keeps = match kind {
-            // The white space of the text in it shows.
-            NodeKind::Paragraph
-                if self.is_preformatted || node.descendants().any(is_preformatted) =>
-            {
-                Some(Keeps::All)
-            }
+            // The white space of the text in it shows, but for what starts a line of a heading.
+            NodeKind::Heading if self.shows_lines(node) => Some(Keeps::Text),
+            NodeKind::Paragraph if self.shows_lines(node) => Some(Keeps::All),
             NodeKind::CodeBlock => Some(Keeps::Columns),
             NodeKind::HtmlBlock => Some(Keeps::AllColumns),
             NodeKind::CodeSpan | NodeKind::HtmlInline => Some(Keeps::Text),
@@ -590,7 +592,8 @@ impl<'t> Said<'t> {
                 Before::Text
             };
             self.last_line = self.line_at(range.end);
-            if is_block(kind) && kind != NodeKind::CodeBlock {
+            // A heading or a table can start such text too.
+            if is_block(kind) && kind != NodeKind::CodeBlock || kind == NodeKind::HtmlInline {
                 self.is_preformatted = is_preformatted_after(&tag, self.is_preformatted);
             }
             if kind == NodeKind::InlineTag && name(node) == "snippet" {

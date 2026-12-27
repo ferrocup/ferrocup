@@ -192,6 +192,12 @@ fn is_unfollowed(node: DocNode<'_>, lines: &CommentLines<'_>, starts: &[usize]) 
                 || marks.contains('`') && marks.contains('~')
                 || marks.contains('~') && after.starts_with('`')
         }
+        // It is copied, but what is after it can be text that shows its white space.
+        NodeKind::Heading | NodeKind::Table => {
+            let tags = node.descendants();
+            let tags = tags.filter(|node| node.kind() == NodeKind::HtmlInline);
+            has_open_text(&tags.map(DocNode::text).collect::<String>())
+        }
         // One whose last line has nothing after its mark.
         NodeKind::BlockQuote => {
             let mut pieces = node.pieces().collect::<Vec<_>>().into_iter().rev();

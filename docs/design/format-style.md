@@ -726,19 +726,19 @@ copied, and more comments are only re-indented:
 - **These comments are only re-indented:** one with a tab, a form feed, or a Unicode escape of a
   mark or of white space; one with the white space of Unicode or the control characters that keep a
   traditional comment as it is; one with a block tag that is wrong; one with a `<pre>` or another
-  tag in a paragraph whose text shows its white space, or in a block of HTML that ends before it
-  does; one with text on the line on which a snippet ends, or with a line after it that could start
-  a table, code, HTML or another block; one with a line that ends in a `[` or starts with a `]`; one
-  with a fence that nothing closes; one with the lines of a table in a paragraph, or with an item
-  there that is four or more columns in, which are text on the page; one with a snippet in an item
-  and a later line that is four or more columns in, or a line of the same paragraph that is less far
-  in than its first; one with code between fences right after the name of a tag, unless it is two
-  columns in; one where a line in what counts as the summary would start with another mark or with
-  none, or a mark there that is four or more columns in would be less far in, as in a list in a
-  list; one with an item that starts with nothing, with code or with another item; one with a list
-  on the line of a tag that is more than one item of one paragraph; one with a line in a tag that
-  starts as an item does and is text, with more after its paragraph; and one with a white space that
-  is a Unicode escape next to its lines.
+  tag in a paragraph whose text shows its white space, or in a heading, a table or a block of HTML
+  that ends before it does; one with text on the line on which a snippet ends, or with a line after
+  it that could start a table, code, HTML or another block; one with a line that ends in a `[` or
+  starts with a `]`; one with a fence that nothing closes; one with the lines of a table in a
+  paragraph, or with an item there that is four or more columns in, which are text on the page; one
+  with a snippet in an item and a later line that is four or more columns in, or a line of the same
+  paragraph that is less far in than its first; one with code between fences right after the name of
+  a tag, unless it is two columns in; one where a line in what counts as the summary would start
+  with another mark or with none, or a mark there that is four or more columns in would be less far
+  in, as in a list in a list; one with an item that starts with nothing, with code or with another
+  item; one with a list on the line of a tag that is more than one item of one paragraph; one with a
+  line in a tag that starts as an item does and is text, with more after its paragraph; and one with
+  a white space that is a Unicode escape next to its lines.
 - **So is one that the JDK may read in another way than Ferrocup,** as the maintainer decided. The
   design document for the documentation comment parser lists those readings, such as that of a
   backtick that starts no code or of a pair of brackets in another one. Each is found by what it

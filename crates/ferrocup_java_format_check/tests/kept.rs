@@ -1832,6 +1832,7 @@ fn a_markdown_comment_may_have_its_words_on_other_lines_while_the_option_is_on()
         ("a.\n\nb\n```\n x\n```", "a.\n\nb\n\n```\n x\n```"),
         ("> ```\n>  x\n> ```", ">```\n>  x\n>```"),
         ("a <br>b", "a <br>\nb"),
+        ("a <pre></pre>\n  b\n  ===", "a <pre></pre>\nb\n==="),
         ("@return a\n@param b\n    c", "@param b c\n@return a"),
     ] {
         assert!(
@@ -1896,6 +1897,9 @@ fn a_markdown_comment_that_says_something_else_is_a_difference() {
         ("a [ A ] b", "a [\nA ] b"),
         ("a [ A ] b", "a [ A\n] b"),
         ("a <pre>b\nc</pre>", "a <pre>b c</pre>"),
+        ("# <pre>\nb\nc</pre>", "# <pre>\nb c</pre>"),
+        ("a <pre>b\nc</pre>\n---", "a <pre>b c</pre>\n---"),
+        ("| <pre> |\n|---|\n\nb\nc", "| <pre> |\n|---|\n\nb c"),
         ("a  \nb", "a b"),
         ("a\\\nb", "a\\ b"),
         ("- a\n- b", "- a\n\n- b"),

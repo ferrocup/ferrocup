@@ -234,6 +234,10 @@ const UNFOLLOWED: &[(&str, &str)] = &[
     ("a <pre>\n  b\n</pre>\nc", "a\nc"),
     ("a <PRE class=b>\nb</PRE>\nc", "a\nc"),
     ("a <textarea>\nb</textarea>\nc", "a\nc"),
+    // The same after a heading or a table that starts it.
+    ("# <pre>\n  a\n</pre>", "# `<pre>`\na\nb"),
+    ("a.\n\n# b <pre>c\nd\ne", "a.\n\n# b <pre>c</pre>\nd\ne"),
+    ("| a <PRE> |\n|---|\n\nb\nc</PRE>", "| a |\n|---|\n\nb\nc"),
     // Text on the line of the end of a snippet, which is no Markdown.
     ("a {@snippet :\n b\n} c\nd", "a {@snippet :\n b\n}\nc d"),
     // A fence that a less indented one does not end.
