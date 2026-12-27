@@ -183,11 +183,15 @@ async function main(): Promise<number> {
   await test("without a path a person is told once, and no server starts", async () => {
     await open(first);
     await until("the message", async () => (await shown()).length > 0);
-    await open(write("Second.java", "class Second {}\n"));
-    await sleep(1000);
     const texts = await shown();
     assert.equal(texts.length, 1, texts.join("\n"));
     assert.match(texts[0] ?? "", /^Ferrocup needs the path of ferr/);
+    // VS Code shows a message once however often it is asked to while the message is there. So the
+    // message is taken away, as a person does who has read it, and it must not come back.
+    await vscode.commands.executeCommand("notifications.clearAll");
+    await open(write("Second.java", "class Second {}\n"));
+    await sleep(1000);
+    assert.deepEqual(await shown(), []);
     // The workspace has a value of its own, which must not count.
     assert.deepEqual(started(), []);
   });
