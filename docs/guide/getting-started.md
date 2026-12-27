@@ -165,6 +165,8 @@ off-marker = "@formatter:off" # default
 on-marker = "@formatter:on" # default
 ```
 
+[Configuration](configuration.md) has every key.
+
 Everyone who works on the project, and its CI, then uses the same version of Ferrocup. Another
 version of `ferr` refuses to format the project.
 

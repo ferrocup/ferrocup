@@ -7,6 +7,7 @@ extension that runs it in VS Code.
 | ------------------------------------- | ----------------------------------------------------------- |
 | [Getting started](getting-started.md) | Installing `ferr`, and formatting a first project           |
 | [The command line](command-line.md)   | Each command, its options, its output and its exit codes    |
+| [Configuration](configuration.md)     | Every key of `ferrocup.toml`, and which files are formatted |
 | [The editor](editor.md)               | The VS Code extension, its settings, and how it gets `ferr` |
 
 This guide describes the version of Ferrocup that it is stored with. For the version you installed,
@@ -16,7 +17,8 @@ read the guide at that version's tag.
 
 Ferrocup follows the [Google Java Style Guide](https://google.github.io/styleguide/javaguide.html).
 It changes the layout of code, and makes a few small rewrites, such as sorting imports. None of them
-changes what your program does. Most have a key in `ferrocup.toml` that turns them off.
+changes what your program does. Most have a key that turns them off, which
+[Configuration](configuration.md#the-formatter-table) describes.
 
 It reads Java 8 to 27.
 

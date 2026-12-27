@@ -242,8 +242,9 @@ default check. The design document for a release decides the same for the manife
 
 **The version.** The guide names a version where it must: in the name of a file to download, in a
 tag and in the line that `ferr --version` prints. Each is a copy of the one version, and the test
-fails when one differs, so preparing a release updates the guide. The example of `ferr --version`
-shows that line whole, because nothing in it differs from one build to the next.
+fails when one differs, so preparing a release updates the guide. Only 0.0.0 may stand beside it, in
+the example of a project that names another version: no `ferr` has that number. The example of
+`ferr --version` shows that line whole, because nothing in it differs from one build to the next.
 
 The extension's own README names the version too: in its links to the guide, which are whole
 addresses at a tag because the registries show the page, and in its example of a `ferrocup.toml`.

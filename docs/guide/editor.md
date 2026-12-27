@@ -29,8 +29,8 @@ each time you save, add this to your `settings.json`:
 }
 ```
 
-The project needs a `ferrocup.toml`. Every formatting setting comes from there, and the extension
-has none of its own.
+The project needs a [`ferrocup.toml`](configuration.md). Every formatting setting comes from there,
+and the extension has none of its own.
 
 - **A file with a syntax error is left as it is.** Ferrocup does not mark the error in the text. The
   log has it.

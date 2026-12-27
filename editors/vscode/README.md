@@ -55,8 +55,9 @@ Only your own settings can set them, and not a workspace. Formatting is set in `
 
 ## Learn more
 
-[The user guide](https://github.com/ferrocup/ferrocup/blob/v0.0.1/docs/guide/README.md) says more,
-such as
+[The user guide](https://github.com/ferrocup/ferrocup/blob/v0.0.1/docs/guide/README.md) covers
+[every key of `ferrocup.toml`](https://github.com/ferrocup/ferrocup/blob/v0.0.1/docs/guide/configuration.md)
+and
 [what to do when something goes wrong](https://github.com/ferrocup/ferrocup/blob/v0.0.1/docs/guide/editor.md#when-something-goes-wrong).
 
 Ferrocup does not lint yet.

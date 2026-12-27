@@ -16,21 +16,25 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use ferrocup_config::Settings;
+use ferrocup_text::SourceText;
+
 /// The folder of the pages.
 const GUIDE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/guide");
 /// Every page of the guide.
-const PAGES: [&str; 4] = [
+const PAGES: [&str; 5] = [
     "README.md",
     "command-line.md",
+    "configuration.md",
     "editor.md",
     "getting-started.md",
 ];
 /// How many commands the examples of all pages run. It is changed by hand, so that none drops out
 /// without someone seeing it.
-const RUN: usize = 23;
+const RUN: usize = 45;
 /// How many files the examples of all pages compare after their commands. It is changed by hand too, so
 /// that a label with a mistake in it, which is text like any other, does not go unseen.
-const HELD: usize = 2;
+const HELD: usize = 18;
 /// How many blocks of all pages are marked as not run. It is changed by hand too.
 const NOT_RUN: usize = 0;
 
@@ -44,6 +48,8 @@ struct Page {
     projects: Vec<Vec<(usize, Step)>>,
     /// Why each block that is marked as not run is not.
     not_run: Vec<String>,
+    /// Each `toml` block, with its line and the place of its project in `projects`.
+    settings: Vec<(usize, usize, String)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -164,9 +170,9 @@ fn read(text: &str) -> Result<Page, Problem> {
             }
             block.push(line.get(indent..).unwrap_or_default());
         }
-        let project = page.projects.last_mut().unwrap();
         let before = std::mem::take(&mut before);
         if language == "console" {
+            let project = page.projects.last_mut().unwrap();
             console(number, &block, before, project, &mut page.not_run)?;
             continue;
         }
@@ -174,6 +180,11 @@ fn read(text: &str) -> Result<Page, Problem> {
             let number = number + line + 1;
             return Err((number, "a command is outside a `console` block".to_owned()));
         }
+        if language == "toml" {
+            let text = block.iter().flat_map(|line| [line, "\n"]).collect();
+            page.settings.push((number, page.projects.len() - 1, text));
+        }
+        let project = page.projects.last_mut().unwrap();
         if let Some((path, afterwards, _)) = before.label {
             let text = block.iter().flat_map(|line| [line, "\n"]).collect();
             let step = if afterwards {
@@ -391,14 +402,72 @@ fn is_shown(printed: &str, shown: &[String], any_order: bool) -> bool {
     })
 }
 
+/// What Ferrocup reads from a `ferrocup.toml`: its settings, or the words of each mistake in it.
+fn settings(text: &str) -> Result<Settings, Vec<String>> {
+    let file = ferrocup_config::read(&SourceText::from_string(text.to_owned()).unwrap());
+    let problems = file.problems().iter();
+    let problems = problems.map(|problem| problem.to_diagnostic().message().to_owned());
+    file.settings().cloned().ok_or_else(|| problems.collect())
+}
+
+/// The mistakes in the `toml` blocks of a page that no command of their project shows.
+fn mistakes(page: &Page) -> Vec<Problem> {
+    let mut found = Vec::new();
+    for (line, project, text) in &page.settings {
+        let shown: Vec<&String> = page
+            .projects
+            .get(*project)
+            .into_iter()
+            .flatten()
+            .filter_map(|(_, step)| match step {
+                Step::Run { prints, .. } => Some(prints),
+                Step::Write { .. } | Step::Holds { .. } => None,
+            })
+            .flatten()
+            .collect();
+        for mistake in settings(text).err().unwrap_or_default() {
+            if !shown.iter().any(|line| line.contains(&mistake)) {
+                found.push((*line, format!("the settings have a mistake: {mistake}")));
+            }
+        }
+    }
+    found
+}
+
+/// The keys that a page has a section for, each with whether it is one of the formatter's and with its
+/// default, which is `None` where a file has to set the key.
+fn keys(page: &str) -> Vec<(bool, String, Option<String>)> {
+    let mut keys: Vec<(bool, String, Option<String>)> = Vec::new();
+    let mut of_the_formatter = false;
+    let mut in_a_block = false;
+    for line in page.lines() {
+        if line.starts_with("```") {
+            in_a_block = !in_a_block;
+        } else if in_a_block {
+            // A comment of a block starts as a heading does.
+        } else if let Some(heading) = line.strip_prefix("## ") {
+            of_the_formatter = heading == "The formatter table";
+        } else if let Some(key) = line.strip_prefix("### ") {
+            keys.push((of_the_formatter, key.to_owned(), None));
+        } else if let Some(default) = line.strip_prefix("- **Default:** `")
+            && let Some((_, _, of_the_key)) = keys.last_mut()
+        {
+            *of_the_key = default.split('`').next().map(str::to_owned);
+        }
+    }
+    keys
+}
+
 /// The numbers in the form of a version that are not the version of Ferrocup, with their lines. The
-/// guide names no version of anything else.
+/// guide names no version of anything else. Where it shows what another version does, it writes 0.0.0,
+/// which no `ferr` has.
 fn other_versions(text: &str) -> Vec<Problem> {
     let mut others = Vec::new();
     for (at, line) in text.lines().enumerate() {
         for word in line.split(|c: char| !c.is_ascii_digit() && c != '.') {
             let word = word.trim_matches('.');
-            if word.split('.').count() == 3 && word != env!("CARGO_PKG_VERSION") {
+            let is_known = [env!("CARGO_PKG_VERSION"), "0.0.0"].contains(&word);
+            if word.split('.').count() == 3 && !is_known {
                 others.push((at + 1, format!("{word} is not the version of Ferrocup")));
             }
         }
@@ -429,6 +498,7 @@ fn every_example_does_what_its_page_shows() {
                 println!("not run in {name}: {reason}");
             }
             not_run += page.not_run.len();
+            wrong.extend(mistakes(&page));
             run(&page)
         });
         match result {
@@ -448,6 +518,33 @@ fn every_example_does_what_its_page_shows() {
         (RUN, HELD, NOT_RUN),
         "commands run, files compared after them, and blocks not run"
     );
+}
+
+#[test]
+fn the_configuration_page_has_every_key_with_its_default() {
+    let text = concat!(
+        "java-version = 21\nferrocup-version = \"",
+        env!("CARGO_PKG_VERSION"),
+        "\"\n"
+    );
+    // Written out, settings name every key, and say which of them the file did not set.
+    let mut known = Vec::new();
+    let mut of_the_formatter = false;
+    for line in settings(text).unwrap().to_toml().lines() {
+        if line.starts_with('[') {
+            assert_eq!(line, "[formatter]", "the page has no part for this table");
+            of_the_formatter = true;
+        } else if let Some((key, value)) = line.split_once(" = ") {
+            let default = value.strip_suffix(" # default").map(str::to_owned);
+            known.push((of_the_formatter, key.to_owned(), default));
+        }
+    }
+    let page = fs::read_to_string(Path::new(GUIDE).join("configuration.md")).unwrap();
+    let mut described = keys(&page);
+    // The page has the required keys first.
+    known.sort_unstable();
+    described.sort_unstable();
+    assert_eq!(described, known);
 }
 
 /// The examples of the reader and the runner themselves.
@@ -662,6 +759,40 @@ $ ferr fmt
     }
 
     #[test]
+    fn a_mistake_in_settings_has_to_be_shown() {
+        let page = |printed: &str| {
+            let version = env!("CARGO_PKG_VERSION");
+            read(&format!(
+                "# A\n\n```toml\nferrocup-version = \"{version}\"\njava-version = 7\n```\n\n\
+                 ```console\n$ ferr fmt\n{printed}\n```\n\n# B\n\n```toml\njava-version = 21\n```\n"
+            ))
+        };
+        let lines = |printed: &str| -> Vec<usize> {
+            let problems = mistakes(&page(printed).unwrap());
+            problems.into_iter().map(|(line, _)| line).collect()
+        };
+        assert_eq!(lines("..."), [3, 15]);
+        let page = page("...").unwrap();
+        let (_, _, text) = page.settings.first().unwrap();
+        let said = settings(text).unwrap_err().join("");
+        assert_eq!(lines(&format!("a.toml:2:16: error: {said}")), [15]);
+    }
+
+    #[test]
+    fn the_sections_of_keys_are_read() {
+        let page = "### a\n\n- **Default:** none.\n\n```toml\n### b\n```\n\n## The formatter table\n\n\
+                    ### c\n\n- **Default:** `\"x\"`, always.\n\n## More\n\n### d\n";
+        assert_eq!(
+            keys(page),
+            [
+                (false, "a".to_owned(), None),
+                (true, "c".to_owned(), Some("\"x\"".to_owned())),
+                (false, "d".to_owned(), None),
+            ]
+        );
+    }
+
+    #[test]
     fn lines_are_compared_whole() {
         let shown = |lines: &[&str], any_order| {
             let lines: Vec<String> = lines.iter().map(|line| (*line).to_owned()).collect();
@@ -710,7 +841,7 @@ $ ferr fmt
     fn another_version_is_found() {
         let version = env!("CARGO_PKG_VERSION");
         let text = format!(
-            "ferr-{version}-x86_64.zip, v{version}/ and {version}.\nJava 21, 1.8, 1.2.3.4\n"
+            "ferr-{version}-x86_64.zip, v{version}/ and {version}.\nJava 21, 1.8, 1.2.3.4, 0.0.0\n"
         );
         assert_eq!(other_versions(&text), []);
         for text in ["a\nferr 9.8.7\n", "a\nv9.8.7/docs\n", "a\nIt is 9.8.7.\n"] {
