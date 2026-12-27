@@ -43,6 +43,26 @@ const LAID_OUT: &[(&str, &str)] = &[
         "Closes it (see `close()`). It waits\nuntil\n*all* of `x` is done.\n```\ny\n```",
         "Closes it (see `close()`). It waits until\n*all* of `x` is done.\n```\ny\n```",
     ),
+    // The page has the same text when code starts on the line of its tag, but only after white space.
+    ("a {@code\nb  c\n  d} e\nf", "a {@code b  c\n  d} e f"),
+    ("{@code \n   b} c", "{@code b} c"),
+    ("a ({@code\nb}) c\nd", "a ({@code\nb}) c d"),
+    ("a *{@code\nb}* c\nd", "a *{@code\nb}* c d"),
+    ("- a {@code\n  b} c\n  d", "- a {@code b} c d"),
+    ("a {@literal\nb} c\nd", "a {@literal b} c d"),
+    ("a ({@literal\nb}) c\nd", "a ({@literal\nb}) c d"),
+    ("a ({@literal  b}) c\nd", "a ({@literal  b}) c d"),
+    ("a ({@literal\n}) c\nd", "a ({@literal\n}) c d"),
+    ("a {@literal\n} c\nd", "a {@literal\n} c d"),
+    (
+        "one two three four five six seven eight nine a ({@literal ten})",
+        "one two three four five six seven eight nine a\n({@literal ten})",
+    ),
+    // No text is there, or not on the next line, or a line starts with a mark, or the mark of a quote is in it.
+    ("a {@code\n} c\nd", "a {@code\n} c d"),
+    ("a {@code\n- b} c\nd", "a {@code\n- b} c d"),
+    ("a\n\n> b {@code\n> c} d", "a\n\n> b {@code\n> c} d"),
+    ("a\n\nb {@code\n- c} d", "a\n\nb {@code - c} d"),
     // In brackets a `.` is a mark too.
     (
         "one two three four five six seven eight (nine, ten, elevn, ...) a",

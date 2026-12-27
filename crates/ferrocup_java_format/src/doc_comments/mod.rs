@@ -17,6 +17,7 @@ mod content;
 mod fill;
 mod markdown;
 mod structure;
+mod tag_starts;
 mod writer;
 
 use std::ops::Range;

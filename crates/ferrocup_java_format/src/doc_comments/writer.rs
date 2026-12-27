@@ -1,6 +1,6 @@
 //! The rules of the layout: which parts of a comment start a line, how far in, and what is between.
 
-use super::structure::{Part, PartKind, Structure};
+use super::structure::{LineStart, Part, PartKind, Structure};
 use super::{Glue, Paragraph, TraditionalLayout, Word, WordText};
 
 /// The last thing that was written.
@@ -81,13 +81,14 @@ impl Writer {
             PartKind::Word => {
                 self.before_words(part, has_left_out)?;
                 // The JDK would read a block tag there.
-                if part.starts_with_at && (self.last == Last::Nothing || self.breaks > Breaks::None)
+                if part.line_start == LineStart::AtSign
+                    && (self.last == Last::Nothing || self.breaks > Breaks::None)
                 {
                     return None;
                 }
                 let glue = match part {
                     _ if self.last == Last::Start || !part.is_spaced => Glue::Tight,
-                    part if part.starts_with_at => Glue::Bound,
+                    part if part.line_start != LineStart::Any => Glue::Bound,
                     _ => Glue::Space,
                 };
                 self.put(text(), glue, Last::Text);

@@ -10,6 +10,7 @@ use ferrocup_java_version::JavaVersion;
 
 use super::super::slice;
 use super::super::structure::{InlineKind, is_blank, name, place_in_order, sorted};
+use super::super::tag_starts::TagStart;
 use super::lines::CommentLines;
 use super::summary::Summary;
 use super::words::without_quotes;
@@ -151,6 +152,12 @@ impl<'t> Content<'t> {
         self.after_text();
     }
 
+    /// Whether the white space in an inline tag is a part of what it says.
+    fn is_copied(&self, tag: DocNode<'_>) -> bool {
+        InlineKind::of(tag, self.version) != InlineKind::Words
+            || self.lines.tag_starts.get(tag) == Some(&TagStart::Copied)
+    }
+
     fn after_text(&mut self) {
         self.is_spaced = false;
         self.line_breaks = 0;
@@ -212,9 +219,18 @@ impl<'t> Content<'t> {
                 self.add("\n");
                 self.add(slice(self.lines.source(), line));
             }
-        } else if is_tag && InlineKind::of(node, self.version) != InlineKind::Words {
-            for line in self.lines.parts(&range) {
+        } else if is_tag && self.is_copied(node) {
+            let mut text = range.clone();
+            if let Some(TagStart::Joined { space }) = self.lines.tag_starts.get(node) {
+                text.start = space.end;
+                let name = range.start..space.start;
+                // The layout can have one space there.
+                self.add(&format!("\n{} ", slice(self.lines.source(), name)));
+            } else {
                 self.add("\n");
+            }
+            for (index, line) in self.lines.parts(&text).into_iter().enumerate() {
+                self.add(if index > 0 { "\n" } else { "" });
                 self.add(slice(self.lines.source(), line));
             }
         } else {

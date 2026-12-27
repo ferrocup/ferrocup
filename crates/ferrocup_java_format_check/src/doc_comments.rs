@@ -307,6 +307,8 @@ struct Places {
     exact: Vec<Range<usize>>,
     /// What an empty line does not part.
     whole: Vec<Range<usize>>,
+    /// For each `{@code}` and `{@literal}`, where it starts, and the white space after its name.
+    spaces: Vec<(usize, TagSpace)>,
 }
 
 /// An element whose text is kept, while its end is looked for.
@@ -410,6 +412,8 @@ impl Places {
             self.exact
                 .extend(quote.map(|quote| range.start + quote..range.end));
         }
+        self.spaces
+            .extend(TagSpace::of(node).map(|space| (range.start, space)));
         if is_kept {
             self.exact.push(range.clone());
         }
@@ -437,6 +441,79 @@ pub(crate) fn is_exact(tag: DocNode<'_>, version: JavaVersion) -> bool {
         _ => return true,
     };
     version < first
+}
+
+/// The white space between the name of `{@code` or `{@literal` and its text.
+///
+/// The page has all of it but one space. After other white space, that does not show.
+#[derive(Clone, Debug)]
+pub(crate) struct TagSpace {
+    pub(crate) range: Range<usize>,
+    /// How many lines end in it.
+    line_ends: usize,
+    is_code: bool,
+    has_text: bool,
+    /// Whether the tag is in another one that can start with it on the page, whatever is before it in the
+    /// file.
+    is_in_other: bool,
+}
+
+impl TagSpace {
+    /// That of a node, or `None` for one that is no such tag.
+    pub(crate) fn of(node: DocNode<'_>) -> Option<Self> {
+        let tag_name = name(node);
+        if node.kind() != NodeKind::InlineTag || !["code", "literal"].contains(&tag_name) {
+            return None;
+        }
+        let tag = node.range().to_usize();
+        let start = tag.start + "{@".len() + tag_name.len();
+        let mut line_ends = 0;
+        let mut pieces = node
+            .pieces()
+            .skip_while(|piece| piece.range().to_usize().start < start);
+        let text = pieces.find(|piece| {
+            line_ends += usize::from(piece.kind() == PieceKind::LineBreak);
+            let text = piece.text().trim_matches(['\r', '\n', ' ', '\t', '\u{C}']);
+            !piece.kind().is_frame() && !text.is_empty()
+        })?;
+        let text = text.range().to_usize();
+        let mut around = successors(node.parent(), |node| node.parent());
+        Some(Self {
+            range: start..text.start,
+            line_ends,
+            is_code: tag_name == "code",
+            has_text: text.end < tag.end,
+            is_in_other: around.any(|node| match node.kind() {
+                NodeKind::Attribute => true,
+                // The page has a word before what is in it.
+                NodeKind::InlineTag => name(node) != "return",
+                _ => false,
+            }),
+        })
+    }
+
+    /// Whether the page can be another one without this. A tag without a text can be empty then.
+    fn may_show(&self, is_after_space: bool) -> bool {
+        !is_after_space || self.is_in_other || !self.has_text
+    }
+
+    /// Whether one space says the same as this in code: its text is on the next line, and white space is
+    /// before the tag.
+    pub(crate) fn may_be_one_space(&self, is_after_space: bool) -> bool {
+        self.is_code && self.line_ends == 1 && !self.may_show(is_after_space)
+    }
+
+    /// What shows of this before a text that is laid out as words, if anything does.
+    pub(crate) fn shown<'t>(&self, source: &'t str, is_after_space: bool) -> Option<&'t str> {
+        if self.is_code || !self.may_show(is_after_space) {
+            return None;
+        }
+        Some(match self.line_ends {
+            0 => source.get(self.range.clone()).unwrap_or_default(),
+            1 => "\n",
+            _ => "\n\n",
+        })
+    }
 }
 
 /// The white space of a line, as the JDK reads a comment.
@@ -499,6 +576,10 @@ impl Text {
         let mut own = places.own.iter().peekable();
         let mut exact = places.exact.iter().peekable();
         let mut whole = places.whole.iter().peekable();
+        let mut spaces = places.spaces.iter().peekable();
+        // The white space after the name of a tag that is written in its own way, and where the last ends.
+        let mut space = None;
+        let mut space_end = 0;
         let (mut exact_end, mut whole_end) = (0, 0);
         // The place that is read, and where it ends.
         let mut at: Option<(Place, usize)> = None;
@@ -535,9 +616,19 @@ impl Text {
             if matches!(at, Some((Place::Paragraph | Place::Break | Place::End, _))) {
                 continue;
             }
+            if let Some((_, next)) = spaces.next_if(|(start, _)| *start <= range.start) {
+                space = self.space_of_tag(next, comment.source().as_str());
+            }
             if let Some(exact) = exact.next_if(|exact| exact.start <= range.start) {
                 self.word("");
                 exact_end = exact.end;
+            }
+            if let Some((space, text)) = space.take_if(|(space, _)| space.start <= range.start) {
+                self.content.push_str(text);
+                space_end = space.end;
+            }
+            if range.start < space_end {
+                continue;
             }
             if range.start < exact_end {
                 if is_line_break {
@@ -567,6 +658,22 @@ impl Text {
         if let Some((place, _)) = at {
             self.leave(place);
         }
+    }
+
+    /// The white space after the name of a tag that is next, with what is written for it, if that is not
+    /// what is written for any other.
+    fn space_of_tag<'t>(
+        &self,
+        space: &TagSpace,
+        source: &'t str,
+    ) -> Option<(Range<usize>, &'t str)> {
+        let is_after_space = self.has_space || !matches!(self.last, Last::Word | Last::Comment);
+        let text = if space.may_be_one_space(is_after_space) {
+            Some(" ")
+        } else {
+            space.shown(source, is_after_space)
+        };
+        text.map(|text| (space.range.clone(), text))
     }
 
     /// Adds what comes before something with a place of its own.

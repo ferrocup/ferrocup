@@ -838,20 +838,20 @@ With google-java-format 2.0.0, on the corpus as it is pinned now:
 
 | What was counted                      | Count |
 | ------------------------------------- | ----- |
-| Files that are the same               | 464   |
-| Files that differ                     | 137   |
+| Files that are the same               | 468   |
+| Files that differ                     | 133   |
 | Files left out because of a region    | 37    |
 | Files that the tool refuses           | 0     |
 | Files that Ferrocup reports           | 0     |
-| Lines that only the tool's output has | 1,382 |
-| Lines that only Ferrocup's output has | 1,438 |
+| Lines that only the tool's output has | 1,315 |
+| Lines that only Ferrocup's output has | 1,348 |
 
-The lines that differ are in 592 runs of changed lines, with no line that is the same in between.
+The lines that differ are in 568 runs of changed lines, with no line that is the same in between.
 Each run but one was tied to a departure, and three of them to two:
 
 | Departure                    | Runs |
 | ---------------------------- | ---- |
-| `doc-comment-code`           | 379  |
+| `doc-comment-code`           | 355  |
 | `long-line-comment`          | 132  |
 | `doc-comment-moved`          | 50   |
 | `doc-comment-end-tag`        | 28   |

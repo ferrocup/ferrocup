@@ -9,6 +9,7 @@ use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange, text_width};
 
 use super::slice;
+use super::tag_starts::{TagStart, TagStarts};
 use crate::tokens::trim_end;
 
 /// A part of the comment, in its order.
@@ -24,8 +25,17 @@ pub(super) struct Part {
     pub(super) is_spaced: bool,
     /// Whether an empty line is before it.
     pub(super) is_apart: bool,
-    /// Whether it is a word that starts with `@`.
-    pub(super) starts_with_at: bool,
+    pub(super) line_start: LineStart,
+}
+
+/// Whether a part can start a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LineStart {
+    Any,
+    /// It is a word that starts with `@`, which would start a block tag there.
+    AtSign,
+    /// It is the text of an inline tag, and stays on the line of the tag's name.
+    AfterName,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +96,8 @@ struct Marks {
     copied: Vec<Range<usize>>,
     /// What an empty line does not part.
     joined: Vec<Range<usize>>,
+    /// Where the words start that stay on the line of the word before them.
+    bound: Vec<usize>,
 }
 
 impl Structure {
@@ -341,7 +353,7 @@ pub(super) fn is_block_tag(node: DocNode<'_>) -> bool {
 }
 
 /// Whether a node is in the value of an attribute. White space beside it would part the value.
-fn is_in_attribute(node: DocNode<'_>) -> bool {
+pub(super) fn is_in_attribute(node: DocNode<'_>) -> bool {
     let mut around = std::iter::successors(node.parent(), |node| node.parent());
     around.any(|node| node.kind() == NodeKind::Attribute)
 }
@@ -389,6 +401,7 @@ impl InlineKind {
 #[derive(Debug)]
 struct Reader<'t> {
     version: JavaVersion,
+    tag_starts: TagStarts,
     marks: Marks,
     /// What is before this was read with the node it is in.
     done: usize,
@@ -401,6 +414,7 @@ impl<'t> Reader<'t> {
     fn read(comment: &'t DocComment, version: JavaVersion) -> Option<Marks> {
         let mut reader = Self {
             version,
+            tag_starts: TagStarts::of(comment),
             marks: Marks::default(),
             done: 0,
             words_end: 0,
@@ -479,8 +493,17 @@ impl<'t> Reader<'t> {
             return Some(());
         }
         let is_in_words = range.start < self.words_end;
+        let start = self.tag_starts.get(node).cloned();
         match InlineKind::of(node, self.version) {
-            InlineKind::Copied => self.copied(range),
+            InlineKind::Copied => {
+                if let Some(TagStart::Joined { space }) = start {
+                    self.marks.copied.push(range.start..space.start);
+                    self.marks.bound.push(space.end);
+                    self.copied(space.end..range.end);
+                } else {
+                    self.copied(range);
+                }
+            }
             InlineKind::Snippet if is_in_words || is_in_attribute(node) => return None,
             InlineKind::Snippet => {
                 self.done = range.end;
@@ -491,6 +514,14 @@ impl<'t> Reader<'t> {
                 let has_at_sign = node.text().replace("{@", "").contains('@');
                 if self.version < JavaVersion::JAVA_21 && has_at_sign {
                     return None;
+                }
+                match start {
+                    Some(TagStart::Copied) => {
+                        self.copied(range);
+                        return Some(());
+                    }
+                    Some(TagStart::Bound { text }) => self.marks.bound.push(text),
+                    _ => {}
                 }
                 if !is_in_words {
                     self.words_end = range.end;
@@ -608,6 +639,7 @@ impl Scan<'_> {
         let mut places = self.marks.places.iter().peekable();
         let mut copied = self.marks.copied.iter().peekable();
         let mut joined = self.marks.joined.iter().peekable();
+        let mut bound = self.marks.bound.iter().peekable();
         // Where the joined places end that were passed.
         let mut joined_end = 0;
         let mut line_breaks = 0;
@@ -659,13 +691,21 @@ impl Scan<'_> {
                 return None;
             }
             index = self.line_of(at, index);
+            while bound.next_if(|bound| **bound < start).is_some() {}
+            let line_start = if bound.next_if_eq(&&start).is_some() {
+                LineStart::AfterName
+            } else if kind == PartKind::Word && first == '@' {
+                LineStart::AtSign
+            } else {
+                LineStart::Any
+            };
             parts.push(Part {
                 kind,
                 width: text_width(self.text.get(start..at)?),
                 lines: self.lines_of(start..at, first_line..index + 1)?,
                 is_spaced: std::mem::take(&mut is_spaced),
                 is_apart: std::mem::take(&mut line_breaks) > 1,
-                starts_with_at: kind == PartKind::Word && first == '@',
+                line_start,
             });
         }
         places.next().is_none().then_some(parts)

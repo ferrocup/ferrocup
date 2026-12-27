@@ -6,6 +6,7 @@ use ferrocup_java_doc::{DocNode, NodeKind, PieceKind};
 use ferrocup_java_version::JavaVersion;
 
 use super::super::structure::{InlineKind, name};
+use super::super::tag_starts::TagStart;
 use super::super::{Glue, Word, WordText, slice};
 use super::lines::CommentLines;
 use super::readings::is_alone_on_line;
@@ -41,6 +42,16 @@ enum After {
     SnippetEnd,
 }
 
+/// What the nodes of a part of a paragraph say about the words in it. Each list is in the order of the file.
+#[derive(Debug, Default)]
+struct Marks {
+    copied: Vec<CopiedPart>,
+    /// The ends of the lines that end on the page.
+    breaks: Vec<Range<usize>>,
+    /// Where the words start that stay on the line of the word before them.
+    bound: Vec<usize>,
+}
+
 /// The word that is read.
 #[derive(Debug, Default)]
 struct Open {
@@ -65,7 +76,11 @@ pub(super) fn of(
     version: JavaVersion,
     summary: &Summary,
 ) -> Option<Vec<Segment>> {
-    let (copied, breaks) = marks(node, &range, quotes, version)?;
+    let Marks {
+        copied,
+        breaks,
+        bound,
+    } = marks(lines, node, &range, quotes, version, summary)?;
     let mut copied = copied.into_iter().peekable();
     let has_break = !breaks.is_empty();
     let mut breaks = breaks.into_iter().peekable();
@@ -78,6 +93,7 @@ pub(super) fn of(
         summary,
         is_html_alone: false,
         after_break: Vec::new(),
+        bound,
     };
     // The end of what is read, and whether nothing but the marks of quotes is before this on its line.
     let mut done = range.start;
@@ -164,16 +180,20 @@ pub(super) fn without_quotes(mark: &str) -> &str {
     mark.trim_start_matches('>')
 }
 
-/// What is copied in a part of a node, and the ends of the lines that end on the page. `None` when
-/// something is there that no paragraph can be laid out with.
+/// The marks of a part of a node, or `None` when something is there that no paragraph can be laid out with.
 fn marks(
+    lines: &CommentLines<'_>,
     node: DocNode<'_>,
     range: &Range<usize>,
     quotes: usize,
     version: JavaVersion,
-) -> Option<(Vec<CopiedPart>, Vec<Range<usize>>)> {
-    let mut copied = Vec::new();
-    let mut breaks = Vec::new();
+    summary: &Summary,
+) -> Option<Marks> {
+    let Marks {
+        mut copied,
+        mut breaks,
+        mut bound,
+    } = Marks::default();
     let mut done = range.start;
     for node in node.descendants().skip(1) {
         let at = node.range().to_usize();
@@ -197,6 +217,14 @@ fn marks(
             NodeKind::Link if quotes > 0 && node.children().any(is_reference) => false,
             NodeKind::InlineTag if is_alone_on_line(node) => true,
             NodeKind::InlineTag if !has_words(node, quotes, version) => true,
+            NodeKind::InlineTag => match lines.tag_starts.get(node) {
+                Some(TagStart::Copied) => true,
+                Some(TagStart::Bound { text }) => {
+                    bound.push(*text);
+                    continue;
+                }
+                _ => continue,
+            },
             NodeKind::Erroneous if node.text().starts_with("{@") => true,
             NodeKind::Link | NodeKind::Image => {
                 // The address and the title. What is before them is read as the words around it.
@@ -212,8 +240,7 @@ fn marks(
                 }));
                 continue;
             }
-            NodeKind::InlineTag
-            | NodeKind::Reference
+            NodeKind::Reference
             | NodeKind::Emphasis
             | NodeKind::Strong
             | NodeKind::BackslashEscape
@@ -223,6 +250,22 @@ fn marks(
             _ => return None,
         };
         done = at.end;
+        let mut at = at;
+        if let Some(TagStart::Joined { space }) = lines.tag_starts.get(node) {
+            // The mark of a quote would be text in the tag, and the summary keeps a line with a mark.
+            let text = slice(lines.source(), space.end..at.end);
+            let stays = quotes > 0 || at.start < summary.end && starts_with_mark(text);
+            if !stays {
+                copied.push(CopiedPart {
+                    range: at.start..space.start,
+                    is_exact: true,
+                    is_html: false,
+                    after: After::Words,
+                });
+                bound.push(space.end);
+                at.start = space.end;
+            }
+        }
         copied.push(CopiedPart {
             range: at,
             is_exact,
@@ -235,7 +278,11 @@ fn marks(
         });
     }
     copied.sort_by_key(|part| part.range.start);
-    Some((copied, breaks))
+    Some(Marks {
+        copied,
+        breaks,
+        bound,
+    })
 }
 
 /// The names of the HTML tags whose text shows its white space.
@@ -307,6 +354,8 @@ struct Reader<'t, 'l> {
     is_html_alone: bool,
     /// For each word after the first end of a line that is marked, whether it ends in a mark.
     after_break: Vec<bool>,
+    /// Where the words start that stay on the line of the word before them.
+    bound: Vec<usize>,
 }
 
 impl Reader<'_, '_> {
@@ -387,10 +436,12 @@ impl Reader<'_, '_> {
             return;
         };
         let is_in_summary = first.start < self.summary.end;
+        let stays = self.bound.binary_search(&first.start).is_ok();
         let (first, last) = (slice(source, first.clone()), slice(source, last.clone()));
         // A reference without the brackets on its line can stop the JDK with an error.
         let is_in_brackets = first.starts_with(']') || self.word_before().ends_with('[');
-        let is_bound = starts_block(first)
+        let is_bound = stays
+            || starts_block(first)
             || is_in_brackets
             || is_in_summary && (starts_with_mark(first) || self.quotes > 0);
         let is_first = self.is_first();

@@ -6,6 +6,7 @@ use ferrocup_java_doc::{DocComment, PieceKind};
 use ferrocup_text::SourceText;
 
 use super::super::slice;
+use super::super::tag_starts::TagStarts;
 use super::CODE_INDENT;
 use super::words::without_quotes;
 use crate::tokens::trim_end;
@@ -21,6 +22,7 @@ pub(super) struct CommentLines<'t> {
     last_far_line: Option<usize>,
     /// Where each mark of a quote ends that is before the text of its line.
     quotes: Vec<usize>,
+    pub(super) tag_starts: TagStarts,
 }
 
 impl<'t> CommentLines<'t> {
@@ -59,6 +61,7 @@ impl<'t> CommentLines<'t> {
             lines,
             last_far_line,
             quotes,
+            tag_starts: TagStarts::of(comment),
         }
     }
 

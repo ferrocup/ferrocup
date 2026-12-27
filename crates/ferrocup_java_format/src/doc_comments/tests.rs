@@ -2,7 +2,7 @@ use super::*;
 
 /// Comments in which a word, a tag or an element could be read as something else in another place.
 /// `§` stands for a backslash and a `u`, so that no Unicode escape is written here.
-const COMMENTS: [&str; 32] = [
+const COMMENTS: [&str; 36] = [
     "/** one two three */",
     "/** one\n * two\n *\n * three four\n *\n *\n * <p>five\n */",
     "/**\n * one two @return three @param four @deprecated five, @ @x and a@b\n */",
@@ -17,6 +17,10 @@ const COMMENTS: [&str; 32] = [
     "/**\n * one <!-- two   three\n *   four --> five\n */",
     "/**\n * one <code>two   three\n *   four</code> five <code>six</code>seven eight\n */",
     "/**\n * one {@code two   three\n *   four} five {@code six}, seven {@code } eight\n */",
+    "/**\n * one {@code\n * two   three} four {@code\n *   five\n *   six} ({@code\n * seven})eight\n */",
+    "/**\n * {@code\n * one}<p>{@code\n * two}<li>{@code  \n * three}<pre>{@code\n * a}</pre>{@code\n * b}\n */",
+    "/**\n * {@literal one} two({@literal three four}, {@literal\n * five}, {@literal  six}) {@code\n *\n * a}\n */",
+    "/**\n * {@link A {@code\n * a}} {@return {@code\n * b} c}\n * @return {@code\n *   d} {@code\n * }\n */",
     "/**\n * one {@link A#b(int, C) two three}, four {@literal five <b> six} {@inheritDoc}\n */",
     "/**\n * one {@value #A} {@index \"two  three\" four} {@unknown five  six}\n */",
     "/**\n * one {@snippet lang=java : \n * two}\n */",

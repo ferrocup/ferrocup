@@ -1976,6 +1976,78 @@ fn a_markdown_comment_that_says_something_else_is_a_difference() {
     }
 }
 
+/// The page has all white space after the name of the tag but one space. It shows where no other is before
+/// the tag.
+#[test]
+fn text_may_come_up_to_the_name_of_its_tag_where_the_page_stays_the_same() {
+    let settings = FormatterSettings::default();
+    let takes = |before: &str, after: &str| {
+        let [first, second] =
+            [before, after].map(|text| format!(" {} ", text.replace('\n', "\n * ")));
+        let versions = [JavaVersion::JAVA_8, JavaVersion::JAVA_17, VERSION];
+        let taken = versions.map(|version| takes_comment(version, &first, &second, &settings));
+        assert_eq!(
+            taken,
+            [takes_lines(before, after, &settings); 3],
+            "{before:?}"
+        );
+        taken == [true; 3]
+    };
+    for (before, after) in [
+        ("a {@code\nb} c", "a {@code b} c"),
+        ("a {@code  \n   b} c", "a {@code b} c"),
+        ("a\n{@code\nb} c", "a {@code b} c"),
+        ("{@code\nb  c\n d} e", "{@code b  c\n d} e"),
+        ("a\n\n@return {@code\nb} c", "a\n\n@return {@code b} c"),
+        ("a {@literal\nb} c", "a {@literal b} c"),
+        ("a {@literal b} c", "a {@literal\nb} c"),
+        ("a ({@literal b  c}) d", "a ({@literal b\nc}) d"),
+        ("a ({@literal\nb}) d", "a ({@literal\nb})\nd"),
+    ] {
+        assert!(takes(before, after), "{before:?}");
+    }
+    for (before, after) in [
+        ("a ({@code\nb}) c", "a ({@code b}) c"),
+        ("a ({@literal\nb}) c", "a ({@literal b}) c"),
+        ("a ({@literal b}) c", "a ({@literal\nb}) c"),
+        ("a ({@literal  b}) c", "a ({@literal b}) c"),
+        ("a ({@literal\n}) c", "a ({@literal }) c"),
+        ("{@return {@literal\n}} c", "{@return {@literal }} c"),
+        ("a <b>{@code\nb}</b> c", "a <b>{@code b}</b> c"),
+        ("a {@code\n} c", "a {@code } c"),
+        ("a {@code  b} c", "a {@code b} c"),
+        ("a {@code b} c", "a {@code\nb c} c"),
+        ("a <pre>{@code\nb}</pre>", "a <pre>{@code b}</pre>"),
+    ] {
+        assert!(!takes(before, after), "{before:?}");
+    }
+    let [before, after] = ["\n * ", " "].map(|space| format!(" {{@return {{@code{space}b}} c}} "));
+    assert!(takes_comment(VERSION, &before, &after, &settings));
+    // Before the label of a link, white space of the file is none of the page.
+    for tag in ["code", "literal"] {
+        let [before, after] =
+            ["\n * ", " "].map(|space| format!(" a ({{@link A {{@{tag}{space}b}}}}) c "));
+        assert!(!takes_comment(VERSION, &before, &after, &settings), "{tag}");
+    }
+    // The parts of a comment that start on a line of the page.
+    for start in ["<p>", "a<br>", "<ul><li>", "<h1>", "<pre>a</pre>"] {
+        let [before, after] = ["\n * ", " "].map(|space| format!(" {start}{{@code{space}b}} "));
+        assert!(
+            takes_comment(VERSION, &before, &after, &settings),
+            "{before}"
+        );
+    }
+    // A mark that starts a line can end the summary, and one of a quote is a part of the text.
+    for (before, after) in [
+        ("a {@code\n- b} c", "a {@code - b} c"),
+        ("a\n\n> b {@code\n> c} d", "a\n\n> b {@code c} d"),
+        ("a\n\n> b {@code\n> c} d", "a\n\n> b {@code > c} d"),
+        ("```\n{@code\nb}\n```", "```\n{@code b}\n```"),
+    ] {
+        assert!(!takes_lines(before, after, &settings), "{before:?}");
+    }
+}
+
 /// The page shows the white space in the two tags. That before other lines of a heading it does not.
 #[test]
 fn a_heading_with_other_white_space_in_a_tag_is_a_difference() {

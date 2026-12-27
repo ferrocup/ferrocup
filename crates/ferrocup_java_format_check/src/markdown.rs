@@ -18,7 +18,9 @@ use ferrocup_java_syntax::{
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
-use crate::doc_comments::{BLANKS, Part, has_changing_space, is_exact, name, sort, text_of};
+use crate::doc_comments::{
+    BLANKS, Part, TagSpace, has_changing_space, is_exact, name, sort, text_of,
+};
 use crate::entries::is_layout;
 
 /// The runs of `///` lines that each count as one comment, in the order of the file: those that document a
@@ -665,8 +667,9 @@ impl<'t> Said<'t> {
             }
             _ => None,
         };
+        let text = self.write_space_of_tag(node);
         if let Some(keeps) = keeps {
-            self.write_lines(&range, keeps);
+            self.write_lines(&text, keeps);
             if kind == NodeKind::Heading {
                 self.write_copied(node);
             }
@@ -711,6 +714,29 @@ impl<'t> Said<'t> {
             }
         }
         true
+    }
+
+    /// Writes how `{@code` or `{@literal` starts, where the page shows it or one space says the same. Gives
+    /// what is left of the node.
+    fn write_space_of_tag(&mut self, node: DocNode<'t>) -> Range<usize> {
+        let range = node.range().to_usize();
+        let Some(space) = TagSpace::of(node) else {
+            return range;
+        };
+        let source = self.comment.source().as_str();
+        let line = self.lines.get(self.line_at(range.start));
+        let before = line.and_then(|line| source.get(line.start..range.start));
+        let is_after_space =
+            before.is_none_or(|before| before.is_empty() || before.ends_with(BLANKS));
+        // The mark of a quote would be a part of the text.
+        if space.may_be_one_space(is_after_space) && self.count(NodeKind::BlockQuote) == 0 {
+            self.write("{@code ");
+            return space.range.end..range.end;
+        }
+        if let Some(shown) = space.shown(source, is_after_space) {
+            self.write(&format!("{shown:?} "));
+        }
+        range
     }
 
     /// How far in a place is on its line, in the quotes. The space after a mark is a part of it.

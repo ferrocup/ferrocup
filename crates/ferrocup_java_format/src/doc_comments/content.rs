@@ -4,8 +4,9 @@
 //! something else is noticed. What the style lets a layout change is not in it.
 
 use std::fmt::Write as _;
+use std::ops::Range;
 
-use ferrocup_java_doc::{DocComment, DocElement, DocNode, NodeKind, PieceKind};
+use ferrocup_java_doc::{DocComment, DocElement, DocNode, DocPiece, NodeKind, PieceKind};
 use ferrocup_java_lexer::{UnitValue, units};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::Offset;
@@ -13,6 +14,7 @@ use ferrocup_text::Offset;
 use super::structure::{
     InlineKind, first_word, form_feeds_at_start, is_block_tag, name, place_in_order, sorted,
 };
+use super::tag_starts::{TagStart, TagStarts};
 use crate::tokens::trim_end;
 
 /// What ends a part that is not text. No comment can hold it, because a NUL is a syntax error.
@@ -24,6 +26,8 @@ const END: char = '\0';
 pub(super) fn content(comment: &DocComment, version: JavaVersion, sorts_tags: bool) -> String {
     let mut content = Content {
         version,
+        tag_starts: TagStarts::of(comment),
+        space: 0..0,
         result: String::new(),
         is_spaced: false,
         line_breaks: 0,
@@ -55,7 +59,7 @@ pub(super) fn content(comment: &DocComment, version: JavaVersion, sorts_tags: bo
                     content.copied += 1;
                     value = Some(open.len());
                 }
-                content.piece(piece.kind(), piece.text());
+                content.piece(piece);
             }
             None => {
                 let node = *node;
@@ -101,6 +105,9 @@ struct TagContent {
 )]
 struct Content {
     version: JavaVersion,
+    tag_starts: TagStarts,
+    /// White space in copied text for which the layout has one space.
+    space: Range<usize>,
     result: String,
     /// Whether white space came since the last text, and how many line breaks that an empty line can
     /// be made of.
@@ -267,9 +274,12 @@ impl Content {
         {
             self.edge("\n");
         }
-        if is_copied(node, self.version) {
+        if self.is_copied(node) {
             self.before_text();
             self.copied += 1;
+            if let Some(TagStart::Joined { space }) = self.tag_starts.get(node) {
+                self.space = space.clone();
+            }
         } else {
             self.before_text();
         }
@@ -290,7 +300,7 @@ impl Content {
             return;
         }
         self.result.push(END);
-        if is_copied(node, self.version) {
+        if self.is_copied(node) {
             self.copied -= 1;
         }
         if self.copied > 0 {
@@ -332,9 +342,30 @@ impl Content {
         }
     }
 
-    fn piece(&mut self, kind: PieceKind, text: &str) {
+    /// Whether the white space in a node is a part of what it says.
+    fn is_copied(&self, node: DocNode<'_>) -> bool {
+        match node.kind() {
+            NodeKind::InlineTag => {
+                InlineKind::of(node, self.version) != InlineKind::Words
+                    || self.tag_starts.get(node) == Some(&TagStart::Copied)
+            }
+            NodeKind::HtmlComment | NodeKind::HtmlDoctype => true,
+            NodeKind::Erroneous => node.text().starts_with("{@"),
+            _ => false,
+        }
+    }
+
+    fn piece(&mut self, piece: DocPiece<'_>) {
+        let (kind, text) = (piece.kind(), piece.text());
         if self.is_hidden || kind.is_frame() {
             self.is_after_break = false;
+            return;
+        }
+        let start = piece.range().to_usize().start;
+        if self.space.contains(&start) {
+            if start == self.space.start {
+                self.result.push(' ');
+            }
             return;
         }
         if self.copied > 0 || self.element.is_some() {
@@ -375,16 +406,6 @@ fn is_joined(kind: NodeKind) -> bool {
         kind,
         NodeKind::Comment | NodeKind::Description | NodeKind::BlockTag
     )
-}
-
-/// Whether the white space in a node is a part of what it says.
-fn is_copied(node: DocNode<'_>, version: JavaVersion) -> bool {
-    match node.kind() {
-        NodeKind::InlineTag => InlineKind::of(node, version) != InlineKind::Words,
-        NodeKind::HtmlComment | NodeKind::HtmlDoctype => true,
-        NodeKind::Erroneous => node.text().starts_with("{@"),
-        _ => false,
-    }
 }
 
 /// How many lines of a comment start with `@deprecated`, as javac looks for it: after white space
