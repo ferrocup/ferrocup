@@ -329,6 +329,21 @@ format-corpus:
     # A test that was renamed would check nothing, and pass.
     grep -q "1 passed" "$result"
 
+# Compare what `ferr lsp` and `ferr fmt` make of every file of the corpus, and of some lines of each
+lsp-corpus:
+    #!/bin/sh
+    set -eu
+    # It fetches nothing that is there, and refuses files that are not what the list of projects names.
+    (cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus)
+    result=$PWD/target/lsp-corpus.txt
+    FERROCUP_CORPUS="$PWD/target/corpus" cargo test --locked --package ferrocup_cli --test lsp \
+        -- --ignored --exact --nocapture \
+        corpus::every_file_of_the_corpus_gets_the_bytes_of_ferr_fmt > "$result" ||
+        { cat "$result"; exit 1; }
+    cat "$result"
+    # A test that was renamed would compare nothing, and pass.
+    grep -q "1 passed" "$result"
+
 # Compare how Ferrocup and each JDK read documentation comments: the hand-written ones, and the corpus
 doc-comments: doc-answers (compare-recorded doc_inputs "target/doc-comments/recorded") doc-comments-corpus
     # The recorded answers are the JDK's, so the default test compares Ferrocup with the JDK.

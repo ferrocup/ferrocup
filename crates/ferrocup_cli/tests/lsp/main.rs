@@ -3,11 +3,13 @@
     clippy::unwrap_used,
     clippy::disallowed_methods,
     clippy::indexing_slicing,
+    clippy::panic,
     clippy::needless_raw_string_hashes,
     reason = "a helper of these tests stops at the first thing that is wrong, and expect-test writes every snapshot with hashes"
 )]
 
 mod client;
+mod corpus;
 #[expect(dead_code, reason = "no test here changes a document as a person does")]
 #[path = "../../../ferrocup_lsp/src/editor_model.rs"]
 mod editor_model;

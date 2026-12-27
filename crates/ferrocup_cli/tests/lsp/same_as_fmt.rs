@@ -5,8 +5,10 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::process::Stdio;
+use std::thread;
 
 use ferrocup_config::FERROCUP_VERSION;
+use serde_json::Value;
 
 use crate::client::{Client, Lines};
 use crate::editor_model::Unit;
@@ -48,32 +50,79 @@ fn cases() -> (Project, BTreeMap<String, String>) {
     (project, inputs)
 }
 
-#[test]
-fn every_case_of_the_formatter_gets_the_bytes_of_ferr_fmt() {
-    let (project, inputs) = cases();
-    let mut answers = Vec::new();
-    // The files on the disk hold the inputs still, so the edits can't come from formatted ones.
-    for unit in [Unit::Bytes, Unit::Utf16] {
-        let mut client = Client::start_with_unit(unit);
-        for (path, text) in &inputs {
-            answers.push((path, unit, client.formatted(&project, path, text, None)));
+/// Does a piece of work for each input, on as many threads as the machine has, each with a server for
+/// each unit. Gives back what it gave for each, in the order of the inputs.
+fn with_servers<T: Send>(
+    inputs: &BTreeMap<String, String>,
+    work: impl Fn(&mut [(Unit, Client)], &str, &str) -> T + Sync,
+) -> Vec<T> {
+    let inputs: Vec<_> = inputs.iter().collect();
+    let threads = thread::available_parallelism().map_or(1, usize::from);
+    let do_some = |some: &[(&String, &String)]| {
+        let mut clients =
+            [Unit::Bytes, Unit::Utf16].map(|unit| (unit, Client::start_with_unit(unit)));
+        let done = some
+            .iter()
+            .map(|(path, text)| work(&mut clients, path, text));
+        let done = Vec::from_iter(done);
+        for (_, mut client) in clients {
+            assert_eq!(client.request("shutdown", &Value::Null).0, Value::Null);
+            assert_eq!(client.stop(true), 0);
         }
-        assert_eq!(
-            client.request("shutdown", &serde_json::Value::Null).0,
-            serde_json::Value::Null
+        done
+    };
+    thread::scope(|scope| {
+        let some = inputs.chunks(inputs.len().div_ceil(threads).max(1));
+        let running = Vec::from_iter(some.map(|some| scope.spawn(|| do_some(some))));
+        let done = running
+            .into_iter()
+            .flat_map(|thread| thread.join().unwrap());
+        done.collect()
+    })
+}
+
+/// Fails when two texts differ, and shows the first line that does.
+#[track_caller]
+fn assert_same(made: &str, expected: &str, what: &str) {
+    if made != expected {
+        let made = Vec::from_iter(made.split_inclusive('\n'));
+        let expected = Vec::from_iter(expected.split_inclusive('\n'));
+        let same = made
+            .iter()
+            .zip(&expected)
+            .take_while(|(made, expected)| made == expected);
+        let line = same.count();
+        panic!(
+            "{what}: line {} is {:?} from the server and {:?} from `ferr fmt`",
+            line + 1,
+            made.get(line),
+            expected.get(line)
         );
-        assert_eq!(client.stop(true), 0);
     }
+}
+
+/// Formats each input through the server and then with `ferr fmt`, and compares the bytes. Gives back
+/// how many files change. `ferr fmt` must report none.
+pub(crate) fn compare_files(project: &Project, inputs: &BTreeMap<String, String>) -> usize {
+    // The files on the disk hold the inputs still, so the edits can't come from formatted ones.
+    let answers = with_servers(inputs, |clients, path, text| {
+        let answers = clients.iter_mut().map(|(unit, client)| {
+            let answer = client.formatted(project, path, text, None);
+            (*unit, answer.unwrap_or_else(|| text.to_owned()))
+        });
+        Vec::from_iter(answers)
+    });
     let ran = project.run(&["."]);
     assert_eq!(ran.exit, 0, "{}", ran.stderr);
     let mut changed = 0;
-    for (path, unit, answer) in answers {
+    for ((path, text), answers) in inputs.iter().zip(answers) {
         let expected = project.text(path);
-        let text = answer.unwrap_or_else(|| inputs[path].clone());
-        assert_eq!(text, expected, "{path}, in {unit:?}");
-        changed += usize::from(expected != inputs[path]);
+        for (unit, made) in answers {
+            assert_same(&made, &expected, &format!("{path}, in {unit:?}"));
+        }
+        changed += usize::from(expected != *text);
     }
-    assert!(changed > 0);
+    changed
 }
 
 /// The line in the middle of a text, and the second quarter of its lines.
@@ -91,6 +140,7 @@ fn with_ferr_fmt(project: &Project, path: &str, text: &str, (first, last): Lines
         .command(&["--stdin-filepath", path, &lines])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     // It is dropped at the end of this line, which ends the input.
@@ -100,30 +150,43 @@ fn with_ferr_fmt(project: &Project, path: &str, text: &str, (first, last): Lines
         .write_all(text.as_bytes())
         .unwrap();
     let ran = ferr.wait_with_output().unwrap();
-    assert_eq!(ran.status.code(), Some(0), "{path}");
+    let errors = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(ran.status.code(), Some(0), "{path}: {errors}");
     String::from_utf8(ran.stdout).unwrap()
+}
+
+/// Formats some lines of each input through the server and with `ferr fmt --lines`, and compares the
+/// bytes. Gives back how many times a file changes. `ferr fmt` must report none.
+pub(crate) fn compare_lines(project: &Project, inputs: &BTreeMap<String, String>) -> usize {
+    let changed = with_servers(inputs, |clients, path, text| {
+        let changed = some_lines(text).into_iter().filter(|&lines| {
+            let expected = with_ferr_fmt(project, path, text, lines);
+            for (unit, client) in &mut *clients {
+                let answer = client.formatted(project, path, text, Some(lines));
+                let made = answer.as_deref().unwrap_or(text);
+                assert_same(
+                    made,
+                    &expected,
+                    &format!("{path}, lines {lines:?}, in {unit:?}"),
+                );
+            }
+            expected != text
+        });
+        changed.count()
+    });
+    changed.into_iter().sum()
+}
+
+#[test]
+fn every_case_of_the_formatter_gets_the_bytes_of_ferr_fmt() {
+    let (project, inputs) = cases();
+    assert!(compare_files(&project, &inputs) > 0);
 }
 
 #[test]
 fn lines_of_every_case_get_the_bytes_of_ferr_fmt_for_them() {
     let (project, inputs) = cases();
-    let mut clients = [Unit::Bytes, Unit::Utf16].map(Client::start_with_unit);
-    let mut changed = 0;
-    for (path, text) in &inputs {
-        for lines in some_lines(text) {
-            let expected = with_ferr_fmt(&project, path, text, lines);
-            for client in &mut clients {
-                let answer = client.formatted(&project, path, text, Some(lines));
-                let made = answer.unwrap_or_else(|| text.clone());
-                assert_eq!(made, expected, "{path}, lines {lines:?}");
-            }
-            changed += usize::from(expected != *text);
-        }
-    }
-    assert!(changed > 0);
-    for client in clients {
-        assert_eq!(client.stop(true), 1);
-    }
+    assert!(compare_lines(&project, &inputs) > 0);
 }
 
 #[test]
