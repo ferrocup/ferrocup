@@ -12,8 +12,9 @@ use super::members::{Body, BodyKind, variable_initializer};
 use super::patterns::type_test;
 use super::statements::switch_parts;
 use super::types::{
-    at_class, at_type_of_reference, created_class, created_primitive, dimensions, scan_dimensions,
-    scan_name, scan_type, scan_type_or_name, type_, type_arguments, unchecked_type,
+    at_class, at_type_of_reference, created_class, created_primitive, dimensions,
+    explicit_type_arguments, scan_dimensions, scan_name, scan_type, scan_type_or_name, type_,
+    type_arguments, unchecked_type,
 };
 use super::{Items, bracketed, name_part};
 use crate::Construct;
@@ -502,7 +503,7 @@ fn method_reference(parser: &mut Parser) {
     let node = parser.start();
     parser.bump(SyntaxKind::ColonColon);
     if parser.at(SyntaxKind::Lt) {
-        type_arguments(parser);
+        explicit_type_arguments(parser);
     }
     if parser.at(SyntaxKind::Identifier) {
         name_part(parser);
@@ -582,7 +583,7 @@ fn selection(parser: &mut Parser, before: Before) -> (Expression, Before) {
                 }
                 SyntaxKind::FieldStep
             } else {
-                type_arguments(parser);
+                explicit_type_arguments(parser);
                 if parser.at(SyntaxKind::SuperKw) {
                     result.0 = constructor_call(parser, before);
                     SyntaxKind::ConstructorCallStep
@@ -671,7 +672,7 @@ fn primary(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
         SyntaxKind::ThisKw | SyntaxKind::SuperKw | SyntaxKind::Lt => {
             let node = parser.start();
             if parser.at(SyntaxKind::Lt) {
-                type_arguments(parser);
+                explicit_type_arguments(parser);
             }
             let is = if parser.at_set(token_sets::CONSTRUCTOR_KEYWORD) {
                 constructor_call(parser, Before::Other)
@@ -784,7 +785,7 @@ fn created(parser: &mut Parser, is_inner: bool) -> Operand {
             parser.invalid(parser.range(), Rule::ArrayWithTypeArguments);
             parser.error_node(type_arguments);
         } else {
-            type_arguments(parser);
+            explicit_type_arguments(parser);
             has_arguments = true;
         }
     }

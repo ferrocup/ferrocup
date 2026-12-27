@@ -425,7 +425,12 @@ pub(crate) fn created_class(parser: &mut Parser, is_inner: bool) -> Option<TextR
             parser.bump(SyntaxKind::Gt);
             node.finish(parser, SyntaxKind::TypeArguments);
         } else if parser.at(SyntaxKind::Lt) {
-            type_arguments(parser);
+            if is_inner {
+                explicit_type_arguments(parser);
+            } else {
+                // javac's parser takes a wildcard here, and javac refuses it later (JLS 15.9).
+                type_arguments(parser);
+            }
         }
         part.finish(parser, SyntaxKind::ClassTypePart);
         if is_inner || !parser.at(SyntaxKind::Dot) {
@@ -453,6 +458,16 @@ pub(crate) fn created_primitive(parser: &mut Parser) {
 /// They end at the `>` that the table of closers has, whatever is before that, because the grammar looks
 /// past type arguments through that table.
 pub(crate) fn type_arguments(parser: &mut Parser) {
+    type_argument_list(parser, true);
+}
+
+/// `<A, B>` that a method, a constructor or the class of an inner object gets, where no wildcard is one
+/// (JLS 8.8.7.1, 15.9, 15.12 and 15.13). A `<` is next.
+pub(crate) fn explicit_type_arguments(parser: &mut Parser) {
+    type_argument_list(parser, false);
+}
+
+fn type_argument_list(parser: &mut Parser, has_wildcards: bool) {
     let node = parser.start();
     let stop = list_end(parser);
     let end = parser.closer(0).map(|tokens| parser.position() + tokens);
@@ -466,7 +481,7 @@ pub(crate) fn type_arguments(parser: &mut Parser) {
         stop,
         &Items {
             starts: |parser| at_type(parser) || parser.at(SyntaxKind::Question),
-            item: &type_argument,
+            item: &|parser| type_argument(parser, has_wildcards),
             expected: Expected::Type,
             may_end_in_comma: false,
         },
@@ -485,13 +500,16 @@ pub(crate) fn type_arguments(parser: &mut Parser) {
 
 /// A type or a wildcard (JLS 4.5.1). javac's parser takes any type here, a primitive one and `void`
 /// included.
-fn type_argument(parser: &mut Parser) {
+fn type_argument(parser: &mut Parser, may_be_wildcard: bool) {
     if !parser.nth_at(annotations_end(parser, 0), SyntaxKind::Question) {
         type_(parser);
         return;
     }
     let node = parser.start();
     annotations(parser);
+    if !may_be_wildcard {
+        parser.invalid(parser.range(), Rule::ExplicitWildcard);
+    }
     parser.bump(SyntaxKind::Question);
     if parser.at_set(token_sets::BOUND_KEYWORD) {
         parser.bump_any();

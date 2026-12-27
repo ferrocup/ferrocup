@@ -270,6 +270,12 @@ Three more forms that no production has are read by javac's parser, and are erro
 - A `>=` that ends type arguments and assigns, as in `a instanceof B<C>=d`. It is one token (3.5).
   The error is `TypeArgumentsBeforeEquals`.
 
+A wildcard is no type argument of a method or a constructor that is called or referred to, or of the
+class of an inner object, as in `a.<?>b()`, `<?>this()`, `A::<?>b`, `new <?>B()` and `a.new B<?>()`
+(8.8.7.1, 15.9, 15.12 and 15.13). Every javac refuses each while parsing, and so does Ferrocup, with
+the error `ExplicitWildcard`. Section 15.9 has no `new B<?>()` either, but javac refuses that one
+only after parsing, so Ferrocup reads it. A wildcard further inside, as in `a.<B<?>>c()`, is fine.
+
 A lambda is an operand, as javac's parser has it, though section 15.27 has it as a whole expression:
 `a + b -> c` and `b -> {}.d()` are read. A `switch` with a value is an operand too, and nothing but
 an operator can come after it, so `switch (a) {}.b()` is an error.

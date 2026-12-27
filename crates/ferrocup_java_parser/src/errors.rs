@@ -109,6 +109,9 @@ pub enum Rule {
     NotAfterAClass,
     /// Type arguments stand after a `.`, and no call of a method comes after them (JLS 15.12).
     TypeArgumentsWithoutCall,
+    /// A wildcard is a type argument of a call, of a constructor, of a method reference or of the class of an
+    /// inner object (JLS 8.8.7.1, 15.9, 15.12 and 15.13).
+    ExplicitWildcard,
     /// From Java 14 on, a method named `yield` cannot be called by its name alone (JLS 3.9 and 15.12).
     CallOfYield,
     /// Before Java 15, an operator comes right after an `instanceof` that cannot take it as an operand
@@ -308,6 +311,7 @@ impl fmt::Display for Rule {
             Self::Number(error) => return error.fmt(f),
             Self::AnnotatedClassLiteral => "the type before `.class` cannot have annotations",
             Self::NotAfterAClass => "only the name of a class can stand before this",
+            Self::ExplicitWildcard => "a type argument here cannot be a wildcard",
             Self::TypeArgumentsWithoutCall => "type arguments here need the call of a method",
             Self::CallOfYield => {
                 "a call of a method named `yield` needs something before it, as in `this.yield()`"
@@ -592,6 +596,10 @@ mod tests {
             (
                 Rule::NotAfterAClass,
                 "only the name of a class can stand before this",
+            ),
+            (
+                Rule::ExplicitWildcard,
+                "a type argument here cannot be a wildcard",
             ),
             (
                 Rule::TypeArgumentsWithoutCall,

@@ -458,6 +458,53 @@ fn mistakes_in_a_chain() {
 }
 
 #[test]
+fn a_wildcard_is_no_type_argument_of_a_call() {
+    reports(
+        &[
+            "class A { { a.<?>b(); this.<@B ? extends C>d(); super.<E, ? super F>g(); } }",
+            "class A { A() { <?>this(); } A(B b) { b.<?>super(); } A(C c) { <?>super(); } }",
+            "class A { B a = C::<?>d; B b = C::<?>new; }",
+            "class A { B a = new <?>B(); B b = c.new <?>B(); B d = c.new B<?>(); B e = c.new B<?>() { }; }",
+            "class A { { switch (a) { case b.<?>c(): } } }",
+        ],
+        &expect![[r#"
+            class A { { a.<?>b(); this.<@B ? extends C>d(); super.<E, ? super F>g(); } }
+            15..16: a type argument here cannot be a wildcard
+            31..32: a type argument here cannot be a wildcard
+            58..59: a type argument here cannot be a wildcard
+
+            class A { A() { <?>this(); } A(B b) { b.<?>super(); } A(C c) { <?>super(); } }
+            17..18: a type argument here cannot be a wildcard
+            41..42: a type argument here cannot be a wildcard
+            64..65: a type argument here cannot be a wildcard
+
+            class A { B a = C::<?>d; B b = C::<?>new; }
+            20..21: a type argument here cannot be a wildcard
+            35..36: a type argument here cannot be a wildcard
+
+            class A { B a = new <?>B(); B b = c.new <?>B(); B d = c.new B<?>(); B e = c.new B<?>() { }; }
+            21..22: a type argument here cannot be a wildcard
+            41..42: a type argument here cannot be a wildcard
+            62..63: a type argument here cannot be a wildcard
+            82..83: a type argument here cannot be a wildcard
+
+            class A { { switch (a) { case b.<?>c(): } } }
+            33..34: a type argument here cannot be a wildcard
+
+        "#]],
+    );
+    for text in [
+        // javac refuses the first two only after its parser took them (JLS 15.9).
+        "class A { B a = new B<?>(); }",
+        "class A { B a = new C<?>.B<D, ? extends E>() { }; }",
+        "class A { { a.<B<?>>c(); a.new B<C<?>>(); new <B<?>>C(); } }",
+        "class A { B a = C::<D<?>>e; B b = C<?>::d; boolean c = a instanceof B<?>; }",
+    ] {
+        assert_eq!(parsed(text, JavaVersion::NEWEST).errors, [], "{text}");
+    }
+}
+
+#[test]
 fn mistakes_in_an_operation() {
     have_shapes(
         &[

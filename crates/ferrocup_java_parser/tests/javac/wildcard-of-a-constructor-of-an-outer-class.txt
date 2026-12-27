@@ -1,0 +1,161 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F error wildcard-of-a-constructor-of-an-outer-class.java
+E 19 19 19 compiler.err.illegal.start.of.type
+E 27 27 27 compiler.err.expected
+E 28 29 28 compiler.err.illegal.start.of.expr
+E 29 29 29 compiler.err.expected
+E 36 36 36 compiler.err.expected
+E 34 37 34 compiler.err.not.stmt
+E 37 37 37 compiler.err.expected
+E 41 41 41 compiler.err.premature.eof
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 IDENTIFIER
+T 11 12 LPAREN
+T 12 13 RPAREN
+T 14 15 LBRACE
+T 16 17 IDENTIFIER
+T 17 18 DOT
+T 18 19 LT
+T 19 20 QUES
+T 21 26 SUPER
+T 27 28 IDENTIFIER
+T 28 29 GT
+T 29 34 SUPER
+T 34 35 LPAREN
+T 35 36 RPAREN
+T 36 37 SEMI
+T 38 39 RBRACE
+T 40 41 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error wildcard-of-a-constructor-of-an-outer-class.java
+E 19 19 19 compiler.err.illegal.start.of.type
+E 26 26 26 compiler.err.expected
+E 36 36 36 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 IDENTIFIER
+T 11 12 LPAREN
+T 12 13 RPAREN
+T 14 15 LBRACE
+T 16 17 IDENTIFIER
+T 17 18 DOT
+T 18 19 LT
+T 19 20 QUES
+T 21 26 SUPER
+T 27 28 IDENTIFIER
+T 28 29 GT
+T 29 34 SUPER
+T 34 35 LPAREN
+T 35 36 RPAREN
+T 36 37 SEMI
+T 38 39 RBRACE
+T 40 41 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error wildcard-of-a-constructor-of-an-outer-class.java
+E 19 19 19 compiler.err.illegal.start.of.type
+E 26 26 26 compiler.err.expected
+E 36 36 36 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 IDENTIFIER
+T 11 12 LPAREN
+T 12 13 RPAREN
+T 14 15 LBRACE
+T 16 17 IDENTIFIER
+T 17 18 DOT
+T 18 19 LT
+T 19 20 QUES
+T 21 26 SUPER
+T 27 28 IDENTIFIER
+T 28 29 GT
+T 29 34 SUPER
+T 34 35 LPAREN
+T 35 36 RPAREN
+T 36 37 SEMI
+T 38 39 RBRACE
+T 40 41 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error wildcard-of-a-constructor-of-an-outer-class.java
+E 19 19 19 compiler.err.illegal.start.of.type
+E 26 26 26 compiler.err.expected
+E 36 36 36 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 IDENTIFIER
+T 11 12 LPAREN
+T 12 13 RPAREN
+T 14 15 LBRACE
+T 16 17 IDENTIFIER
+T 17 18 DOT
+T 18 19 LT
+T 19 20 QUES
+T 21 26 SUPER
+T 27 28 IDENTIFIER
+T 28 29 GT
+T 29 34 SUPER
+T 34 35 LPAREN
+T 35 36 RPAREN
+T 36 37 SEMI
+T 38 39 RBRACE
+T 40 41 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error wildcard-of-a-constructor-of-an-outer-class.java
+E 19 19 19 compiler.err.illegal.start.of.type
+E 26 26 26 compiler.err.expected
+E 36 36 36 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 IDENTIFIER
+T 11 12 LPAREN
+T 12 13 RPAREN
+T 14 15 LBRACE
+T 16 17 IDENTIFIER
+T 17 18 DOT
+T 18 19 LT
+T 19 20 QUES
+T 21 26 SUPER
+T 27 28 IDENTIFIER
+T 28 29 GT
+T 29 34 SUPER
+T 34 35 LPAREN
+T 35 36 RPAREN
+T 36 37 SEMI
+T 38 39 RBRACE
+T 40 41 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error wildcard-of-a-constructor-of-an-outer-class.java
+E 19 19 19 compiler.err.illegal.start.of.type
+E 26 26 26 compiler.err.expected
+E 36 36 36 compiler.err.expected
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 IDENTIFIER
+T 11 12 LPAREN
+T 12 13 RPAREN
+T 14 15 LBRACE
+T 16 17 IDENTIFIER
+T 17 18 DOT
+T 18 19 LT
+T 19 20 QUES
+T 21 26 SUPER
+T 27 28 IDENTIFIER
+T 28 29 GT
+T 29 34 SUPER
+T 34 35 LPAREN
+T 35 36 RPAREN
+T 36 37 SEMI
+T 38 39 RBRACE
+T 40 41 RBRACE

@@ -1,0 +1,139 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F error wildcard-of-a-call-of-this.java
+E 18 18 18 compiler.err.illegal.start.of.type
+E 19 19 19 compiler.err.expected
+E 28 29 28 compiler.err.expected
+E 12 33 29 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 16 THIS
+T 16 17 DOT
+T 17 18 LT
+T 18 19 QUES
+T 20 27 EXTENDS
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 30 31 IDENTIFIER
+T 31 32 LPAREN
+T 32 33 RPAREN
+T 33 34 SEMI
+T 35 36 RBRACE
+T 37 38 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error wildcard-of-a-call-of-this.java
+E 18 18 18 compiler.err.illegal.start.of.type
+E 20 20 20 compiler.err.expected
+E 28 33 29 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 16 THIS
+T 16 17 DOT
+T 17 18 LT
+T 18 19 QUES
+T 20 27 EXTENDS
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 30 31 IDENTIFIER
+T 31 32 LPAREN
+T 32 33 RPAREN
+T 33 34 SEMI
+T 35 36 RBRACE
+T 37 38 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error wildcard-of-a-call-of-this.java
+E 18 18 18 compiler.err.illegal.start.of.type
+E 20 20 20 compiler.err.illegal.start.of.expr
+E 28 33 29 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 16 THIS
+T 16 17 DOT
+T 17 18 LT
+T 18 19 QUES
+T 20 27 EXTENDS
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 30 31 IDENTIFIER
+T 31 32 LPAREN
+T 32 33 RPAREN
+T 33 34 SEMI
+T 35 36 RBRACE
+T 37 38 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error wildcard-of-a-call-of-this.java
+E 18 18 18 compiler.err.illegal.start.of.type
+E 20 20 20 compiler.err.illegal.start.of.expr
+E 28 33 29 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 16 THIS
+T 16 17 DOT
+T 17 18 LT
+T 18 19 QUES
+T 20 27 EXTENDS
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 30 31 IDENTIFIER
+T 31 32 LPAREN
+T 32 33 RPAREN
+T 33 34 SEMI
+T 35 36 RBRACE
+T 37 38 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error wildcard-of-a-call-of-this.java
+E 18 18 18 compiler.err.illegal.start.of.type
+E 20 20 20 compiler.err.illegal.start.of.expr
+E 28 33 29 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 16 THIS
+T 16 17 DOT
+T 17 18 LT
+T 18 19 QUES
+T 20 27 EXTENDS
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 30 31 IDENTIFIER
+T 31 32 LPAREN
+T 32 33 RPAREN
+T 33 34 SEMI
+T 35 36 RBRACE
+T 37 38 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error wildcard-of-a-call-of-this.java
+E 18 18 18 compiler.err.illegal.start.of.type
+E 20 20 20 compiler.err.illegal.start.of.expr
+E 28 33 29 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 16 THIS
+T 16 17 DOT
+T 17 18 LT
+T 18 19 QUES
+T 20 27 EXTENDS
+T 28 29 IDENTIFIER
+T 29 30 GT
+T 30 31 IDENTIFIER
+T 31 32 LPAREN
+T 32 33 RPAREN
+T 33 34 SEMI
+T 35 36 RBRACE
+T 37 38 RBRACE

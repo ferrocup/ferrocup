@@ -1,0 +1,1 @@
+class A { B a = new B<?>(); B b = new C.B<? extends D>() { }; B c = new C<?>.B(); B d = a.<B<?>>e(); B f = a.new B<C<?>>(); B g = new <C<?>>B(); B h = C::<D<?>>new; B i = C<?>::d; boolean j = a instanceof B<?>; A() { <B<?>>this(); } }
