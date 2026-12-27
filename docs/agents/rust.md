@@ -84,6 +84,8 @@ same checks on it.
   `UPDATE_EXPECT=1 CARGO_WORKSPACE_DIR="$PWD" cargo test --package <crate>` from the root. Then read
   each one in the diff: a snapshot shows what the code does, and only a reader can say that it is
   right.
+- **A test shares nothing with a test of another program,** such as a fixed path or a port: `just`
+  runs the test programs side by side.
 - **A test may panic.** In a `#[test]` function, and anywhere in a `#[cfg(test)]` module, `unwrap`,
   `expect`, `panic!` and indexing are allowed.
 - **Everything else needs an `#[expect]` with a reason,** on the test or on the test module:

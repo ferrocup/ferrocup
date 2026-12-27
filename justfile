@@ -4,8 +4,48 @@
 # Every warning of rustc, Clippy and rustdoc is an error.
 export CARGO_BUILD_WARNINGS := "deny"
 
+# Each line below is recipes that run one after another, and the lines run side by side. Recipes that
+# build in the same folder share a line, but for `docs`, which builds while the tests run. A recipe
+# that is not on a line is not a default check.
+
 # Run every default check
-check: check-format lint test docs dependencies test-title (check-tools "nightly") (check-tools "stable") check-generated
+check:
+    #!/bin/sh
+    set -eu
+    # rustup installs a toolchain that is missing when it is first used, so that is done before the rest.
+    cargo --version > /dev/null
+    (cd tools/nightly && cargo --version > /dev/null)
+    # A folder of its own for each run, because two may run in one checkout.
+    out=$(mktemp -d)
+    trap 'rm -r "$out"' EXIT
+    status=0
+    xargs -P 8 -I "{}" "{{ just_executable() }}" run-checks "$out" "{}" <<'END' || status=1
+    lint test
+    docs
+    check-format dependencies test-title
+    check-tools nightly
+    check-tools stable check-generated
+    END
+    # The output of what failed may be far above, under that of the others.
+    for failed in "$out"/*.failed; do
+        [ -e "$failed" ] || continue
+        echo "failed: just $(cat "$failed")" >&2
+        status=1
+    done
+    exit $status
+
+# The output comes in one piece, so that it is not mixed with that of what runs beside it.
+[private]
+run-checks out recipes:
+    #!/bin/sh
+    set -eu
+    name={{ quote(out) }}/$(echo {{ quote(recipes) }} | tr -s ' ' '-')
+    status=0
+    "{{ just_executable() }}" {{ recipes }} > "$name.txt" 2>&1 || status=$?
+    [ "$status" -eq 0 ] || echo {{ quote(recipes) }} > "$name.failed"
+    echo "=== just {{ recipes }}"
+    cat "$name.txt"
+    exit $status
 
 # Install what the checks need from npm, as pnpm-lock.yaml has it
 setup:
@@ -27,9 +67,64 @@ check-format:
 lint:
     cargo clippy --workspace --all-targets --locked
 
-# Run the tests
+# Cargo runs one test program after another, and most of them use one core for most of their time.
+
+# Run the tests, the programs side by side
 test:
-    cargo test --workspace --locked
+    #!/bin/sh
+    set -eu
+    # A folder of its own for each run, because two may run in one checkout.
+    out=$(mktemp -d)
+    trap 'rm -r "$out"' EXIT
+    cargo test --workspace --locked --no-run --message-format json-render-diagnostics > "$out/built"
+    # What Cargo built as a test says so in its profile, which stands before its features.
+    # The folder of the package and the program, with `>` between them, which is in no path on Windows.
+    sed -n -e 's|\\\\|/|g' \
+        -e 's|.*"manifest_path":"\([^"]*\)/Cargo\.toml".*"test":true},"features".*"executable":"\([^"]*\)".*|\1>\2|p' \
+        "$out/built" > "$out/programs"
+    # A program that was built and is not in the list would not be run, and nothing would say so.
+    built=$(grep -c '"test":true},"features".*"executable":"' "$out/built") || true
+    listed=$(wc -l < "$out/programs")
+    if [ "$built" -eq 0 ] || [ "$built" -ne "$listed" ]; then
+        echo "$built test programs were built, and $((listed)) are in the list" >&2
+        exit 1
+    fi
+    status=0
+    { echo examples; cat "$out/programs"; } | tr '\n' '\0' |
+        xargs -0 -n 1 -P {{ num_cpus() }} "{{ just_executable() }}" run-tests "$out" || status=1
+    # Each one that ran says so, and one that passed says that too.
+    passed=$(cat "$out"/*.passed 2> /dev/null | wc -l)
+    if [ "$status" -ne 0 ] || [ "$passed" -ne $((built + 1)) ]; then
+        echo "$((built + 1 - passed)) of $((built + 1)) test programs failed" >&2
+        exit 1
+    fi
+    echo "$((passed)) test programs passed"
+
+# One test program, in the folder of its package as Cargo runs it, or the examples in the documentation.
+# Of what Cargo sets while a program runs, it gets CARGO_MANIFEST_DIR alone. An `[env]` table in a
+# `.cargo/config.toml` at the root would not reach it.
+[private]
+run-tests out program:
+    #!/bin/sh
+    set -eu
+    out={{ quote(out) }}
+    program={{ quote(program) }}
+    name=$(basename "${program#*>}")
+    log=$out/$name.txt
+    status=0
+    if [ "$program" = examples ]; then
+        cargo test --workspace --locked --doc > "$log" 2>&1 || status=$?
+    else
+        export CARGO_MANIFEST_DIR="${program%%>*}"
+        (cd "$CARGO_MANIFEST_DIR" && "${program#*>}") > "$log" 2>&1 || status=$?
+    fi
+    if [ "$status" -ne 0 ]; then
+        echo "=== $name failed"
+        cat "$log"
+        exit 1
+    fi
+    echo passed > "$out/$name.passed"
+    grep "^test result" "$log" | sed "s|^|$name: |"
 
 # Build the documentation of the crates
 docs:
