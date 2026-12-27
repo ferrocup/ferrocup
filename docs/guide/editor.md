@@ -1,0 +1,139 @@
+# The editor
+
+The Ferrocup extension for VS Code formats Java files with the same `ferr`, and the same
+`ferrocup.toml`, as the command line. It also shows mistakes in `ferrocup.toml` as you type.
+
+## Install the extension
+
+Search for **Ferrocup** in the Extensions view, and check that its identifier is
+`ferrocup.ferrocup`. It is in the VS Code Marketplace and in the Open VSX Registry.
+
+You can also download the `.vsix` file from a
+[release](https://github.com/ferrocup/ferrocup/releases), and choose **Install from VSIX...** in the
+menu of the Extensions view.
+
+In a remote window, such as one over SSH or in a container, the extension and `ferr` run on the
+machine that holds the files.
+
+## Format a file
+
+**Format Document** formats the open Java file. To make Ferrocup the formatter for Java, and format
+each time you save, add this to your `settings.json`:
+
+```json
+{
+  "[java]": {
+    "editor.defaultFormatter": "ferrocup.ferrocup",
+    "editor.formatOnSave": true
+  }
+}
+```
+
+The project needs a `ferrocup.toml`. Every formatting setting comes from there, and the extension
+has none of its own.
+
+- **A file with a syntax error is left as it is.** Ferrocup does not mark the error in the text. The
+  log has it.
+- **A file that `ferr fmt` would skip is not formatted,** such as one that a `.gitignore` file
+  ignores.
+- **The file gets the line ending that `ferrocup.toml` sets.** The one exception is
+  `line-ending = "cr"`, which VS Code can't write: the file then keeps the line ending it has.
+
+## How the extension gets ferr
+
+The extension does not contain `ferr`, and does not look for one that you installed. It reads the
+version from the project's `ferrocup.toml`, and runs that version.
+
+1. If that version is not on your machine, the extension offers to download it from Ferrocup's
+   releases on GitHub. Nothing is downloaded before you agree.
+2. It checks the signature of the download. A file that is not a release of Ferrocup is deleted and
+   never run.
+3. It checks the installed copy again each time before it starts it.
+
+Projects with different versions can be open in one window. Each file is formatted by the version
+its own project names.
+
+The offer has three answers:
+
+| Answer              | What happens                                                             |
+| ------------------- | ------------------------------------------------------------------------ |
+| **Download**        | This version is downloaded                                               |
+| **Always Download** | This version is downloaded, and later ones are downloaded without asking |
+| **Not Now**         | Nothing is downloaded. The offer comes again once you reload the window  |
+
+Downloads go through the proxy that VS Code is set to use.
+
+### Where copies are kept
+
+| System  | Folder                                                                  |
+| ------- | ----------------------------------------------------------------------- |
+| Linux   | `$XDG_CACHE_HOME/ferrocup`, or `~/.cache/ferrocup` when that is not set |
+| macOS   | `~/Library/Caches/ferrocup`                                             |
+| Windows | `%LOCALAPPDATA%\ferrocup`                                               |
+
+You can delete the folder at any time while VS Code is closed. The extension offers the download
+again when it needs a version.
+
+## Settings
+
+All three are read from your own settings only. A value in the settings of a workspace or a folder
+is ignored, so a project that you open can't choose which program runs on your machine.
+
+### ferrocup.path
+
+The path of a `ferr` of your own. Use it when you built `ferr` yourself, or when the machine can't
+download from GitHub.
+
+- **Value:** an absolute path to the program. On Windows it ends in `.exe`.
+- **Default:** empty, which runs the version that each project names.
+
+This `ferr` then serves every project, nothing is downloaded, and its signature is not checked. It
+still refuses a project whose `ferrocup.toml` names another version.
+
+### ferrocup.download
+
+What to do when the version that a project names is not installed. It has no effect while
+`ferrocup.path` is set.
+
+- **Value:** `"ask"` offers the download, `"always"` downloads without asking, and `"never"`
+  downloads nothing.
+- **Default:** `"ask"`
+
+### ferrocup.workers
+
+How many workers `ferr` starts, which limits how much it does at the same time.
+
+- **Value:** a whole number. `0` is as many as the system can run at once.
+- **Default:** not set, which means the same as `0`.
+
+## Commands
+
+Open the Command Palette and type `Ferrocup`:
+
+| Command                      | What it does                                                               |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| **Ferrocup: Restart Server** | Stops `ferr`, reads the settings and versions again, and starts it afresh  |
+| **Ferrocup: Show Log**       | Opens the log, which says which `ferr` runs and why a file was not changed |
+
+## When something goes wrong
+
+Start with **Ferrocup: Show Log**. These are the messages you are most likely to see:
+
+| The message says                                                                                            | What to do                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No `ferrocup.toml` applies to the files                                                                     | Create one in the top folder of the project, with the lines `ferrocup-version = "0.0.1"` and `java-version = 21`                                                                  |
+| Ferrocup can't read which version to use                                                                    | Write the line as in `ferrocup-version = "0.0.1"`, on a line of its own above the first table                                                                                     |
+| The version is not installed                                                                                | Choose **Download** in the offer. After **Not Now**, reload the window, or set `ferrocup.download` to `"always"`. If that setting is `"never"`, change it, or set `ferrocup.path` |
+| The version could not be downloaded                                                                         | Check that the version exists and that the machine reaches GitHub, then run **Ferrocup: Restart Server**. Or set `ferrocup.path`                                                  |
+| What was downloaded is not a release of Ferrocup                                                            | Nothing was run. Try once more. If it happens again, something between you and GitHub changes the file                                                                            |
+| The installed copy is not the one that was released                                                         | It was not started. The extension moves it away and gets the version again. If it can't be moved, close what uses its folder, then run **Ferrocup: Restart Server**               |
+| Ferrocup is not released for this kind of machine                                                           | Build `ferr` yourself, and set `ferrocup.path` to it                                                                                                                              |
+| `ferrocup.path` must be an absolute path, or no file is there, or `ferrocup.workers` must be a whole number | Correct the setting. **Open Setting** takes you to it                                                                                                                             |
+| `ferr` cannot be run, or did not answer as `ferr lsp` does                                                  | The log has the reason. If you set `ferrocup.path`, name a `ferr` that is built for this machine                                                                                  |
+| This build of the extension carries no key                                                                  | It can check no download, so it runs none. Set `ferrocup.path` to a `ferr` of your own                                                                                            |
+| A file can't be read, or a download could not be installed                                                  | The message names the file or the folder. Check that you may read and write there, then run **Ferrocup: Restart Server**                                                          |
+| The extension can't use this `ferr`, which speaks another version of Ferrocup's protocol                    | Update the extension, or change `ferrocup-version` in the project                                                                                                                 |
+| The server keeps stopping                                                                                   | It stopped five times in three minutes. Read the log, then run **Ferrocup: Restart Server**                                                                                       |
+
+If Format Document does nothing and no message appears, run `ferr config` with the path of the file
+on the command line. It says whether something [leaves the file out](command-line.md#ferr-config).

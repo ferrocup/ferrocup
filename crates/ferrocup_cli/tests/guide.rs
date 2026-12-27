@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// The folder of the pages.
 const GUIDE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/guide");
 /// Every page of the guide.
-const PAGES: [&str; 2] = ["README.md", "command-line.md"];
+const PAGES: [&str; 3] = ["README.md", "command-line.md", "editor.md"];
 /// How many commands the examples of all pages run. It is changed by hand, so that none drops out
 /// without someone seeing it.
 const RUN: usize = 19;

@@ -349,7 +349,8 @@ Options:
   -h, --help   Print this help
 ```
 
-An editor that speaks the Language Server Protocol can run `ferr lsp`.
+[The editor](editor.md) describes the VS Code extension. Another editor that speaks the Language
+Server Protocol can run `ferr lsp` too.
 
 ### Exit codes of ferr lsp
 

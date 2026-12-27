@@ -26,6 +26,25 @@ test("it is Ferrocup's formatter, under both of Ferrocup's licenses", () => {
   assert.deepEqual(categories, ["Formatters"]);
 });
 
+test("the user guide has a section for each setting, with its default", () => {
+  const page = readFileSync(
+    path.join(import.meta.dirname, "../../../docs/guide/editor.md"),
+    "utf8",
+  );
+  const settings = page.split("\n## Settings\n")[1]?.split("\n## ")[0] ?? "";
+  const sections = settings.split("\n### ").slice(1);
+  const properties = Object.entries(manifest.contributes.configuration.properties);
+  assert.deepEqual(
+    sections.map((section) => section.split("\n")[0]),
+    properties.map(([name]) => name),
+  );
+  for (const [index, [name, { default: value }]] of properties.entries()) {
+    const shown =
+      value === null ? "not set" : value === "" ? "empty" : `\`${JSON.stringify(value)}\``;
+    assert.ok(sections[index]?.includes(`\n- **Default:** ${shown}`), name);
+  }
+});
+
 test("the package is private, so nothing publishes it by accident", () => {
   assert.equal(manifest.private, true);
 });
