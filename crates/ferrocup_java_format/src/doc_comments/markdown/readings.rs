@@ -40,6 +40,7 @@ pub(super) fn has_unfollowed(comment: &DocComment, lines: &CommentLines<'_>) -> 
             .split_whitespace()
             .any(|word| word.trim_start_matches('#').contains("##"))
         || prose.lines().any(|line| line.matches("]:").count() > 1)
+        || has_hidden_line_end(&prose)
         || has_quote_of_marks(&text(comment, false))
         || has_open_address(&prose)
         || has_nested_brackets(&prose)
@@ -80,6 +81,14 @@ fn text(comment: &DocComment, is_prose: bool) -> String {
 /// Whether a word is some `=` and some `-`, which the JDK takes for the line under a heading.
 fn is_mixed_underline(word: &str) -> bool {
     word.contains('=') && word.contains('-') && word.chars().all(|mark| matches!(mark, '=' | '-'))
+}
+
+/// Whether a line that ends in a backslash is before an empty one. The backslash hides two characters, so
+/// whether the JDK sees a tag after them depends on white space in the empty line, which goes.
+fn has_hidden_line_end(text: &str) -> bool {
+    let after = text.lines().skip(1);
+    let mut pairs = text.lines().zip(after);
+    pairs.any(|(line, after)| line.ends_with('\\') && after.trim().is_empty())
 }
 
 /// Whether four columns and a `>` are after another one, on its line or on the line after it.

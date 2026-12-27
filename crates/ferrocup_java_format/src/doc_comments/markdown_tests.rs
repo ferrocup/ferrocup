@@ -300,6 +300,10 @@ const UNFOLLOWED: &[(&str, &str)] = &[
     // A comment on which the JDK stops.
     ("a\nb\\", "a\nb"),
     ("a\nb {", "a\nb"),
+    // A backslash that hides the end of an empty line, with and without white space on that.
+    ("a\\\n\n@param b", "a\\\n@param b"),
+    ("a\\\n \n@param b", "a\n\n@param b"),
+    ("a\\\n\nb\nc", "a\\b\n\nb\nc"),
     // An end of a line after another, before a line that ends in a mark or in an inline.
     ("a  \n*b*\nc", "a\n*b*\nc"),
     ("a  \nb*\nc", "a  \nb\nc"),

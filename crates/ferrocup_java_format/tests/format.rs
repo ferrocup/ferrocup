@@ -389,6 +389,16 @@ fn an_escape_stays() {
     }
 }
 
+/// The white space that ends the empty line says whether the JDK sees a tag after it, and goes.
+#[test]
+fn a_backslash_before_an_empty_line_leaves_a_markdown_comment_as_it_is() {
+    for end in ["", " ", "  ", " §000d"] {
+        let text = format!("///a\\\n///{end}\n/// @param  b\nclass A {{}}\n");
+        let result = "///a\\\n///\n/// @param  b\nclass A {}\n";
+        assert_eq!(formatted(&text, LineEnding::Lf), result, "{end:?}");
+    }
+}
+
 #[test]
 fn a_file_with_a_syntax_error_is_refused() {
     let text = Arc::new(SourceText::from_string("class A {".to_owned()).unwrap());
