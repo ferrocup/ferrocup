@@ -32,8 +32,9 @@ same checks on it.
   `rust-version` in `tools/nightly/Cargo.toml` moves with the root one.
 - **A workspace has a `Cargo.toml` and a `Cargo.lock` of its own.** The rules above hold in it, with
   its own `Cargo.toml` in place of the root one. Its lints are a copy of the root's, because Cargo
-  can't share them: change both together. Clippy finds the root `clippy.toml` by itself, and
-  cargo-deny finds the root `deny.toml` unless the workspace has one.
+  can't share them: change both together. The release profile of `tools/stable` is a copy too, which
+  a test of the benchmarks compares. Clippy finds the root `clippy.toml` by itself, and cargo-deny
+  finds the root `deny.toml` unless the workspace has one.
 - **`tools/nightly` departs from the root in two places,** each with its reason beside it: its
   `deny.toml` allows one more license, for the crate that runs a fuzz target alone, and its lints
   leave out the one for unused dependencies. Change the rest of both together.

@@ -439,9 +439,15 @@ C <count> <value>                    a count, such as `tokens` or `looks`
 
 - **The recipe asks `git` and `rustc`** for the commit, the compiler and the target, and hands them
   to the program.
+- **A time has one digit after the point,** as in `1234.5`, so that an iteration of a few
+  nanoseconds still has a number. Proposed; not yet approved by the maintainer.
+- **The quartiles are the middles of the lower and the upper half of the samples.** Of an odd number
+  of samples, the middle one is in neither half. Proposed; not yet approved by the maintainer.
+- **The table that `run` prints is Markdown,** so that it can be copied into the document below.
 - **The machine's label is typed by a person, or given by the CI job,** which names itself and its
-  runner. Nothing in the standard library names the hardware. The maintainer benchmarks on a machine
-  of their own and in CI, so every record says which.
+  runner. The recipes take it from the environment variable `FERROCUP_BENCH_MACHINE`. Nothing in the
+  standard library names the hardware. The maintainer benchmarks on a machine of their own and in
+  CI, so every record says which.
 - **A result file is not committed.** It is written under a folder that Git ignores. A file from
   another machine compares with nothing, and one from another day is not to be trusted.
 

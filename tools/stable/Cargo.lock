@@ -19,6 +19,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrocup_tool_bench"
+version = "0.0.1"
+
+[[package]]
 name = "ferrocup_tool_corpus"
 version = "0.0.1"
 

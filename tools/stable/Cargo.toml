@@ -2,7 +2,7 @@
 # Nothing here ships, and the main workspace depends on nothing here.
 [workspace]
 resolver = "3"
-members = ["corpus", "grammar", "unicode"]
+members = ["bench", "corpus", "grammar", "unicode"]
 
 # Every package takes each of these fields from here, as `<field>.workspace = true`.
 [workspace.package]
@@ -48,3 +48,9 @@ dbg_macro = "warn"
 
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
+
+# A copy of the root's, so that a benchmark is built as `ferr` is released. A test of the benchmarks
+# compares the two.
+[profile.release]
+lto = "fat"
+codegen-units = 1

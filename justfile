@@ -355,3 +355,35 @@ identifiers:
 corpus:
     cd tools/stable && cargo test --locked --package ferrocup_tool_corpus -- --ignored
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus
+
+# What a result of the benchmarks says of the machine. Name one whose numbers are written down.
+bench_machine := env("FERROCUP_BENCH_MACHINE", "unnamed")
+
+# A time from a busy machine says nothing, so nothing else heavy may run beside it.
+
+# Run the benchmarks with this text in their names, or all, which needs a quiet machine
+bench filter="":
+    #!/bin/sh
+    set -eu
+    mkdir -p target/bench
+    tree=clean
+    [ -z "$(git status --porcelain)" ] || tree=dirty
+    (cd tools/stable && cargo build --quiet --release --locked --package ferrocup_tool_bench)
+    "{{ just_executable() }}" run-bench . "$(git rev-parse HEAD)" "$tree" \
+        target/bench/result.txt {{ quote(filter) }}
+    echo "The result is in target/bench/result.txt"
+
+# The program that was built in a checkout measures it, and writes the result to a file.
+[private]
+run-bench checkout commit tree output filter:
+    #!/bin/sh
+    set -eu
+    # The toolchain is the one that the checkout pins, so rustc is asked in it.
+    rustc=$(cd {{ quote(checkout) }}/tools/stable && rustc -vV)
+    set -- --commit {{ quote(commit) }} --tree {{ quote(tree) }} \
+        --rustc "$(echo "$rustc" | sed -n 's/^rustc //p')" \
+        --target "$(echo "$rustc" | sed -n 's/^host: //p')" \
+        --machine {{ quote(bench_machine) }} --output {{ quote(output) }}
+    filter={{ quote(filter) }}
+    [ -z "$filter" ] || set -- "$@" "$filter"
+    {{ quote(checkout) }}/tools/stable/target/release/ferrocup_tool_bench run "$@"
