@@ -1,5 +1,6 @@
 //! The one door through which the grammar reads tokens. It counts every look.
 
+#[cfg(feature = "count-looks")]
 use std::cell::Cell;
 
 use ferrocup_java_lexer::{ContextualKeyword, Lexed, TokenKind, name_text};
@@ -39,6 +40,7 @@ pub(crate) struct Tokens {
     /// The end of the file, which is what every look past the last token sees.
     end: Significant,
     at: usize,
+    #[cfg(feature = "count-looks")]
     looks: Cell<u64>,
 }
 
@@ -83,11 +85,13 @@ impl Tokens {
                 commas: Commas::None,
             },
             at: 0,
+            #[cfg(feature = "count-looks")]
             looks: Cell::new(0),
         }
     }
 
     /// How many times a token was looked at.
+    #[cfg(feature = "count-looks")]
     pub(crate) fn looks(&self) -> u64 {
         self.looks.get()
     }
@@ -98,6 +102,7 @@ impl Tokens {
     }
 
     fn look(&self, ahead: usize) -> Significant {
+        #[cfg(feature = "count-looks")]
         self.looks.set(self.looks.get() + 1);
         self.all.get(self.at + ahead).copied().unwrap_or(self.end)
     }

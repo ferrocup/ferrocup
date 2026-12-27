@@ -15,7 +15,7 @@ cargo-fuzz = true
 [dependencies]
 ferrocup_java_doc.workspace = true
 ferrocup_java_lexer.workspace = true
-ferrocup_java_parser.workspace = true
+ferrocup_java_parser = { workspace = true, features = ["count-looks"] }
 ferrocup_java_syntax.workspace = true
 ferrocup_java_version.workspace = true
 ferrocup_text.workspace = true

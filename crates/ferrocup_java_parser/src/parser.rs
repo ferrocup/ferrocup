@@ -108,6 +108,7 @@ pub(crate) enum Braces {
 pub(crate) struct Output {
     pub(crate) events: Vec<Event>,
     pub(crate) errors: Vec<SyntaxError>,
+    #[cfg(feature = "count-looks")]
     pub(crate) looks: u64,
 }
 
@@ -161,6 +162,7 @@ impl Parser {
         Output {
             events: self.events,
             errors: self.errors,
+            #[cfg(feature = "count-looks")]
             looks: self.tokens.looks(),
         }
     }

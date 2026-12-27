@@ -1,7 +1,7 @@
 //! Reads the text of one Java file into a syntax tree and a list of syntax errors.
 //!
 //! [`parse`] gives a tree for any text, and the tree's text is the file's, byte for byte. Its work
-//! grows with the size of the file and no faster: [`Parsed::looks`] counts it. It recurses over
+//! grows with the size of the file and no faster: the feature `count-looks` counts it. It recurses over
 //! nested Java, so its caller gives it a thread with [`STACK_SIZE`] bytes of stack, and
 //! [`NESTING_LIMIT`] bounds how deep it goes.
 //!
@@ -43,6 +43,7 @@ pub struct Parsed {
     /// error when there is one here, whatever the marks of the tree say.
     pub errors: Vec<SyntaxError>,
     /// How many times the parser looked at a token. The same file gives the same number everywhere.
+    #[cfg(feature = "count-looks")]
     pub looks: u64,
 }
 
@@ -80,6 +81,7 @@ pub fn parse(text: &Arc<SourceText>, version: JavaVersion) -> Result<Parsed, Par
     Ok(Parsed {
         tree,
         errors: output.errors,
+        #[cfg(feature = "count-looks")]
         looks: output.looks,
     })
 }

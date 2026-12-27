@@ -48,7 +48,7 @@ interface, and it does not replace javac's errors, which
 | What is compared with javac is whether each input is accepted or rejected at each version. Only javac's parser is meant: an error that javac finds after parsing is not compared. Where both accept, the tokens and the shape of the tree are compared as well                                                                                | Decided by the maintainer; recorded here                                          |
 | A construct that needs a newer Java version than the file's is an error of Ferrocup's parser even where javac finds it only after parsing, wherever the file's text alone shows it. So is the syntax of a preview feature, which javac's parser may read and javac reject later. Each such case is listed as a difference from javac's parser | Decided by the maintainer; recorded here                                          |
 | The rule that every thread is started with `STACK_SIZE` is about the threads of `ferr`. A check that does not ship, such as the fuzz target or the measurement of the stack, may parse on a thread of another size that it works out from the constant                                                                                        | [The architecture document](../architecture.md#rules-that-hold-everywhere)        |
-| The count of looks is kept in every build, unless `parse` on the corpus is seen to be slower with it, twice, by more than one part in a hundred                                                                                                                                                                                               | Decided by the maintainer; recorded here                                          |
+| The count of looks is behind the feature `count-looks`, which the checks turn on and nothing that ships does, because `parse` on the corpus was seen to be slower with it                                                                                                                                                                     | Decided by the maintainer; recorded here                                          |
 | The text a tree holds is an `Arc<SourceText>`, so `parse` takes one                                                                                                                                                                                                                                                                           | Decided by the maintainer; recorded in the design document for the syntax tree    |
 | Where javac and the Java Language Specification differ, Ferrocup follows javac, unless a design document decides a case the other way. Each case is raised with the maintainer and written down                                                                                                                                               | [The architecture document](../architecture.md#how-correctness-is-shown)          |
 | The comparison runs at Java 8, 11, 17, 21 and 25, and at the newest release, now 27                                                                                                                                                                                                                                                           | [The roadmap](../roadmap.md#2-java-syntax)                                        |
@@ -71,6 +71,7 @@ pub fn parse(text: &Arc<SourceText>, version: JavaVersion) -> Result<Parsed, Par
 pub struct Parsed {
     pub tree: SyntaxTree,
     pub errors: Vec<SyntaxError>, // the lexer's among them, ordered by where each starts
+    #[cfg(feature = "count-looks")]
     pub looks: u64,               // how many times the parser looked at a token
 }
 ```
@@ -166,14 +167,16 @@ The grammar reads tokens through one small type, which holds the tokens that are
 comments. Every look at a token, whether to read it or to look ahead, adds one to a counter, and a
 binary search adds the number of its steps. `Parsed::looks` is the total.
 
-The counter is a plain field, and it is counted in every build.
+The counter and `Parsed::looks` are there only with the feature `count-looks`. The crate's own tests
+and the fuzz target turn it on, and nothing that ships does. The benchmarks leave it off, so that
+they time the parser that ships.
 
-**Why:** "linear" needs a number that is the same on every machine and in every build, which a time
-is not. A lookahead that runs over the rest of the file at each step shows up as a count that grows
-four times when the file doubles. Counting in every build lets the fuzz target and the run over the
-corpus hold the bound, and not only the crate's own tests. If `parse` on the corpus is seen to be
-slower with the counter, twice, by more than one part in a hundred, it moves behind a feature that
-the checks turn on.
+**Why:** "linear" needs a number that is the same on every machine, which a time is not. A lookahead
+that runs over the rest of the file at each step shows up as a count that grows four times when the
+file doubles. The maintainer decided that the count stays in every build unless `parse` on the
+corpus is seen to be slower with it, twice, by more than one part in a hundred.
+[The first benchmarks](../benchmarks.md) saw it slower by about 5 in a hundred, in both orders, so
+it is behind a feature.
 
 The counter sees looks at tokens and nothing else. The rest of the work is kept linear by its shape:
 the event list is only appended to, the two tables below are each made in one pass, and the replay

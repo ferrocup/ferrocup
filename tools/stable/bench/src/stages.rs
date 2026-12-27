@@ -229,7 +229,7 @@ fn check_lexer(files: &Files) -> Result<Counts, String> {
 }
 
 fn check_parser(files: &Files) -> Result<Counts, String> {
-    let (mut tokens, mut nodes, mut errors, mut wrong_files, mut looks) = (0, 0, 0, 0, 0);
+    let (mut tokens, mut nodes, mut errors, mut wrong_files) = (0, 0, 0, 0);
     for text in &files.texts {
         let parsed = parse(text, VERSION).map_err(|error| error.to_string())?;
         ferrocup_java_syntax::check(&parsed.tree).map_err(|error| error.to_string())?;
@@ -240,7 +240,6 @@ fn check_parser(files: &Files) -> Result<Counts, String> {
         nodes += parsed.tree.nodes().count() as u64;
         errors += parsed.errors.len() as u64;
         wrong_files += u64::from(!parsed.errors.is_empty());
-        looks += parsed.looks;
     }
     let is_right = match files.errors {
         Errors::None => errors == 0,
@@ -255,7 +254,6 @@ fn check_parser(files: &Files) -> Result<Counts, String> {
         ("nodes", nodes),
         ("errors", errors),
         ("files-with-errors", wrong_files),
-        ("looks", looks),
     ])
 }
 

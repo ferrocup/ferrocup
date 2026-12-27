@@ -46,7 +46,7 @@ number may be believed.
 | A harness of Ferrocup's own runs the benchmarks, and not a benchmark crate                                                                                                                                                                                                                                   | Decided by the maintainer; recorded here                                                                                   |
 | The benchmarks are one package, `ferrocup_tool_bench`, in `tools/stable/bench`. The maintainer approved the new crate, and the architecture document lists the benchmarks among the tools                                                                                                                    | The architecture document, and decided by the maintainer; recorded here                                                    |
 | The numbers are written down in one committed document, `docs/benchmarks.md`                                                                                                                                                                                                                                 | Decided by the maintainer; recorded here                                                                                   |
-| The parser's count of looks is kept in every build, unless `parse` on the corpus is seen to be slower with it, twice, by more than one part in a hundred                                                                                                                                                     | Decided by the maintainer; recorded in the design document for the parser                                                  |
+| The parser's count of looks is behind a feature that the benchmarks leave off, because `parse` on the corpus was seen to be slower with it, twice, by more than one part in a hundred                                                                                                                        | Decided by the maintainer; recorded in the design document for the parser                                                  |
 | In the benchmarks, a corpus file is read at the newest Java version Ferrocup reads                                                                                                                                                                                                                           | Decided by the maintainer; recorded here                                                                                   |
 | No crate for fast byte search is a dependency, in the lexer or in `ferrocup_text`, unless the benchmarks show the need                                                                                                                                                                                       | Decided by the maintainer; recorded in those two design documents                                                          |
 | `ferr` itself is timed, from its start to its end, on a copy of the corpus                                                                                                                                                                                                                                   | Decided by the maintainer; recorded here                                                                                   |
@@ -131,10 +131,11 @@ server is measured through a running server" describes.
   threads of its own, and its benchmarks are the one exception, described below.
 - **`format` runs twice:** with the default options, and with every switch off, so that the cost of
   the rewrites is seen apart from layout.
-- **Counts are recorded beside the time.** The files, the bytes, the tokens, the nodes, the syntax
-  errors, and the parser's count of looks at a token. No machine and no load changes one of these
-  counts. The three counts of memory are the exception, described under "Memory is counted by an
-  allocator of the harness's own".
+- **Counts are recorded beside the time.** The files, the bytes, the tokens, the nodes and the
+  syntax errors. No machine and no load changes one of these counts. The parser's count of looks at
+  a token is not among them, because the parser that ships does not count. The three counts of
+  memory are the exception, described under "Memory is counted by an allocator of the harness's
+  own".
 - **Speed is given as bytes for each second** as well as time for each iteration, so that two inputs
   of different sizes can be read side by side.
 
@@ -455,7 +456,7 @@ machine <label>                      a person's name for the machine, or the CI 
 B <name>                             one for each benchmark, followed by that benchmark's records
 I <files> <bytes> <hash>             the fingerprint of its input
 T <samples> <median> <min> <q1> <q3> nanoseconds for one iteration
-C <count> <value>                    a count, such as `tokens` or `looks`
+C <count> <value>                    a count, such as `tokens` or `nodes`
 ```
 
 - **The recipe asks `git` and `rustc`** for the commit, the compiler and the target, and hands them
