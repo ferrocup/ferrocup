@@ -3,6 +3,10 @@
     clippy::unwrap_used,
     reason = "a helper of tests, whose files can always be read"
 )]
+#![expect(
+    clippy::indexing_slicing,
+    reason = "each index is at most the number of tokens, or a remainder of the length"
+)]
 
 use std::sync::Arc;
 
@@ -32,6 +36,53 @@ import b.C;
   }
   enum F { G(1) { }, H; int a; }
 }
+"#;
+
+/// Something of most areas of the language around `///` comments, moved text blocks and long strings.
+const MARKDOWN_SOURCE: &str = r#"package  a.b ;
+/// not  a comment of anything
+import c.D ;
+import c.E;  import c.F ;
+import c.G ;; /// beside
+/// g  [D] is
+/// long
+/// @throws E x
+/// @param <I>  i
+
+/// and `more  code`:
+///
+/// - an  item
+/// - {@link  F}
+public final @E class H<I> {
+    int o = 1 ; /// beside  a field
+    /// x  y
+    String p = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp" + "qq"; int q;
+
+
+    /// first
+
+    /// second  z
+    /// @return b
+    ///   c
+    /// @param s a
+    String r(int s) { /// loose
+        /// before  code
+        a( """
+              a
+               b""" /* e
+          f */ , c ) ;
+        /// after  it
+        return """
+            g""" ; /// last
+        /// of  all
+    }
+    /// {@code  F} k
+    enum J { /// k  l
+        K , /// @deprecated  m
+        L } ; /// end  [G]
+    /// end
+}
+/// after  all
 "#;
 
 /// How a comment that is a marker stands between two tokens.
@@ -73,7 +124,17 @@ fn formatted(text: &str, settings: &FormatterSettings) -> String {
 /// second run changes nothing, and the rewrites do not reach into it.
 #[test]
 fn a_region_can_be_between_any_two_tokens() {
-    let source = tree(SOURCE).unwrap();
+    regions_between(SOURCE, 1000);
+}
+
+#[test]
+fn a_region_can_be_between_any_two_tokens_around_markdown_comments() {
+    regions_between(MARKDOWN_SOURCE, 500);
+}
+
+/// Formats a file with regions between its tokens. It has more than `least` places for one.
+fn regions_between(source: &str, least: u32) {
+    let source = tree(source).unwrap();
     let tokens: Vec<_> = source.tokens().map(SyntaxToken::text).collect();
     let mut how = 0;
     let mut count = 0;
@@ -102,7 +163,7 @@ fn a_region_can_be_between_any_two_tokens() {
             count += 1;
         }
     }
-    assert!(count > 1000, "{count}");
+    assert!(count > least, "{count}");
 }
 
 #[test]
@@ -243,6 +304,33 @@ fn a_region_breaks_no_lines_around_it() {
     ] {
         assert_eq!(
             formatted(text, &FormatterSettings::default()),
+            result,
+            "{text:?}"
+        );
+    }
+}
+
+/// A comment of `///` lines in a region is copied, with its block tags where they are. One right before a
+/// region is laid out, as it documents what the region has.
+#[test]
+fn a_markdown_comment_in_a_region_is_copied() {
+    let import = "import a.B;\nimport a.C;\n";
+    for (text, result) in [
+        (
+            "class A {\n // @formatter:off\n /// a  b\n ///   c\n /// @return d\n /// @param e [B]\n int f(int e) {}\n // @formatter:on\n /// a  b\n ///   c\n /// @return d\n /// @param e f\n int f(int e) {} }",
+            "import a.B;\n\nclass A {\n  // @formatter:off\n /// a  b\n ///   c\n /// @return d\n /// @param e [B]\n int f(int e) {}\n // @formatter:on\n\n  /// a b c\n  ///\n  /// @param e f\n  /// @return d\n  int f(int e) {}\n}\n",
+        ),
+        (
+            "/// a  b\n/// c\n// @formatter:off\nclass  A {}\n// @formatter:on\n/// [B]\n/// d\nclass  D {}",
+            "import a.B;\n\n/// a b c\n// @formatter:off\nclass  A {}\n// @formatter:on\n\n/// [B] d\nclass D {}\n",
+        ),
+        (
+            "/// a  b\n/// c\n/* @formatter:off */ /// a  [B]\n/// c\n/* @formatter:on */ /// d\n/// e\nclass  D {}",
+            "import a.B;\n\n/// a  b\n/// c\n/* @formatter:off */ /// a  [B]\n/// c\n/* @formatter:on */\n/// d e\nclass D {}\n",
+        ),
+    ] {
+        assert_eq!(
+            formatted(&[import, text].concat(), &FormatterSettings::default()),
             result,
             "{text:?}"
         );

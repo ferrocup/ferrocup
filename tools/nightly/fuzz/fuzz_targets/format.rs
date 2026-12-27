@@ -26,7 +26,7 @@ use ferrocup_java_parser::{STACK_SIZE, SyntaxErrorKind, parse};
 use ferrocup_java_syntax::SyntaxTree;
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextEdit, TextRange, apply_edits};
-use ferrocup_tool_fuzz::{java_text, java_version, java_words};
+use ferrocup_tool_fuzz::{java_text, java_version, java_words, markdown_text};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
@@ -60,7 +60,7 @@ fuzz_target!(|data: &[u8]| {
 });
 
 /// What the pieces of a file are put into, so that most files are valid.
-const FRAMES: [(&str, &str); 75] = [
+const FRAMES: [(&str, &str); 78] = [
     ("", ""),
     ("/*", "*/"),
     ("/**", "*/ class A { }"),
@@ -157,6 +157,15 @@ const FRAMES: [(&str, &str); 75] = [
         "\n   c \\\n  \"\"\", d); } }",
     ),
     ("/** <ul><li>a ", " <pre>\n b\n</pre> */ class A { }"),
+    ("/// ", "\nclass A { }"),
+    (
+        "import a.A; import a.B;\n/// a\n/// @return ",
+        "\n/// @param b c\nclass A { }",
+    ),
+    (
+        "class A { int a; /// a\n/// b\n/// ",
+        "\nString b = \"\"\"\n  c\n  d\"\"\"; /// e\n }",
+    ),
 ];
 
 /// The file that two numbers and the rest of the input say: the bytes of a file, words of Java, or
@@ -168,7 +177,13 @@ fn source(how: u8, more: u8, rest: &[u8]) -> Option<SourceText> {
         _ => {
             let frame = usize::from(how - 2) + 14 * usize::from(more);
             let (start, end) = FRAMES[frame % FRAMES.len()];
-            [start, &java_text(rest), end].concat()
+            // A line of Markdown starts with `///`.
+            let text = if start.contains("///") {
+                markdown_text(rest).replace('\n', "\n/// ")
+            } else {
+                java_text(rest)
+            };
+            [start, &text, end].concat()
         }
     };
     SourceText::from_string(text).ok()

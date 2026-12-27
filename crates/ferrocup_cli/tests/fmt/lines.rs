@@ -47,6 +47,34 @@ fn only_what_the_lines_touch_is_formatted() {
     );
 }
 
+/// From Java 23 on, `///` lines are a documentation comment.
+const SETTINGS: &str = "ferrocup-version = \"0.0.1\"\njava-version = 23\n";
+
+/// The lines of a `///` comment are one, and go with what they document. An import that only such a comment
+/// uses stays, whether the lines have the comment or not.
+#[test]
+fn lines_of_a_markdown_comment_format_what_it_documents() {
+    let text = "import  a.B ;\nimport  a.C ;\nclass  A  {\n int  a ;\n /// b\n /// [B]\n int  c ;\n int  d ;\n}\n";
+    for (lines, result) in [
+        (
+            "6:6",
+            "import  a.B ;\nimport  a.C ;\nclass  A  {\n int  a ;\n\n  /// b [B]\n  int c;\n\n int  d ;\n}\n",
+        ),
+        (
+            "1:1",
+            "import a.B;\n\nclass  A  {\n int  a ;\n /// b\n /// [B]\n int  c ;\n int  d ;\n}\n",
+        ),
+        (
+            "8:8",
+            "import  a.B ;\nimport  a.C ;\nclass  A  {\n int  a ;\n /// b\n /// [B]\n int  c ;\n\n  int d;\n}\n",
+        ),
+    ] {
+        let project = Project::new(&[("A.java", text), ("ferrocup.toml", SETTINGS)]);
+        assert_eq!(project.run(&["--lines", lines, "A.java"]).exit, 0);
+        assert_eq!(project.text("A.java"), result, "{lines}");
+    }
+}
+
 #[test]
 fn a_check_lists_the_file_when_the_lines_would_change() {
     let project = Project::new(&[("A.java", TEXT)]);

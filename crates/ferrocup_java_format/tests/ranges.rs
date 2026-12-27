@@ -56,10 +56,63 @@ import static  b.C.d; import b.C;;
 }
 "#;
 
+/// Something of most areas of the language around `///` comments, moved text blocks and long strings.
+const MARKDOWN_SOURCE: &str = r#"package  a.b ;
+/// not  a comment of anything
+import c.D ;
+import c.E;  import c.F ;
+import c.G ;; /// beside
+/// g  [D] is
+/// long
+/// @throws E x
+/// @param <I>  i
+
+/// and `more  code`:
+///
+/// - an  item
+/// - {@link  F}
+public final @E class H<I> {
+    int o = 1 ; /// beside  a field
+    /// x  y
+    String p = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp" + "qq"; int q;
+
+
+    /// first
+
+    /// second  z
+    /// @return b
+    ///   c
+    /// @param s a
+    String r(int s) { /// loose
+        /// before  code
+        a( """
+              a
+               b""" /* e
+          f */ , c ) ;
+        /// after  it
+        return """
+            g""" ; /// last
+        /// of  all
+    }
+    /// {@code  F} k
+    enum J { /// k  l
+        K , /// @deprecated  m
+        L } ; /// end  [G]
+    /// end
+}
+/// after  all
+"#;
+
 fn tree(text: &str) -> Option<SyntaxTree> {
     let text = SourceText::from_string(text.to_owned()).unwrap();
-    // The last version in which a semicolon can be beside the imports.
-    let parsed = parse(&Arc::new(text), JavaVersion::JAVA_20).unwrap();
+    // `///` lines are a documentation comment in a new version only, and a semicolon can be beside the imports
+    // in an old one.
+    let version = if text.as_str().contains("///") {
+        JavaVersion::NEWEST
+    } else {
+        JavaVersion::JAVA_20
+    };
+    let parsed = parse(&Arc::new(text), version).unwrap();
     parsed.errors.is_empty().then_some(parsed.tree)
 }
 
@@ -306,6 +359,46 @@ const CASES: &[(&str, &str)] = &[
         "class  A  {\n  int  «a» ; /** b\n              c */ int  d ;\n int  e ;\n}",
         "class  A  {\n  int a;\n\n  /** b c */\n  int d;\n\n int  e ;\n}",
     ),
+    // A comment of `///` lines is a part of the unit that it leads, whole.
+    (
+        "class A {\n int  a ;\n /// b\n /// «c»\n int  d ;\n /// e\n /// f\n int  g ;\n}",
+        "class A {\n int  a ;\n\n  /// b c\n  int d;\n\n /// e\n /// f\n int  g ;\n}",
+    ),
+    (
+        "class A {\n int  a ;\n /// b\n /// c\n int  d ;\n /// e\n /// f\n int  «g» ;\n}",
+        "class A {\n int  a ;\n /// b\n /// c\n int  d ;\n\n  /// e f\n  int g;\n}",
+    ),
+    (
+        "class A {\n int  «a» ; /// b\n /// c\n int  d ;\n int  e ;\n}",
+        "class A {\n  int a;\n\n  /// b c\n  int d;\n\n int  e ;\n}",
+    ),
+    (
+        "class A {\n /// @return a\n /// @param b c\n int  a(int b) {\n  «b»( ) ;\n }\n}",
+        "class A {\n /// @return a\n /// @param b c\n int  a(int b) {\n    b();\n }\n}",
+    ),
+    // One beside text blocks that move, and strings that are cut.
+    (
+        "class A {\n /// a\n /// b\n String  c = \"\"\"\n   d\n   «e»\"\"\" ; /// f\n /// g\n int  h ;\n int  i ;\n}",
+        "class A {\n  /// a b\n  String c =\n      \"\"\"\n      d\n      e\\\n      \"\"\";\n\n  /// f g\n  int h;\n\n int  i ;\n}",
+    ),
+    // An import that only a comment outside the range uses stays.
+    (
+        "import  a.A ;\nimport  «b.B» ;\n/// a\n/// [A]\nclass  A  { }",
+        "import a.A;\n\n/// a\n/// [A]\nclass  A  { }",
+    ),
+    (
+        "import  a.A ;\nimport  b.B ;\n/// a\n/// «[A]»\nclass  C  { }",
+        "import  a.A ;\nimport  b.B ;\n\n/// a [A]\nclass C {}\n",
+    ),
+    // One in a region stays as it is.
+    (
+        "class A {\n // @formatter:off\n /// a\n /// «b»\n int  c ;\n // @formatter:on\n /// d\n /// e\n int  f ;\n}",
+        "class A {\n  // @formatter:off\n /// a\n /// b\n int  c ;\n // @formatter:on\n\n /// d\n /// e\n int  f ;\n}",
+    ),
+    (
+        "class A {\n /// «a»\n /// b\n // @formatter:off\n /// c\n /// d\n int  e ;\n}",
+        "class A {\n  /// a\n  /// b\n  // @formatter:off\n /// c\n /// d\n int  e ;\n}",
+    ),
     // The directives of a module.
     (
         "module  a  {\n requires  b ;\n exports  «c» ;\n}",
@@ -364,10 +457,12 @@ proptest! {
 
     #[test]
     fn any_range_is_formatted_as_a_part_of_the_file(
-        ends in prop::collection::vec((0..=SOURCE.len(), 0..80_usize), 0..3),
+        is_markdown in any::<bool>(),
+        ends in prop::collection::vec((0..=SOURCE.len().max(MARKDOWN_SOURCE.len()), 0..80_usize), 0..3),
         line_width in prop::sample::select(&[1, 40, 100][..]),
         switches in any::<[bool; 4]>(),
     ) {
+        let source = if is_markdown { MARKDOWN_SOURCE } else { SOURCE };
         let [add_braces, sort_imports, reorder_modifiers, rest] = switches;
         let settings = FormatterSettings {
             line_width,
@@ -380,11 +475,11 @@ proptest! {
         };
         let ranges: Vec<_> = ends
             .iter()
-            .map(|&(start, length)| range(start, (start + length).min(SOURCE.len())))
+            .map(|&(start, length)| range(start.min(source.len()), (start + length).min(source.len())))
             .collect();
-        formatted(SOURCE, &settings, &ranges);
-        let whole = formatted(SOURCE, &settings, &[range(0, SOURCE.len())]);
-        let edits = format(&tree(SOURCE).unwrap(), &settings).unwrap();
-        prop_assert_eq!(whole, apply_edits(SOURCE, &edits).unwrap());
+        formatted(source, &settings, &ranges);
+        let whole = formatted(source, &settings, &[range(0, source.len())]);
+        let edits = format(&tree(source).unwrap(), &settings).unwrap();
+        prop_assert_eq!(whole, apply_edits(source, &edits).unwrap());
     }
 }
