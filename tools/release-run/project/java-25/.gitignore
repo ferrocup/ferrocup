@@ -1,0 +1,2 @@
+# Git ignores a file made by a tool, and so does Ferrocup.
+/Generated.java

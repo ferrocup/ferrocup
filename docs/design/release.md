@@ -121,6 +121,10 @@ make that comparison: they read the manifest with the runtime's own reader of JS
 `version` line of the root `Cargo.toml` as text, so no dependency is added for it. The user guide's
 mentions of a version are copies too, and its own design document says how they are checked.
 
+The fixed set that the twelve runs format holds a copy in each of its `ferrocup.toml` files, because
+`ferr` takes no other version than its own there. A default test of the release tool holds each to
+the root `Cargo.toml`.
+
 **Why:** a copy that is checked on every change cannot drift, and each format keeps a file its own
 tools can read. An alternative is to write the manifest's version when the package is made. It loses
 because the extension, run from the repository, would then carry no real version.
@@ -337,9 +341,11 @@ The fixed set is a small project committed under `tools/`, written for Ferrocup,
 than one Java version, a file with characters outside ASCII, files with each line ending, a file
 with a syntax error, a file that is refused (one with a byte-order mark), a file that a `.gitignore`
 file leaves out, and a documentation comment in each of the two forms. Git is told never to convert
-the line endings of these files. The set is not a tool. The maintainer approved it as an addition to
-what `tools/` holds, and [the architecture document](../architecture.md#rules-that-hold-everywhere)
-lists it.
+the line endings of these files. The set is in `tools/release-run/project`, and a default test holds
+it to this list. Each of its folders is named for its Java version, and the settings of one ask for
+lines that end with a carriage return and a line feed, so that a run writes such lines too. The set
+is not a tool. The maintainer approved it as an addition to what `tools/` holds, and
+[the architecture document](../architecture.md#rules-that-hold-everywhere) lists it.
 
 A run records, for each command below, the bytes of standard output, the bytes of standard error and
 the exit code:
@@ -733,6 +739,7 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 | Every signature the tool makes is accepted by the extension's checker, and a changed version, target or byte is not | The extension's checker, run in Node                                                                                                       | Default test                                                                                                                        |
 | The tool's list of targets is the extension's and the job's                                                         | Each other                                                                                                                                 | Default test                                                                                                                        |
 | The manifest's version is the root `Cargo.toml`'s                                                                   | Each other                                                                                                                                 | Default test                                                                                                                        |
+| The fixed set holds a file of each kind, and its `ferrocup.toml` files have the version of the root `Cargo.toml`    | The list above, and each other                                                                                                             | Default test                                                                                                                        |
 | The comparison finds a missing run, an extra run and a run that differs in one byte                                 | Made-up runs in a temporary folder                                                                                                         | Default test                                                                                                                        |
 | The two checks of what a build needs refuse a newer glibc, an unknown library and a C runtime DLL                   | Output kept from real builds, and changed copies of it                                                                                     | Default test                                                                                                                        |
 | The same input gives the same archive, and the package check refuses a missing or extra file                        | Made-up files                                                                                                                              | Default test. The archives are made and compared on Linux alone, where the Pack stage runs, because macOS's `tar` lacks the options |

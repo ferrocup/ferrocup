@@ -14,5 +14,12 @@ end_of_line = unset
 insert_final_newline = unset
 trim_trailing_whitespace = unset
 
+# The fixed set of a release has files with each line ending, and one with a byte-order mark.
+[tools/release-run/project/**.java]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+
 [*.{json,md,toml,ts,yaml,yml}]
 indent_size = 2

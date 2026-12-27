@@ -6,6 +6,9 @@ crates/ferrocup_java_format/tests/cases/**/*.java -text
 crates/ferrocup_java_parser/tests/javac/*.java -text
 tools/doc-comments/comments/*.java -text
 
+# The files of this project have every line ending on purpose.
+/tools/release-run/project/** -text
+
 # The license notices are the same bytes wherever they are checked out: what is copied, and from where.
 LICENSE-MIT -text
 LICENSE-APACHE -text

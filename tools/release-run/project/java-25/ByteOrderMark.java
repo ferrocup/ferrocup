@@ -1,0 +1,1 @@
+﻿class   ByteOrderMark { int leftAsItIs ; }

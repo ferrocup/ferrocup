@@ -33,6 +33,8 @@ mod changelog;
 mod files;
 mod pack;
 mod package;
+#[cfg(test)]
+mod project;
 mod ready;
 mod release;
 #[cfg(test)]

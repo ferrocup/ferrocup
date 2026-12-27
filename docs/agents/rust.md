@@ -100,6 +100,10 @@ same checks on it.
 - **`names.json` beside it** has the names of a release's files, which the VS Code extension's tests
   read, because the extension asks for a build by its name. The tool's tests write it with
   `UPDATE_EXPECT=1 cargo test`, run in `tools/stable`.
+- **`tools/release-run/project` is the fixed set of Java files** that the design document for a
+  release describes. Its `ferrocup.toml` files hold a copy of the version, and a test fails when one
+  is not the root `Cargo.toml`'s. Git never converts its line endings, and the tests say which kinds
+  of file it must hold.
 - **The tests of the archives run on Linux alone,** and need `zip` and `unzip` there.
 - **`.github/workflows/release.yml` runs it.** The tool finds a stage and an earlier run by the
   names that the workflow gives them, so change such a name in both.
