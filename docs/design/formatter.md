@@ -576,7 +576,8 @@ to the ranges.
   follows the next time, so what follows is a part of its unit. In a list of fields that each have a
   documentation comment after them on their line, that makes the whole list one unit. The same holds
   for the comments that a removed semicolon or import was between. Semicolons next to each other are
-  one unit, because which of them go is one change.
+  one unit, because which of them go is one change. Those beside the imports go with the imports,
+  because an empty line or a comment between them says which imports are sorted.
 - **The edits kept** are those inside the widened range, the gap before it, which holds the
   indentation of its first line, and the line breaks of the gap after it.
 - **A rewrite is kept only when its whole span is inside the widened range.** The import section is

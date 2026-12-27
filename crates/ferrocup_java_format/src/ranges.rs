@@ -126,6 +126,7 @@ struct Item {
     /// Where the last starts of what goes together with it, such as the next semicolons.
     last: Offset,
     is_import: bool,
+    is_semicolon: bool,
 }
 
 /// Each statement, member, import and other part of a file that has lines of its own, and each brace
@@ -162,6 +163,7 @@ fn items(tree: &SyntaxTree, pieces: &[Piece]) -> Vec<Item> {
                         start,
                         last: start,
                         is_import: child.kind() == SyntaxKind::ImportDecl,
+                        is_semicolon,
                     });
                 }
                 is_after_semicolon = is_semicolon;
@@ -184,6 +186,16 @@ fn items(tree: &SyntaxTree, pieces: &[Piece]) -> Vec<Item> {
             }
         }
     }
+    // Semicolons beside the imports hold comments and empty lines of theirs, which say what is sorted.
+    items.dedup_by(|item, before| {
+        let is_beside =
+            item.is_import && before.is_semicolon || item.is_semicolon && before.is_import;
+        if is_beside {
+            before.last = item.last;
+            before.is_import = true;
+        }
+        is_beside
+    });
     items
 }
 
@@ -232,6 +244,8 @@ fn leaves_comments(tree: &SyntaxTree, printed: &Printed, piece: &Piece) -> bool 
         let output = output.and_then(|text| SourceText::from_string(text.to_owned()).ok());
         return output.is_some_and(|text| {
             let tokens = lex(&text, JavaVersion::NEWEST).tokens;
+            #[cfg(test)]
+            crate::work::add(tokens.len());
             let kinds = tokens.iter().map(|token| token.kind);
             let mut kinds = kinds.map(SyntaxKind::from_token_kind);
             kinds.all(|kind| is_between(kind) || kind == SyntaxKind::Eof)
@@ -254,6 +268,7 @@ mod tests {
 
     #[test]
     fn the_work_grows_with_the_file_and_no_faster() {
+        const IN_CLASS: [&str; 2] = ["class A {{ switch (a) { case 0:\n", "}}}"];
         for part in [
             ";",
             "/*a*/;",
@@ -262,16 +277,21 @@ mod tests {
             "//a\n",
             "{}",
             "case 1:",
+            "import a.B;\n",
+            "//a\nimport a.B;\n",
+            "/*a*/;import a.B;",
         ] {
+            let is_import = part.contains("import");
+            let [before, after] = if is_import {
+                ["", "class A {}"]
+            } else {
+                IN_CLASS
+            };
             let steps = |size: usize| {
-                let text = [
-                    "class A {{ switch (a) { case 0:\n",
-                    &part.repeat(size),
-                    "}}}",
-                ]
-                .concat();
+                let text = [before, &part.repeat(size), after].concat();
                 let text = Arc::new(SourceText::from_string(text).unwrap());
-                let tree = parse(&text, JavaVersion::NEWEST).unwrap().tree;
+                // The last version in which a semicolon can be between imports.
+                let tree = parse(&text, JavaVersion::JAVA_20).unwrap().tree;
                 let printed = print_tree(&tree, &FormatterSettings::default()).unwrap();
                 crate::work::of(|| drop(touched(&tree, &printed, &[tree.root().range()])))
             };

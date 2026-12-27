@@ -58,7 +58,8 @@ import static  b.C.d; import b.C;;
 
 fn tree(text: &str) -> Option<SyntaxTree> {
     let text = SourceText::from_string(text.to_owned()).unwrap();
-    let parsed = parse(&Arc::new(text), JavaVersion::NEWEST).unwrap();
+    // The last version in which a semicolon can be beside the imports.
+    let parsed = parse(&Arc::new(text), JavaVersion::JAVA_20).unwrap();
     parsed.errors.is_empty().then_some(parsed.tree)
 }
 
@@ -265,6 +266,27 @@ const CASES: &[(&str, &str)] = &[
     (
         "import  a.A ;\nimport  «/* b */»  b.B ;\nclass  A  { }",
         "/* b */\nclass  A  { }",
+    ),
+    // Semicolons beside the imports go with them.
+    (
+        "«// h»\n\n;\nimport a.B;\nclass  A  {}\n",
+        "// h\n\n;\nimport a.B;\nclass  A  {}\n",
+    ),
+    (
+        "// h\n\n;\nimport «a.B»;\nclass  A  {}\n",
+        "// h\n\nclass  A  {}\n",
+    ),
+    (
+        "// @formatter:off\npackage p;\n// @formatter:on\n;\nimport  a.«D»;\nimport a.B;\nclass  A { B b; D d; }\n",
+        "// @formatter:off\npackage p;\n// @formatter:on\n\nimport a.D;\nimport a.B;\n\nclass  A { B b; D d; }\n",
+    ),
+    (
+        "package  p;\n;\nimport  a.«B»;\nclass  A { B b; }\n",
+        "package  p;\n\nimport a.B;\n\nclass  A { B b; }\n",
+    ),
+    (
+        "package  «p»;\n;\nimport  a.B;\nclass  A { B b; }\n",
+        "package p;\n;\nimport  a.B;\nclass  A { B b; }\n",
     ),
     // Semicolons that go do so together.
     (
