@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok braces-in-labels.java
 D
@@ -202,7 +202,7 @@ N 1 307 308 TEXT
 N 1 308 335 LINK
 N 2 315 316 REFERENCE
 N 2 317 334 ERRONEOUS
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok braces-in-labels.java
 D

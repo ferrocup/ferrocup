@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok pattern-with-type-arguments.java
 T 0 5 CLASS
@@ -68,7 +68,7 @@ N 6 30 33 LESS_THAN
 N 7 30 31 IDENTIFIER
 N 7 32 33 IDENTIFIER
 N 6 35 36 IDENTIFIER
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok pattern-with-type-arguments.java
 T 0 5 CLASS

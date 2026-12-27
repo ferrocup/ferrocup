@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok first-sentences.java
 D
@@ -79,7 +79,7 @@ N 1 100 103 START_ELEMENT
 N 1 103 104 TEXT
 N 1 104 108 END_ELEMENT
 N 1 108 111 TEXT
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok first-sentences.java
 D

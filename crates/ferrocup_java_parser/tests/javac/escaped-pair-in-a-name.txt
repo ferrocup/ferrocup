@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok escaped-pair-in-a-name.java
 T 0 6 IMPORT
@@ -34,7 +34,7 @@ N 0 0 34 COMPILATION_UNIT
 N 1 0 34 IMPORT
 N 2 12 33 MEMBER_SELECT
 N 3 12 19 IDENTIFIER
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok escaped-pair-in-a-name.java
 T 0 6 IMPORT

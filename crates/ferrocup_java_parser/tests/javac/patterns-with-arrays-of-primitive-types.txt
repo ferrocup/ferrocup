@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error patterns-with-arrays-of-primitive-types.java
 E 55 55 55 compiler.err.expected
@@ -101,7 +101,7 @@ T 90 91 COMMA
 T 96 97 RBRACE
 T 97 98 SEMI
 T 99 100 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok patterns-with-arrays-of-primitive-types.java
 T 0 5 CLASS

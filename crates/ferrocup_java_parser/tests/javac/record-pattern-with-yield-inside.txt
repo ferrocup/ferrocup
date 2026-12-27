@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error record-pattern-with-yield-inside.java
 E 51 51 51 compiler.err.expected

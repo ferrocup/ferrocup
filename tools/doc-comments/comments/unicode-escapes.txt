@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok unicode-escapes.java
 D
@@ -97,7 +97,7 @@ N 0 334 351 DOC_COMMENT
 N 1 334 351 START_ELEMENT
 N 2 342 349 ATTRIBUTE
 N 3 348 349 TEXT
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok unicode-escapes.java
 D

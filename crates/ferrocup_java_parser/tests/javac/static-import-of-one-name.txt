@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error static-import-of-one-name.java
 E 15 15 15 compiler.err.expected

@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok elements.java
 D
@@ -133,7 +133,7 @@ N 0 106 130 DOC_COMMENT
 N 1 106 117 START_ELEMENT
 N 1 117 118 TEXT
 N 1 118 130 END_ELEMENT
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok elements.java
 D

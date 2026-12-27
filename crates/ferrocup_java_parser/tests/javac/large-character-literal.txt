@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error large-character-literal.java
 E 19 19 19 compiler.err.unclosed.char.lit
@@ -49,7 +49,7 @@ T 19 24 ERROR
 T 24 24 ERROR
 T 24 26 ERROR
 T 27 28 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok large-character-literal.java
 T 0 5 CLASS

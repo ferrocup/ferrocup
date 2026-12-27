@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error annotation-interface-that-permits.java
 E - 7 0 compiler.err.expected3
@@ -46,7 +46,7 @@ T 48 49 DOT
 T 49 50 IDENTIFIER
 T 51 52 LBRACE
 T 52 53 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F error annotation-interface-that-permits.java
 E 0 0 0 compiler.err.preview.feature.disabled.plural

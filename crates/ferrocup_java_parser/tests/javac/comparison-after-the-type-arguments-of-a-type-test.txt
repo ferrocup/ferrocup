@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error comparison-after-the-type-arguments-of-a-type-test.java
 E 63 63 63 compiler.err.illegal.start.of.type

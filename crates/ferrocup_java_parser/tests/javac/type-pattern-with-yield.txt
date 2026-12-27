@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error type-pattern-with-yield.java
 E 55 55 55 compiler.err.expected

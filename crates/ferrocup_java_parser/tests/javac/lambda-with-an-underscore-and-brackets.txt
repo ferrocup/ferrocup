@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error lambda-with-an-underscore-and-brackets.java
 E 42 42 42 compiler.err.underscore.as.identifier.in.lambda

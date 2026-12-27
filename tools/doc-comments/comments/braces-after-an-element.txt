@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok braces-after-an-element.java
 D
@@ -220,7 +220,7 @@ N 1 360 377 LINK
 N 2 367 368 REFERENCE
 N 2 369 372 START_ELEMENT
 N 2 373 376 TEXT
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok braces-after-an-element.java
 D

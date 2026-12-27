@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error ctrl-z-and-line-feed.java
 E 11 11 11 compiler.err.illegal.char
@@ -31,7 +31,7 @@ T 8 9 DOT
 T 9 10 IDENTIFIER
 T 10 11 SEMI
 T 11 12 ERROR
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok ctrl-z-and-line-feed.java
 T 0 6 IMPORT

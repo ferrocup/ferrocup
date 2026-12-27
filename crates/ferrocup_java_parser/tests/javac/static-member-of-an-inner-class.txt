@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok static-member-of-an-inner-class.java
 T 0 5 CLASS
@@ -79,7 +79,7 @@ N 3 20 38 METHOD
 N 4 20 26 MODIFIERS
 N 4 27 31 PRIMITIVE_TYPE
 N 4 36 38 BLOCK
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok static-member-of-an-inner-class.java
 T 0 5 CLASS

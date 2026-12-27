@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error backslashes-after-a-star.java
 E 15 15 15 compiler.err.illegal.unicode.esc
@@ -25,7 +25,7 @@ T 6 7 IDENTIFIER
 T 8 9 LBRACE
 C - - BLOCK
 T 18 19 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok backslashes-after-a-star.java
 T 0 5 CLASS

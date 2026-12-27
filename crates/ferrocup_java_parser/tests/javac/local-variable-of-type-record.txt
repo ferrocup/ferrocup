@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok local-variable-of-type-record.java
 T 0 5 CLASS
@@ -110,7 +110,7 @@ N 5 64 66 TYPE_ANNOTATION
 N 6 65 66 IDENTIFIER
 N 5 57 69 ARRAY_TYPE
 N 6 57 63 IDENTIFIER
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok local-variable-of-type-record.java
 T 0 5 CLASS

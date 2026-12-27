@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok words-of-later-versions-in-a-block.java
 T 0 5 CLASS
@@ -330,7 +330,7 @@ N 4 91 94 PRIMITIVE_TYPE
 N 3 91 109 VARIABLE
 N 4 - - MODIFIERS
 N 4 91 94 PRIMITIVE_TYPE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok words-of-later-versions-in-a-block.java
 T 0 5 CLASS

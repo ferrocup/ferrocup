@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error sealed-classes.java
 E 0 14 7 compiler.err.expected3
@@ -154,7 +154,7 @@ T 214 215 RPAREN
 T 216 217 LBRACE
 T 217 218 RBRACE
 T 219 220 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F error sealed-classes.java
 E 7 7 7 compiler.err.preview.feature.disabled.plural

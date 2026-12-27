@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok enum-named-by-a-word-that-types-cannot-have.java
 T 0 4 ENUM

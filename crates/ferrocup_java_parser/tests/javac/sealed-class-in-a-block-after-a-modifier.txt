@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error sealed-class-in-a-block-after-a-modifier.java
 E 24 24 24 compiler.err.expected
@@ -32,7 +32,7 @@ T 33 34 LBRACE
 T 34 35 RBRACE
 T 36 37 RBRACE
 T 38 39 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F error sealed-class-in-a-block-after-a-modifier.java
 E 18 18 18 compiler.err.preview.feature.disabled.plural

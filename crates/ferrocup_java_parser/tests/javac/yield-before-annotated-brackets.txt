@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok yield-before-annotated-brackets.java
 T 0 5 CLASS
@@ -89,7 +89,7 @@ N 1 0 26 CLASS
 N 2 - - MODIFIERS
 N 2 10 24 VARIABLE
 N 3 - - MODIFIERS
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok yield-before-annotated-brackets.java
 T 0 5 CLASS

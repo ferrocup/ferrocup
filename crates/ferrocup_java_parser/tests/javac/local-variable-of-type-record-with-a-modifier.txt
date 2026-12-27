@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok local-variable-of-type-record-with-a-modifier.java
 T 0 5 CLASS
@@ -58,7 +58,7 @@ N 2 10 29 BLOCK
 N 3 12 27 VARIABLE
 N 4 12 17 MODIFIERS
 N 4 18 24 IDENTIFIER
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F error local-variable-of-type-record-with-a-modifier.java
 E 18 24 18 compiler.err.restricted.type.not.allowed.here

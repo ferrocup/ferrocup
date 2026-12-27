@@ -45,9 +45,7 @@ jobs:
           distribution: temurin
           set-default: false
           java-version: |
-            8.0.514+1
             11.0.32+9
-            16.0.2+7
             17.0.21.1+2
             18.0.2.1+1
             19.0.2+7
@@ -64,12 +62,14 @@ jobs:
           distribution: zulu
           set-default: false
           java-version: |
+            8.0.514+1
             9.0.7
             10.0.2+13
             12.0.2+3
             13.0.14+5
             14.0.2+12
             15.0.10+5
+            16.0.2+7
       # The toolchain and its components are the ones rust-toolchain.toml names.
       - run: rustup toolchain install --no-self-update
       # The version is the one docs/agents/rust.md names.

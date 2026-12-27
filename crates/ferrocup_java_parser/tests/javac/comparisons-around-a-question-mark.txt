@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok comparisons-around-a-question-mark.java
 T 0 5 CLASS
@@ -96,7 +96,7 @@ N 8 42 43 IDENTIFIER
 N 7 46 47 INT_LITERAL
 N 7 50 51 INT_LITERAL
 N 6 54 55 INT_LITERAL
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok comparisons-around-a-question-mark.java
 T 0 5 CLASS

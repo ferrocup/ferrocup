@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok class-named-sealed.java
 T 0 5 CLASS
@@ -18,7 +18,7 @@ T 14 15 RBRACE
 N 0 0 15 COMPILATION_UNIT
 N 1 0 15 CLASS
 N 2 - - MODIFIERS
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok class-named-sealed.java
 T 0 5 CLASS

@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok escaped-ctrl-z-after-a-semicolon.java
 T 0 6 IMPORT
@@ -34,7 +34,7 @@ N 0 0 16 COMPILATION_UNIT
 N 1 0 16 IMPORT
 N 2 7 10 MEMBER_SELECT
 N 3 7 8 IDENTIFIER
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok escaped-ctrl-z-after-a-semicolon.java
 T 0 6 IMPORT

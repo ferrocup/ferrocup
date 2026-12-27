@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error generic-record-in-a-class.java
 E 18 18 18 compiler.err.expected
@@ -53,7 +53,7 @@ T 22 23 RPAREN
 T 24 25 LBRACE
 T 25 26 RBRACE
 T 27 28 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok generic-record-in-a-class.java
 T 0 5 CLASS

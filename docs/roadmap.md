@@ -107,7 +107,8 @@ are answered in [the design document for the benchmarks](design/benchmarks.md).
   data files, and the tool that fetches the corpus.
 - The check of each identifier table against a JDK of every Java version from 8 to the newest. In CI
   the JDKs come from the `actions/setup-java` action: the Eclipse Temurin build, then Azul Zulu,
-  then Amazon Corretto, whichever first has the version.
+  then Amazon Corretto, whichever first has the version, also for macOS on ARM64 where one of them
+  does.
 - Fuzzing for the lexer, the parser and the documentation comment parsers.
 - Benchmarks for lexing, for parsing, and for the parsing of documentation comments, run by a
   harness of Ferrocup's own. Memory is measured with time.

@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error local-record.java
 E 20 20 20 compiler.err.expected
@@ -93,7 +93,7 @@ T 51 52 LBRACE
 T 52 53 RBRACE
 T 54 55 RBRACE
 T 56 57 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok local-record.java
 T 0 5 CLASS

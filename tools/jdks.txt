@@ -1,8 +1,11 @@
 # The JDK that answers for each Java version, in a check that compares Ferrocup with a JDK: the
 # version, then what that build says of itself in its properties `java.runtime.version` and
-# `java.vendor`. A build is Eclipse Temurin where one exists, then Azul Zulu, then Amazon Corretto.
-# A check refuses any other build.
-8 1.8.0_514-b01 Temurin
+# `java.vendor`. A check refuses any other build.
+#
+# A build is Eclipse Temurin where one exists, then Azul Zulu, then Amazon Corretto. One that also
+# comes for macOS on ARM64 goes before one that does not, because a Mac runs the other through a slow
+# translation. No vendor has versions 9, 10, 12 and 14 for it.
+8 1.8.0_514-b01 Azul Systems, Inc.
 9 9.0.7.1+1 Azul Systems, Inc.
 10 10.0.2+13 Azul Systems, Inc.
 11 11.0.32+9 Eclipse Adoptium
@@ -10,7 +13,7 @@
 13 13.0.14+5-MTS Azul Systems, Inc.
 14 14.0.2+12 Azul Systems, Inc.
 15 15.0.10+5-MTS Azul Systems, Inc.
-16 16.0.2+7 Eclipse Foundation
+16 16.0.2+7 Azul Systems, Inc.
 17 17.0.21.1+2 Eclipse Adoptium
 18 18.0.2.1+1 Eclipse Adoptium
 19 19.0.2+7 Eclipse Adoptium

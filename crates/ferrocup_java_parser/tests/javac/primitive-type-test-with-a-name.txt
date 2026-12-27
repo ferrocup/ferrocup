@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error primitive-type-test-with-a-name.java
 E 53 53 53 compiler.err.expected
@@ -66,7 +66,7 @@ T 55 56 COMMA
 T 61 62 RBRACE
 T 62 63 SEMI
 T 64 65 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok primitive-type-test-with-a-name.java
 T 0 5 CLASS

@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok record-before-annotated-variable-arity.java
 T 0 5 CLASS
@@ -94,7 +94,7 @@ N 6 25 26 IDENTIFIER
 N 5 17 30 ARRAY_TYPE
 N 6 17 26 IDENTIFIER
 N 3 34 36 BLOCK
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F error record-before-annotated-variable-arity.java
 E 17 26 17 compiler.err.restricted.type.not.allowed.here

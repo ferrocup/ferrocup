@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error yield-and-a-complement.java
 E 12 17 12 compiler.err.not.stmt
@@ -44,7 +44,7 @@ T 29 30 IDENTIFIER
 T 30 31 SEMI
 T 32 33 RBRACE
 T 34 35 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F error yield-and-a-complement.java
 E 12 17 12 compiler.err.not.stmt

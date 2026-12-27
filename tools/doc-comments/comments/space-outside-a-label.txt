@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok space-outside-a-label.java
 D
@@ -185,7 +185,7 @@ N 0 447 459 DOC_COMMENT
 N 1 447 459 UNKNOWN_BLOCK_TAG
 N 2 450 455 ENTITY
 N 2 455 459 TEXT
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok space-outside-a-label.java
 D

@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error records-with-annotated-variable-arity.java
 E - 7 0 compiler.err.expected3
@@ -236,7 +236,7 @@ T 132 133 IDENTIFIER
 T 133 134 RPAREN
 T 135 136 LBRACE
 T 136 137 RBRACE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok records-with-annotated-variable-arity.java
 T 0 6 IDENTIFIER

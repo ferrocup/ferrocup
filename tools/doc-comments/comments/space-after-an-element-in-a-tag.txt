@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok space-after-an-element-in-a-tag.java
 D
@@ -73,7 +73,7 @@ N 2 44 49 ENTITY
 N 2 49 50 TEXT
 N 2 50 60 COMMENT
 N 2 61 62 TEXT
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok space-after-an-element-in-a-tag.java
 D

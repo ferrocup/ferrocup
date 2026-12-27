@@ -1,4 +1,4 @@
-J 1.8.0_514-b01 Temurin
+J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F ok local-interface.java
 T 0 5 CLASS
@@ -79,7 +79,7 @@ N 4 - - MODIFIERS
 N 4 26 35 METHOD
 N 5 - - MODIFIERS
 N 5 26 30 PRIMITIVE_TYPE
-J 16.0.2+7 Eclipse Foundation
+J 16.0.2+7 Azul Systems, Inc.
 V 16
 F ok local-interface.java
 T 0 5 CLASS
