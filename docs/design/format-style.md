@@ -655,7 +655,8 @@ These parts of the layout say what "as written" and "the same words" are taken t
   feed between its words or after a star, which JDKs read in different ways; one with white space of
   Unicode or a control character where a line could start with it, which is after other white space,
   a star, a `>` or a `}`, because the JDK takes that from the start of a line; before Java 16, one
-  with a value of an attribute that starts with `@`; before Java 25, one with copied text of which a
+  with a value of an attribute that starts with `@`; one with a `{@snippet}` in the value of an
+  attribute, because a snippet has lines of its own; before Java 25, one with copied text of which a
   line has no star and starts with a `/`; and one with a problem that a reflow could turn into
   another.
 

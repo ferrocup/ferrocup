@@ -123,6 +123,9 @@ fn a_comment_that_cannot_be_laid_out_safely_has_no_plan() {
         // What is read as something else when a line of it ends elsewhere.
         "/**\n * @see \"a\n */",
         "/**\n * @throws 1 {@snippet a : b}\n */",
+        // A snippet has lines of its own, which the value of an attribute cannot have.
+        "/**\n * <a x={@snippet :\n * b\n * }>c</a>\n */",
+        "/** <a x=b{@snippet : c}>d</a> */",
         // A block tag that is wrong, with more than words in it.
         "/**\n * @throws A: b\n * <pre>\n *   c\n * </pre>\n */",
         "/**\n * @throws A, B\n *\n * <p>c\n */",

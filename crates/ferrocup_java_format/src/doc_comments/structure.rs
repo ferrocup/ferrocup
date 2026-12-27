@@ -343,6 +343,12 @@ pub(super) fn is_block_tag(node: DocNode<'_>) -> bool {
             && node.text().starts_with('@')
 }
 
+/// Whether a node is in the value of an attribute. White space beside it would part the value.
+fn is_in_attribute(node: DocNode<'_>) -> bool {
+    let mut around = std::iter::successors(node.parent(), |node| node.parent());
+    around.any(|node| node.kind() == NodeKind::Attribute)
+}
+
 /// Whether a node is a start tag or an end tag.
 fn is_element(node: DocNode<'_>) -> bool {
     matches!(node.kind(), NodeKind::HtmlStartTag | NodeKind::HtmlEndTag)
@@ -478,7 +484,7 @@ impl<'t> Reader<'t> {
         let is_in_words = range.start < self.words_end;
         match InlineKind::of(node, self.version) {
             InlineKind::Copied => self.copied(range),
-            InlineKind::Snippet if is_in_words => return None,
+            InlineKind::Snippet if is_in_words || is_in_attribute(node) => return None,
             InlineKind::Snippet => {
                 self.done = range.end;
                 self.marks.places.push((range, PartKind::Block));

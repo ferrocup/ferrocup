@@ -17,7 +17,7 @@ use proptest::prelude::*;
 
 /// What a comment is made of. A `§` is the start of a Unicode escape, which is built here so that no
 /// tool translates it.
-const PIECES: [&str; 123] = [
+const PIECES: [&str; 126] = [
     "a",
     "bb",
     "ccc",
@@ -68,6 +68,9 @@ const PIECES: [&str; 123] = [
     "{@unknown a  b}",
     "{@snippet :\n a  b\n}",
     "{@snippet lang=java :",
+    "<a x={@snippet :\n * b\n * }>c</a>",
+    "<a x={@code b\n  c}>d</a>",
+    "<a x={@link A\n b}>d</a>",
     "{@snippet a=\"b  c\" :",
     "{",
     "}",
