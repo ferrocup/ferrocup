@@ -400,9 +400,7 @@ the place of `written`. It is not written beside the warning that there was noth
   is 0. Standard output gets the text of standard input as it came. The empty line after a last line
   ending is a line, as it is in a message.
 - **A folder given with `--lines`** is a mistake that is found when the path is looked at. A path
-  where nothing is, or that is left out, is told as it is without `--lines`. Proposed; not yet
-  approved by the maintainer: this point, the one before it, and the words of the four messages
-  about lines.
+  where nothing is, or that is left out, is told as it is without `--lines`.
 - **A number of threads that is too large to count** means as many as the system will start.
 - **A file that already held its new text when it was to be written** is counted as formatted
   already. Two paths can lead to one file, and the counts are then the same whichever comes first.

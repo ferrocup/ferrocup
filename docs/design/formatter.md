@@ -847,7 +847,7 @@ With google-java-format 2.0.0, on the corpus as it is pinned now:
 | Lines that only Ferrocup's output has | 1,348 |
 
 The lines that differ are in 568 runs of changed lines, with no line that is the same in between.
-Each run but one was tied to a departure, and three of them to two:
+Each run was tied to a departure, and three of them to two:
 
 | Departure                    | Runs |
 | ---------------------------- | ---- |
@@ -855,15 +855,12 @@ Each run but one was tied to a departure, and three of them to two:
 | `long-line-comment`          | 132  |
 | `doc-comment-moved`          | 50   |
 | `doc-comment-end-tag`        | 28   |
+| `comment-beside-a-brace`     | 1    |
 | `comment-mark`               | 1    |
 | `doc-comment-margin`         | 1    |
 | `doc-comment-spaces`         | 1    |
 | `doc-comment-type-parameter` | 1    |
 | `line-unit`                  | 1    |
-| None                         | 1    |
-
-The last is a block comment on a line of its own before the `}` of an array's values. The style has
-it under its open questions.
 
 ### The fuzz target
 

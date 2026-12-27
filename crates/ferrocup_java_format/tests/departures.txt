@@ -66,6 +66,8 @@ comment-beside-a-brace         arrays/comment-beside-a-brace
 rows-of-arrays                 arrays/rows-of-arrays
 rows-of-arrays                 arrays/split-arrays
 comment-after-an-arrow         lambdas/comment-after-an-arrow
+comment-before-a-lambda        lambdas/comment-before-a-lambda
+type-name-after-keywords       line-width-60/type-name-after-keywords
 comment-among-arguments        arrays/comment-before-a-comma
 moved-empty-line               removals/line-breaks-beside-parentheses
 doc-comment-code               documentation/code
