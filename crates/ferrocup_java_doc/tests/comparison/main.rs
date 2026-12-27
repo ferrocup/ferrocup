@@ -32,12 +32,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use expect_test::expect_file;
-use ferrocup_java_doc::{DocError, check, parse_markdown, parse_traditional};
+use ferrocup_java_doc::{DocComment, DocError, check, parse_markdown, parse_traditional};
 use ferrocup_java_lexer::{TokenKind, lex};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
-use answers::Answer;
+use answers::{Answer, Record};
 use differences::Difference;
 
 /// The versions at which every input is compared.
@@ -114,18 +114,23 @@ struct Report {
     deepest: usize,
 }
 
-/// Compares the comments of one file at one version, and adds what comes of it to the report. Or says
-/// where the two part.
-fn compare(text: &Arc<SourceText>, answer: &Answer<'_>, report: &mut Report) -> Result<(), String> {
-    let mut theirs = answer.comments.iter().peekable();
-    for tokens in comments(text, answer.version) {
+/// A comment as Ferrocup reads it, and what the comparison needs of it.
+struct Ours {
+    comment: DocComment,
+    is_markdown: bool,
+    records: Vec<Record<'static>>,
+}
+
+/// The documentation comments of a file, as Ferrocup reads them at one version. Or says what is wrong
+/// with one.
+fn read(text: &Arc<SourceText>, version: JavaVersion) -> Result<Vec<Ours>, String> {
+    let mut read = Vec::new();
+    for tokens in comments(text, version) {
         let comment = match tokens.as_slice() {
-            [token] if !is_markdown(text, *token) => {
-                parse_traditional(text, *token, answer.version)
-            }
+            [token] if !is_markdown(text, *token) => parse_traditional(text, *token, version),
             // Before Java 23 these lines document nothing.
-            _ if answer.version < JavaVersion::JAVA_23 => continue,
-            lines => parse_markdown(text, lines, answer.version),
+            _ if version < JavaVersion::JAVA_23 => continue,
+            lines => parse_markdown(text, lines, version),
         };
         let comment = match comment {
             Ok(comment) => comment,
@@ -134,9 +139,30 @@ fn compare(text: &Arc<SourceText>, answer: &Answer<'_>, report: &mut Report) -> 
         };
         check(&comment).map_err(|error| error.to_string())?;
         records::check_frame(&comment)?;
-        report.deepest = report.deepest.max(nesting::levels(&comment));
+        read.push(Ours {
+            is_markdown: is_markdown(text, tokens[0]),
+            records: records::records(&comment, version),
+            comment,
+        });
+    }
+    Ok(read)
+}
+
+/// Compares the comments of one file at one version, and adds what comes of it to the report. Or says
+/// where the two part.
+fn compare(
+    text: &SourceText,
+    read: &[Ours],
+    answer: &Answer<'_>,
+    report: &mut Report,
+) -> Result<(), String> {
+    let mut theirs = answer.comments.iter().peekable();
+    for ours in read {
+        let comment = &ours.comment;
+        report.deepest = report.deepest.max(nesting::levels(comment));
         report.with_problems += usize::from(!comment.problems().is_empty());
-        let ours = records::records(&comment, answer.version);
+        let is_markdown = ours.is_markdown;
+        let ours = ours.records.clone();
         // The JDK's tree has the comment that it starts in. One with nothing in it starts nowhere.
         let (start, end) = records::offsets(comment.range());
         let their =
@@ -156,11 +182,11 @@ fn compare(text: &Arc<SourceText>, answer: &Answer<'_>, report: &mut Report) -> 
         }
         let version = answer.version.number();
         let nodes = their.records.clone();
-        let applied = if is_markdown(text, tokens[0]) {
-            let mut applied = markdown::compare(ours, nodes, &comment, version, text.as_str())?;
+        let applied = if is_markdown {
+            let mut applied = markdown::compare(ours, nodes, comment, version, text.as_str())?;
             // What the JDK loses of a comment is not there to compare.
             if !applied.contains(&Difference::LostAfterAnInlineTag) {
-                applied.extend(commonmark::compare(&comment, their, text.as_str())?);
+                applied.extend(commonmark::compare(comment, their, text.as_str())?);
             }
             report.markdown += 1;
             applied
@@ -193,7 +219,8 @@ fn every_comment_is_read_as_the_jdk_of_each_version_reads_it() {
         for answer in answers {
             let version = answer.version.number();
             let mut report = Report::default();
-            match compare(&text, &answer, &mut report) {
+            let read = read(&text, answer.version);
+            match read.and_then(|read| compare(&text, &read, &answer, &mut report)) {
                 // Each comment of these files is one that the JDK reads.
                 Ok(()) if report.unpaired > 0 => failures.push(format!(
                     "{name}, Java {version}: the JDK has no tree for {} comments",
@@ -245,15 +272,18 @@ fn every_comment_is_read_as_the_jdk_of_each_version_reads_it() {
 #[test]
 fn an_answer_that_is_changed_is_a_difference() {
     for (name, text, recorded) in inputs() {
+        // The newest version alone, as each version is compared by itself.
+        let last = recorded.rfind("J ").expect("an answer has a JDK");
+        let version = answers::read(&recorded[last..])[0].version;
+        // Only the answer changes, so Ferrocup reads the file once.
+        let read = read(&text, version).expect(&name);
         let differs = |recorded: &str| {
             let answers = answers::read(recorded);
             answers.iter().any(|answer| {
                 let mut report = Report::default();
-                compare(&text, answer, &mut report).is_err() || report.unpaired > 0
+                compare(&text, &read, answer, &mut report).is_err() || report.unpaired > 0
             })
         };
-        // The newest version alone, as each version is compared by itself.
-        let last = recorded.rfind("J ").expect("an answer has a JDK");
         let lines: Vec<&str> = recorded[last..].lines().collect();
         for (index, line) in lines.iter().enumerate() {
             let with = |changed: &[&str]| {

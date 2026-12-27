@@ -12,7 +12,7 @@ use expect_test::expect_file;
 use ferrocup_java_doc::NESTING_LIMIT;
 use ferrocup_text::SourceText;
 
-use crate::{COMPARED_VERSIONS, Report, answers, compare};
+use crate::{COMPARED_VERSIONS, Report, answers, compare, read};
 
 /// The builds of the JDK that answer.
 const PINS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/jdks.txt");
@@ -46,7 +46,8 @@ fn compare_at(version: u8) -> (Report, usize, Vec<String>) {
         }
         let bytes = fs::read(corpus.join(answer.path)).expect(answer.path);
         let text = Arc::new(SourceText::from_bytes(bytes).expect(answer.path));
-        if let Err(difference) = compare(&text, answer, &mut report) {
+        let read = read(&text, answer.version);
+        if let Err(difference) = read.and_then(|read| compare(&text, &read, answer, &mut report)) {
             failures.push(format!("{} at Java {version}: {difference}", answer.path));
         }
     }

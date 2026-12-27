@@ -1026,7 +1026,12 @@ fn an_answer_that_is_changed_is_a_difference() {
         let recorded = fs::read_to_string(folder.join(format!("{name}.txt"))).expect(name);
         assert!(!differs(&bytes, &recorded));
         let lines: Vec<_> = recorded.lines().collect();
-        for (index, line) in lines.iter().enumerate() {
+        // Each javac's answer starts with a line `J`, and a line changes only the answer that it is in.
+        for (lines, index) in lines
+            .chunk_by(|_, next| !next.starts_with("J "))
+            .flat_map(|answer| (0..answer.len()).map(move |index| (answer, index)))
+        {
+            let line = &lines[index];
             let with = |changed: &[&str]| {
                 let (before, after) = (&lines[..index], &lines[index + 1..]);
                 [before, changed, after].concat().join("\n")
