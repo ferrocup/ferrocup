@@ -173,3 +173,21 @@ fn a_program_that_fails_is_kept_and_does_not_stop_the_run() {
     assert_ne!(kept["version.code"], b"0\n");
     assert_ne!(kept["check-formatted.code"], b"0\n");
 }
+
+/// Without its folder the path of `ferr` is not known, and the script would run another program.
+#[test]
+fn a_run_does_not_start_when_the_folder_of_the_program_is_not_there() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("release-run-no-folder-{}", std::process::id()));
+    let output = Command::new("sh")
+        .args(["tools/release-run/run.sh", "./no/such/ferr"])
+        .arg(folder.to_str().unwrap().replace('\\', "/"))
+        .current_dir(ROOT)
+        .output()
+        .unwrap();
+    let made = folder.exists();
+    if made {
+        fs::remove_dir_all(&folder).unwrap();
+    }
+    assert!(!output.status.success() && !made, "{output:?}");
+}

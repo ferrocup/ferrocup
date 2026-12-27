@@ -17,7 +17,10 @@ if [ "$#" -ne 2 ]; then
     exit 2
 fi
 project=$(cd "$(dirname "$0")/project" && pwd)
-ferr=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+# An assignment ends as the last command in it does, so with the `basename` in this one, a `cd` that
+# fails would not stop the script.
+folder=$(cd "$(dirname "$1")" && pwd)
+ferr=$folder/$(basename "$1")
 mkdir "$2"
 out=$(cd "$2" && pwd)
 
