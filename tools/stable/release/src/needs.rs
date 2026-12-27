@@ -30,6 +30,26 @@ const LOADERS: [(&str, &str); 2] = [
     ("x86_64-unknown-linux-gnu", "/lib64/ld-linux-x86-64.so.2"),
 ];
 
+/// The DLLs that a Windows build may import, which every Windows it is for has. Rust's standard library
+/// takes functions from each of them, and `ferr` has no use for the others that it names. The list has
+/// still to be compared with a build of `ferr`.
+const DLLS: [&str; 4] = [
+    "api-ms-win-core-synch-l1-2-0.dll",
+    "bcryptprimitives.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+];
+/// What the names of the DLLs of Microsoft's C runtime, and of what is installed with it, start with.
+const C_RUNTIME: [&str; 8] = [
+    "api-ms-win-crt-",
+    "concrt",
+    "msvcp",
+    "msvcr",
+    "ucrtbase",
+    "vccorlib",
+    "vcomp",
+    "vcruntime",
+];
 /// The functions that open a connection, talk over one or look up a name, in glibc, macOS and Windows.
 /// `ferr` never uses the network, so it has no use for any of them.
 const NETWORK: [&str; 68] = [
@@ -147,7 +167,9 @@ fn found(
         found
     } else if target.ends_with("-windows-msvc") {
         let printed = ask("llvm-readobj", &["--coff-imports"])?;
-        network(&imports_of_windows(&printed))
+        let mut found = dlls(&printed);
+        found.extend(network(&imports_of_windows(&printed)));
+        found
     } else {
         // A musl build imports nothing.
         return Err(format!("there is no check of the build for {target}"));
@@ -221,6 +243,42 @@ fn of_glibc(loader: &str, printed: &str) -> Vec<String> {
             let [major, minor] = GLIBC;
             problems.push(format!(
                 "it needs GLIBC_{version}, and has to run with glibc {major}.{minor}"
+            ));
+        }
+    }
+    problems
+}
+
+/// What is wrong with the DLLs that a Windows build imports, by what `llvm-readobj` printed. It names
+/// one in each block of imports, also for a DLL whose loading is delayed.
+fn dlls(printed: &str) -> Vec<String> {
+    let lines = || printed.lines().map(str::trim);
+    let names: Vec<&str> = lines()
+        .filter_map(|line| line.strip_prefix("Name:"))
+        .map(str::trim)
+        .collect();
+    let mut problems = Vec::new();
+    if names.is_empty() {
+        problems.push("llvm-readobj named no DLL that it imports".to_owned());
+    }
+    // A block whose DLL was not found would hide what it imports.
+    let blocks = lines().filter(|line| line.ends_with("Import {")).count();
+    if blocks != names.len() {
+        problems.push(format!(
+            "llvm-readobj named {} DLLs in {blocks} blocks of imports",
+            names.len()
+        ));
+    }
+    for name in names {
+        // Windows does not tell capital letters from small ones in the name of a file.
+        let small = name.to_ascii_lowercase();
+        if C_RUNTIME.iter().any(|start| small.starts_with(start)) {
+            problems.push(format!(
+                "it imports {name} of the C runtime, which `crt-static` has to link into it"
+            ));
+        } else if !DLLS.contains(&small.as_str()) {
+            problems.push(format!(
+                "it imports {name}, which is not on the list of what a build may import"
             ));
         }
     }
@@ -504,6 +562,67 @@ Import {
     }
 
     #[test]
+    fn a_dll_outside_the_list_is_refused() {
+        assert_eq!(dlls(WINDOWS), [""; 0]);
+        for name in DLLS {
+            for name in [name.to_owned(), name.to_ascii_uppercase()] {
+                assert_eq!(dlls(&WINDOWS.replace("KERNEL32.dll", &name)), [""; 0]);
+            }
+        }
+        for name in [
+            "USER32.dll",
+            "WS2_32.dll",
+            "kernel32",
+            "my.kernel32.dll",
+            "",
+        ] {
+            assert_eq!(
+                dlls(&WINDOWS.replace("KERNEL32.dll", name)),
+                [format!(
+                    "it imports {name}, which is not on the list of what a build may import"
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn a_c_runtime_that_is_not_linked_in_is_refused() {
+        for name in [
+            "VCRUNTIME140.dll",
+            "vcruntime140_1.dll",
+            "vcruntime140d.dll",
+            "ucrtbase.dll",
+            "ucrtbased.dll",
+            "api-ms-win-crt-runtime-l1-1-0.dll",
+            "MSVCP140.dll",
+            "msvcp140_1.dll",
+            "msvcrt.dll",
+            "concrt140.dll",
+        ] {
+            let printed = WINDOWS.replace("KERNEL32.dll", name);
+            // One that is loaded only when it is first used is refused too.
+            for printed in [printed.replace("Import {", "DelayImport {"), printed] {
+                assert_eq!(
+                    dlls(&printed),
+                    [format!(
+                        "it imports {name} of the C runtime, which `crt-static` has to link into it"
+                    )]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_block_of_imports_that_names_no_dll_is_refused() {
+        assert_eq!(dlls("").len(), 1);
+        let nameless = format!("{WINDOWS}Import {{\n  Symbol: ReadFile (1172)\n}}\n");
+        assert_eq!(
+            dlls(&nameless),
+            ["llvm-readobj named 1 DLLs in 2 blocks of imports"]
+        );
+    }
+
+    #[test]
     fn the_extension_expects_the_same_loaders() {
         let extension = include_str!("../../../../editors/vscode/src/target.ts");
         for (target, loader) in LOADERS {
@@ -545,12 +664,12 @@ Import {
             (
                 "aarch64-pc-windows-msvc",
                 &[("llvm-readobj", WINDOWS)],
-                &[("ReadFile", "send")],
+                &[("ReadFile", "send"), ("KERNEL32", "ucrtbase")],
             ),
             (
                 "x86_64-pc-windows-msvc",
                 &[("llvm-readobj", WINDOWS)],
-                &[("ReadFile", "send")],
+                &[("ReadFile", "send"), ("KERNEL32", "ucrtbase")],
             ),
         ];
         for (target, outputs, changes) in cases {

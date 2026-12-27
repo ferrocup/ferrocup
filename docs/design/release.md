@@ -451,21 +451,26 @@ dependency or a hand-written reader of a format the job's own `readelf` already 
 
 ### A Windows build that imports a DLL outside the list is refused
 
-The job runs `llvm-readobj --coff-imports` on each Windows build, from the `llvm-tools` component
-that goes with the pinned toolchain, and the tool reads its output. The maintainer approved
-installing that component, and the roadmap names it. The build is refused when it imports, directly
-or by delayed loading, a DLL that is not on a list of the system DLLs a build is known to need. When
-the name is one of the C runtime's, the message says so and names `crt-static`.
+The tool runs `llvm-readobj --coff-imports` on each Windows build, from the `llvm-tools` component
+that goes with the pinned toolchain, and reads its output. The maintainer approved installing that
+component, and the roadmap names it. The build is refused when it imports, directly or by delayed
+loading, a DLL that is not on a list of the system DLLs a build is known to need. When the name is
+one of the C runtime's, the message says so and names `crt-static`.
 
 **Why:** the runners have the C runtime installed, so running a build there shows nothing. A list of
 what is allowed fails closed, where a list of the C runtime's names would pass a DLL nobody thought
 of.
 
-The list is set from the output for the first real builds, which is kept as an input of the tool's
-tests, and the names of the C runtime's DLLs are taken from Microsoft's documentation when the check
-is written. Rust 1.88.0 has an `llvm-tools` component, and as installed with Rust 1.100.1 on macOS
-for ARM64 that component holds `llvm-readobj`. The form of that program's output is to be confirmed
-by running.
+Until there is a real build to read, the list holds four of the DLLs that Rust's standard library
+takes functions from: `kernel32.dll`, `ntdll.dll`, `bcryptprimitives.dll` and
+`api-ms-win-core-synch-l1-2-0.dll`. The library also takes the folder of a user from `userenv.dll`
+and the network from `ws2_32.dll`, and `ferr` uses neither. (Proposed; not yet approved by the
+maintainer.) It is compared with the output for the first real builds, which is then kept as an
+input of the tool's tests in the place of a text written by hand. The names of the C runtime's DLLs
+are from Microsoft's documentation. Rust 1.88.0 has an `llvm-tools` component, and as installed with
+Rust 1.100.1 on macOS for ARM64 that component holds `llvm-readobj`. The form of its output was seen
+for a Windows program that is not Ferrocup's. How it prints a DLL whose loading is delayed, and a
+function that is imported by its number, is to be confirmed by running.
 
 ### The files of a release
 
@@ -763,7 +768,7 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 | The fixed set holds a file of each kind, and its `ferrocup.toml` files have the version of the root `Cargo.toml`    | The list above, and each other                                                                                                             | Default test                                                                                                                        |
 | The script of a run keeps what each command of the built `ferr` says, and the copy that the commands leave          | The commands above, and the formatted files of commands 3 and 5 against each other                                                         | Default test                                                                                                                        |
 | The comparison finds a missing run, an extra run and a run that differs in one byte                                 | Made-up runs in a temporary folder                                                                                                         | Default test                                                                                                                        |
-| The two checks of what a build needs refuse a newer glibc, an unknown library and a C runtime DLL                   | Output kept from real builds, and changed copies of it                                                                                     | Default test                                                                                                                        |
+| The two checks of what a build needs refuse a newer glibc, an unknown library and a C runtime DLL                   | Output kept from real builds, and changed copies of it. For Windows, a text written by hand until there is a real build                    | Default test                                                                                                                        |
 | The same input gives the same archive, and the package check refuses a missing or extra file                        | Made-up files                                                                                                                              | Default test. The archives are made and compared on Linux alone, where the Pack stage runs, because macOS's `tar` lacks the options |
 | The whole job up to Verify                                                                                          | A dry run on GitHub, started by the maintainer                                                                                             | Asked for                                                                                                                           |
 | The file names the extension asks for are the names the release job gives its files                                 | Each other                                                                                                                                 | Default test                                                                                                                        |
@@ -818,7 +823,11 @@ relies on it.
 - `gh` 2.105.0, for the options its help lists for `gh attestation verify`, and rustup 1.29.3, for
   the components it lists for Rust 1.88.0.
 - The folder of the `llvm-tools` component as installed with Rust 1.100.1 on macOS for ARM64,
-  listed: it holds `llvm-readobj`. The program was not run.
+  listed: it holds `llvm-readobj`. The program was run on the glibc builds, in the form of GNU's
+  `readelf`, and with `--coff-imports` on a launcher of another project for Windows.
+- What Rust 1.100.1's standard library for Windows on x86-64 imports, read with `llvm-nm`, and
+  Microsoft's documentation of the C runtime's libraries, of what is redistributed with Visual C++
+  and of `WaitOnAddress`, for the names of DLLs.
 - The crates.io metadata and the documentation of `p384` 0.14.0 and of what it depends on, and for
   comparison the metadata and the signature pages of `ring` 0.17.14 and `aws-lc-rs` 1.20.0, which
   list signing with P-384 and SHA-384 and do not say whether it is by RFC 6979. No source was read
