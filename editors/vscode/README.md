@@ -5,7 +5,9 @@ written in Rust.
 
 The extension is in development and is not published yet. It needs a `ferr` on your machine, which
 the setting below names. Format Document then formats a Java file with it, and gives the file the
-line ending that `ferrocup.toml` sets. The problems of an open `ferrocup.toml` show as you type.
+line ending that `ferrocup.toml` sets. Format Selection formats the statements and declarations that
+the selection touches, and the file keeps its line ending. The problems of an open `ferrocup.toml`
+show as you type.
 
 ## Settings
 

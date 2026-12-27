@@ -38,7 +38,8 @@ impl Change {
     }
 }
 
-/// Why the text of a document can no longer be known.
+/// Why the text of a document can no longer be known. The range of a request, which changes no text, is
+/// refused for some of the same reasons, and the text is then known still.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Doubt {
     /// A message about it could not be read.
@@ -140,20 +141,25 @@ impl Text {
         let Some(range) = change.range else {
             return Self::new(change.text);
         };
+        let range = self.range(range, unit)?;
+        // The offsets are those of this text, so the edit fits it.
+        let text = apply_edits(&self.text, &[TextEdit::new(range, change.text)])
+            .map_err(|_| Doubt::InsideACharacter)?;
+        Self::new(text)
+    }
+
+    /// The bytes that a range of the editor's covers, in a change or in a request.
+    pub(crate) fn range(&self, range: Range, unit: ColumnUnit) -> Result<TextRange, Doubt> {
         // As the editor wrote them, and not as offsets: two columns past the end of one line are
         // the same offset, and an editor that has them in the wrong order holds another text.
         if range.end < range.start {
             return Err(Doubt::BackwardRange);
         }
-        let range = TextRange::new(
+        TextRange::new(
             self.offset(range.start, unit)?,
             self.offset(range.end, unit)?,
         )
-        .ok_or(Doubt::BackwardRange)?;
-        // The offsets are those of this text, so the edit fits it.
-        let text = apply_edits(&self.text, &[TextEdit::new(range, change.text)])
-            .map_err(|_| Doubt::InsideACharacter)?;
-        Self::new(text)
+        .ok_or(Doubt::BackwardRange)
     }
 
     /// The offset of a position. The protocol takes a column past the end of its line for that end,
@@ -283,7 +289,7 @@ mod tests {
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
-    use super::{Change, Documents, Doubt, NotHeld};
+    use super::{Change, Documents, Doubt, NotHeld, Text};
     use crate::editor_model::{EditorModel, Position, Unit};
     use crate::message::Params;
 
@@ -557,6 +563,27 @@ mod tests {
             cases: 2048,
             ..ProptestConfig::default()
         })]
+
+        /// A range of a request covers the bytes that the editor means, or is refused.
+        #[test]
+        fn a_range_is_the_bytes_that_the_editor_means(
+            text in any_text(40),
+            (one, other) in (any_end(), any_end()),
+        ) {
+            for (unit, model_unit) in [
+                (ColumnUnit::Utf8, Unit::Bytes),
+                (ColumnUnit::Utf16, Unit::Utf16),
+            ] {
+                let model = EditorModel::new(&text, model_unit);
+                let (start, end) = (position(&one, &model), position(&other, &model));
+                let at = |(line, character)| gen_lsp_types::Position::new(line, character);
+                let range = Text::new(text.clone())
+                    .unwrap()
+                    .range(gen_lsp_types::Range::new(at(start), at(end)), unit);
+                let bytes = range.ok().map(|range| range.start().to_usize()..range.end().to_usize());
+                prop_assert_eq!(bytes, model.bytes((start, end)));
+            }
+        }
 
         /// The text held is the editor's after every message, or a change was refused.
         #[test]

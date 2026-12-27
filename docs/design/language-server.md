@@ -201,8 +201,9 @@ Its answer gives:
 - the version of Ferrocup's own protocol, as described at the end of this section.
 
 After `initialized` the server sends one `client/registerCapability` request with two registrations,
-if the editor said it allows them: `textDocument/formatting` and `textDocument/rangeFormatting`,
-each with a document selector that names the scheme `file` and the language `java`.
+if the editor said it allows both: `textDocument/formatting` and `textDocument/rangeFormatting`,
+each with a document selector that names the scheme `file` and the language `java`. One request
+registers both, so an editor that allows only one of them gets the plain capability for both.
 
 **Why register formatting with a selector:** the editor also sends the server each open
 `ferrocup.toml`, so that its problems show as a person types. Without a selector the editor would
@@ -406,7 +407,13 @@ A request to format is work for one version of one document:
   the command line words it, as for a file that is left as it is.
 - **`textDocument/rangeFormatting`** is the same work, with the request's range turned into a byte
   range. A range with a position inside a character is answered with `InvalidParams`. What the
-  formatter does with a range belongs to the design document for the formatter.
+  formatter does with a range belongs to the design document for the formatter. A range with nothing
+  in it gives no edits.
+- **A range that ends before it starts** is answered with `InvalidParams` too, compared as the
+  editor wrote it, as for a change. The document is not let go, because a request changes no text.
+  Proposed; not yet approved by the maintainer.
+- **A request has one range.** The server says nothing of requests with several, so an editor asks
+  for each range on its own. Proposed; not yet approved by the maintainer.
 - **The options of the request are not read.** The size of a tab and the rest come from
   `ferrocup.toml` alone, so the editor's own settings cannot change the result.
 - **A document with no path, one that is let go, or one that was never opened** is answered with an

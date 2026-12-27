@@ -5,6 +5,8 @@
 //! shares nothing with it: it works on a list of characters, and walks it from the start for each
 //! position. It uses nothing but the standard library.
 
+use std::ops::Range;
+
 /// What the `character` of a position counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Unit {
@@ -103,6 +105,17 @@ impl EditorModel {
             }
         }
         (line, character)
+    }
+
+    /// The bytes that a range covers, or `None` when it ends before it starts or has an end inside a
+    /// character.
+    pub(crate) fn bytes(&self, (start, end): (Position, Position)) -> Option<Range<usize>> {
+        if end < start {
+            return None;
+        }
+        let bytes = |characters: &[char]| characters.iter().map(|it| it.len_utf8()).sum();
+        let before = |at| self.characters.get(..self.find(at)?).map(bytes);
+        Some(before(start)?..before(end)?)
     }
 
     /// Puts `text` in the place of a range, or of the whole text without one. Gives back whether it

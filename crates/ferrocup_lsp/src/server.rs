@@ -10,12 +10,13 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 
 use ferrocup_diagnostics::{Diagnostic, Subject, to_text};
+use ferrocup_engine::Part;
 use ferrocup_text::ColumnUnit;
 use ferrocup_workspace::{FERROCUP_TOML, FilePath, available_threads};
 use gen_lsp_types::{
     Diagnostic as ProtocolDiagnostic, ErrorCodes, InitializeResult, LspErrorCodes, MessageType,
-    PositionEncodingKind, ServerCapabilities, ServerInfo, TextDocumentSync, TextDocumentSyncKind,
-    TextDocumentSyncOptions,
+    PositionEncodingKind, Range, ServerCapabilities, ServerInfo, TextDocumentSync,
+    TextDocumentSyncKind, TextDocumentSyncOptions,
 };
 use serde_json::{Number, Value, json};
 
@@ -48,6 +49,7 @@ const DID_OPEN: &str = "textDocument/didOpen";
 const DID_CHANGE: &str = "textDocument/didChange";
 const DID_CLOSE: &str = "textDocument/didClose";
 const FORMATTING: &str = "textDocument/formatting";
+const RANGE_FORMATTING: &str = "textDocument/rangeFormatting";
 const CANCEL: &str = "$/cancelRequest";
 
 /// The id of the one request that the server makes: to register what it formats.
@@ -367,14 +369,12 @@ impl<W: Write> Server<W> {
                     }
                 }
                 let unit = column_unit(&mut params);
-                self.registers_formatting = params
-                    .take(&[
-                        "capabilities",
-                        "textDocument",
-                        "formatting",
-                        "dynamicRegistration",
-                    ])
-                    .unwrap_or(false);
+                // One request registers both, so an editor that lets just one wait is told now.
+                self.registers_formatting = ["formatting", "rangeFormatting"].iter().all(|what| {
+                    params
+                        .take(&["capabilities", "textDocument", what, "dynamicRegistration"])
+                        .unwrap_or(false)
+                });
                 self.documents = Documents::new(unit);
                 self.stage = Stage::Running;
                 let result = initialize_result(unit, self.registers_formatting);
@@ -394,7 +394,8 @@ impl<W: Write> Server<W> {
                 self.stage = Stage::ShutDown;
                 self.send(&message::answer(id, &Value::Null))
             }
-            (Stage::Running, FORMATTING) => self.formatting(id, params),
+            (Stage::Running, FORMATTING) => self.formatting(id, false, params),
+            (Stage::Running, RANGE_FORMATTING) => self.formatting(id, true, params),
             (Stage::Running, _) => self.refuse(
                 Some(id),
                 ErrorCodes::MethodNotFound,
@@ -408,11 +409,21 @@ impl<W: Write> Server<W> {
         }
     }
 
-    /// Has a worker format a document.
-    fn formatting(&mut self, id: &RequestId, mut params: Params) -> io::Result<()> {
+    /// Has a worker format a document, or the range of it that the request has.
+    fn formatting(
+        &mut self,
+        id: &RequestId,
+        has_range: bool,
+        mut params: Params,
+    ) -> io::Result<()> {
         // The options of the request are not read: the settings are in `ferrocup.toml` alone.
-        let uri: String = match params.take(&["textDocument", "uri"]) {
-            Ok(uri) => uri,
+        let uri = params.take::<String>(&["textDocument", "uri"]);
+        let asked = uri.and_then(|uri| {
+            let range = has_range.then(|| params.take::<Range>(&["range"]));
+            Ok((uri, range.transpose()?))
+        });
+        let (uri, range) = match asked {
+            Ok(asked) => asked,
             Err(error) => {
                 return self.refuse(Some(id), ErrorCodes::InvalidParams, &error.to_string());
             }
@@ -439,10 +450,23 @@ impl<W: Write> Server<W> {
         if is_configuration(&path) {
             return self.send(&message::answer(id, &Value::Array(Vec::new())));
         }
+        let unit = self.documents.unit();
+        let part = match range.map(|range| snapshot.text().range(range, unit)) {
+            None => Part::WholeFile,
+            Some(Ok(range)) => Part::Range(range),
+            Some(Err(doubt)) => {
+                let why = match doubt {
+                    Doubt::BackwardRange => "`range` ends before it starts",
+                    _ => "`range` starts or ends inside a character",
+                };
+                return self.refuse(Some(id), ErrorCodes::InvalidParams, why);
+            }
+        };
         let task = Task::Format {
             path,
             text: Arc::clone(snapshot.text()),
-            unit: self.documents.unit(),
+            part,
+            unit,
         };
         match self.hand_in(Purpose::Answer(id.clone()), &uri, snapshot, task) {
             Ok(()) => Ok(()),
@@ -648,15 +672,17 @@ impl<W: Write> Server<W> {
         }
         // Only a `file` has a path, and the editor hands over each open `ferrocup.toml` too.
         let selector = json!([{ "scheme": "file", "language": "java" }]);
-        let registration = json!({
-            "id": FORMATTING,
-            "method": FORMATTING,
-            "registerOptions": { "documentSelector": selector },
+        let registrations = [FORMATTING, RANGE_FORMATTING].map(|method| {
+            json!({
+                "id": method,
+                "method": method,
+                "registerOptions": { "documentSelector": selector },
+            })
         });
         self.send(&message::request(
             REGISTRATION,
             "client/registerCapability",
-            &json!({ "registrations": [registration] }),
+            &json!({ "registrations": registrations }),
         ))
     }
 
@@ -856,6 +882,7 @@ fn initialize_result(unit: ColumnUnit, registers_formatting: bool) -> Initialize
                 ..TextDocumentSyncOptions::default()
             })),
             document_formatting_provider: (!registers_formatting).then(|| true.into()),
+            document_range_formatting_provider: (!registers_formatting).then(|| true.into()),
             experimental: Some(json!({ "protocolVersion": PROTOCOL_VERSION })),
             ..ServerCapabilities::default()
         },

@@ -2,11 +2,13 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
 use std::path::Path;
+use std::process::Stdio;
 
 use ferrocup_config::FERROCUP_VERSION;
 
-use crate::client::Client;
+use crate::client::{Client, Lines};
 use crate::editor_model::Unit;
 use crate::project::{CRLF, FORMATTED, Project, toml};
 
@@ -54,7 +56,7 @@ fn every_case_of_the_formatter_gets_the_bytes_of_ferr_fmt() {
     for unit in [Unit::Bytes, Unit::Utf16] {
         let mut client = Client::start_with_unit(unit);
         for (path, text) in &inputs {
-            answers.push((path, unit, client.formatted(&project, path, text)));
+            answers.push((path, unit, client.formatted(&project, path, text, None)));
         }
         assert_eq!(
             client.request("shutdown", &serde_json::Value::Null).0,
@@ -72,6 +74,56 @@ fn every_case_of_the_formatter_gets_the_bytes_of_ferr_fmt() {
         changed += usize::from(expected != inputs[path]);
     }
     assert!(changed > 0);
+}
+
+/// The line in the middle of a text, and the second quarter of its lines.
+fn some_lines(text: &str) -> [Lines; 2] {
+    let lines = text.replace("\r\n", "\n").matches(['\r', '\n']).count();
+    let quarter = lines / 4;
+    let middle = quarter * 2 + 1;
+    [(middle, middle), (quarter + 1, middle)]
+}
+
+/// The text that `ferr fmt` makes of `text`, as the file at `path` of the project, for some lines.
+fn with_ferr_fmt(project: &Project, path: &str, text: &str, (first, last): Lines) -> String {
+    let lines = format!("--lines={first}:{last}");
+    let mut ferr = project
+        .command(&["--stdin-filepath", path, &lines])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // It is dropped at the end of this line, which ends the input.
+    ferr.stdin
+        .take()
+        .unwrap()
+        .write_all(text.as_bytes())
+        .unwrap();
+    let ran = ferr.wait_with_output().unwrap();
+    assert_eq!(ran.status.code(), Some(0), "{path}");
+    String::from_utf8(ran.stdout).unwrap()
+}
+
+#[test]
+fn lines_of_every_case_get_the_bytes_of_ferr_fmt_for_them() {
+    let (project, inputs) = cases();
+    let mut clients = [Unit::Bytes, Unit::Utf16].map(Client::start_with_unit);
+    let mut changed = 0;
+    for (path, text) in &inputs {
+        for lines in some_lines(text) {
+            let expected = with_ferr_fmt(&project, path, text, lines);
+            for client in &mut clients {
+                let answer = client.formatted(&project, path, text, Some(lines));
+                let made = answer.unwrap_or_else(|| text.clone());
+                assert_eq!(made, expected, "{path}, lines {lines:?}");
+            }
+            changed += usize::from(expected != *text);
+        }
+    }
+    assert!(changed > 0);
+    for client in clients {
+        assert_eq!(client.stop(true), 1);
+    }
 }
 
 #[test]
@@ -104,8 +156,10 @@ fn a_file_that_ferr_fmt_leaves_gets_no_edits() {
     for unit in [Unit::Bytes, Unit::Utf16] {
         let mut client = Client::start_with_unit(unit);
         for (path, text) in &files {
-            let answer = client.formatted(&project, path, text);
-            answers.entry(path).or_insert(Vec::new()).push(answer);
+            for lines in [None, Some((1, 1))] {
+                let answer = client.formatted(&project, path, text, lines);
+                answers.entry(path).or_insert(Vec::new()).push(answer);
+            }
         }
         assert_eq!(client.stop(true), 1);
     }
@@ -116,7 +170,7 @@ fn a_file_that_ferr_fmt_leaves_gets_no_edits() {
         project.run(&[path]);
         let after = project.text(path);
         let expected = (after != *text).then_some(after);
-        assert_eq!(answers[path], [expected.clone(), expected], "{path}");
+        assert_eq!(answers[path], vec![expected; 4], "{path}");
     }
     let formatted: Vec<_> = answers
         .into_iter()
@@ -125,6 +179,6 @@ fn a_file_that_ferr_fmt_leaves_gets_no_edits() {
     let right = Some(FORMATTED.to_owned());
     assert_eq!(
         formatted,
-        [(&"project/Right.java".to_owned(), vec![right.clone(), right])]
+        [(&"project/Right.java".to_owned(), vec![right; 4])]
     );
 }

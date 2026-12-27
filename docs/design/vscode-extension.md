@@ -332,9 +332,9 @@ the version is read again when a document opens.
   line endings are the configured ones already, and an answer with no edits means the text is
   formatted, line endings included.
 - **A selection keeps the document's line ending,** as the maintainer decided. The server's edits
-  for a range change only the line endings inside it, as `ferr fmt` does for a range, and VS Code
-  has no document with two line endings. So the extension does step 2 for a range and not step 3:
-  the selection is formatted, and the file keeps the line ending it had.
+  for a range change only the line endings inside it and next to it, as `ferr fmt` does for a range,
+  and VS Code has no document with two line endings. So the extension does step 2 for a range and
+  not step 3: the selection is formatted, and the file keeps the line ending it had.
 - **The edits are changed in the client library's hook** on the answer to a formatting request. VS
   Code applies an edit unchanged when its new text already has the document's line ending: the test
   in a real VS Code saves the bytes of `ferr fmt` for every pair of line endings.
@@ -500,7 +500,7 @@ Beyond the comparison, the same program checks, in the real editor:
 
 | What                                                                                                                                                                                                                                                                                                                       | Why it needs the real editor                                                                                      |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Format on save gives the bytes of `ferr fmt` for the same file. Once the server formats a range, Format Selection gives them for the same file and range, on a file that is already in the configured line ending                                                                                                          | They are other paths through VS Code to the same server                                                           |
+| Format on save gives the bytes of `ferr fmt` for the same file. Format Selection gives them for the same file and lines, on a file that is already in the configured line ending. With several selections, each is formatted, also when two are in one statement                                                           | They are other paths through VS Code to the same server                                                           |
 | A file with a syntax error is unchanged after Format Document, and nothing is marked on its text                                                                                                                                                                                                                           | The product document's promise, as the editor shows it                                                            |
 | A mistake typed into `ferrocup.toml`, not saved, appears in VS Code's list of problems, and goes when it is undone or the file is closed                                                                                                                                                                                   | The milestone's second promise                                                                                    |
 | With the setting not set, no server starts and the message is shown once                                                                                                                                                                                                                                                   | The message and its button are VS Code's                                                                          |
@@ -549,8 +549,8 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
   for its extensions, and a throwaway extension written for this document with no dependency. It
   formatted files through VS Code's own Format Document command, saved them and read the bytes from
   disk. The client library was not part of it, and neither Windows nor Linux was run.
-- VS Code 1.150.0 on Linux, on ARM64, in a container, with the test in a real VS Code. Neither macOS
-  nor Windows ran the whole of it.
+- VS Code 1.150.0 on Linux, on ARM64, in a container, and on macOS, on ARM64, with the test in a
+  real VS Code. Windows did not run it.
 - The source of the client library, `vscode-languageclient` 12.0.0, under the MIT license, for the
   order of its steps when it starts and stops, and for what it does when a server ends.
 

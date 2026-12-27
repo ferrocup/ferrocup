@@ -11,6 +11,9 @@ use serde_json::{Value, json};
 use crate::editor_model::{EditorModel, Unit};
 use crate::project::Project;
 
+/// The first and the last of some lines, counted from 1, as `ferr fmt --lines` takes them.
+pub(crate) type Lines = (usize, usize);
+
 /// The built `ferr lsp` with these arguments. Its standard streams are pipes.
 fn command(arguments: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ferr"));
@@ -126,18 +129,29 @@ impl Client {
     }
 
     /// The text that an editor has after it opened `text` as the file at `path` of the project and
-    /// made the edits for it, or `None` when there are none.
+    /// made the edits for it, or for some of its lines, or `None` when there are none.
     pub(crate) fn formatted(
         &mut self,
         project: &Project,
         path: &str,
         text: &str,
+        lines: Option<Lines>,
     ) -> Option<String> {
         let uri = address(&project.folder.join(path));
         let document = json!({ "uri": uri, "languageId": "java", "version": 1, "text": text });
         self.notify("textDocument/didOpen", &json!({ "textDocument": document }));
-        let params = json!({ "textDocument": { "uri": uri }, "options": {} });
-        let (edits, _) = self.request("textDocument/formatting", &params);
+        let mut params = json!({ "textDocument": { "uri": uri }, "options": {} });
+        let method = if let Some((first, last)) = lines {
+            // A column past the end of a line is that end, before the line ending.
+            params["range"] = json!({
+                "start": { "line": first - 1, "character": 0 },
+                "end": { "line": last - 1, "character": i32::MAX },
+            });
+            "textDocument/rangeFormatting"
+        } else {
+            "textDocument/formatting"
+        };
+        let (edits, _) = self.request(method, &params);
         self.notify(
             "textDocument/didClose",
             &json!({ "textDocument": { "uri": uri } }),

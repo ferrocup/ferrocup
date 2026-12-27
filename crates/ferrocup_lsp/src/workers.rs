@@ -226,6 +226,7 @@ mod tests {
     use std::num::NonZeroUsize;
     use std::sync::Arc;
 
+    use ferrocup_engine::Part;
     use ferrocup_text::ColumnUnit;
     use ferrocup_workspace::FilePath;
 
@@ -242,6 +243,7 @@ mod tests {
             let task = Task::Format {
                 path: FilePath::new("A.java".as_ref(), Some(&folder)).unwrap(),
                 text: Arc::new(Text::new(String::new()).unwrap()),
+                part: Part::WholeFile,
                 unit: ColumnUnit::Utf8,
             };
             workers

@@ -16,12 +16,13 @@ use crate::problems::problems;
 /// A piece of work.
 #[derive(Debug)]
 pub(crate) enum Task {
-    /// Formats the text of a document.
+    /// Formats the text of a document, or a part of it.
     Format {
         /// The path of the document, whose settings are looked for on the disk. Nothing needs to be
         /// there, and its text is not read.
         path: FilePath,
         text: Arc<Text>,
+        part: Part,
         /// What the positions of the edits count.
         unit: ColumnUnit,
     },
@@ -63,9 +64,14 @@ struct Impossible(String);
 /// Does a piece of work. It runs on a thread with the stack that the parser and the formatter need.
 pub(crate) fn run(task: Task) -> Outcome {
     match task {
-        Task::Format { path, text, unit } => {
+        Task::Format {
+            path,
+            text,
+            part,
+            unit,
+        } => {
             let mut log = Vec::new();
-            match format_text(&path, &text, unit, &mut log) {
+            match format_text(&path, &text, part, unit, &mut log) {
                 Ok(edits) => Outcome::Formatted { edits, log },
                 Err(Impossible(what)) => Outcome::Failed(what),
             }
@@ -77,6 +83,7 @@ pub(crate) fn run(task: Task) -> Outcome {
 fn format_text(
     path: &FilePath,
     text: &Text,
+    part: Part,
     unit: ColumnUnit,
     log: &mut Vec<LogEntry>,
 ) -> Result<Vec<TextEdit>, Impossible> {
@@ -113,7 +120,7 @@ fn format_text(
         Admission::Read(settings) => settings,
     };
     let source = SourceText::from_string(text.as_str().to_owned()).map(Arc::new);
-    match format(source.as_ref(), settings, Part::WholeFile) {
+    match format(source.as_ref(), settings, part) {
         // Only a path is left out, and that was asked above.
         FileResult::Skipped(_) => as_it_is,
         FileResult::Reported(reported) => {

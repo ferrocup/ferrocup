@@ -17,12 +17,12 @@ fn a_document_is_formatted_at_the_limit_of_nesting_and_left_past_it() {
         let levels = deepest(code);
         assert!(levels > 100);
         let (right, wrong) = (nested(code, levels), nested(code, levels + 1));
-        let answer = client.formatted(&project, "Right.java", &right);
+        let answer = client.formatted(&project, "Right.java", &right, None);
         project.file("Right.java", &right);
         assert_eq!(project.run(&["Right.java"]).exit, 0);
         // No message shows the texts, because they are thousands of characters long.
         assert!(answer == Some(project.text("Right.java")), "{code:?}");
-        assert_eq!(client.formatted(&project, "Wrong.java", &wrong), None);
+        assert_eq!(client.formatted(&project, "Wrong.java", &wrong, None), None);
     }
     assert_eq!(client.request("shutdown", &Value::Null).0, Value::Null);
     assert_eq!(client.stop(true), 0);

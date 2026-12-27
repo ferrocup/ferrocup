@@ -115,6 +115,8 @@ async function open(file: string): Promise<vscode.TextEditor> {
 
 const format = (): Thenable<unknown> =>
   vscode.commands.executeCommand("editor.action.formatDocument");
+const formatSelection = (): Thenable<unknown> =>
+  vscode.commands.executeCommand("editor.action.formatSelection");
 const close = (): Thenable<unknown> =>
   vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
 
@@ -130,8 +132,12 @@ async function formatAndSave(file: string): Promise<string> {
   return readFileSync(file, "utf8");
 }
 
-/** Formats copies with `ferr fmt`, and gives the text of each. */
-function formatWithFerr(files: readonly string[], folder: string): string[] {
+/** Formats copies with `ferr fmt` and these options, and gives the text of each. */
+function formatWithFerr(
+  files: readonly string[],
+  folder: string,
+  options: readonly string[] = [],
+): string[] {
   const copies = files.map((file) => path.join(folder, path.relative(task.project, file)));
   for (const [index, file] of files.entries()) {
     const copy = copies[index] ?? "";
@@ -144,7 +150,9 @@ function formatWithFerr(files: readonly string[], folder: string): string[] {
   }
   for (const copy of copies) {
     // 3 is for a file that is reported, such as one with a mistake, which is left as it is.
-    const { status, stderr } = spawnSync(task.ferr, ["fmt", copy], { encoding: "utf8" });
+    const { status, stderr } = spawnSync(task.ferr, ["fmt", ...options, copy], {
+      encoding: "utf8",
+    });
     assert.ok(status === 0 || status === 3, `${copy}: ${status} ${stderr}`);
   }
   return copies.map((copy) => readFileSync(copy, "utf8"));
@@ -273,6 +281,77 @@ async function main(): Promise<number> {
       await editor.update("formatOnSave", undefined, vscode.ConfigurationTarget.Global);
       await close();
     }
+  });
+
+  await test("Format Selection saves what `ferr fmt` gives for the same lines", async () => {
+    const lines = [
+      "class  A  { // é😀",
+      "    int  a ;",
+      "    /* é😀 */ int  b ;  ",
+      "    void  c( ) {",
+      "        c( ) ;",
+      "    }",
+      "    int  d ;",
+      "}",
+      "",
+    ];
+    for (const [name, ending] of [
+      ["lf", "\n"],
+      ["crlf", "\r\n"],
+    ] as const) {
+      write(`selection-${name}/ferrocup.toml`, settings(`line-ending = "${name}"\n`));
+      const text = lines.join(ending);
+      for (const [first, last] of [
+        [3, 3],
+        [2, 4],
+        [5, 7],
+        [1, 9],
+      ] as const) {
+        // A file of its own each time: VS Code may still have the text of one that was just closed.
+        const file = write(`selection-${name}/Lines${first}To${last}.java`, text);
+        const options = ["--lines", `${first}:${last}`];
+        const [expected] = formatWithFerr([file], withFerr("selection"), options);
+        assert.notEqual(expected, text);
+        const editor = await open(file);
+        const end = editor.document.lineAt(last - 1).range.end;
+        // From the end back to the start, as a person may select too.
+        editor.selection = new vscode.Selection(end, new vscode.Position(first - 1, 0));
+        await formatSelection();
+        await editor.document.save();
+        assert.equal(readFileSync(file, "utf8"), expected, `${name}, lines ${first} to ${last}`);
+        await close();
+      }
+    }
+    assert.deepEqual(await shown(), []);
+  });
+
+  await test("a selection keeps the line ending of the document", async () => {
+    write("selection-other/ferrocup.toml", settings('line-ending = "crlf"\n'));
+    const file = write("selection-other/A.java", "class A {\n int  a ;\n int  b ;\n}\n");
+    const editor = await open(file);
+    editor.selection = new vscode.Selection(1, 2, 1, 3);
+    await formatSelection();
+    await editor.document.save();
+    assert.equal(readFileSync(file, "utf8"), "class A {\n  int a;\n int  b ;\n}\n");
+    await close();
+  });
+
+  await test("several selections are formatted, also when two are in one statement", async () => {
+    write("selections/ferrocup.toml", settings());
+    const file = write(
+      "selections/A.java",
+      "class A {\n int  a  =  1 ;\n int  b ;\n int  c ;\n}\n",
+    );
+    const editor = await open(file);
+    editor.selections = [
+      new vscode.Selection(1, 1, 1, 4),
+      new vscode.Selection(1, 9, 1, 13),
+      new vscode.Selection(3, 1, 3, 4),
+    ];
+    await formatSelection();
+    await editor.document.save();
+    assert.equal(readFileSync(file, "utf8"), "class A {\n  int a = 1;\n int  b ;\n  int c;\n}\n");
+    await close();
   });
 
   await test("a line ending that was changed by hand is set right again", async () => {

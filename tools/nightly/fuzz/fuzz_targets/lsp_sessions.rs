@@ -6,8 +6,9 @@
 //!   but a message that is not understood;
 //! - it lets a document go when a model of the editor says that its text can no longer be known, and
 //!   at no other time;
-//! - the edits that format a document, made in the text of that model, give what the engine makes of
-//!   that text, so the text that the server holds is the editor's;
+//! - the edits that format a document or a range of it, made in the text of that model, give what the
+//!   engine makes of that text and of the bytes that the model says the range covers, so the text that
+//!   the server holds is the editor's;
 //! - the problems it shows last of a `ferrocup.toml` are those of that text, and none when the file is
 //!   closed or let go;
 //! - it stops as the messages say it must.
@@ -37,7 +38,7 @@ use std::sync::{Arc, LazyLock};
 use ferrocup_config::{FERROCUP_VERSION, Settings};
 use ferrocup_engine::{FileResult, Part, format};
 use ferrocup_lsp::{Stopped, read_message, serve, write_message};
-use ferrocup_text::{SourceText, apply_edits};
+use ferrocup_text::{Offset, SourceText, TextRange, apply_edits};
 use libfuzzer_sys::fuzz_target;
 use serde_json::{Value, json};
 
@@ -50,7 +51,7 @@ const MESSAGES: &[&str] = &[
     r#"{"id":ID,"method":"initialize","params":{"initializationOptions":{"workers":1}}}"#,
     r#"{"id":ID,"method":"initialize","params":{"initializationOptions":{"workers":"1"}}}"#,
     r#"{"id":ID,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-8"]}}}}"#,
-    r#"{"id":ID,"method":"initialize","params":{"capabilities":{"textDocument":{"formatting":{"dynamicRegistration":true}}}}}"#,
+    r#"{"id":ID,"method":"initialize","params":{"capabilities":{"textDocument":{"formatting":{"dynamicRegistration":true},"rangeFormatting":{"dynamicRegistration":true}}}}}"#,
     r#"{"method":"initialized","params":{}}"#,
     r#"{"id":ID,"method":"shutdown"}"#,
     r#"{"method":"exit"}"#,
@@ -117,6 +118,7 @@ const TEXTS: &[&str] = &[
     "\n// é😀\r",
     "/* 中 */ \r\n",
     ";\r//\n",
+    "class  é  {\n int  a ;\r\n /* 😀 */ int  b ;\r int  c ;\n}\n",
 ];
 
 /// What the server must write, in order.
@@ -137,6 +139,7 @@ struct Asked {
     uri: &'static str,
     /// The text of the document when it was asked for.
     model: EditorModel,
+    part: Part,
     /// How many things the server had to write before the document changed, if it did since, and before
     /// the request was cancelled, if it was. The request must be answered by then.
     changed_after: Option<usize>,
@@ -251,26 +254,46 @@ impl Session {
         }
     }
 
-    /// Asks for the format of a document.
-    fn format(&mut self, uri: &'static str, id: u64) -> Option<()> {
-        let params = json!({ "textDocument": { "uri": uri } });
-        self.send(
-            &json!({ "id": id, "method": "textDocument/formatting", "params": params }).to_string(),
-        )?;
+    /// Asks for the format of a document, or of a range of it.
+    fn format(
+        &mut self,
+        uri: &'static str,
+        id: u64,
+        range: Option<(Position, Position)>,
+    ) -> Option<()> {
+        let document = json!({ "uri": uri });
+        let (method, params) = match range {
+            Some(range) => (
+                "textDocument/rangeFormatting",
+                json!({ "textDocument": document, "range": range_of(range) }),
+            ),
+            None => (
+                "textDocument/formatting",
+                json!({ "textDocument": document }),
+            ),
+        };
+        self.send(&json!({ "id": id, "method": method, "params": params }).to_string())?;
         let java = DOCUMENTS.first().map(String::as_str);
-        match self.documents.get(uri) {
+        let held = match self.documents.get(uri) {
             Some(Held::Open { model, .. }) if self.is_heard() && Some(uri) == java => {
+                part_of(model, range).map(|part| (model, part))
+            }
+            _ => None,
+        };
+        match held {
+            Some((model, part)) => {
                 let asked = Asked {
                     uri,
                     model: model.clone(),
+                    part,
                     changed_after: None,
                     cancelled_after: None,
                 };
                 self.asked.insert(id, asked);
             }
-            _ if self.has_ended => {}
+            None if self.has_ended => {}
             // The server answers it at once: with no edits, or with an error.
-            _ => self.written.push(Written::Answer(Some(id))),
+            None => self.written.push(Written::Answer(Some(id))),
         }
         Some(())
     }
@@ -299,7 +322,16 @@ impl Session {
         let is_heard = self.is_heard();
         let what = pick / DOCUMENTS.len() % 8;
         if what == 2 {
-            return self.format(uri, id);
+            return self.format(uri, id, None);
+        }
+        if what == 4 {
+            let mut position = || {
+                (
+                    small(data.next().unwrap_or(0)),
+                    small(data.next().unwrap_or(0)),
+                )
+            };
+            return self.format(uri, id, Some((position(), position())));
         }
         if what == 3 {
             let earlier = u64::try_from(data.next().unwrap_or(0)).ok()?;
@@ -397,13 +429,28 @@ fn notice(method: &str, params: &Value) -> String {
 }
 
 fn change_of(range: Option<(Position, Position)>, text: &str) -> Value {
-    let position = |(line, character)| json!({ "line": line, "character": character });
     match range {
-        Some((start, end)) => {
-            json!({ "range": { "start": position(start), "end": position(end) }, "text": text })
-        }
+        Some(range) => json!({ "range": range_of(range), "text": text }),
         None => json!({ "text": text }),
     }
+}
+
+fn range_of((start, end): (Position, Position)) -> Value {
+    let position = |(line, character)| json!({ "line": line, "character": character });
+    json!({ "start": position(start), "end": position(end) })
+}
+
+/// The part of a text that a request means, or `None` when its range is none of the text.
+fn part_of(model: &EditorModel, range: Option<(Position, Position)>) -> Option<Part> {
+    let Some(range) = range else {
+        return Some(Part::WholeFile);
+    };
+    let bytes = model.bytes(range)?;
+    let range = TextRange::new(
+        Offset::from_usize(bytes.start)?,
+        Offset::from_usize(bytes.end)?,
+    )?;
+    Some(Part::Range(range))
 }
 
 /// What the messages of the server say. A document let go is said twice, in the log and in a
@@ -464,10 +511,11 @@ fn is_reason(message: &Value) -> bool {
     text.is_some_and(|text| text.starts_with(&PROJECT.0))
 }
 
-/// The text that the engine makes of a text. It is the same one when the engine leaves it as it is.
-fn formatted(text: String) -> String {
+/// The text that the engine makes of a text, or of a part of it. It is the same one when the engine
+/// leaves it as it is.
+fn formatted(text: String, part: Part) -> String {
     let source = SourceText::from_string(text.clone()).map(Arc::new);
-    match format(source.as_ref(), &PROJECT.1, Part::WholeFile) {
+    match format(source.as_ref(), &PROJECT.1, part) {
         FileResult::Formatted { edits } => {
             apply_edits(&text, &edits).expect("the edits are in order")
         }
@@ -516,7 +564,7 @@ fn check_answer(answer: &Value, mut asked: Asked, before: usize) {
             (position("start"), position("end"), text)
         })
         .collect();
-    let expected = formatted(asked.model.text());
+    let expected = formatted(asked.model.text(), asked.part);
     assert!(asked.model.apply(&edits), "the edits fit the text");
     assert_eq!(asked.model.text(), expected);
 }
