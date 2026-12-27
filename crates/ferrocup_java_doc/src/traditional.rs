@@ -18,9 +18,7 @@ use crate::commonmark;
 use crate::content::{Content, Item, is_blank, is_space};
 use crate::markdown::Lines;
 use crate::readings::{BlockTag, InlineTag, Reading, Readings};
-use crate::reference::{
-    self, Event, LoneName, ReferenceError, Referent, continues_identifier, starts_identifier,
-};
+use crate::reference::{self, Event, LoneName, ReferenceError, Referent};
 use crate::{BuildError, DocBuilder, DocComment, DocProblem, DocProblemKind, NodeKind, PieceKind};
 
 /// How deep inline tags nest in one comment. The `{@` of a tag that is deeper is erroneous, and what is
@@ -538,9 +536,15 @@ impl<'a> Parser<'a> {
                             Some(_) => Err(DocProblemKind::UnexpectedContent),
                         };
                     }
-                    _ => {
+                    first => {
                         *line_start = false;
                         self.reference(LoneName::Type)?;
+                        // The JDK of every version refuses a reference here that starts with a
+                        // character from outside the Basic Multilingual Plane, though not one that
+                        // has it further on.
+                        if !first.is_none_or(is_in_plane) {
+                            return Err(DocProblemKind::MalformedReference);
+                        }
                     }
                 }
             }
@@ -590,12 +594,17 @@ impl<'a> Parser<'a> {
         Some(name)
     }
 
-    /// Takes a name of Java.
+    /// Takes a name of Java (JLS 3.8). Unlike a name in a reference, it has no character from outside
+    /// the Basic Multilingual Plane, at every version: the JDK ends it before one.
     fn identifier(&mut self) -> Result<(), DocProblemKind> {
-        if !self.peek().is_some_and(starts_identifier) {
+        let readings = self.readings;
+        let starts = |character| is_in_plane(character) && readings.starts_name(character);
+        if !self.peek().is_some_and(starts) {
             return Err(DocProblemKind::UnexpectedContent);
         }
-        let length = self.count(self.at, continues_identifier);
+        let length = self.count(self.at, |character| {
+            is_in_plane(character) && readings.continues_name(character)
+        });
         self.take(PieceKind::Name, self.at + length);
         Ok(())
     }
@@ -1366,14 +1375,19 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// Whether a character is in the Basic Multilingual Plane.
+fn is_in_plane(character: char) -> bool {
+    character <= '\u{FFFF}'
+}
+
 /// Whether a tag, an element, an attribute or an entity may start with a character. The JDK was seen
 /// to take no letter from outside the Basic Multilingual Plane.
 fn is_letter(character: char) -> bool {
-    character <= '\u{FFFF}' && character.is_alphabetic()
+    is_in_plane(character) && character.is_alphabetic()
 }
 
 fn is_letter_or_digit(character: char) -> bool {
-    character <= '\u{FFFF}' && character.is_alphanumeric()
+    is_in_plane(character) && character.is_alphanumeric()
 }
 
 #[cfg(test)]

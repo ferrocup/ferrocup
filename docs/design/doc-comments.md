@@ -174,9 +174,20 @@ range of each name.
 - **A tag whose label is not closed is an `InlineTag` with no `}`.** It holds the label as an
   `Erroneous` node, and the names and references before it stay whole.
 - **White space at the end of a description is after it,** in the block tag or in the comment.
-- **Letters are those of Unicode as Rust has them,** in the Basic Multilingual Plane. The JDK was
-  seen to take none outside it in the name of a tag, an element or an entity. Which characters are
-  letters differs a little between the versions of Java, and nothing here follows that.
+- **The letters in the name of a tag, an element, an attribute or an entity are those of Unicode as
+  Rust has them,** in the Basic Multilingual Plane. The JDK was seen to take none outside it there.
+  Which characters are letters differs a little between the versions of Java, and nothing here
+  follows that.
+- **A name of Java has the characters that it may have in code,** at the file's version (Java
+  Language Specification, section 3.8), and the parsers ask the lexer for them. That is an
+  identifier in a reference, or after `@param` or `@serialField`, in either form of comment. A
+  keyword in a reference may have characters in it that a name ignores, as in code. The JDK of every
+  version from 8 to 27 was asked about each character that Unicode has assigned, and reads a
+  reference so. After `@param` and `@serialField` it ends a name before a character from outside the
+  Basic Multilingual Plane, and Ferrocup does too: `@param 𝒳` has no name, and is erroneous. After
+  `@see` a reference that starts with such a character is erroneous too, as in `@see 𝒳` and
+  `@see 𝒳.B`. One that has it further on is read, as in `@see a𝒳` and `@see #𝒳`. The maintainer
+  decided that names of Java follow the version, though the letters of the other names do not.
 
 The crate holds its tree in storage, a builder and kinds of its own: a small copy of the form of the
 syntax tree, and not the storage and the builder of `ferrocup_java_syntax`. The maintainer decided
@@ -761,7 +772,8 @@ angle brackets, line terminators of each kind and Unicode escapes, and check the
 - **`ferrocup_java_version`:** the Java version, which each parser takes.
 - **`ferrocup_java_lexer`:** the translation of Unicode escapes over a range of text, with the range
   of each translated character, and its notion of a line terminator. The design document for the
-  lexer offers the translation as one public function, for this crate.
+  lexer offers the translation as one public function, for this crate. Also whether a character may
+  start a name or go on with one at a Java version, and the text of a name for comparing.
 - **`ferrocup_java_syntax`:** nothing to parse a comment. A reader asks it which tokens are a
   declaration's documentation comment and which `///` lines make one run, and hands their ranges
   here.

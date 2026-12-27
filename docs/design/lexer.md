@@ -472,6 +472,12 @@ only a file: the crate's code does not include it, and the crate gives no consta
 compile-time assertion fails when the table has no column for a version `ferrocup_java_version`
 lists, so a new Java version cannot be added without its Unicode data.
 
+The table is private. The crate answers two questions from it, each with a public function that
+takes a character and a Java version: whether a name may start with the character, and whether it
+may go on with it, as a start, a part or an ignorable. The lexer reads a name with the same two.
+`ferrocup_java_doc` reads the names in a documentation comment with them, as its design document
+says.
+
 **Why:** one table with a column for each version is small, because few code points change class
 between versions, and it makes "what changed between two versions" something a test can print. A
 table for each Unicode version was considered and is the same data, stored many times.

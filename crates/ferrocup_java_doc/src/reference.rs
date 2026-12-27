@@ -49,17 +49,6 @@ pub(crate) enum ReferenceError {
 
 type Result<T> = std::result::Result<T, ReferenceError>;
 
-/// Whether an identifier can start with a character. A comment names what the file could declare, so
-/// this need not be exact: what is wrong here is wrong in the code that is named.
-pub(crate) fn starts_identifier(character: char) -> bool {
-    character.is_alphabetic() || matches!(character, '_' | '$')
-}
-
-/// Whether an identifier can go on with a character.
-pub(crate) fn continues_identifier(character: char) -> bool {
-    character.is_alphanumeric() || matches!(character, '_' | '$')
-}
-
 /// Reads all of the content from `at` to `end` as one reference, and adds its node to `events`. When
 /// it cannot be read, `events` is left with a part of the node.
 pub(crate) fn read(
@@ -90,6 +79,15 @@ struct Reader<'a> {
     at: usize,
     readings: Readings,
     events: &'a mut Vec<Event>,
+}
+
+/// An identifier, or a keyword.
+#[derive(Debug, Default)]
+struct Word {
+    /// Its text for comparing. As in code, a keyword may have characters in it that a name ignores.
+    text: String,
+    /// How many characters it is written with.
+    length: usize,
 }
 
 /// Where a type stands, which says what it may end with.
@@ -137,23 +135,33 @@ impl Reader<'_> {
     }
 
     /// The identifier or the keyword that is next.
-    fn word(&self) -> Option<String> {
-        self.peek(0).filter(|&first| starts_identifier(first))?;
+    fn word(&self) -> Option<Word> {
+        self.peek(0)
+            .filter(|&first| self.readings.starts_name(first))?;
         let rest = self.items.get(self.at..).unwrap_or_default();
         let characters = rest.iter().map(|item| item.value);
-        Some(
-            characters
-                .take_while(|&c| continues_identifier(c))
-                .collect(),
-        )
+        let written: String = characters
+            .take_while(|&character| self.readings.continues_name(character))
+            .collect();
+        Some(Word {
+            text: self.readings.name_text(&written).into_owned(),
+            length: written.chars().count(),
+        })
+    }
+
+    /// Whether a word cannot be the name of a member, a parameter or a part of a longer name.
+    fn is_no_name(&self, word: &Word) -> bool {
+        self.readings.is_reserved(&word.text, false)
+            || is_primitive(&word.text)
+            || word.text == "void"
     }
 
     fn name(&mut self) -> Result<()> {
         let word = self.word().ok_or(ReferenceError::Malformed)?;
-        if self.readings.is_reserved(&word, false) || is_primitive(&word) || word == "void" {
+        if self.is_no_name(&word) {
             return Err(ReferenceError::Malformed);
         }
-        self.piece(PieceKind::Name, word.chars().count());
+        self.piece(PieceKind::Name, word.length);
         Ok(())
     }
 
@@ -178,7 +186,7 @@ impl Reader<'_> {
         if !self.is('#') {
             // A method may stand without its `#`, when no type is before it.
             let word = self.word().unwrap_or_default();
-            if self.peek(word.chars().count()) == Some('(') {
+            if self.peek(word.length) == Some('(') {
                 self.name()?;
                 self.parameters()?;
                 return Ok(Referent::Member);
@@ -243,11 +251,10 @@ impl Reader<'_> {
             self.space();
             // The name of a parameter names no program element, so it is text.
             if let Some(word) = self.word() {
-                if self.readings.is_reserved(&word, false) || is_primitive(&word) || word == "void"
-                {
+                if self.is_no_name(&word) {
                     return Err(ReferenceError::Malformed);
                 }
-                self.piece(PieceKind::Text, word.chars().count());
+                self.piece(PieceKind::Text, word.length);
                 self.space();
             }
             if self.mark(')') {
@@ -271,16 +278,16 @@ impl Reader<'_> {
             return Err(ReferenceError::TooDeep);
         }
         let word = self.word().ok_or(ReferenceError::Malformed)?;
-        if word == "void" {
-            self.piece(PieceKind::Mark, 4);
+        if word.text == "void" {
+            self.piece(PieceKind::Mark, word.length);
             return Ok(());
         }
-        if is_primitive(&word) {
-            self.piece(PieceKind::Mark, word.len());
+        if is_primitive(&word.text) {
+            self.piece(PieceKind::Mark, word.length);
         } else {
-            let mut length = word.chars().count();
+            let mut length = word.length;
             let is_simple = self.peek(length) != Some('.') || self.peek(length + 1) == Some('.');
-            if self.readings.is_reserved(&word, is_simple) {
+            if self.readings.is_reserved(&word.text, is_simple) {
                 return Err(ReferenceError::Malformed);
             }
             loop {
@@ -296,11 +303,10 @@ impl Reader<'_> {
                 }
                 self.space_in(place);
                 let word = self.word().ok_or(ReferenceError::Malformed)?;
-                if self.readings.is_reserved(&word, false) || is_primitive(&word) || word == "void"
-                {
+                if self.is_no_name(&word) {
                     return Err(ReferenceError::Malformed);
                 }
-                length = word.chars().count();
+                length = word.length;
             }
         }
         self.space_in(place);
@@ -325,10 +331,10 @@ impl Reader<'_> {
             if self.mark('?') {
                 self.space();
                 if let Some(word) = self.word() {
-                    if word != "extends" && word != "super" {
+                    if word.text != "extends" && word.text != "super" {
                         return Err(ReferenceError::Malformed);
                     }
-                    self.piece(PieceKind::Mark, word.len());
+                    self.piece(PieceKind::Mark, word.length);
                     self.space();
                     self.type_name(Place::Argument, depth + 1)?;
                 }

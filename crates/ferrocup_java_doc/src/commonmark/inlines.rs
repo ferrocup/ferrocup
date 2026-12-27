@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::content::Item;
 use crate::readings::Readings;
-use crate::reference::{self, Event, LoneName, continues_identifier};
+use crate::reference::{self, Event, LoneName};
 use crate::{NodeKind, PieceKind};
 
 use super::html::{self, Characters, Title};
@@ -511,7 +511,7 @@ impl Inlines<'_, '_> {
             if is_space(at) {
                 let after = at + html::count(&self.characters, at, html::is_space);
                 // Between two words, or two `#`, it is what keeps them apart.
-                let is_between = |is_part: fn(char) -> bool| {
+                let is_between = |is_part: &dyn Fn(char) -> bool| {
                     let is_part = |at: usize| self.value(at).is_some_and(is_part);
                     parts.last().is_some_and(|last| is_part(*last)) && is_part(after)
                 };
@@ -519,7 +519,8 @@ impl Inlines<'_, '_> {
                 if last == Some('/') && self.value(after) == Some('#') {
                     return false;
                 }
-                if is_between(continues_identifier) || is_between(|value| value == '#') {
+                let continues_name = |value| self.readings.continues_name(value);
+                if is_between(&continues_name) || is_between(&|value| value == '#') {
                     parts.push(at);
                 }
                 at = after;

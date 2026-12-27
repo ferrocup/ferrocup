@@ -27,7 +27,7 @@ mod units;
 pub use check::{BrokenPromise, check};
 pub use errors::{LexError, LexErrorKind, NewerToken};
 pub use generated::token_kinds::{ContextualKeyword, TokenKind};
-pub use identifiers::name_text;
+pub use identifiers::{continues_name, name_text, starts_name};
 pub use lexer::{Lexed, Token, lex};
 pub use numbers::{FloatingValue, IntegerValue, NumberError, floating_value, integer_value};
 pub use units::{Unit, UnitValue, Units, units};

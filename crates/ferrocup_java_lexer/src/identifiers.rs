@@ -70,6 +70,21 @@ fn class_from_table(character: char, version: JavaVersion) -> CharacterClass {
         .unwrap_or(CharacterClass::None)
 }
 
+/// Whether a name of Java `version` may start with `character`: whether it is a Java letter (JLS 3.8).
+///
+/// A reserved word may start with it too.
+pub fn starts_name(character: char, version: JavaVersion) -> bool {
+    class(character, version) == CharacterClass::Start
+}
+
+/// Whether a name of Java `version` may go on with `character`: whether it is a Java letter or digit
+/// (JLS 3.8).
+///
+/// That is so for a character that a name ignores, which [`name_text`] leaves out.
+pub fn continues_name(character: char, version: JavaVersion) -> bool {
+    class(character, version) != CharacterClass::None
+}
+
 /// The text of a name for comparing, as Java `version` reads it: Unicode escapes are translated,
 /// and the characters that a name ignores are left out.
 ///
@@ -190,6 +205,28 @@ mod tests {
         // A letter until Unicode 9.0 made it a mark, and a mark until 8.0 made it a letter.
         assert_eq!(changes('\u{1885}'), [(8, Start), (11, Part)]);
         assert_eq!(changes('\u{19B0}'), [(8, Part), (9, Start)]);
+    }
+
+    #[test]
+    fn a_name_starts_with_a_letter_and_goes_on_with_a_digit_a_mark_or_what_it_ignores() {
+        for (character, starts, continues) in [
+            ('a', true, true),
+            ('€', true, true),
+            ('𝒳', true, true),
+            ('1', false, true),
+            ('\u{301}', false, true),
+            ('\u{200B}', false, true),
+            ('²', false, false),
+            (' ', false, false),
+        ] {
+            for version in JavaVersion::all() {
+                assert_eq!(starts_name(character, version), starts, "{character:?}");
+                let goes_on = continues_name(character, version);
+                assert_eq!(goes_on, continues, "{character:?}");
+            }
+        }
+        assert!(!starts_name('\u{8A1}', JavaVersion::JAVA_8));
+        assert!(starts_name('\u{8A1}', JavaVersion::JAVA_9));
     }
 
     /// `just identifiers` runs the JDKs, whose answers `IdentifierCharacters.java` prints.

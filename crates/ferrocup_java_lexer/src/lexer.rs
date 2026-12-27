@@ -3,7 +3,7 @@
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
-use crate::identifiers::{CharacterClass, class, name_text};
+use crate::identifiers::{continues_name, name_text, starts_name};
 use crate::units::{Cursor, Unit, UnitValue, range};
 use crate::{LexError, LexErrorKind, TokenKind};
 
@@ -165,7 +165,7 @@ impl<'a, const FAST: bool> Lexer<'a, FAST> {
             '\'' => return Start::Character,
             _ => {}
         }
-        if class(character, self.version) == CharacterClass::Start {
+        if starts_name(character, self.version) {
             return Start::Name;
         }
         let [second, third] = next_two::<FAST>(ahead);
@@ -321,9 +321,7 @@ impl<'a, const FAST: bool> Lexer<'a, FAST> {
         loop {
             self.skip_plain(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$'));
             let continues = self.cursor.peek().is_some_and(|unit| match unit.value {
-                UnitValue::Character(character) => {
-                    class(character, self.version) != CharacterClass::None
-                }
+                UnitValue::Character(character) => continues_name(character, self.version),
                 UnitValue::Surrogate(_) => false,
             });
             if !continues {

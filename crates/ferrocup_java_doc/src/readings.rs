@@ -1,6 +1,8 @@
 //! What the JDK reads in another way from some version on, and the tags that it knows at each. The
 //! design document has the table that this follows.
 
+use std::borrow::Cow;
+
 use ferrocup_java_version::JavaVersion;
 
 /// How the JDK of one version reads a comment.
@@ -147,6 +149,22 @@ impl Readings {
     /// Whether the version reads a comment so.
     pub(crate) fn has(self, reading: Reading) -> bool {
         self.version >= reading.since()
+    }
+
+    /// Whether a name of Java may start with a character (JLS 3.8). The JDK of each version was seen to
+    /// take the characters that a name in code may have at that version.
+    pub(crate) fn starts_name(self, character: char) -> bool {
+        ferrocup_java_lexer::starts_name(character, self.version)
+    }
+
+    /// Whether a name of Java may go on with a character.
+    pub(crate) fn continues_name(self, character: char) -> bool {
+        ferrocup_java_lexer::continues_name(character, self.version)
+    }
+
+    /// The text of a name for comparing it with a word, without the characters that a name ignores.
+    pub(crate) fn name_text(self, written: &str) -> Cow<'_, str> {
+        ferrocup_java_lexer::name_text(written, self.version)
     }
 
     /// The tag that `{@name` starts.
