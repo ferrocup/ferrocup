@@ -1,7 +1,7 @@
 //! The rules of the layout: which parts of a comment start a line, how far in, and what is between.
 
 use super::structure::{Part, PartKind, Structure};
-use super::{FilledComment, Glue, Paragraph, Word, WordText};
+use super::{Glue, Paragraph, TraditionalLayout, Word, WordText};
 
 /// The last thing that was written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,7 +39,7 @@ enum Breaks {
 
 #[derive(Debug)]
 struct Writer {
-    filled: FilledComment,
+    filled: TraditionalLayout,
     breaks: Breaks,
     last: Last,
     is_in_tag: bool,
@@ -49,11 +49,11 @@ struct Writer {
 }
 
 /// The paragraphs of a comment, or `None` when a rule would change what the comment says.
-pub(super) fn write(structure: &Structure) -> Option<FilledComment> {
+pub(super) fn write(structure: &Structure) -> Option<TraditionalLayout> {
     let mut writer = Writer {
-        filled: FilledComment {
+        filled: TraditionalLayout {
             has_margin: structure.has_margin,
-            ..FilledComment::default()
+            ..TraditionalLayout::default()
         },
         breaks: Breaks::None,
         last: Last::Nothing,

@@ -49,7 +49,16 @@ const VERSIONS: [JavaVersion; 7] = [
 ];
 
 fn comment(text: &str, version: JavaVersion) -> DocComment {
-    read(&text.replace('§', "\\u"), version).unwrap()
+    let text = text.replace('§', "\\u");
+    Form::Traditional.read(&text, version).unwrap()
+}
+
+/// The layout by the rules alone.
+fn lay_out(comment: &DocComment, version: JavaVersion, sorts_tags: bool) -> TraditionalLayout {
+    match Form::Traditional.lay_out(comment, version, sorts_tags) {
+        Some(FilledComment::Traditional(layout)) => layout,
+        layout => panic!("{layout:?}"),
+    }
 }
 
 fn planned(comment: &DocComment, version: JavaVersion) -> Option<FilledComment> {
@@ -72,7 +81,7 @@ fn a_comment_says_the_same_at_each_column_and_is_laid_out_the_same_again() {
         let content = content::content(&comment, version, false);
         for column in 0..=TRIED_WIDTH {
             let result = filled.text(comment.source(), column, TRIED_WIDTH);
-            let again = read(&result, version).unwrap();
+            let again = Form::Traditional.read(&result, version).unwrap();
             assert_eq!(
                 content::content(&again, version, false),
                 content,
@@ -209,15 +218,16 @@ fn a_comment_that_cannot_be_laid_out_safely_has_no_plan() {
 #[test]
 fn a_layout_that_says_something_else_does_not_read_back() {
     let version = JavaVersion::NEWEST;
-    let reads_back_after = |text: &str, change: &dyn Fn(&mut FilledComment)| {
+    let reads_back_after = |text: &str, change: &dyn Fn(&mut TraditionalLayout)| {
         let comment = comment(text, version);
-        let mut filled = lay_out(&comment, version, false).unwrap();
+        let mut filled = lay_out(&comment, version, false);
         change(&mut filled);
-        reads_back(&comment, &filled, version, false)
+        let filled = FilledComment::Traditional(filled);
+        Form::Traditional.reads_back(&comment, &filled, version, false)
     };
     let text = "/**\n * a @return b <br>c\n *\n * d-e {@code f  g} h\n */";
     assert!(reads_back_after(text, &|_| {}));
-    let words = lay_out(&comment(text, version), version, false).unwrap();
+    let words = lay_out(&comment(text, version), version, false);
     for (at, paragraph) in words.paragraphs.iter().enumerate() {
         for index in 0..paragraph.words.len() {
             let is_kept = reads_back_after(text, &|filled| {
@@ -323,12 +333,15 @@ fn a_layout_with_the_tags_in_another_order_does_not_read_back() {
         "/**\n * @return a\n * @param b c\n * @param d e\n */",
         version,
     );
-    let sorted = lay_out(&comment, version, true).unwrap();
-    let written = lay_out(&comment, version, false).unwrap();
-    assert!(reads_back(&comment, &sorted, version, true));
-    assert!(!reads_back(&comment, &sorted, version, false));
-    assert!(!reads_back(&comment, &written, version, true));
-    let mut other = sorted;
-    other.paragraphs.swap(0, 1);
-    assert!(!reads_back(&comment, &other, version, true));
+    let reads_back = |layout: &TraditionalLayout, sorts_tags| {
+        let filled = FilledComment::Traditional(layout.clone());
+        Form::Traditional.reads_back(&comment, &filled, version, sorts_tags)
+    };
+    let mut sorted = lay_out(&comment, version, true);
+    let written = lay_out(&comment, version, false);
+    assert!(reads_back(&sorted, true));
+    assert!(!reads_back(&sorted, false));
+    assert!(!reads_back(&written, true));
+    sorted.paragraphs.swap(0, 1);
+    assert!(!reads_back(&sorted, true));
 }

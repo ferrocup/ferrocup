@@ -28,7 +28,11 @@ pub(crate) fn allow<'t>(before: &mut [Entry<'t>], after: &mut [Entry<'t>]) {
     let mut comments = Vec::new();
     for entry in before.iter_mut().chain(after) {
         // Where formatting is off, the text itself is compared.
-        if entry.kind == SyntaxKind::DocComment && !entry.is_off {
+        let is_documentation = matches!(
+            entry.kind,
+            SyntaxKind::DocComment | SyntaxKind::DocLineComment
+        );
+        if is_documentation && !entry.is_off {
             let group = groups.of(format!("text {}", entry.text));
             if let Some(content) = &entry.content {
                 let same = groups.of(format!("content {content}"));
@@ -129,7 +133,7 @@ pub(crate) fn content(token: SyntaxToken<'_>, sorts_tags: bool) -> Option<String
 
 /// Puts the block tags that the guide orders in that order (§7.1.3), all of them where the first stood.
 /// The parts before that one stay, and the other tags after it follow the ones that are ordered.
-fn sort(parts: &mut Vec<Part>) {
+pub(crate) fn sort(parts: &mut Vec<Part>) {
     let kinds: [&[&str]; 4] = [
         &["@param"],
         &["@return"],
@@ -223,7 +227,7 @@ fn may_change(node: DocNode<'_>) -> bool {
 }
 
 /// The name of a tag or an element.
-fn name(node: DocNode<'_>) -> &str {
+pub(crate) fn name(node: DocNode<'_>) -> &str {
     let mut pieces = node
         .pieces()
         .skip_while(|piece| piece.kind() == PieceKind::Mark);
@@ -421,7 +425,7 @@ impl Places {
 
 /// Whether the text of an inline tag is kept as it is written: that of code, of one that has a string,
 /// and of one that the JDK of the version does not know.
-fn is_exact(tag: DocNode<'_>, version: JavaVersion) -> bool {
+pub(crate) fn is_exact(tag: DocNode<'_>, version: JavaVersion) -> bool {
     let first = match name(tag) {
         "docRoot" | "inheritDoc" | "link" | "linkplain" | "literal" => return false,
         "value" => return tag.text().contains('"'),
@@ -436,7 +440,7 @@ fn is_exact(tag: DocNode<'_>, version: JavaVersion) -> bool {
 }
 
 /// The white space of a line, as the JDK reads a comment.
-const BLANKS: [char; 3] = [' ', '\t', '\u{C}'];
+pub(crate) const BLANKS: [char; 3] = [' ', '\t', '\u{C}'];
 
 /// The text at the start of a line without a star, but for white space up to a form feed. That goes when
 /// the comment is moved.
@@ -466,12 +470,12 @@ enum Last {
 
 /// The description of a comment, or one block tag of it.
 #[derive(Debug, Default)]
-struct Part {
+pub(crate) struct Part {
     /// Where it starts in the file. The description starts with the file.
-    start: usize,
+    pub(crate) start: usize,
     /// The `@` and the name of the tag.
-    tag: String,
-    content: String,
+    pub(crate) tag: String,
+    pub(crate) content: String,
 }
 
 /// The text that stands for a comment.
@@ -643,7 +647,7 @@ impl Text {
 }
 
 /// The text of a comment with its Unicode escapes translated.
-fn text_of(comment: SyntaxToken<'_>) -> String {
+pub(crate) fn text_of(comment: SyntaxToken<'_>) -> String {
     let units = units(comment.tree().text(), comment.range());
     let characters = units.into_iter().flatten().map(|unit| match unit.value {
         UnitValue::Character(character) => character,

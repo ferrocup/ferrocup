@@ -178,6 +178,132 @@ const BETWEEN: [&str; 16] = [
     "\n *   ",
 ];
 
+/// What is only in a comment whose lines start with `///`.
+const MARKDOWN_PIECES: [&str; 84] = [
+    "# a",
+    "## b ##",
+    "#",
+    "===",
+    "---",
+    "--",
+    "=",
+    "***",
+    "* b",
+    "- c",
+    "+ d",
+    "1. e",
+    "2) f",
+    "10. g",
+    "-",
+    "1.",
+    "1986.",
+    "    - c",
+    "  - d",
+    "    code  x",
+    "     code",
+    "```",
+    "```java",
+    "````",
+    "~~~",
+    "`a  b`",
+    "``a ` b``",
+    "`",
+    "> a",
+    "> - b",
+    "> ```",
+    ">",
+    ">> c",
+    "> > d",
+    "> # e",
+    "|",
+    "| a | b |",
+    "|---|---|",
+    "a | b",
+    "--|--",
+    "*a b*",
+    "**a  b**",
+    "_a",
+    "b_",
+    "[a](b)",
+    "[a b](c \"d  e\")",
+    "[a](<b c>)",
+    "[A]",
+    "[A#b(int, C)]",
+    "[a  b][C]",
+    "[a][b]",
+    "![a](b)",
+    "[a]: b",
+    "[a]: b 'c  d'",
+    "'c'",
+    "<http://a>",
+    "<a@b.c>",
+    "http://a",
+    "a  ",
+    "a\\",
+    "\\* a",
+    "\\# a",
+    "<br>",
+    "<br/>",
+    "<b>c</b>",
+    "<pre>",
+    "</pre>",
+    "<div>",
+    "<div",
+    "class=\"a  b\">",
+    "<table><tr>",
+    "<!-- a  b -->",
+    "<!--",
+    "-->",
+    "<p>",
+    "<hr>",
+    "<img src='a'",
+    "{@snippet :\n///   a  b\n/// }",
+    "{@snippet file=\"a\"}",
+    "{@code a\n///   b}",
+    "{@link A b\n///   c}",
+    "&amp;",
+    "&#x20;",
+    "@spec a b",
+];
+
+/// What can be between two of those.
+const MARKDOWN_BETWEEN: [&str; 14] = [
+    "",
+    " ",
+    " ",
+    " ",
+    "  ",
+    "\n/// ",
+    "\n/// ",
+    "\n/// ",
+    "\n///",
+    "\n///   ",
+    "\n///     ",
+    "\n///\n/// ",
+    "\n///\n/// ",
+    "\n  /// > ",
+];
+
+/// What a comment is before whose lines start with `///`, in more places than the others.
+const MARKDOWN_FRAMES: [(&str, &str); 16] = [
+    ("", " class A {}"),
+    ("", " class A {}"),
+    ("", "package p; import q.R;\nclass A { R r; }"),
+    ("package p;", "import q.R;\nclass A { R r; }"),
+    ("package p; import q.R;", "class A { }"),
+    ("class A { class B { class C { ", " int d; } } }"),
+    ("class A { class B { class C { ", " int d, e; } } }"),
+    ("class A { int b = ", " 1; }"),
+    ("class A { void b() { if (c)", " d(); } }"),
+    ("class A { void b() { if (c) { d(); }", " class D {} } }"),
+    ("class A { int b;", " ; /// a\n int c; }"),
+    ("class A { /// a\n ;", " int c; }"),
+    ("class A { int b;", "\n /// a\n int c; }"),
+    ("import q.B;\n/// a\nimport q.A;", " class X { A a; B b; }"),
+    ("/// a\nimport q.B;", "import q.A;\nclass X { A a; }"),
+    ("enum A { B,", " @D C; }"),
+];
+
 /// What a comment is before.
 const FRAMES: [(&str, &str); 6] = [
     ("", " class A {}"),
@@ -230,6 +356,39 @@ proptest! {
     ) {
         let pieces: String = pieces.into_iter().map(|(piece, after)| [piece, after].concat()).collect();
         let text = [start, opening, &pieces, closing, end].concat().replace('§', "\\u");
+        let settings = FormatterSettings { line_width, sort_doc_tags, ..FormatterSettings::default() };
+        if let Some(before) = tree(&text, version) {
+            let result = formatted(&before, &settings);
+            let after = tree(&result, version);
+            let after = after.ok_or_else(|| TestCaseError::fail(format!("no Java:\n{result}")))?;
+            prop_assert_eq!(kept(&before, &after, &settings), Ok(()), "{}", result);
+            prop_assert_eq!(formatted(&after, &settings), result);
+        }
+    }
+    #[test]
+    fn any_markdown_comment_says_the_same_and_is_laid_out_once(
+        (start, end) in prop::sample::select(&MARKDOWN_FRAMES[..]),
+        before in prop::sample::select(&["\n", "\n", "", " "][..]),
+        opening in prop::sample::select(&["///", "/// ", "/// ", "///  ", "////"][..]),
+        pieces in prop::collection::vec(
+            (
+                prop_oneof![
+                    1 => prop::sample::select(&PIECES[..]),
+                    3 => prop::sample::select(&MARKDOWN_PIECES[..]),
+                ],
+                prop::sample::select(&MARKDOWN_BETWEEN[..]),
+            ),
+            0..12,
+        ),
+        closing in prop::sample::select(&["\n", "\n///\n", "\n  ", "\n\n", "\r\n"][..]),
+        version in prop::sample::select(&[JavaVersion::JAVA_23, JavaVersion::JAVA_25, JavaVersion::JAVA_27][..]),
+        line_width in prop::sample::select(&[100, 60, 30, 1][..]),
+        sort_doc_tags in any::<bool>(),
+    ) {
+        let pieces: String = pieces.into_iter().map(|(piece, after)| [piece, after].concat()).collect();
+        // The lines of a piece that is for a comment between `/**` and `*/` start as others do here.
+        let pieces = pieces.replace("\n *", "\n///");
+        let text = [start, before, opening, &pieces, closing, end].concat().replace('§', "\\u");
         let settings = FormatterSettings { line_width, sort_doc_tags, ..FormatterSettings::default() };
         if let Some(before) = tree(&text, version) {
             let result = formatted(&before, &settings);

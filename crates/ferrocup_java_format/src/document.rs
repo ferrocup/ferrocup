@@ -459,14 +459,19 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     ///
     /// Its lines break no group, as those of a comment that is copied do not.
     pub(crate) fn filled(&mut self, comment: FilledComment) {
-        if self.count.add_filled(RewriteKind::DocComment) {
-            self.text(FILLED_WIDTH, Element::Filled(Box::new(comment)));
+        let Some(last) = self.count.add_filled(RewriteKind::DocComment) else {
+            return;
+        };
+        let is_markdown = comment.is_markdown();
+        self.text(FILLED_WIDTH, Element::Filled(Box::new(comment)));
+        if is_markdown {
+            self.end_in_line_comment(last);
         }
     }
 
     /// Adds string literals that the printer can cut again. Only the rewrite that does that may hold them.
     pub(crate) fn strings(&mut self, strings: Strings) {
-        if self.count.add_filled(RewriteKind::Strings) {
+        if self.count.add_filled(RewriteKind::Strings).is_some() {
             let strings = Box::new(strings);
             self.text(
                 narrow(strings.width()),
@@ -477,7 +482,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
 
     /// Adds a text block whose content the printer moves. Only the rewrite that does that may hold it.
     pub(crate) fn text_block(&mut self, block: TextBlock) {
-        if self.count.add_filled(RewriteKind::TextBlock) {
+        if self.count.add_filled(RewriteKind::TextBlock).is_some() {
             self.text(TEXT_BLOCK_WIDTH, Element::TextBlock(Box::new(block)));
             self.force_break();
         }

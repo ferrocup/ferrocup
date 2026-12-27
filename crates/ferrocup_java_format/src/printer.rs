@@ -470,7 +470,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
 
     /// Writes a documentation comment, filled from the column that it is at.
     fn filled(&mut self, comment: &FilledComment, indent: u32) -> Result<(), TooLarge> {
-        self.start_text("/**", None, indent)?;
+        self.start_text(comment.mark(), None, indent)?;
         let column = self.column;
         let line_width = u64::from(self.options.line_width);
         let lines = comment.lines(self.tokens.text(), column, line_width);
@@ -487,7 +487,9 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         self.column = column + last;
         // The groups count it as its first line.
         self.ahead += u64::from(FILLED_WIDTH).saturating_sub(last);
-        self.end_text("/**", None, false, None);
+        let is_line = comment.is_markdown();
+        let end = self.rewrites.last().map(|range| range.end());
+        self.end_text(comment.mark(), None, is_line, end.filter(|_| is_line));
         Ok(())
     }
 

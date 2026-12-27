@@ -687,9 +687,68 @@ These parts of the layout say what "as written" and "the same words" are taken t
 From Java 23, a run of `///` lines before a declaration is a Markdown documentation comment (JEP
 467), and the formatter fills it as one. Below Java 23 the same lines are line comments and are not
 filled. Which comment is a declaration's documentation comment is decided by the design document for
-comments. One that documents nothing is laid out in the same way. google-java-format 2.0.0 did that
-for the first of two before a method, one before a statement, one before an import and one at the
-end of a class body.
+comments. A traditional comment that documents nothing is laid out in the same way.
+google-java-format 2.0.0 did that for the first of two before a method, one before a statement, one
+before an import and one at the end of a class body. A run of `///` lines that documents nothing is
+only re-indented, and so is one whose first line starts with `////`, which is a banner (tool).
+
+**A Markdown comment has more ways to say something else once its lines move.** So more of it is
+copied, and more comments are only re-indented:
+
+- **Only paragraphs are filled.** Any other block that has text is copied line by line: a heading,
+  code, a block of HTML, a table, a line across the page and the definition of a link. It moves with
+  the quotes and the items that it is in. So does the text of a code span, an HTML tag, an address
+  and a title, each with its line breaks.
+- **A word that could start a block at the start of a line stays on the line of the word before
+  it,** such as `-`, `#`, `1986.` or a tag of HTML, also where it would be text there too.
+- **A line that ends on the page ends in the file:** two spaces or a `\` at the end of it stay, and
+  nothing after it is joined to it.
+- **The first sentence stays what it is,** because `javadoc` shows it as the summary. The JDK ends
+  it at a period before white space, at an empty line, and before a later line that starts with `*`,
+  `_`, `+`, `-`, `=`, `#` or `>`, whatever is after the mark, unless the mark is four or more
+  columns in. A period between a `(` and the next `)` does not end it, and neither does one in code.
+  A mark or an empty line in code does. So in that sentence no line is broken before a word that
+  starts with one of those, a line that the JDK ends it at stays a line, and no empty line is added.
+  In a quote no line of it is broken.
+- **After an inline tag or a reference that ends its line the JDK looks on in another way.** If an
+  empty line or a line with such a mark is next, nothing ends the sentence up to the next tag. The
+  layout follows that.
+- **A snippet has its own lines.** Text after one stays on another line than its end, because the
+  JDK reads no Markdown on that line. A line in the text before it stays as well.
+- **A line is not broken in a reference,** in a link to a program element that is in a quote, in an
+  inline tag that is in a quote, or right inside of a bracket. The JDK reads each of those as
+  something else, or stops with an error.
+- **These comments are only re-indented:** one with a tab, a form feed, or a Unicode escape of a
+  mark or of white space; one with the white space of Unicode or the control characters that keep a
+  traditional comment as it is; one with a block tag that is wrong; one with a `<pre>` or another
+  tag in a paragraph whose text shows its white space, or in a block of HTML that ends before it
+  does; one with text on the line on which a snippet ends, or with a line after it that could start
+  a table, code, HTML or another block; one with a line that ends in a `[` or starts with a `]`; one
+  with a fence that nothing closes; one with the lines of a table in a paragraph, or with an item
+  there that is four or more columns in, which are text on the page; one with a snippet in an item
+  and a later line that is four or more columns in; one with code between fences right after the
+  name of a tag, unless it is two columns in; one whose first sentence would end somewhere else; one
+  with an item that starts with nothing, with code or with another item; one with a list on the line
+  of a tag that is more than one item of one paragraph; one with a line in a tag that starts as an
+  item does and is text, with more after its paragraph; and one with a white space that is a Unicode
+  escape next to its lines.
+- **So is one that the JDK may read in another way than Ferrocup,** as the maintainer decided. The
+  design document for the documentation comment parser lists those readings, such as that of a
+  backtick that starts no code or of a pair of brackets in another one. Each is found by what it
+  looks like, so a comment that both read in the same way can be left alone too.
+
+**Known limits.** A few comments are laid out though the JDK then reads them in another way. None is
+likely, and each was found in comments made at random: white space at the end of the line of an
+inline tag or a reference, before an empty line, which goes in every comment, and which ended the
+first sentence; an item with a heading or an HTML comment and two empty lines after it, whose list
+has less space between its items with one; a list right before a tag whose text is on the next line
+and four or more columns in, where an inline tag is text on the page; a line that ends in a `\`
+before a line that starts with a backtick; a quote with a fence and an inline tag in it, with no
+space after the `>`; and a snippet in a quote whose next line has no `>`.
+
+What a Markdown comment says is the tree of its blocks, the words in it, the lines of what is
+copied, and where its first sentence ends. In a list it is also between which parts an empty line
+is, because one there puts space between the items on the page.
 
 #### Changes that have no option
 
@@ -708,7 +767,8 @@ comments that turn formatting off" says.
 - **Re-indenting.** When a block comment that spans lines moves to another column, its later lines
   move with it (§4.8.6.1). Whitespace at the end of a comment's line is removed (tool). Two spaces
   that end a line with text in a `///` documentation comment stay: they are a line break in
-  Markdown, and removing them changes what javadoc writes, as a run of it showed.
+  Markdown, and removing them changes what javadoc writes, as a run of it showed. A form feed there
+  stays too, and so does white space after a `\`, which would be a line break without it.
 - **A space after `//`.** Where text follows `//` directly, a space is put between them (§4.6.2,
   item 7). Three kinds of comment stay without one (tool): one whose text starts with a further `/`,
   one that starts with `noinspection`, and one that starts with `$NON-NLS-` and a digit. The last
@@ -1412,6 +1472,12 @@ These rules apply when `format-doc-comments` is `true`. A traditional comment is
   Markdown comment (§7.1.3).
 - In a Markdown comment each line starts with `///` and one space, a line that holds only `///`
   stands between two paragraphs, and no `<p>` is added (§7.1.1, §7.1.2).
+- In a Markdown comment a heading that starts with `#`, code between fences and a table have an
+  empty line before and after them (tool), but not in a list or in the first sentence, where it
+  would change the page. Any other block has one where the file has one. No empty line is between
+  two block tags, unless such a block ends the first (tool).
+- In a Markdown comment one space is after the marker of an item and after the `>` of a quote. The
+  later lines of an item are under its text. A `<br>` ends its line (tool).
 - Block tags keep their order, unless the rewrite that sorts them is on. A tag with no description
   is kept, though §7.1.3 asks for none.
 - An empty line starts a new paragraph after text, and only there: after a list, a table or
@@ -1504,6 +1570,17 @@ maintainer, and added to the table when it is approved.
 | `moved-empty-line`            | An empty line between two empty statements, or in the braces of an empty block that become `{}`, or a line break on each side of a parenthesis that is removed from a lambda, beside a comment                                                                                                | The empty line removed, and one added at a later place, such as before a comment or a `}`                                                                                                                               | The empty line kept between the statements, removed from the braces, and none added                          | An empty line stays where its author put it, or goes                                                                                                   |
 | `index-after-an-expression`   | An index after parentheses, a cast, `new int[] {b}` or `a.new B()`, when the chain does not fit                                                                                                                                                                                               | A line break before the `[`, with what follows the `]` on its line                                                                                                                                                      | A line break after the `[`, and one before the next `.`                                                      | An index after a name breaks like that                                                                                                                 |
 | `type-after-an-expression`    | A chain that does not fit, where a name written like a type's follows a literal, a cast, parentheses or an object creation                                                                                                                                                                    | The name kept on the line of what is after it, and the later lines indented further                                                                                                                                     | A line for each `.`, as after any other name                                                                 | No type can be there                                                                                                                                   |
+| `markdown-code`               | Code between backticks, or HTML, in a `///` comment                                                                                                                                                                                                                                           | It broken and joined as words are, and `<br/>` written as `<br>`                                                                                                                                                        | It copied as written                                                                                         | Proposed; not yet approved by the maintainer. The page can show its white space, and the text of `<pre>` does                                          |
+| `markdown-heading`            | A heading of a `///` comment that is longer than the line                                                                                                                                                                                                                                     | The heading broken, so that its end is a paragraph                                                                                                                                                                      | The heading as written                                                                                       | Proposed; not yet approved by the maintainer. It would say something else                                                                              |
+| `markdown-lines-in-a-list`    | A heading, code between fences or a table in a list of a `///` comment                                                                                                                                                                                                                        | An empty line before and after it                                                                                                                                                                                       | No empty line where the file has none                                                                        | Proposed; not yet approved by the maintainer. One puts space between the items of the list on the page                                                 |
+| `markdown-list-in-a-tag`      | A list that starts on the line after a block tag of a `///` comment, with each item as far in                                                                                                                                                                                                 | The items one under the other                                                                                                                                                                                           | The later items in the first                                                                                 | Proposed; not yet approved by the maintainer. The JDK takes the white space before the first item away, so that is how it reads the list               |
+| `markdown-moved`              | A `///` comment that cannot be laid out without a risk to what it says                                                                                                                                                                                                                        | The comment laid out                                                                                                                                                                                                    | The comment only re-indented                                                                                 | Proposed; not yet approved by the maintainer. What it says comes first                                                                                 |
+| `markdown-left-alone`         | A `///` comment with an underlined heading, a line across the page or the definition of a link                                                                                                                                                                                                | The comment as written                                                                                                                                                                                                  | The comment laid out                                                                                         | Proposed; not yet approved by the maintainer. Nothing in it is at risk                                                                                 |
+| `markdown-spaces`             | More than one space after the marker of an item in a `///` comment, or one letter right after the `///`                                                                                                                                                                                       | Some of the spaces kept in the first item, or no space                                                                                                                                                                  | One space                                                                                                    | Proposed; not yet approved by the maintainer. All items and all comments are laid out in one way                                                       |
+| `markdown-summary`            | The first sentence of a `///` comment, which is the summary on the page: a heading, code or a table in it or right after it, or a line or a word in it that starts with `*`, `_`, `+`, `-`, `=` or `#`                                                                                        | An empty line around the block, and a line that breaks before such a word or no longer does                                                                                                                             | No empty line, and a line that starts with such a word only where the file has one                           | Proposed; not yet approved by the maintainer. The JDK ends the sentence at each of them, so the summary would change                                   |
+| `markdown-snippet`            | A `{@snippet}` in a `///` comment with text around it                                                                                                                                                                                                                                         | An empty line before and after it                                                                                                                                                                                       | The text on lines of its own, without an empty line                                                          | Proposed; not yet approved by the maintainer. On the line that a snippet ends on, the JDK reads no Markdown, and an empty line makes another paragraph |
+| `markdown-reference`          | A reference with a space in it, such as `[List#of(Object, Object)]`, that does not fit on the line                                                                                                                                                                                            | The line broken in it                                                                                                                                                                                                   | The line broken before it                                                                                    | Proposed; not yet approved by the maintainer. The JDK takes one on two lines for no reference. One that the file has on two lines stays on them        |
+| `markdown-several-variables`  | A `///` comment before a field that declares several variables                                                                                                                                                                                                                                | The comment as written                                                                                                                                                                                                  | The comment laid out                                                                                         | Proposed; not yet approved by the maintainer. It documents each of the variables                                                                       |
 | `rows-of-arrays`              | Rows of an array that start with arrays, where one does not fit on its line or something in it takes several lines. Values one to a line, the first of them an array, that are short and do not fit on one line, or have a comment among them that is of several lines or after an empty line | Only that row split. A second run most often splits the others too, but fills lines with short values, does not break at the comment, and leaves what follows an array that holds only a comment on the line of its `}` | All the rows split at once, each item on a line of its own, and such values left one to a line               | The maintainer decided on the split rows. A second run changes nothing, for which such values have to stay as they are                                 |
 | `comment-after-an-arrow`      | A `//` comment after the `->` of a lambda that gives an expression                                                                                                                                                                                                                            | The expression at the indentation of the line of the `->`                                                                                                                                                               | The expression at a continuation from there, and the lambda after an `=` on a line of its own                | The expression is then indented as it is when it does not fit                                                                                          |
 | `comment-beside-a-brace`      | A block comment after the `{` of an array's values, one before a comma that ends them, or a line comment on a line of its own before the `}`                                                                                                                                                  | `{/* b */ 1}` broken with the comment on its own line, the comma not breaking the lines, or the values left beside the `{`                                                                                              | The values laid out as they are without the comment                                                          | A comment changes nothing about the lines around it                                                                                                    |
@@ -1651,8 +1728,8 @@ designed in the design document for the formatter. What the style asks of them i
   each result kept beside its input. They confirm the **(tool)** rules under "The file", and those
   under "Comments", "Type declarations", "Members", "Modules", "Annotations and modifiers", "Types
   and lists", "Blocks and local variables", "Control flow", "Switch and try", "Operators", "Calls
-  and chains", "Lambdas, method references, arrays and patterns" and "Documentation comments", but
-  for `///` comments. The other **(tool)** rules are not confirmed.
+  and chains", "Lambdas, method references, arrays and patterns" and "Documentation comments". The
+  other **(tool)** rules are not confirmed.
 
 ## Open questions
 

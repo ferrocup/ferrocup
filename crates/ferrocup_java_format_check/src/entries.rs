@@ -4,10 +4,11 @@ use std::borrow::Cow;
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_lexer::units;
-use ferrocup_java_syntax::{SyntaxKind, SyntaxToken, SyntaxTree};
+use ferrocup_java_syntax::{DocCommentTokens, SyntaxKind, SyntaxToken, SyntaxTree};
 use ferrocup_text::TextRange;
 
 use crate::doc_comments::content;
+use crate::markdown;
 use crate::regions::Regions;
 
 /// A node, or a token that is no layout. A comment is a token.
@@ -64,6 +65,14 @@ pub(crate) fn entries<'t>(
     let mut regions = Regions::new(settings);
     // One more than the index of the last token for which formatting is off.
     let mut last_off = None;
+    let mut runs = if settings.format_doc_comments {
+        markdown::runs(tree)
+    } else {
+        Vec::new()
+    };
+    runs.reverse();
+    // The run that the last entry is, while its lines go on.
+    let mut run: Option<DocCommentTokens> = None;
     for token in tree.tokens() {
         let is_off = regions.pass(token);
         while let Some(node) = nodes.next_if(|node| node.first_token() == token) {
@@ -79,7 +88,25 @@ pub(crate) fn entries<'t>(
                 is_off: false,
             });
         }
-        if !is_layout(token) {
+        let goes_on = run.is_some_and(|run| token.id() <= run.last());
+        if !goes_on {
+            run = runs.pop_if(|run| run.first() == token.id());
+        }
+        if goes_on {
+            // The run is one comment, whose text is that of its lines.
+            if let Some(entry) = entries.last_mut()
+                && !is_layout(token)
+            {
+                entry.text = Cow::Owned(format!("{}\n{}", entry.text, text(token, settings)));
+                entry.range =
+                    TextRange::new(entry.range.start(), token.range().end()).unwrap_or(entry.range);
+                entry.is_off |= is_off;
+                if is_off {
+                    entry.content = None;
+                    last_off = Some(entries.len());
+                }
+            }
+        } else if !is_layout(token) {
             entries.push(Entry {
                 kind: token.kind(),
                 text: if token.kind() == SyntaxKind::TextBlock
@@ -91,7 +118,10 @@ pub(crate) fn entries<'t>(
                     text(token, settings)
                 },
                 content: (settings.format_doc_comments && !is_off)
-                    .then(|| content(token, sorts_tags))
+                    .then(|| match run {
+                        Some(run) => markdown::content(tree, run, sorts_tags),
+                        None => content(token, sorts_tags),
+                    })
                     .flatten(),
                 written: None,
                 rewritten: (!is_off).then(|| uppercase_long(token, settings)).flatten(),
@@ -122,7 +152,7 @@ pub(crate) fn entries<'t>(
 /// terminator that is half a byte of the file is written out, as `docs/design/lexer.md` says. And
 /// the control character SUB, or Ctrl-Z, is ignored at the end of a file, however it is written
 /// (JLS 3.5).
-fn is_layout(token: SyntaxToken<'_>) -> bool {
+pub(crate) fn is_layout(token: SyntaxToken<'_>) -> bool {
     match token.kind() {
         SyntaxKind::Whitespace => !token.text().contains('\\') || is_end_mark(token),
         SyntaxKind::LineTerminator => token.text().contains(['\r', '\n']),
@@ -151,7 +181,8 @@ fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str
         SyntaxKind::DocLineComment => {
             // Two spaces are a line break of the documentation, where text is before them.
             let text = without_end(token);
-            let is_break = token.text().ends_with("  ") && text != "///";
+            // White space after a backslash keeps that from being one.
+            let is_break = token.text().ends_with("  ") && text != "///" || text.ends_with('\\');
             Cow::Borrowed(if is_break { token.text() } else { text })
         }
         _ => Cow::Borrowed(token.text()),

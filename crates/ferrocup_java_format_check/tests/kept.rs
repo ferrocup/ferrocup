@@ -1803,3 +1803,145 @@ fn a_region_is_the_same_but_for_its_line_endings() {
         assert_eq!(check(before, after).is_ok(), is_taken, "{before:?}");
     }
 }
+
+/// Whether one text of a Markdown comment is taken for another, both without the `///` of the lines.
+fn takes_lines(before: &str, after: &str, settings: &FormatterSettings) -> bool {
+    let [before, after] = [before, after].map(|text| {
+        let lines: Vec<String> = text.split('\n').map(|line| format!("/// {line}")).collect();
+        format!("{}\nclass A {{}}", lines.join("\n"))
+    });
+    check_at(VERSION, &before, &after, settings)
+}
+
+#[test]
+fn a_markdown_comment_may_have_its_words_on_other_lines_while_the_option_is_on() {
+    let off = FormatterSettings {
+        format_doc_comments: false,
+        ..FormatterSettings::default()
+    };
+    for (before, after) in [
+        ("a\nb  c", "a b c"),
+        ("a. b\n*c* d", "a. b *c* d"),
+        ("a\n    *b* c", "a *b* c"),
+        ("{@inheritDoc}\n*a* b\n*c* d", "{@inheritDoc}\n*a* b *c* d"),
+        ("a [b][A#c(int,\nd)]", "a\n[b][A#c(int,\nd)]"),
+        ("a\n\n\nb", "a\n\nb"),
+        ("*   a\n    b", "* a b"),
+        ("a.\n> a\n> b", "a.\n> a b"),
+        (">> a", "> > a"),
+        ("a.\n```\n x\n```", "a.\n\n```\n x\n```"),
+        ("> ```\n>  x\n> ```", ">```\n>  x\n>```"),
+        ("a <br>b", "a <br>\nb"),
+        ("@return a\n@param b\n    c", "@param b c\n@return a"),
+    ] {
+        assert!(
+            takes_lines(before, after, &FormatterSettings::default()),
+            "{before}"
+        );
+        assert!(!takes_lines(before, after, &off), "{before}");
+    }
+}
+
+#[test]
+fn a_markdown_comment_that_says_something_else_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        ("a b", "a\n\nb"),
+        ("a\n\nb", "a b"),
+        ("a - b", "a\n- b"),
+        // Where the summary ends.
+        ("a\n*b* c", "a *b* c"),
+        ("a *b* c", "a\n*b* c"),
+        ("# a\nb", "# a\n\nb"),
+        ("a\n```\nb\n```", "a\n\n```\nb\n```"),
+        // A snippet, whose line has no Markdown to the JDK.
+        ("{@snippet :\n a\n}\n*b*", "{@snippet :\n a\n} *b*"),
+        // References.
+        ("[A#b(int, C)]", "[A#b(int,\nC)]"),
+        ("a\n\n> [b c][A]", "a\n\n> [b\n> c][A]"),
+        ("a\\ \nb", "a\\\nb"),
+        ("a\n    *b* c", "a\n*b* c"),
+        (
+            "*   a\n    ```\n    # c\n    ```",
+            "* a\n  ```\n  # c\n  ```",
+        ),
+        (
+            "<p>a\n<pre>\nb\n\nc\nd\n</pre>",
+            "<p>a\n<pre>\nb\n\nc d </pre>",
+        ),
+        ("@param b\n```\n}\n```", "@param b\n\n  ```\n  }\n  ```"),
+        (
+            "1.  a\n    {@snippet :\n     b\n    }\n\n    c",
+            "1. a\n   {@snippet :\n     b\n    }\n\n   c",
+        ),
+        ("a (e.g. b) *c* d", "a (e.g. b)\n*c* d"),
+        ("a (e.g. b `)`) *c* d", "a (e.g. b `)`)\n*c* d"),
+        ("* a\n    * b", "* a\n  * b"),
+        (
+            "{@inheritDoc}\n\na [A] b\nc",
+            "{@inheritDoc}\n\na [A] b\n\nc",
+        ),
+        ("{@inheritDoc}\n*a* b. c", "{@inheritDoc} *a* b. c"),
+        ("\n- a\n- b\n\nc", "- a\n- b\n\nc"),
+        (
+            "{@snippet :\n a\n}\n| b |\n|---|",
+            "{@snippet :\n a\n}\n| b | |---|",
+        ),
+        ("{@snippet :\n a\n}\n    b", "{@snippet :\n a\n}\nb"),
+        ("{@snippet :\n a\n}\n<b>\nc", "{@snippet :\n a\n}\n<b> c"),
+        (
+            "@param b\n    a\n    - c\n\n      d",
+            "@param b a - c\n\n      d",
+        ),
+        ("a [ A ] b", "a [\nA ] b"),
+        ("a [ A ] b", "a [ A\n] b"),
+        ("a <pre>b\nc</pre>", "a <pre>b c</pre>"),
+        ("a  \nb", "a b"),
+        ("a\\\nb", "a\\ b"),
+        ("- a\n- b", "- a\n\n- b"),
+        ("- a\n  - b", "- a\n- b"),
+        ("- a", "* a"),
+        ("# a\nb", "# a b"),
+        ("## a", "# a"),
+        ("a\n===", "# a"),
+        ("> a\n\nb", "> a\nb"),
+        ("```\n x\n```", "```\nx\n```"),
+        ("```\na\nb\n```", "```\na b\n```"),
+        ("```\na\n\nb\n```", "```\na\nb\n```"),
+        ("a\n\n    b\n     c", "a\n\n    b\n    c"),
+        ("<pre>\n  a\n</pre>", "<pre>\n a\n</pre>"),
+        ("`a  b`", "`a b`"),
+        ("`a\nb`", "`a b`"),
+        ("a `b` c", "a`b` c"),
+        ("[a](b \"c  d\")", "[a](b \"c d\")"),
+        ("a\n\n[b]: c", "a\n\n[b]: d"),
+        ("<a b=\"c  d\">e</a>", "<a b=\"c d\">e</a>"),
+        ("{@code a\n  b}", "{@code a\nb}"),
+        ("@param a b\n@return c", "@return c\n@param a b"),
+        ("@param a\n  - b\n  - c", "@param a\n  - b\n- c"),
+    ] {
+        assert!(!takes_lines(before, after, &settings), "{before}");
+    }
+    // A run that documents nothing, and a banner.
+    for (start, end) in [("", "\n/// d\nclass A {}"), ("/", "class A {}")] {
+        let [before, after] =
+            ["/// a\n/// b", "/// a b"].map(|text| format!("{start}{text}\n{end}"));
+        assert!(!check_at(VERSION, &before, &after, &settings), "{before}");
+    }
+}
+
+/// Each character of a comment that is no white space is a part of what it says.
+#[test]
+fn a_markdown_comment_without_one_of_its_characters_is_a_difference() {
+    let settings = FormatterSettings::default();
+    let text = "a *b* `c` {@code d} <e>f</e>\n\n# g\n\n> h\n> 1. i\n\n```\nj\n```\n\n| k | l |\n|---|---|\n\n[m]: n 'o'\n@param p q\n  - r\n@return {@link S t}";
+    let layout = format!("{text}\n");
+    assert!(takes_lines(&layout, text, &settings));
+    for (at, character) in text.char_indices() {
+        if !character.is_whitespace() {
+            let mut other = text.to_owned();
+            other.remove(at);
+            assert!(!takes_lines(text, &other, &settings), "{other}");
+        }
+    }
+}

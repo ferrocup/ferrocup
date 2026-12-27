@@ -1,0 +1,316 @@
+//! The comments that the JDK reads otherwise than the parser does.
+//!
+//! `docs/design/doc-comments.md` lists the readings of a Markdown comment that the parser does not follow.
+//! A comment with one of them is not laid out, as the maintainer decided. Each is looked for by what it
+//! looks like, which also finds comments that both read in the same way. Two are found where the layout
+//! reads an item: one that starts with another item, and one that starts with nothing.
+
+use std::iter::successors;
+
+use ferrocup_java_doc::{DocComment, DocNode, NodeKind, PieceKind};
+
+use super::super::slice;
+use super::super::structure::name;
+use super::lines::CommentLines;
+use super::words::PREFORMATTED;
+use super::{CODE_INDENT, TAG_INDENT};
+
+/// What stands for code or an inline tag in the text that is searched.
+const LEFT_OUT: char = '\u{FFFC}';
+
+/// Whether a comment may have a reading that the parser does not follow.
+pub(super) fn has_unfollowed(comment: &DocComment, lines: &CommentLines<'_>) -> bool {
+    let prose = text(comment, true);
+    // The JDK stops with an error, or takes the end of the comment for a part of what is there.
+    comment.root().text().trim_end().ends_with(['\\', '{'])
+        // It loses the end of a line after this.
+        || comment.root().text().contains("{@@")
+        // Backticks that start no code. The JDK is then wrong about some of the lines after them.
+        || prose.contains('`')
+        // A mark in a label that is text.
+        || prose.contains("\\]")
+        || prose.split_whitespace().any(is_mixed_underline)
+        // A reference with two `#`, which can have a tag in it.
+        || prose
+            .split_whitespace()
+            .any(|word| word.trim_start_matches('#').contains("##"))
+        || prose.lines().any(|line| line.matches("]:").count() > 1)
+        || has_quote_of_marks(&text(comment, false))
+        || has_open_address(&prose)
+        || has_nested_brackets(&prose)
+        || has_broken_bracket(&prose)
+        || comment.nodes().any(|node| is_unfollowed(node, lines))
+}
+
+/// The text of a comment. As prose, it has one character for each piece of code and each inline tag.
+fn text(comment: &DocComment, is_prose: bool) -> String {
+    let left_out = |node: &DocNode<'_>| {
+        is_prose
+            && matches!(
+                node.kind(),
+                NodeKind::CodeSpan | NodeKind::CodeBlock | NodeKind::InlineTag
+            )
+    };
+    let mut left_out = comment.nodes().filter(left_out).peekable();
+    let mut text = String::new();
+    let mut end = 0;
+    for piece in comment.pieces() {
+        let at = piece.range().to_usize();
+        while let Some(node) = left_out.next_if(|node| node.range().to_usize().start <= at.start) {
+            let node = node.range().to_usize();
+            if node.start >= end {
+                text.push(LEFT_OUT);
+            }
+            end = end.max(node.end);
+        }
+        if piece.kind() == PieceKind::LineBreak && at.start >= end {
+            text.push('\n');
+        } else if at.start >= end && !piece.kind().is_frame() {
+            text.push_str(piece.text());
+        }
+    }
+    text
+}
+
+/// Whether a word is some `=` and some `-`, which the JDK takes for the line under a heading.
+fn is_mixed_underline(word: &str) -> bool {
+    word.contains('=') && word.contains('-') && word.chars().all(|mark| matches!(mark, '=' | '-'))
+}
+
+/// Whether four columns and a `>` are after another one, on its line or on the line after it.
+fn has_quote_of_marks(text: &str) -> bool {
+    let is_far = |text: &str| text.starts_with("    ") && text.trim_start().starts_with('>');
+    let mut is_after_mark = false;
+    text.lines().any(|line| {
+        let mut after_marks = line.split('>').skip(1);
+        let is_on_line =
+            after_marks.any(|after| after.starts_with("    ") && after.trim().is_empty());
+        let is_found = is_on_line && line.matches('>').count() > 1 || is_after_mark && is_far(line);
+        is_after_mark = line.trim_end().ends_with('>');
+        is_found
+    })
+}
+
+/// Whether the address of a link or of a definition has a `(` that is not closed.
+fn has_open_address(text: &str) -> bool {
+    let starts = text.match_indices("](").chain(text.match_indices("]:"));
+    let mut addresses = starts.filter_map(|(at, _)| {
+        let after = text.get(at + 2..)?;
+        after.split_whitespace().next()
+    });
+    addresses.any(|address| address.matches('(').count() > address.matches(')').count())
+}
+
+/// Whether a pair of brackets is in another pair, or three or more pairs follow each other. `javadoc` pairs
+/// some of those otherwise when one names a program element. A pair with nothing in it does not count.
+fn has_nested_brackets(text: &str) -> bool {
+    let mut open: Vec<Pair> = Vec::new();
+    // The pair that ended right before this, and how many are before that without a gap.
+    let mut last: Option<(usize, u32)> = None;
+    let mut before = ' ';
+    for (at, character) in text.char_indices() {
+        // After a backslash it is text.
+        let character = if before == '\\' { LEFT_OUT } else { character };
+        if character == '[' {
+            let follows = last.filter(|(end, _)| *end == at);
+            open.push(Pair {
+                start: at,
+                follows: follows.map_or(0, |(_, pairs)| pairs),
+                is_around: false,
+            });
+        } else if character == ']'
+            && let Some(pair) = open.pop()
+        {
+            let pairs = pair.follows + u32::from(pair.start + 1 < at);
+            if pair.is_around || pairs > 2 {
+                return true;
+            }
+            last = Some((at + 1, pairs));
+            if let Some(around) = open.last_mut() {
+                around.is_around |= pair.start + 1 < at;
+            }
+        }
+        before = character;
+    }
+    false
+}
+
+/// A bracket that is open.
+#[derive(Debug)]
+struct Pair {
+    start: usize,
+    /// How many pairs are right before it.
+    follows: u32,
+    is_around: bool,
+}
+
+/// Whether a node is something that the JDK reads otherwise in some places.
+fn is_unfollowed(node: DocNode<'_>, lines: &CommentLines<'_>) -> bool {
+    let is_in =
+        |kind| successors(node.parent(), |node| node.parent()).any(|node| node.kind() == kind);
+    match node.kind() {
+        // A declaration or an instruction in HTML, but for a comment.
+        NodeKind::HtmlInline | NodeKind::HtmlBlock => {
+            let text = node.text();
+            text.starts_with("<?")
+                || text.starts_with("<!") && !text.starts_with("<!--")
+                // An empty line ends the block, but not the text whose white space shows.
+                || node.kind() == NodeKind::HtmlBlock && has_open_text(text)
+        }
+        NodeKind::Paragraph => {
+            let is_in_tag = is_in(NodeKind::BlockTag);
+            let mut texts = paragraph_lines(node, lines).into_iter().skip(1);
+            texts.any(|(column, text)| {
+                is_delimiter_row(text)
+                    || is_item(text) && (column >= CODE_INDENT || is_in_tag && !is_last(node))
+            })
+        }
+        // After the line that it ends on, the JDK starts a new block, which the parser reads as text.
+        NodeKind::InlineTag if name(node) == "snippet" => {
+            let after = lines.line_after(node.range().to_usize().end);
+            may_start_block(after.trim_start_matches('>'))
+                // It ends the item that it is in, so that what is four columns in after it is code.
+                || is_in(NodeKind::ListItem)
+                    && lines.has_far_line_after(node.range().to_usize().end)
+        }
+        // An escape of the documentation tool.
+        NodeKind::Escape => true,
+        NodeKind::CodeBlock => {
+            // A fence in an item in a quote, and one with the mark of the other kind right after it.
+            let text = node.text();
+            let after = text.trim_start_matches('`').trim_start_matches('~');
+            let marks = text.get(..text.len() - after.len()).unwrap_or_default();
+            is_in(NodeKind::ListItem) && is_in(NodeKind::BlockQuote)
+                || has_no_end(text)
+                || is_moved_in_tag(node, lines)
+                || marks.contains('`') && marks.contains('~')
+                || marks.contains('~') && after.starts_with('`')
+        }
+        // One whose last line has nothing after its mark.
+        NodeKind::BlockQuote => {
+            let mut pieces = node.pieces().collect::<Vec<_>>().into_iter().rev();
+            let last = pieces.find(|piece| piece.kind() != PieceKind::Whitespace);
+            last.is_some_and(|last| last.kind() == PieceKind::Mark && last.text().ends_with('>'))
+        }
+        // One before a line that starts as a title does.
+        NodeKind::LinkDefinition => {
+            let after = text_after(node).unwrap_or_default();
+            after.starts_with(['"', '\'', '('])
+        }
+        NodeKind::Reference => node.text().contains("##"),
+        // One without a title, before a tag in an item.
+        NodeKind::BlockTag => {
+            let mut pieces = node.pieces();
+            let name = pieces.find(|piece| piece.kind() == PieceKind::Name);
+            name.is_some_and(|name| name.text() == "spec")
+                && !node
+                    .children()
+                    .any(|child| child.kind() == NodeKind::Description)
+        }
+        _ => false,
+    }
+}
+
+/// The text of each line of a paragraph, without what is before it, and the column where it starts.
+fn paragraph_lines<'t>(node: DocNode<'_>, lines: &CommentLines<'t>) -> Vec<(usize, &'t str)> {
+    let texts = lines
+        .texts(&node.range().to_usize(), usize::MAX)
+        .into_iter();
+    let texts = texts.map(|(_, text)| {
+        let column = lines.column_of(text.start, 0);
+        (column, slice(lines.source(), text))
+    });
+    texts.collect()
+}
+
+/// Whether text is the second line of a table. In a paragraph it is a table for a reader of the file only,
+/// who would lose it. The same holds for an item.
+fn is_delimiter_row(text: &str) -> bool {
+    text.contains('|')
+        && text.contains('-')
+        && text
+            .chars()
+            .all(|mark| matches!(mark, '|' | '-' | ':' | ' '))
+}
+
+/// Whether a line starts as an item does. Four columns in it is text, but what is after it in a tag can be
+/// in the item for the JDK.
+fn is_item(text: &str) -> bool {
+    let after = text.trim_start_matches(|digit: char| digit.is_ascii_digit());
+    let is_numbered = after.len() < text.len() && after.starts_with(['.', ')']);
+    let is_marked = after.len() == text.len() && after.starts_with(['-', '+', '*']);
+    let next = after.chars().nth(1);
+    (is_numbered || is_marked) && next.is_none_or(|next| next == ' ')
+}
+
+/// Whether HTML starts text whose white space shows, and does not end it.
+fn has_open_text(html: &str) -> bool {
+    let html = html.to_ascii_lowercase();
+    let is_open = |name: &&str| {
+        let start = html.rfind(&format!("<{name}"));
+        start > html.rfind(&format!("</{name}"))
+    };
+    PREFORMATTED.iter().any(is_open)
+}
+
+/// Whether code between fences comes first in a tag, on a line of its own that the layout moves. The JDK
+/// leaves out the white space before its first line only, so its text would move on the page.
+fn is_moved_in_tag(code: DocNode<'_>, lines: &CommentLines<'_>) -> bool {
+    let start = code.range().to_usize().start;
+    let description = code.parent().filter(|parent| {
+        let is_first = parent.range().to_usize().start == start;
+        is_first && parent.kind() == NodeKind::Description
+    });
+    let tag = description.and_then(DocNode::parent);
+    tag.is_some_and(|tag| tag.kind() == NodeKind::BlockTag)
+        && lines.column_of(start, 0) != TAG_INDENT
+}
+
+/// Whether nothing is after a node in what it is in.
+fn is_last(node: DocNode<'_>) -> bool {
+    let end = node.range().to_usize().end;
+    node.parent().is_none_or(|parent| {
+        let mut children = parent.children();
+        children.all(|child| child.range().to_usize().start < end)
+    })
+}
+
+/// Whether a line that would be text after a paragraph could start a block where none is before it.
+fn may_start_block(line: &str) -> bool {
+    let text = line.trim_start_matches(' ');
+    let is_line = |mark| !text.is_empty() && text.trim_end().chars().all(|next| next == mark);
+    line.len() - text.len() > 3 && !text.is_empty()
+        || text.starts_with('<')
+        || text.starts_with(|digit: char| digit.is_ascii_digit()) && is_item(text)
+        || text.starts_with('[') && text.contains("]:")
+        || text.contains('|')
+        || is_line('-')
+        || is_line('=')
+}
+
+/// Whether a line ends right after a `[` or right before a `]`. The JDK stops with an error on a reference
+/// like that.
+fn has_broken_bracket(text: &str) -> bool {
+    let starts = |line: &str| {
+        let line = line.trim_start_matches([' ', '>']);
+        line.starts_with(']')
+    };
+    text.lines()
+        .any(|line| line.trim_end().ends_with('[') || starts(line))
+}
+
+/// Whether code starts with a fence and does not end with one. A line that is added after it would be in it.
+fn has_no_end(code: &str) -> bool {
+    let is_fence = |line: &str| line.starts_with("```") || line.starts_with("~~~");
+    let end = code.lines().skip(1).last().unwrap_or_default();
+    let end = end.trim_start().trim_start_matches(['/', ' ', '>']);
+    is_fence(code) && !is_fence(end)
+}
+
+/// The text of the line after a node, without what is before the text there.
+fn text_after(node: DocNode<'_>) -> Option<&str> {
+    let root = successors(Some(node), |node| node.parent()).last()?;
+    let end = node.range().to_usize().end - root.range().to_usize().start;
+    let (_, line) = root.text().get(end..)?.split_once(['\n', '\r'])?;
+    Some(line.trim_start().trim_start_matches(['/', ' ', '>']))
+}

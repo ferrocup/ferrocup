@@ -85,3 +85,16 @@ region                         strings/regions
 text-block-after-return        text-blocks/return
 text-block-in-parentheses      text-blocks/margin-in-parentheses
 region                         text-blocks/region
+markdown-line-break            documentation-markdown/line-breaks
+markdown-code                  documentation-markdown/code
+markdown-heading               documentation-markdown/headings
+markdown-lines-in-a-list       documentation-markdown/blocks-in-lists
+markdown-list-in-a-tag         documentation-markdown/list-after-a-tag
+markdown-moved                 documentation-markdown/moved
+markdown-left-alone            documentation-markdown/other-blocks
+markdown-spaces                documentation-markdown/spaces
+markdown-spaces                comments/lines
+markdown-summary               documentation-markdown/summary
+markdown-snippet               documentation-markdown/snippets
+markdown-reference             documentation-markdown/references
+markdown-several-variables     documentation-markdown/several-variables

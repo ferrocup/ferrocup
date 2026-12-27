@@ -84,7 +84,8 @@ pub enum RewriteKind {
     LongSuffix,
     /// A space that is put after `//`.
     LineCommentSpace,
-    /// A documentation comment whose text is laid out.
+    /// A documentation comment whose text is laid out: one between `/**` and `*/`, or all of the lines of
+    /// one with `///`.
     DocComment,
     /// Neighbouring string literals of a chain of `+`, or one literal, cut again.
     Strings,
@@ -159,7 +160,13 @@ impl RewriteKind {
             }
             Self::LongSuffix => is_one(SyntaxKind::LongLiteral),
             Self::LineCommentSpace => is_one(SyntaxKind::LineComment),
-            Self::DocComment => is_one(SyntaxKind::DocComment),
+            Self::DocComment => {
+                let is_line = |token| match tokens.kind(token) {
+                    Some(SyntaxKind::DocLineComment) => true,
+                    _ => role(tokens, token) == Role::Layout,
+                };
+                is_one(SyntaxKind::DocComment) || range.clone().all(is_line)
+            }
             Self::TextBlock => is_one(SyntaxKind::TextBlock),
             Self::Strings => {
                 let text = range
@@ -187,7 +194,9 @@ impl RewriteKind {
             }
             Self::LongSuffix => kind == SyntaxKind::LongLiteral,
             Self::LineCommentSpace => kind == SyntaxKind::LineComment,
-            Self::DocComment => kind == SyntaxKind::DocComment,
+            Self::DocComment => {
+                matches!(kind, SyntaxKind::DocComment | SyntaxKind::DocLineComment)
+            }
             Self::TextBlock => kind == SyntaxKind::TextBlock,
             Self::Strings => matches!(kind, SyntaxKind::StringLiteral | SyntaxKind::Plus),
         }

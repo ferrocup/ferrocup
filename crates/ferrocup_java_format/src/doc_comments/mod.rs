@@ -1,4 +1,4 @@
-//! The layout of the text of a traditional documentation comment.
+//! The layout of the text of a documentation comment.
 //!
 //! Where its lines break depends on the column that the comment lands on, which only the printer
 //! knows. So the work is in two steps:
@@ -15,24 +15,65 @@
 
 mod content;
 mod fill;
+mod markdown;
 mod structure;
 mod writer;
 
 use std::ops::Range;
 use std::sync::Arc;
 
-use ferrocup_java_doc::{DocComment, parse_traditional};
+use ferrocup_java_doc::{DocComment, parse_markdown, parse_traditional};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText, TextRange};
 
+use markdown::MarkdownLayout;
 pub(crate) use structure::has_changing_space;
 
 /// A documentation comment, cut into words. It holds places in the text of the file, and not the
 /// words themselves.
 ///
-/// Only [`plan`] makes one, so a layout rule cannot write text that is not in the comment.
+/// Only [`plan`] and [`plan_markdown`] make one, so a layout rule cannot write text that is not in the
+/// comment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FilledComment {
+    Traditional(TraditionalLayout),
+    Markdown(MarkdownLayout),
+}
+
+impl FilledComment {
+    /// What its first line starts with, and with it each line of a Markdown comment.
+    pub(crate) fn mark(&self) -> &'static str {
+        match self {
+            Self::Traditional(_) => "/**",
+            Self::Markdown(_) => "///",
+        }
+    }
+
+    pub(crate) fn is_markdown(&self) -> bool {
+        matches!(self, Self::Markdown(_))
+    }
+
+    /// The lines of the comment when it starts at `column`, each without the columns before its mark or
+    /// its star. No line but one that has a single word, or copied text, is longer than `line_width`.
+    pub(crate) fn lines(&self, source: &SourceText, column: u64, line_width: u64) -> Vec<String> {
+        match self {
+            Self::Traditional(layout) => layout.lines(source, column, line_width),
+            Self::Markdown(layout) => layout.lines(source, column, line_width),
+        }
+    }
+
+    /// The text of the comment when it starts at `column`, with that many spaces before each later
+    /// line.
+    fn text(&self, source: &SourceText, column: u64, line_width: u64) -> String {
+        let indent = " ".repeat(usize::try_from(column).unwrap_or_default());
+        let lines = self.lines(source, column, line_width);
+        lines.join(&format!("\n{indent}"))
+    }
+}
+
+/// The layout of a comment between `/**` and `*/`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct FilledComment {
+pub(crate) struct TraditionalLayout {
     paragraphs: Vec<Paragraph>,
     /// Whether the comment has a block tag, which keeps it off one line.
     has_tags: bool,
@@ -67,6 +108,8 @@ enum WordText {
     /// The lines of a word, as places in the file. All but copied text has one. The first goes on the
     /// line that the word is on, and each other is a line of its own.
     Source(Vec<Range<usize>>),
+    /// The same, with each later line starting where the lines around it do.
+    Moved(Vec<Range<usize>>),
     /// A marker that the style writes in its own way.
     Marker(&'static str),
 }
@@ -116,44 +159,104 @@ pub(crate) fn plan(
     sorts_tags: bool,
 ) -> Option<FilledComment> {
     let comment = parse_traditional(source, range, version).ok()?;
-    let filled = lay_out(&comment, version, sorts_tags)?;
-    reads_back(&comment, &filled, version, sorts_tags).then_some(filled)
+    planned(&comment, Form::Traditional, version, sorts_tags)
 }
 
-/// Whether what a layout of a comment gives is read as the same content, and laid out the same again.
-fn reads_back(
-    comment: &DocComment,
-    filled: &FilledComment,
+/// The layout of a Markdown comment whose `///` comments are at `lines`, in the same way.
+pub(crate) fn plan_markdown(
+    source: &Arc<SourceText>,
+    lines: &[TextRange],
     version: JavaVersion,
     sorts_tags: bool,
-) -> bool {
-    let source = comment.source();
-    let content = content::content(comment, version, sorts_tags);
-    TRIED_COLUMNS.iter().all(|&column| {
-        let text = filled.text(source, column, TRIED_WIDTH);
-        read(&text, version).is_some_and(|again| {
-            content::content(&again, version, false) == content
-                && lay_out(&again, version, sorts_tags)
-                    .is_some_and(|filled| filled.text(again.source(), column, TRIED_WIDTH) == text)
-        })
-    })
+) -> Option<FilledComment> {
+    let comment = parse_markdown(source, lines, version).ok()?;
+    planned(&comment, Form::Markdown, version, sorts_tags)
 }
 
-/// Reads a text that is one comment.
-fn read(text: &str, version: JavaVersion) -> Option<DocComment> {
-    let end = Offset::from_usize(text.len())?;
-    let range = TextRange::new(Offset::new(0), end)?;
-    let source = Arc::new(SourceText::from_string(text.to_owned()).ok()?);
-    parse_traditional(&source, range, version).ok()
+/// How a comment is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Form {
+    Traditional,
+    Markdown,
 }
 
-/// The layout of a comment by the rules alone.
-fn lay_out(comment: &DocComment, version: JavaVersion, sorts_tags: bool) -> Option<FilledComment> {
-    let mut structure = structure::Structure::of(comment, version)?;
-    if sorts_tags {
-        structure.sort_tags(comment.source());
+impl Form {
+    /// Reads a text that is one comment.
+    fn read(self, text: &str, version: JavaVersion) -> Option<DocComment> {
+        let range =
+            |start, end| TextRange::new(Offset::from_usize(start)?, Offset::from_usize(end)?);
+        let source = Arc::new(SourceText::from_string(text.to_owned()).ok()?);
+        if self == Self::Traditional {
+            return parse_traditional(&source, range(0, text.len())?, version).ok();
+        }
+        let mut lines = Vec::new();
+        let mut start = 0;
+        for line in text.split('\n') {
+            let end = start + line.len();
+            lines.push(range(start + line.find("///")?, end)?);
+            start = end + 1;
+        }
+        parse_markdown(&source, &lines, version).ok()
     }
-    writer::write(&structure)
+
+    /// The layout of a comment by the rules alone.
+    fn lay_out(
+        self,
+        comment: &DocComment,
+        version: JavaVersion,
+        sorts_tags: bool,
+    ) -> Option<FilledComment> {
+        if self == Self::Markdown {
+            return markdown::lay_out(comment, version, sorts_tags).map(FilledComment::Markdown);
+        }
+        let mut structure = structure::Structure::of(comment, version)?;
+        if sorts_tags {
+            structure.sort_tags(comment.source());
+        }
+        writer::write(&structure).map(FilledComment::Traditional)
+    }
+
+    /// Whether what a layout of a comment gives is read as the same content, and laid out the same again.
+    fn reads_back(
+        self,
+        comment: &DocComment,
+        filled: &FilledComment,
+        version: JavaVersion,
+        sorts_tags: bool,
+    ) -> bool {
+        let content = self.content(comment, version, sorts_tags);
+        TRIED_COLUMNS.iter().all(|&column| {
+            let text = filled.text(comment.source(), column, TRIED_WIDTH);
+            self.read(&text, version).is_some_and(|again| {
+                self.content(&again, version, false) == content
+                    && self
+                        .lay_out(&again, version, sorts_tags)
+                        .is_some_and(|filled| {
+                            filled.text(again.source(), column, TRIED_WIDTH) == text
+                        })
+            })
+        })
+    }
+
+    /// What a comment says, for two to be compared.
+    fn content(self, comment: &DocComment, version: JavaVersion, sorts_tags: bool) -> String {
+        match self {
+            Self::Traditional => content::content(comment, version, sorts_tags),
+            Self::Markdown => markdown::content(comment, version, sorts_tags),
+        }
+    }
+}
+
+/// The layout of a comment, if what it gives is read as the same content, and laid out the same again.
+fn planned(
+    comment: &DocComment,
+    form: Form,
+    version: JavaVersion,
+    sorts_tags: bool,
+) -> Option<FilledComment> {
+    let filled = form.lay_out(comment, version, sorts_tags)?;
+    form.reads_back(comment, &filled, version, sorts_tags)
+        .then_some(filled)
 }
 
 /// The text of a file at some bytes of it.
@@ -161,5 +264,7 @@ fn slice(source: &SourceText, range: Range<usize>) -> &str {
     source.as_str().get(range).unwrap_or_default()
 }
 
+#[cfg(test)]
+mod markdown_tests;
 #[cfg(test)]
 mod tests;

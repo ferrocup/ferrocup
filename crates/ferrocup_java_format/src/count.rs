@@ -128,17 +128,17 @@ impl<'t, T: Tokens + ?Sized> Count<'t, T> {
         last
     }
 
-    /// Adds text that the printer lays out, as a rewrite of this kind makes it. Returns whether it may be
-    /// there.
-    pub(crate) fn add_filled(&mut self, kind: RewriteKind) -> bool {
+    /// Adds text that the printer lays out, as a rewrite of this kind makes it. Returns the last token of
+    /// its rewrite, if it may be there.
+    pub(crate) fn add_filled(&mut self, kind: RewriteKind) -> Option<u32> {
         let frame = self.rewrites.last_mut();
         let frame = frame.filter(|frame| frame.kind == Some(kind));
         let Some(frame) = frame.filter(|frame| frame.made == 0) else {
             self.mistake(InternalError::MadeTextOutOfPlace);
-            return false;
+            return None;
         };
         frame.made = 1;
-        true
+        frame.tokens.end.checked_sub(1)
     }
 
     /// Starts a rewrite of the tokens of a range. To what is around it, they are all added.

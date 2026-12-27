@@ -20,7 +20,8 @@ use ferrocup_java_syntax::{
 use ferrocup_text::TextRange;
 
 use crate::braces::Braces;
-use crate::doc_comments;
+use crate::doc_comments::{self, FilledComment};
+use crate::doc_lines::DocLines;
 use crate::document::{Document, DocumentBuilder, EmptyLineId, GroupId, IndentKind};
 use crate::error::InternalError;
 use crate::imports::Imports;
@@ -106,6 +107,8 @@ pub(crate) struct Formatter<'t> {
     braces: Braces,
     /// Where formatting is turned off.
     regions: Regions,
+    /// The comments of `///` lines that may be laid out.
+    doc_lines: DocLines,
     document: DocumentBuilder<'t, SyntaxTree>,
     /// The first token of any kind that is not passed yet.
     next: u32,
@@ -160,6 +163,7 @@ impl<'t> Formatter<'t> {
             imports,
             removals,
             braces,
+            doc_lines: DocLines::of(tree, settings, &regions),
             regions,
             document: DocumentBuilder::new(tree),
             next: 0,
@@ -430,6 +434,8 @@ impl<'t> Formatter<'t> {
                 Role::Text if self.is_comment(index) => self.comment(),
                 Role::Text | Role::Layout => {}
             }
+            // A comment of several tokens, or a region, is passed whole.
+            self.next = self.next.max(index.saturating_add(1));
         }
         // Those after a region are after the containers that end in it.
         if !self.is_skipping() {
@@ -604,9 +610,15 @@ impl<'t> Formatter<'t> {
                 || (self.follows_opening && self.is_after_comment(token)));
         self.follows_opening = is_opening;
         let region = self.regions.starting_at(comment.token.get());
+        let filled = self
+            .doc_lines
+            .plan_at(self.tree, token, self.settings.sort_doc_tags)
+            .filter(|(last, _)| self.part.as_ref().is_none_or(|part| *last < part.end));
+        let last = filled.as_ref().map(|(last, _)| TokenId::new(*last));
+        let last = last.and_then(|last| self.tree.token(last)).unwrap_or(token);
         let end = region
             .as_ref()
-            .map_or(comment.token.get().saturating_add(1), |region| region.end);
+            .map_or(last.id().get().saturating_add(1), |region| region.end);
         let after = self.breaks_at(end);
         let is_inside =
             self.owed == Breaks::None && !matches!(self.line, Line::Empty | Line::Comments);
@@ -639,7 +651,12 @@ impl<'t> Formatter<'t> {
         if let Some(region) = region {
             return self.region(region, after);
         }
-        self.comment_text(token);
+        match filled {
+            Some((last, filled)) => {
+                self.filled(comment.token.get()..last.saturating_add(1), filled);
+            }
+            None => self.comment_text(token),
+        }
         self.has_long_comment |= is_inside && is_block && token.text().contains(['\n', '\r']);
         let starts_line = matches!(self.line, Line::Empty | Line::Comments);
         self.line = match self.line {
@@ -655,7 +672,7 @@ impl<'t> Formatter<'t> {
             // Where an empty line stays, a rule asks for it.
             Breaks::Blank
                 if (is_documentation || (!is_block && !starts_line))
-                    && !self.is_before_comment(token) =>
+                    && !self.is_before_comment(last) =>
             {
                 Breaks::Line
             }
@@ -753,10 +770,7 @@ impl<'t> Formatter<'t> {
                 self.settings.sort_doc_tags,
             )
         {
-            self.document()
-                .start_rewrite(RewriteKind::DocComment, range);
-            self.document.filled(comment);
-            self.document.end();
+            self.filled(range, comment);
             return;
         }
         let made = match token.kind() {
@@ -770,6 +784,21 @@ impl<'t> Formatter<'t> {
             Some(text) => self.made(index, RewriteKind::LineCommentSpace, text),
             None => self.document.token(index),
         }
+    }
+
+    /// Adds the layout of the documentation comment that some tokens are, and passes those.
+    fn filled(&mut self, tokens: Range<u32>, comment: FilledComment) {
+        self.next = self.next.max(tokens.end);
+        while self
+            .peek_comment()
+            .is_some_and(|comment| comment.token.get() < tokens.end)
+        {
+            self.next_comment += 1;
+        }
+        self.document()
+            .start_rewrite(RewriteKind::DocComment, tokens);
+        self.document.filled(comment);
+        self.document.end();
     }
 
     /// Adds other text for the token at `index`.

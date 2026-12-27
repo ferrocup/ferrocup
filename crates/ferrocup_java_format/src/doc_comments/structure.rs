@@ -163,7 +163,7 @@ pub(super) fn sorted<T>(mut tags: Vec<(Option<u8>, T)>) -> Vec<T> {
 }
 
 /// Whether something that is wrong in a comment keeps it from being laid out.
-fn stops(kind: DocProblemKind, text: &str) -> bool {
+pub(super) fn stops(kind: DocProblemKind, text: &str) -> bool {
     // An inline tag that has an end is copied, whatever is wrong in it.
     let is_copied = text.starts_with("{@") && text.ends_with('}');
     match kind {
@@ -189,7 +189,7 @@ fn stops(kind: DocProblemKind, text: &str) -> bool {
 ///
 /// Half of a line terminator can be an escape while the other half is a byte. It is written out then,
 /// so it is none of these.
-fn translated(source: &SourceText, range: TextRange) -> Option<String> {
+pub(super) fn translated(source: &SourceText, range: TextRange) -> Option<String> {
     let mut text = String::new();
     let mut units = units(source, range)?.peekable();
     let mut is_after_byte = false;
@@ -219,7 +219,7 @@ fn translated(source: &SourceText, range: TextRange) -> Option<String> {
 
 /// Whether a comment has white space that a JDK reads in one way beside a line break and in another
 /// way beside a space.
-fn has_unusual_space(comment: &str, version: JavaVersion) -> bool {
+pub(super) fn has_unusual_space(comment: &str, version: JavaVersion) -> bool {
     // With an annotation processor, javac does not see the tag when a tab is before its text.
     let hides_a_tag = |after: &str| {
         let text = after.trim_start_matches(is_blank);
@@ -708,6 +708,6 @@ impl Scan<'_> {
 }
 
 /// Whether a character is white space inside a line, as the JDK reads a comment.
-fn is_blank(character: char) -> bool {
+pub(super) fn is_blank(character: char) -> bool {
     matches!(character, ' ' | '\t' | '\u{C}')
 }

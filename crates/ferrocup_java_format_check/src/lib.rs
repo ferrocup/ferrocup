@@ -12,6 +12,7 @@ mod doc_comments;
 mod entries;
 mod imports;
 mod items;
+mod markdown;
 mod modifiers;
 mod regions;
 mod removals;

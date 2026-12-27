@@ -97,7 +97,19 @@ pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> 
     let is_markdown_break = tokens.kind(token) == Some(SyntaxKind::DocLineComment)
         && text.ends_with("  ")
         && trimmed != "///";
-    if is_markdown_break || role(tokens, token.saturating_add(1)) == Role::Escaped {
+    // To Markdown a form feed is text, and `***` with one after it is no line across the page.
+    let has_form_feed = tokens.kind(token) == Some(SyntaxKind::DocLineComment)
+        && text
+            .strip_prefix(trimmed)
+            .is_some_and(|end| end.contains('\u{C}'));
+    // Without the white space after it, a backslash that ends a line would be a line break too.
+    let has_backslash =
+        tokens.kind(token) == Some(SyntaxKind::DocLineComment) && trimmed.ends_with('\\');
+    if is_markdown_break
+        || has_backslash
+        || has_form_feed
+        || role(tokens, token.saturating_add(1)) == Role::Escaped
+    {
         text
     } else {
         trimmed
