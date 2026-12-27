@@ -67,4 +67,50 @@ class ShortValuesWithComments {
           2, // c
           3 // ddddd
           );
+
+  int[][] a = {
+    {
+      a, 2 // d
+    },
+    {1, a},
+    {3, 4}
+  };
+
+  int a =
+      f(
+          a // d
+              + b,
+          1,
+          2);
+
+  int a =
+      f(
+          a // d
+              .b(),
+          1,
+          2);
+
+  int a =
+      f(
+          g(
+              1 // d
+              ),
+          1,
+          2);
+
+  int a =
+      f(
+          1,
+          (a // d
+          ),
+          2,
+          3);
+
+  int a =
+      f(
+          "%s",
+          1,
+          a // d
+              + b,
+          2);
 }

@@ -1241,11 +1241,13 @@ rule here covers, the tool is run, and the rule is written here in the change th
 - Arguments that are all at most nine columns wide are filled instead: as many to a line as fit
   (tool). A `//` comment that follows an argument on its line, before the comma or the closing
   parenthesis, counts for its width (tool), so a list whose last argument has a comment most often
-  has one to a line. The same holds for the values of an array. The width is that of the argument as
-  it is laid out on one line, where the tool takes it as the input writes it, and so gives the same
-  only when it is run again. A list with a comment in it is only filled when each is a `//` comment,
-  so that a second run changes nothing, which is a listed departure. One with a `///` comment is not
-  (tool). A comment beside a format string is not in the list after it.
+  has one to a line. The same holds for the values of an array. A `//` comment inside an argument or
+  a value, such as `a // b` before a `+ c`, always gives them one to a line (tool). The width is
+  that of the argument as it is laid out on one line, where the tool takes it as the input writes
+  it, and so gives the same only when it is run again. A list with a comment in it is only filled
+  when each is a `//` comment, so that a second run changes nothing, which is a listed departure.
+  One with a `///` comment is not (tool). A comment beside a format string is not in the list after
+  it.
 - When the first argument is a string with a `%` in it, or strings joined by `+` of which one has a
   `%`, the reference formatter takes it for a format string. When such arguments do not fit on one
   line, the string has a line of its own, and the others are laid out as a list after it (tool).
@@ -1765,3 +1767,4 @@ designed in the design document for the formatter. What the style asks of them i
 | What are the exact places each of the six rewrites that the guide asks for is made, and left alone?                                                                                                                                                      | Milestone 4, Formatter, for the four that have a key. For the other two, when each is built | Write them under "Rewrites the guide asks for", each with its test and its comparison of class files, before the rewrite is built. The limits known so far are there already |
 | Is a block comment on a line of its own before the `}` of an array's values treated as a `//` comment there is? The tool leaves the values beside the `{`. Ferrocup gives them lines of their own, as `comment-beside-a-brace` has it for a `//` comment | Milestone 4, Formatter                                                                      | Yes, with the row of the departure naming both kinds of comment. Proposed; not yet approved by the maintainer                                                                |
 | Does the line break between the keywords before a type's name when the name does not fit after them? The tool breaks before `class`, `interface` and `record`, and before the name of an `enum` or an annotation type. Ferrocup does not break there     | Milestone 4, Formatter                                                                      | Leave the line as it is, because only a name of about 80 columns needs the break at the default width. Proposed; not yet approved by the maintainer                          |
+| Are arguments and values one to a line when a comment on a line of its own is before the first of them, and that is a lambda such as `a -> 1`? The tool does so there, but not before `() -> 1` or `a + 1`. Ferrocup puts them on one line when they fit | Milestone 4, Formatter                                                                      | Leave it, because it looks like a slip of the tool. Proposed; not yet approved by the maintainer                                                                             |
