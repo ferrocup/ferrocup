@@ -202,8 +202,9 @@ Looking ahead takes three forms, and no other:
 
 What reads brackets or type arguments ends where the table says that they end, and puts what is left
 before that into an error node. So the grammar comes to the token it saw behind them, whatever is
-wrong in them, as in `A<B, <C>>::d`. A record pattern, and a field after type arguments, report that
-token as missing where the reading has not come to it, and so there is a tree all the same.
+wrong in them, as in `A<B, <C>>::d`. A scan that goes further than the reading would be a mistake in
+the grammar. Where the reading depends on such a token, a debug assertion checks that it has come
+there. A release build reports the token as missing, and so gives a tree all the same.
 
 **Why:** with the tables, asking "is this `<` the start of type arguments?" or "what follows the
 matching `)`?" costs the same however far away the answer is, and however often it is asked. The

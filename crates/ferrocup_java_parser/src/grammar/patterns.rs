@@ -153,7 +153,7 @@ fn record_pattern(parser: &mut Parser, place: Place) {
     } else {
         type_(parser);
     }
-    if parser.at(SyntaxKind::LParen) {
+    if parser.at_foreseen(SyntaxKind::LParen) {
         component_patterns(parser);
     } else {
         parser.missing(Expected::Token(SyntaxKind::LParen));

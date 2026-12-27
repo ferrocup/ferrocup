@@ -178,6 +178,20 @@ impl Parser {
         self.tokens.is(ahead, kind)
     }
 
+    /// Whether the token is next that the grammar saw there before it read what is in between. Only the
+    /// limit on nesting takes it away.
+    ///
+    /// Otherwise the look ahead went further than the reading, which is a mistake in the grammar. A debug
+    /// assertion finds it. In a release build the token is reported as missing, so that there is a tree.
+    pub(crate) fn at_foreseen(&self, kind: SyntaxKind) -> bool {
+        let is_there = self.at(kind);
+        debug_assert!(
+            is_there || self.is_stopped,
+            "the grammar looked further ahead than it read"
+        );
+        is_there
+    }
+
     /// The kind that the lexer gave the next token. A contextual keyword is an `Identifier` here.
     pub(crate) fn kind(&self) -> SyntaxKind {
         self.tokens.kind(0)

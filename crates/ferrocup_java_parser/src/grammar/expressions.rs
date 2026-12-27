@@ -435,7 +435,7 @@ fn postfix(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
             // is not read, where the code is nested too deeply.
             let chain = parser.start();
             unchecked_type(parser);
-            if !parser.at(SyntaxKind::ColonColon) {
+            if !parser.at_foreseen(SyntaxKind::ColonColon) {
                 parser.missing(Expected::Token(SyntaxKind::ColonColon));
             }
             (chain, Expression::default(), Before::Other)
@@ -565,7 +565,7 @@ fn selection(parser: &mut Parser, before: Before) -> (Expression, Before) {
             if is_field {
                 parser.invalid(parser.range(), Rule::TypeArgumentsWithoutCall);
                 parser.error_node(type_arguments);
-                if parser.at(SyntaxKind::Identifier) {
+                if parser.at_foreseen(SyntaxKind::Identifier) {
                     name_part(parser);
                 } else {
                     parser.missing(Expected::Name);
