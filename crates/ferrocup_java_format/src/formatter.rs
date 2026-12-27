@@ -17,7 +17,7 @@ use ferrocup_java_syntax::{
     Comment, CommentMap, Element, Placement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree,
     TokenId,
 };
-use ferrocup_text::TextRange;
+use ferrocup_text::{TextRange, text_width};
 
 use crate::braces::Braces;
 use crate::doc_comments::{self, FilledComment};
@@ -400,6 +400,13 @@ impl<'t> Formatter<'t> {
             .iter()
             .take_while(|comment| comment.token < token.id())
             .all(|comment| kind(comment) == Some(SyntaxKind::LineComment))
+    }
+
+    /// The width of a line comment, as it is laid out.
+    pub(crate) fn line_comment_width(&self, comment: SyntaxToken<'t>) -> usize {
+        let text = line_comment_text(self.tree, comment.id().get());
+        let made = spaced_comment(text, self.settings);
+        text_width(made.as_ref().map_or(text, MadeText::as_str))
     }
 
     /// Whether the next token starts a line because of a comment before it, when those comments are

@@ -234,8 +234,9 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>, hanging
     });
 }
 
-/// Whether each argument or value of a list is so short that the list is filled. With a comment on lines
-/// of its own, it is not.
+/// Whether each argument or value of a list is so short that the list is filled. A line comment that
+/// follows one on its line, before the comma, counts for its width. With a comment on lines of its own, it
+/// is not.
 pub(super) fn are_short<'t>(
     f: &Formatter<'t>,
     items: impl Iterator<Item = SyntaxNode<'t>>,
@@ -246,8 +247,22 @@ pub(super) fn are_short<'t>(
         let is_added =
             |token: &SyntaxToken<'t>| !token.is_skipped() && !f.is_left_out(token.id().get());
         let mut added = item.tokens().filter(is_added);
-        is_short(f, item) && !added.any(|token| follows_own_line(f, token))
+        let is_short = flat_width(f, item, SHORT)
+            .is_some_and(|width| width + width_of_comment_after(f, item.last_token()) <= SHORT);
+        is_short && !added.any(|token| follows_own_line(f, token))
     })
+}
+
+/// The width of a line comment that follows a token on its line, with the space before it.
+fn width_of_comment_after<'t>(f: &Formatter<'t>, token: SyntaxToken<'t>) -> usize {
+    let after = std::iter::successors(token.next(), |token| token.next());
+    let mut on_the_line =
+        after.take_while(|token| token.is_skipped() && token.kind() != SyntaxKind::LineTerminator);
+    let comment = on_the_line.find(|token| token.kind() == SyntaxKind::LineComment);
+    comment
+        // The one that ends a region is no comment of the list.
+        .filter(|comment| !f.is_inside_region(*comment))
+        .map_or(0, |comment| 1 + f.line_comment_width(comment))
 }
 
 /// Whether a comment on lines of its own is before a token, what is left out apart.

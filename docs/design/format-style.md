@@ -1239,11 +1239,13 @@ rule here covers, the tool is run, and the rule is written here in the change th
   a continuation if they fit there, and otherwise one to a line. The closing bracket follows the
   last item (tool). This is the shape of type parameters, type arguments, parameters and arguments.
 - Arguments that are all at most nine columns wide are filled instead: as many to a line as fit
-  (tool). The width is that of the argument as it is laid out on one line, where the tool takes it
-  as the input writes it, and so gives the same only when it is run again. A list with a comment in
-  it is only filled when each is a `//` comment, so that a second run changes nothing, which is a
-  listed departure. One with a `///` comment is not (tool). A comment beside a format string is not
-  in the list after it.
+  (tool). A `//` comment that follows an argument on its line, before the comma or the closing
+  parenthesis, counts for its width (tool), so a list whose last argument has a comment most often
+  has one to a line. The same holds for the values of an array. The width is that of the argument as
+  it is laid out on one line, where the tool takes it as the input writes it, and so gives the same
+  only when it is run again. A list with a comment in it is only filled when each is a `//` comment,
+  so that a second run changes nothing, which is a listed departure. One with a `///` comment is not
+  (tool). A comment beside a format string is not in the list after it.
 - When the first argument is a string with a `%` in it, or strings joined by `+` of which one has a
   `%`, the reference formatter takes it for a format string. When such arguments do not fit on one
   line, the string has a line of its own, and the others are laid out as a list after it (tool).
