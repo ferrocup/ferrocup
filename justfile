@@ -465,7 +465,7 @@ bench filter="":
     mkdir -p target/bench
     tree=clean
     [ -z "$(git status --porcelain)" ] || tree=dirty
-    (cd tools/stable && cargo build --quiet --release --locked --package ferrocup_tool_bench)
+    "{{ just_executable() }}" build-bench .
     "{{ just_executable() }}" run-bench . "$(git rev-parse HEAD)" "$tree" \
         target/bench/result.txt {{ quote(filter) }}
     echo "The result is in target/bench/result.txt"
@@ -507,9 +507,6 @@ bench-compare earlier later="" filter="" first="earlier":
         fi
         echo "$commit"
     }
-    build() {
-        (cd "$1/tools/stable" && cargo build --quiet --release --locked --package ferrocup_tool_bench)
-    }
 
     earlier_commit=$(check_out {{ quote(earlier) }})
     earlier_folder=target/bench/commits/$earlier_commit
@@ -525,8 +522,13 @@ bench-compare earlier later="" filter="" first="earlier":
         later_tree=clean
         [ -z "$(git status --porcelain)" ] || later_tree=dirty
     fi
-    build "$earlier_folder"
-    build "$later_folder"
+    # The comparison refuses two compilers, and it would do so only after the last run.
+    if [ "$(cd "$earlier_folder/tools/stable" && rustc -vV)" != "$(cd "$later_folder/tools/stable" && rustc -vV)" ]; then
+        echo "the two commits pin two toolchains, and their times do not compare" >&2
+        exit 1
+    fi
+    "{{ just_executable() }}" build-bench "$earlier_folder"
+    "{{ just_executable() }}" build-bench "$later_folder"
 
     out=target/bench/compare
     mkdir -p "$out"
@@ -543,6 +545,15 @@ bench-compare earlier later="" filter="" first="earlier":
     done
     "$later_folder/tools/stable/target/release/ferrocup_tool_bench" compare \
         --earlier "$out"/earlier-*.txt --later "$out"/later-*.txt
+
+# Settings of a person could send the program elsewhere, and an old one would then be run in its place.
+[private]
+build-bench checkout:
+    #!/bin/sh
+    set -eu
+    unset CARGO_BUILD_TARGET
+    cd {{ quote(checkout) }}/tools/stable
+    cargo build --quiet --release --locked --target-dir target --package ferrocup_tool_bench
 
 # The program that was built in a checkout measures it, and writes the result to a file.
 # An earlier commit's program is started this way too, so the options here do not change lightly.
