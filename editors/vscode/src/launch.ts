@@ -10,9 +10,10 @@ export type Process = ChildProcessWithoutNullStreams;
 export async function launch(path: string): Promise<Process> {
   // Without `windowsHide`, Windows opens a console window for the program.
   const child = spawn(path, ["lsp"], { shell: false, stdio: "pipe", windowsHide: true });
+  // This comes first, because a child that did not start may have no streams.
+  await once(child, "spawn");
   // A write to a program that has ended fails here too. That it ended is seen by its streams closing.
   child.stdin.on("error", () => {});
-  await once(child, "spawn");
   // An error after the start is a signal that could not be sent.
   child.on("error", () => {});
   return child;
