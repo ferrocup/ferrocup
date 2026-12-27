@@ -34,6 +34,8 @@ pub(crate) enum Reading {
     Anchors,
     /// `{@value}` may start with a format.
     ValueFormat,
+    /// A name without a `#` in `{@value}` is that of a member. Before, it was that of a type.
+    LoneMembers,
     /// `<![CDATA[` starts text that runs to `]]>`, and a `<!` that starts nothing is erroneous as a
     /// whole.
     Cdata,
@@ -72,9 +74,11 @@ impl Reading {
             Self::LoneGreaterThan | Self::Modules | Self::AtSignInRawText => JavaVersion::JAVA_15,
             Self::BlockNamesInBraces | Self::QuoteEndsLineStart => JavaVersion::JAVA_16,
             Self::TagsInLabels => JavaVersion::JAVA_17,
-            Self::Anchors | Self::ValueFormat | Self::Cdata | Self::TypesOnly => {
-                JavaVersion::JAVA_20
-            }
+            Self::Anchors
+            | Self::ValueFormat
+            | Self::LoneMembers
+            | Self::Cdata
+            | Self::TypesOnly => JavaVersion::JAVA_20,
             Self::Escapes
             | Self::NameEndsLineStart
             | Self::AtSignInLabels

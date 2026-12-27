@@ -31,6 +31,15 @@ pub(crate) enum Referent {
     Anchor,
 }
 
+/// What a name is that has no `#` before or after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LoneName {
+    /// A type, which may be a longer name, or have type arguments or brackets.
+    Type,
+    /// A member, which is one identifier (JLS 3.8).
+    Member,
+}
+
 /// Why a reference cannot be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReferenceError {
@@ -57,6 +66,7 @@ pub(crate) fn read(
     items: &[Item],
     at: usize,
     end: usize,
+    lone_name: LoneName,
     readings: Readings,
     events: &mut Vec<Event>,
 ) -> Result<Referent> {
@@ -67,7 +77,7 @@ pub(crate) fn read(
         events,
     };
     reader.events.push(Event::Start(NodeKind::Reference));
-    let referent = reader.reference()?;
+    let referent = reader.reference(lone_name)?;
     if reader.at != end {
         return Err(ReferenceError::Malformed);
     }
@@ -147,7 +157,7 @@ impl Reader<'_> {
         Ok(())
     }
 
-    fn reference(&mut self) -> Result<Referent> {
+    fn reference(&mut self, lone_name: LoneName) -> Result<Referent> {
         let rest = self.items.get(self.at..).unwrap_or_default();
         if rest.is_empty() {
             return Err(ReferenceError::Malformed);
@@ -171,6 +181,11 @@ impl Reader<'_> {
             if self.peek(word.chars().count()) == Some('(') {
                 self.name()?;
                 self.parameters()?;
+                return Ok(Referent::Member);
+            }
+            let rest = self.items.get(self.at..).unwrap_or_default();
+            if lone_name == LoneName::Member && rest.iter().all(|item| item.value != '#') {
+                self.name()?;
                 return Ok(Referent::Member);
             }
             self.type_name(Place::Outside, 0)?;

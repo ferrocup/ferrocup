@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::content::Item;
 use crate::readings::Readings;
-use crate::reference::{self, Event, continues_identifier};
+use crate::reference::{self, Event, LoneName, continues_identifier};
 use crate::{NodeKind, PieceKind};
 
 use super::html::{self, Characters, Title};
@@ -552,7 +552,8 @@ impl Inlines<'_, '_> {
         let items = kept.iter().filter_map(|at| self.items.get(*at).copied());
         let items: Vec<Item> = items.collect();
         let mut read = Vec::new();
-        if reference::read(&items, 0, items.len(), self.readings, &mut read).is_err() {
+        let lone_name = LoneName::Type;
+        if reference::read(&items, 0, items.len(), lone_name, self.readings, &mut read).is_err() {
             return false;
         }
         let mut events = Vec::with_capacity(read.len());

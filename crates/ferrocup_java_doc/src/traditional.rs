@@ -19,7 +19,7 @@ use crate::content::{Content, Item, is_blank, is_space};
 use crate::markdown::Lines;
 use crate::readings::{BlockTag, InlineTag, Reading, Readings};
 use crate::reference::{
-    self, Event, ReferenceError, Referent, continues_identifier, starts_identifier,
+    self, Event, LoneName, ReferenceError, Referent, continues_identifier, starts_identifier,
 };
 use crate::{BuildError, DocBuilder, DocComment, DocProblem, DocProblemKind, NodeKind, PieceKind};
 
@@ -540,7 +540,7 @@ impl<'a> Parser<'a> {
                     }
                     _ => {
                         *line_start = false;
-                        self.reference()?;
+                        self.reference(LoneName::Type)?;
                     }
                 }
             }
@@ -567,7 +567,7 @@ impl<'a> Parser<'a> {
     fn type_reference(&mut self, line_start: &mut bool) -> Result<(), DocProblemKind> {
         self.has_argument(*line_start)?;
         *line_start = false;
-        let referent = self.reference()?;
+        let referent = self.reference(LoneName::Type)?;
         if referent != Referent::Type && self.readings.has(Reading::TypesOnly) {
             return Err(DocProblemKind::MalformedReference);
         }
@@ -642,7 +642,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Takes a reference. When it cannot be read, all that was meant as one is passed over.
-    fn reference(&mut self) -> Result<Referent, DocProblemKind> {
+    fn reference(&mut self, lone_name: LoneName) -> Result<Referent, DocProblemKind> {
         let mut end = self.at;
         // White space is part of a reference between brackets.
         let mut brackets = 0_i64;
@@ -660,7 +660,14 @@ impl<'a> Parser<'a> {
             end += 1;
         }
         self.steps += (end - self.at) as u64;
-        let read = reference::read(self.items, self.at, end, self.readings, &mut self.events);
+        let read = reference::read(
+            self.items,
+            self.at,
+            end,
+            lone_name,
+            self.readings,
+            &mut self.events,
+        );
         self.at = end;
         match read {
             Ok(_) if brackets > 0 => Err(DocProblemKind::MalformedReference),
@@ -1030,7 +1037,7 @@ impl<'a> Parser<'a> {
             return Ok(None);
         }
         self.has_argument(line_start)?;
-        self.reference()?;
+        self.reference(LoneName::Type)?;
         Ok(Some(self.take_space()))
     }
 
@@ -1045,8 +1052,13 @@ impl<'a> Parser<'a> {
         }
         self.has_argument(line_start)?;
         self.on_this_line = self.at;
+        let lone_name = if self.readings.has(Reading::LoneMembers) {
+            LoneName::Member
+        } else {
+            LoneName::Type
+        };
         // An anchor has no value.
-        if self.reference()? == Referent::Anchor {
+        if self.reference(lone_name)? == Referent::Anchor {
             return Err(DocProblemKind::MalformedReference);
         }
         self.on_this_line = self.at;
