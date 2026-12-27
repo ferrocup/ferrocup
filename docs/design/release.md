@@ -406,7 +406,7 @@ is named, with a short difference.
 Two more things are asked, so that builds that all fail in the same way do not pass: every run holds
 the files that the script makes for the fixed set and no other, and each command ended with the
 right exit code. That is 3 for the commands on the whole set and for each of the two files that are
-reported, and 0 for every other. (Proposed; not yet approved by the maintainer.)
+reported, and 0 for every other.
 
 **Why sorted lines:** the order files are reported in is not fixed. Sorting the lines takes the
 order away and still shows any byte that differs. The exact form of one file's report is already
@@ -431,8 +431,7 @@ here, and the roadmap names it. The build is refused when:
 A build from the container needs `libgcc_s.so.1`, `libpthread.so.0`, `libdl.so.2` and `libc.so.6`,
 and no glibc above 2.28. `libgcc_s` comes with GCC and not with glibc, so a system can have glibc
 and not have it: a bare container image is the likely one. The getting started page of the user
-guide says so, and names the musl build as the way out. (Proposed; not yet approved by the
-maintainer.)
+guide says so, and names the musl build as the way out.
 
 The design document for the check of a download needs the loader's path: the extension picks the
 glibc build only when its own runtime was started by the same loader. A default test holds the path
@@ -478,13 +477,13 @@ of.
 Until there is a real build to read, the list holds four of the DLLs that Rust's standard library
 takes functions from: `kernel32.dll`, `ntdll.dll`, `bcryptprimitives.dll` and
 `api-ms-win-core-synch-l1-2-0.dll`. The library also takes the folder of a user from `userenv.dll`
-and the network from `ws2_32.dll`, and `ferr` uses neither. (Proposed; not yet approved by the
-maintainer.) It is compared with the output for the first real builds, which is then kept as an
-input of the tool's tests in the place of a text written by hand. The names of the C runtime's DLLs
-are from Microsoft's documentation. Rust 1.88.0 has an `llvm-tools` component, and as installed with
-Rust 1.100.1 on macOS for ARM64 that component holds `llvm-readobj`. The form of its output was seen
-for a Windows program that is not Ferrocup's. How it prints a DLL whose loading is delayed, and a
-function that is imported by its number, is to be confirmed by running.
+and the network from `ws2_32.dll`, and `ferr` uses neither. It is compared with the output for the
+first real builds, which is then kept as an input of the tool's tests in the place of a text written
+by hand. The names of the C runtime's DLLs are from Microsoft's documentation. Rust 1.88.0 has an
+`llvm-tools` component, and as installed with Rust 1.100.1 on macOS for ARM64 that component holds
+`llvm-readobj`. The form of its output was seen for a Windows program that is not Ferrocup's. How it
+prints a DLL whose loading is delayed, and a function that is imported by its number, is to be
+confirmed by running.
 
 ### The files of a release
 
@@ -739,11 +738,10 @@ Three checks, each of a different kind:
    when the output lists no import at all, since each of these builds has some, and when the build
    imports a function that opens a connection or looks up a name, such as `socket`, `connect` or
    `getaddrinfo`. The tool has the list. It also fails for a function that a Windows build imports
-   by its number alone, which does not say what it is. (Proposed; not yet approved by the
-   maintainer.) On macOS with Rust 1.88.0, a program that never uses `std::net` imports none of
-   these and one that does imports all three. The macOS and glibc builds of `ferr` import none of
-   them. Whether the same holds for the Windows builds is to be confirmed by running. A musl build
-   imports nothing, so this check does not cover it.
+   by its number alone, which does not say what it is. On macOS with Rust 1.88.0, a program that
+   never uses `std::net` imports none of these and one that does imports all three. The macOS and
+   glibc builds of `ferr` import none of them. Whether the same holds for the Windows builds is to
+   be confirmed by running. A musl build imports nothing, so this check does not cover it.
 3. **The runs.** On Linux, each of the four native runs is made under a tracer of system calls, and
    the job fails if `ferr` makes any network call. The four runs in containers are made with the
    network off and must still give the same results.
