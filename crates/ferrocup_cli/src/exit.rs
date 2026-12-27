@@ -40,6 +40,11 @@ macro_rules! exit_codes {
             $($(#[$about_code])* $code = $number,)+
         }
 
+        #[cfg(test)]
+        impl $name {
+            const NUMBERS: &[u8] = &[$($number),+];
+        }
+
         impl From<$name> for Exit {
             fn from(exit: $name) -> Self {
                 Self(exit as u8)
@@ -49,7 +54,7 @@ macro_rules! exit_codes {
         #[cfg(test)]
         #[test]
         fn $test() {
-            tests::check_numbers(&[$($number),+]);
+            tests::check_numbers($name::NUMBERS);
         }
     };
 }
@@ -130,6 +135,43 @@ mod tests {
     pub(super) fn check_numbers(numbers: &[u8]) {
         assert!(numbers.is_sorted_by(|before, after| before < after));
         assert!(numbers.iter().all(|number| (1..101).contains(number)));
+    }
+
+    /// The user guide has a table for each command, with success, the command's own codes and 101.
+    #[test]
+    fn the_guide_has_every_exit_code() {
+        let page = include_str!("../../../docs/guide/command-line.md");
+        let commands = [
+            ("ferr", FrameExit::NUMBERS),
+            ("ferr fmt", FmtExit::NUMBERS),
+            ("ferr config", ConfigExit::NUMBERS),
+            ("ferr lsp", LspExit::NUMBERS),
+            ("ferr licenses", LicensesExit::NUMBERS),
+        ];
+        let sections: Vec<(&str, Vec<u8>)> = page
+            .split("\n### Exit codes of ")
+            .skip(1)
+            .map(|section| {
+                let (command, rest) = section.split_once('\n').unwrap();
+                let rows = rest
+                    .lines()
+                    .take_while(|line| !line.starts_with('#'))
+                    .filter_map(|line| {
+                        line.strip_prefix('|')?
+                            .split('|')
+                            .next()?
+                            .trim()
+                            .parse()
+                            .ok()
+                    });
+                (command, rows.collect())
+            })
+            .collect();
+        let expected = commands.map(|(command, numbers)| {
+            let numbers = [&[Exit::SUCCESS.number()], numbers, &[Exit::FAILED.number()]];
+            (command, numbers.concat())
+        });
+        assert_eq!(sections, expected);
     }
 
     #[test]
