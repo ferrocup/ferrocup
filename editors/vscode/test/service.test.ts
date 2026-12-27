@@ -108,6 +108,24 @@ test("a server that stops by itself is started again, until it stopped five time
   assert.deepEqual(story, ["stop /a", "start /a", "start /a"]);
 });
 
+test("five stops in three minutes are too many, and in a moment more they are not", async () => {
+  for (const [fifth, then] of [
+    [180_000, "gave up /a"],
+    [180_001, "start /a"],
+  ] as const) {
+    const { service, story, state, lose } = session();
+    await service.use("/a");
+    for (const time of [0, 1, 2, 3]) {
+      state.now = time;
+      lose();
+    }
+    story.splice(0);
+    state.now = fifth;
+    lose();
+    assert.deepEqual(story, [then]);
+  }
+});
+
 test("stops that are further apart are not counted together", async () => {
   const { service, story, state, lose } = session();
   await service.use("/a");
