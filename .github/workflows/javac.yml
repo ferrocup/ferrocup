@@ -19,6 +19,8 @@ on:
       - rust-toolchain.toml
       - tools/javac/**
       - tools/jdks.txt
+      - tools/stable/Cargo.lock
+      - tools/stable/Cargo.toml
       - tools/stable/corpus/**
   workflow_dispatch:
 
