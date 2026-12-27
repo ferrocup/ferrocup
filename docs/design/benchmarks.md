@@ -106,9 +106,9 @@ server is measured through a running server" describes.
 - **`lex` and `parse` read every shape. `lines` reads `members`, `comments` and `non-ascii`,**
   because an index of lines depends on how long the lines are and on whether they are ASCII, and on
   nothing else in them. `doc` reads `comments` and `markdown`, as the other shapes have few
-  documentation comments. Proposed; not yet approved by the maintainer.
+  documentation comments.
 - **`parse/empty` parses one empty file** on the thread that is already running, so that
-  `thread/empty` has something to be read against. Proposed; not yet approved by the maintainer.
+  `thread/empty` has something to be read against.
 - **A benchmark calls what a caller calls.** It uses the public functions that the design documents
   for the lexer, the parser, the formatter, the linter and the language server name, and nothing
   inside a crate.
@@ -385,7 +385,7 @@ The program has three actions:
 Two recipes, `just bench` and `just bench-compare <commit>`, run them. The second measures the
 working tree against the commit it is given. Given a second commit, it measures that one and not the
 working tree, so a commit is compared with itself by naming it twice. Its option `first` says which
-build starts each turn. Proposed; not yet approved by the maintainer: the second commit and `first`.
+build starts each turn.
 
 **The build is the one `ferr` is released with.** The workspace under `tools/` has a release profile
 of its own, so it is kept equal to the main workspace's: a default test compares the text of the two
@@ -426,11 +426,10 @@ not in another.
   of the language server need.
 - **The counted iteration is one of its own,** after the last sample, so nothing is read or reset
   inside the clock. The allocator still adds to its counters in every sample, which costs a little
-  for each allocation. How much is an open question below. Proposed; not yet approved by the
-  maintainer.
+  for each allocation. How much is an open question below.
 - **A block that changes its size counts as one more allocation, with all of its new size.** For the
   most bytes live at once it takes the place of the old block, though the system may hold both for a
-  moment while it copies. Proposed; not yet approved by the maintainer.
+  moment while it copies.
 - **The memory of a process the harness starts is not measured at first.** That is `ferr-fmt`. The
   standard library reports no memory for a child process, so a number waits for a tool of each
   system that is run and not depended on.
@@ -461,9 +460,9 @@ C <count> <value>                    a count, such as `tokens` or `looks`
 - **The recipe asks `git` and `rustc`** for the commit, the compiler and the target, and hands them
   to the program.
 - **A time has one digit after the point,** as in `1234.5`, so that an iteration of a few
-  nanoseconds still has a number. Proposed; not yet approved by the maintainer.
+  nanoseconds still has a number.
 - **The quartiles are the middles of the lower and the upper half of the samples.** Of an odd number
-  of samples, the middle one is in neither half. Proposed; not yet approved by the maintainer.
+  of samples, the middle one is in neither half.
 - **The table that `run` prints is Markdown,** so that it can be copied into the document below.
 - **The machine's label is typed by a person, or given by the CI job,** which names itself and its
   runner. The recipes take it from the environment variable `FERROCUP_BENCH_MACHINE`. Nothing in the
@@ -562,8 +561,8 @@ stable Rust under `tools/`, so the one command builds it and runs its tests, and
 more test runs each benchmark's iteration once, on one unit of a shape, with no clock, but for the
 two that start `ferr` as a process, and checks what comes back. It measures nothing, and it reads no
 fetched file. It starts every benchmark, so it is asked for too:
-`cargo test --locked --package ferrocup_tool_bench -- --ignored`, in `tools/stable`. Proposed; not
-yet approved by the maintainer: whether it joins the default tests once the benchmarks have run.
+`cargo test --locked --package ferrocup_tool_bench -- --ignored`, in `tools/stable`. It stays out of
+the default checks, and the CI job runs it first, before it measures.
 
 **The CI job** is the job of its own that a check which is asked for has. It is started by hand,
 with a commit to compare against. It runs on Linux, fetches the corpus, runs the comparison of the
