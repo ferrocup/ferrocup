@@ -376,7 +376,10 @@ mod tests {
         for number in 0..3_usize.pow(10) {
             let digits = std::iter::successors(Some(number), |number| Some(number / 3));
             let text: String = digits.take(10).map(|digit| characters[digit % 3]).collect();
-            assert_eq!(starts(&text), plain_starts(&text), "{text:?}");
+            // With six more bytes, the ten are on both sides of the end of the first read.
+            for text in [format!("aaaaaa{text}"), text] {
+                assert_eq!(starts(&text), plain_starts(&text), "{text:?}");
+            }
         }
     }
 
