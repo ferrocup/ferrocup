@@ -138,7 +138,13 @@ fn found(
         found.extend(network(&imports_of_glibc(&printed)));
         found
     } else if target.ends_with("-apple-darwin") {
-        network(&imports_of_macos(&ask("nm", &["-u"])?))
+        let mut found = network(&imports_of_macos(&ask("nm", &["-u"])?));
+        // An x86-64 system runs a program that has no signature.
+        if target.starts_with("aarch64-") {
+            let options = ["--display", "--verbose=4"];
+            found.extend(ad_hoc(&ask("codesign", &options)?));
+        }
+        found
     } else if target.ends_with("-windows-msvc") {
         let printed = ask("llvm-readobj", &["--coff-imports"])?;
         network(&imports_of_windows(&printed))
@@ -155,7 +161,7 @@ fn loader(target: &str) -> Option<&'static str> {
     Some(loader)
 }
 
-/// What `program` prints about a build.
+/// What `program` prints about a build. `codesign` prints it on standard error.
 fn printed(program: &str, options: &[&str], build: &Path) -> Result<String, String> {
     let output = Command::new(program)
         .args(options)
@@ -165,7 +171,12 @@ fn printed(program: &str, options: &[&str], build: &Path) -> Result<String, Stri
         .output()
         .map_err(|error| format!("cannot run {program}: {error}"))?;
     if output.status.success() {
-        String::from_utf8(output.stdout).map_err(|_| {
+        let printed = if program == "codesign" {
+            output.stderr
+        } else {
+            output.stdout
+        };
+        String::from_utf8(printed).map_err(|_| {
             format!(
                 "what {program} printed for {} is not UTF-8",
                 build.display()
@@ -214,6 +225,20 @@ fn of_glibc(loader: &str, printed: &str) -> Vec<String> {
         }
     }
     problems
+}
+
+/// What is wrong with the signature of a macOS build, by what `codesign` printed. The linker gives a
+/// build an ad hoc one, and macOS on ARM64 runs no program without one. A signature of another kind is
+/// one that no step of a release makes.
+fn ad_hoc(printed: &str) -> Vec<String> {
+    let is_ad_hoc = printed.lines().any(|line| line == "Signature=adhoc");
+    let flags = between(printed, "CodeDirectory ", ")")
+        .find_map(|line| line.split_once(" flags=")?.1.split_once('('));
+    if is_ad_hoc && flags.is_some_and(|(_, flags)| flags == "adhoc,linker-signed") {
+        Vec::new()
+    } else {
+        vec!["it does not have the ad hoc signature that the linker gives".to_owned()]
+    }
 }
 
 /// What is wrong with the names of the functions that a build imports.
@@ -299,6 +324,8 @@ mod tests {
         include_str!("../outputs/aarch64-apple-darwin.txt"),
         include_str!("../outputs/x86_64-apple-darwin.txt"),
     ];
+    /// What `codesign` printed for a real build, but for the folder that the build was in.
+    const SIGNATURE: &str = include_str!("../outputs/aarch64-apple-darwin.codesign.txt");
     /// Written by hand, in the form that `llvm-readobj` of LLVM 23.1.5 prints for another program. No
     /// build of `ferr` for Windows has been read yet, and no program that imports a function by its
     /// number.
@@ -457,6 +484,26 @@ Import {
     }
 
     #[test]
+    fn a_build_without_the_ad_hoc_signature_is_refused() {
+        assert_eq!(ad_hoc(SIGNATURE), [""; 0]);
+        for (from, to) in [
+            ("Signature=adhoc\n", ""),
+            ("Signature=adhoc\n", "Signature size=9012\n"),
+            // What signing it again gives.
+            ("0x20002(adhoc,linker-signed)", "0x2(adhoc)"),
+            ("0x20002(adhoc,linker-signed)", "0x10000(runtime)"),
+            ("CodeDirectory ", ""),
+        ] {
+            assert!(SIGNATURE.contains(from), "{from}");
+            assert_eq!(
+                ad_hoc(&SIGNATURE.replace(from, to)),
+                ["it does not have the ad hoc signature that the linker gives"]
+            );
+        }
+        assert_eq!(ad_hoc("").len(), 1);
+    }
+
+    #[test]
     fn the_extension_expects_the_same_loaders() {
         let extension = include_str!("../../../../editors/vscode/src/target.ts");
         for (target, loader) in LOADERS {
@@ -487,8 +534,8 @@ Import {
             ),
             (
                 "aarch64-apple-darwin",
-                &[("nm", MACOS[0])],
-                &[("_read\n", "_send\n")],
+                &[("nm", MACOS[0]), ("codesign", SIGNATURE)],
+                &[("_read\n", "_send\n"), (",linker-signed", "")],
             ),
             (
                 "x86_64-apple-darwin",

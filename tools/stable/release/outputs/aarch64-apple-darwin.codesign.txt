@@ -1,0 +1,23 @@
+Executable=/work/builds/ferr-aarch64-apple-darwin
+Identifier=ferr
+Format=Mach-O thin (arm64)
+CodeDirectory v=20400 size=24456 flags=0x20002(adhoc,linker-signed) hashes=761+0 location=embedded
+VersionPlatform=1
+VersionMin=720896
+VersionSDK=1770240
+Hash type=sha256 size=32
+CandidateCDHash sha256=918607b38d95fb2c9f770d9e0d719189ca27dd90
+CandidateCDHashFull sha256=918607b38d95fb2c9f770d9e0d719189ca27dd904fb33b013e2fc8b6da941d4f
+Hash choices=sha256
+CMSDigest=918607b38d95fb2c9f770d9e0d719189ca27dd904fb33b013e2fc8b6da941d4f
+CMSDigestType=2
+Executable Segment base=0
+Executable Segment limit=2523136
+Executable Segment flags=0x1
+Page size=4096
+CDHash=918607b38d95fb2c9f770d9e0d719189ca27dd90
+Signature=adhoc
+Info.plist=not bound
+TeamIdentifier=not set
+Sealed Resources=none
+Internal requirements=none

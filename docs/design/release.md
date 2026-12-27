@@ -691,7 +691,9 @@ What Ferrocup does:
 
 - **The ARM64 macOS build carries the ad hoc signature the linker gives it,** which that system
   needs before it runs any program. Rust 1.88.0 on macOS 27 gives one, marked `adhoc` and
-  `linker-signed`. The job checks with `codesign` that the build has it.
+  `linker-signed`. A build with the pinned toolchain has the same. The Check stage reads what
+  `codesign --display --verbose=4` prints of the ARM64 build, and refuses one that is not marked
+  with both.
 - **The user guide tells a person how to get a build that is not marked,** by downloading it from a
   terminal, and how to clear the mark from one that is.
 - **The extension's own download is tried in a real editor** on Windows, because whether a file it
