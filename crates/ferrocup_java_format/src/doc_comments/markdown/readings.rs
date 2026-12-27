@@ -21,6 +21,11 @@ const LEFT_OUT: char = '\u{FFFC}';
 /// Whether a comment may have a reading that the parser does not follow.
 pub(super) fn has_unfollowed(comment: &DocComment, lines: &CommentLines<'_>) -> bool {
     let prose = text(comment, true);
+    // A node is before all that is in it, so these are in order.
+    let starts: Vec<usize> = comment
+        .nodes()
+        .map(|node| node.range().to_usize().start)
+        .collect();
     // The JDK stops with an error, or takes the end of the comment for a part of what is there.
     comment.root().text().trim_end().ends_with(['\\', '{'])
         // It loses the end of a line after this.
@@ -39,7 +44,7 @@ pub(super) fn has_unfollowed(comment: &DocComment, lines: &CommentLines<'_>) -> 
         || has_open_address(&prose)
         || has_nested_brackets(&prose)
         || has_broken_bracket(&prose)
-        || comment.nodes().any(|node| is_unfollowed(node, lines))
+        || comment.nodes().any(|node| is_unfollowed(node, lines, &starts))
 }
 
 /// The text of a comment. As prose, it has one character for each piece of code and each inline tag.
@@ -144,8 +149,8 @@ struct Pair {
     is_around: bool,
 }
 
-/// Whether a node is something that the JDK reads otherwise in some places.
-fn is_unfollowed(node: DocNode<'_>, lines: &CommentLines<'_>) -> bool {
+/// Whether a node is something that the JDK reads otherwise in some places. All nodes start at `starts`.
+fn is_unfollowed(node: DocNode<'_>, lines: &CommentLines<'_>, starts: &[usize]) -> bool {
     let is_in =
         |kind| successors(node.parent(), |node| node.parent()).any(|node| node.kind() == kind);
     match node.kind() {
@@ -162,8 +167,9 @@ fn is_unfollowed(node: DocNode<'_>, lines: &CommentLines<'_>) -> bool {
             let mut texts = paragraph_lines(node, lines).into_iter().skip(1);
             texts.any(|(column, text)| {
                 is_delimiter_row(text)
-                    || is_item(text) && (column >= CODE_INDENT || is_in_tag && !is_last(node))
-            })
+                    || is_item(text)
+                        && (column >= CODE_INDENT || is_in_tag && !is_last(node, starts))
+            }) || is_in(NodeKind::ListItem) && has_text_outside(node, lines)
         }
         // After the line that it ends on, the JDK starts a new block, which the parser reads as text.
         NodeKind::InlineTag if name(node) == "snippet" => {
@@ -266,12 +272,38 @@ fn is_moved_in_tag(code: DocNode<'_>, lines: &CommentLines<'_>) -> bool {
         && lines.column_of(start, 0) != TAG_INDENT
 }
 
-/// Whether nothing is after a node in what it is in.
-fn is_last(node: DocNode<'_>) -> bool {
+/// Whether nothing is after a node in what it is in. All nodes start at `starts`.
+fn is_last(node: DocNode<'_>, starts: &[usize]) -> bool {
     let end = node.range().to_usize().end;
+    let next = starts.get(starts.partition_point(|start| *start < end));
     node.parent().is_none_or(|parent| {
-        let mut children = parent.children();
-        children.all(|child| child.range().to_usize().start < end)
+        let parent_end = parent.range().to_usize().end;
+        next.is_none_or(|next| *next >= parent_end)
+    })
+}
+
+/// Whether a paragraph in an item has a snippet, and that or a line after it is less far in than the
+/// paragraph. The snippet ends the item to the JDK, so the layout would move such a line into it.
+fn has_text_outside(paragraph: DocNode<'_>, lines: &CommentLines<'_>) -> bool {
+    let is_snippet =
+        |node: &DocNode<'_>| node.kind() == NodeKind::InlineTag && name(*node) == "snippet";
+    let snippets = paragraph.descendants().filter(is_snippet);
+    let mut snippets = snippets.map(|node| node.range().to_usize()).peekable();
+    let Some(first) = snippets.peek().map(|first| lines.index_of(first.start)) else {
+        return false;
+    };
+    let range = paragraph.range().to_usize();
+    let column = lines.column_of(range.start, 0);
+    let texts = lines.texts(&range, usize::MAX).into_iter().skip(1);
+    // The lines in a snippet are its own.
+    let mut end = 0;
+    texts.into_iter().any(|(_, text)| {
+        while let Some(snippet) = snippets.next_if(|snippet| snippet.start < text.start) {
+            end = end.max(snippet.end);
+        }
+        lines.index_of(text.start) >= first
+            && text.start >= end
+            && lines.column_of(text.start, 0) < column
     })
 }
 

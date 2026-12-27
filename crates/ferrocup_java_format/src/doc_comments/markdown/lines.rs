@@ -17,6 +17,8 @@ use crate::tokens::trim_end;
 pub(super) struct CommentLines<'t> {
     source: &'t SourceText,
     lines: Vec<Range<usize>>,
+    /// The index of the last line with text that is four or more columns in.
+    last_far_line: Option<usize>,
     /// Where each mark of a quote ends that is before the text of its line.
     quotes: Vec<usize>,
 }
@@ -46,11 +48,33 @@ impl<'t> CommentLines<'t> {
             }
         }
         lines.push(line);
+        let source = comment.source();
+        let last_far_line = lines.iter().rposition(|line| {
+            let text = trim_end(slice(source, line.clone()));
+            let columns = text.len() - text.trim_start_matches(' ').len();
+            columns >= CODE_INDENT && columns < text.len()
+        });
         Self {
-            source: comment.source(),
+            source,
             lines,
+            last_far_line,
             quotes,
         }
+    }
+
+    /// Where each line is, and its text without the white space at the end.
+    pub(super) fn all(&self) -> impl Iterator<Item = (Range<usize>, &'t str)> {
+        let source = self.source;
+        let lines = self.lines.iter();
+        lines.map(move |line| (line.clone(), trim_end(slice(source, line.clone()))))
+    }
+
+    /// How many lines have nothing on them between two others. With no first one, it is the start.
+    pub(super) fn empty_between(&self, first: Option<usize>, second: usize) -> usize {
+        let start = first.map_or(0, |first| first + 1);
+        let lines = self.lines.get(start..second).unwrap_or_default().iter();
+        let texts = lines.map(|line| trim_end(slice(self.source, line.clone())));
+        texts.filter(|text| text.is_empty()).count()
     }
 
     pub(super) fn source(&self) -> &'t SourceText {
@@ -61,12 +85,6 @@ impl<'t> CommentLines<'t> {
     pub(super) fn index_of(&self, at: usize) -> usize {
         let index = self.lines.partition_point(|line| line.end < at);
         index.min(self.lines.len().saturating_sub(1))
-    }
-
-    /// Where the line that a place is on starts.
-    pub(super) fn start_of(&self, at: usize) -> usize {
-        let line = self.lines.get(self.index_of(at));
-        line.map_or(at, |line| line.start.min(at))
     }
 
     /// The text of the line after the one that a place is on.
@@ -104,10 +122,9 @@ impl<'t> CommentLines<'t> {
         let parts = self.parts(range).into_iter().enumerate();
         let texts = parts.map(|(index, mut part)| {
             let quotes = if index == 0 { 0 } else { quotes };
-            let marks = self
-                .quotes
-                .iter()
-                .filter(|mark| part.contains(&(**mark - 1)));
+            let first = self.quotes.partition_point(|mark| *mark <= part.start);
+            let marks = self.quotes.iter().skip(first);
+            let marks = marks.take_while(|mark| **mark <= part.end);
             if let Some(mark) = marks.take(quotes).last() {
                 part.start = *mark;
                 part.start += usize::from(self.spaces(part.clone()) > 0);
@@ -122,20 +139,21 @@ impl<'t> CommentLines<'t> {
     pub(super) fn column_of(&self, at: usize, quotes: usize) -> usize {
         let line = self.lines.get(self.index_of(at));
         let start = line.map_or(at, |line| line.start);
-        let mut marks = self.quotes.iter().rev().filter(|_| quotes > 0);
-        match marks.find(|mark| (start..=at).contains(*mark)) {
-            Some(mark) => (at - mark).saturating_sub(1),
+        let marks = self.quotes.partition_point(|mark| *mark <= at);
+        let last = marks.checked_sub(1).and_then(|last| self.quotes.get(last));
+        match last.filter(|mark| quotes > 0 && **mark >= start) {
+            Some(mark) => {
+                let has_space = self.spaces(*mark..at) > 0;
+                at - mark - usize::from(has_space)
+            }
             None => at - start,
         }
     }
 
     /// Whether text that is four or more columns in is on a line after the one that a place is on.
     pub(super) fn has_far_line_after(&self, at: usize) -> bool {
-        let mut lines = self.lines.iter().skip(self.index_of(at) + 1);
-        lines.any(|line| {
-            let columns = self.spaces(line.clone());
-            columns >= CODE_INDENT && columns < trim_end(slice(self.source, line.clone())).len()
-        })
+        self.last_far_line
+            .is_some_and(|line| line > self.index_of(at))
     }
 
     fn spaces(&self, range: Range<usize>) -> usize {

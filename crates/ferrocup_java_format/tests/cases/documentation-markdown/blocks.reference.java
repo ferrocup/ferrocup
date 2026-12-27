@@ -9,6 +9,7 @@ class Blocks {
   int a;
 
   /// Text.
+  ///
   /// - an item that goes on
   /// - another item with a long text that does not fit on one line, so that it is broken as a text
   ///   is
@@ -25,6 +26,8 @@ class Blocks {
   int c;
 
   /// Text.
+  ///
+  /// Some code:
   ///
   /// ```java
   ///   int   a;

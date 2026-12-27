@@ -18,4 +18,45 @@ class Summary {
   /// _with emphasis_
   /// in it.
   int d;
+
+  /// See [the U.S. law](https://example.com/a) for a list that is not empty and
+  /// **all** the details
+  /// of it.
+  /// # A heading
+  /// Text.
+  /// ## Another one
+  int e;
+
+  /// Closes it (see `close()`). It waits until
+  /// _all_ of `it`
+  /// is done.
+  ///
+  ///
+  /// More.
+  int f;
+
+  ///
+  ///     code
+  ///
+  /// Text
+  /// after it.
+  int g;
+
+  /// {@inheritDoc}
+  ///
+  /// Text
+  /// after it.
+  /// ```
+  /// code
+  /// ```
+  int h;
+
+  /// 1. one
+  /// 2. two
+  /// {@snippet :
+  ///   code
+  /// }
+  /// Not a heading
+  /// ===
+  int i;
 }

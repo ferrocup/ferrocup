@@ -8,7 +8,7 @@ use ferrocup_java_version::JavaVersion;
 use super::super::structure::{InlineKind, name};
 use super::super::{Glue, Word, WordText, slice};
 use super::lines::CommentLines;
-use super::summary::{Summary, ends_with_mark};
+use super::summary::{Summary, starts_with_mark};
 
 /// Words up to the end of a paragraph, or up to a place in it where the line has to end.
 #[derive(Debug, Default)]
@@ -45,7 +45,8 @@ struct Open {
 
 /// The words in a part of a node, in some quotes, or `None` when they cannot be laid out.
 ///
-/// The first sentence of the comment ends where it did.
+/// In what can be the summary, no line comes to start with a mark, and one that does goes on starting there. In a
+/// quote each line starts with one.
 pub(super) fn of(
     lines: &CommentLines<'_>,
     node: DocNode<'_>,
@@ -88,6 +89,10 @@ pub(super) fn of(
                     reader.next_line = NextLine::Always;
                 }
             }
+            if starts_line && quotes > 0 && at.start < summary.end {
+                reader.end_word();
+                reader.next_line = NextLine::Always;
+            }
             starts_line = false;
             reader.copied(&part)?;
             if part.is_snippet {
@@ -124,7 +129,8 @@ pub(super) fn of(
             PieceKind::Mark
                 if starts_line && quotes > 0 && without_quotes(piece.text()).is_empty() => {}
             _ => {
-                if starts_line && summary.keeps_line(&(lines.start_of(at.start)..at.start)) {
+                let is_kept = quotes > 0 || starts_with_mark(piece.text());
+                if starts_line && is_kept && at.start < summary.end {
                     reader.end_word();
                     reader.next_line = NextLine::Always;
                 }
@@ -367,12 +373,11 @@ impl Reader<'_, '_> {
         };
         let is_in_summary = first.start < self.summary.end;
         let (first, last) = (slice(source, first.clone()), slice(source, last.clone()));
-        // In a quote each line starts with a mark, which ends the first sentence.
         // A reference without the brackets on its line can stop the JDK with an error.
         let is_in_brackets = first.starts_with(']') || self.word_before().ends_with('[');
         let is_bound = starts_block(first)
             || is_in_brackets
-            || is_in_summary && (ends_with_mark(first) || self.quotes > 0);
+            || is_in_summary && (starts_with_mark(first) || self.quotes > 0);
         let is_first = self.is_first();
         if !self.after_break.is_empty() {
             let is_letter = |last: char| last.is_alphanumeric() || matches!(last, '.' | ',');

@@ -9,7 +9,9 @@ use std::fmt::Write as _;
 use std::iter::successors;
 use std::ops::Range;
 
-use ferrocup_java_doc::{DocComment, DocElement, DocNode, NodeKind, PieceKind, parse_markdown};
+use ferrocup_java_doc::{
+    ChildrenWithPieces, DocComment, DocElement, DocNode, NodeKind, PieceKind, parse_markdown,
+};
 use ferrocup_java_syntax::{
     DocCommentForm, DocCommentTokens, SyntaxKind, SyntaxToken, SyntaxTree, doc_comment,
 };
@@ -77,10 +79,12 @@ pub(crate) fn content(
     if run.tokens(tree).any(is_unusual) || comment.nodes().any(is_wrong) {
         return None;
     }
+    let lines = lines_of(&comment);
     let mut said = Said {
         comment: &comment,
         version: tree.version(),
-        lines: lines_of(&comment),
+        last_far_line: last_far_line(&comment, &lines),
+        lines,
         marks: marks_of(&comment),
         parts: vec![Part::default()],
         open: Vec::new(),
@@ -93,8 +97,8 @@ pub(crate) fn content(
     if let Some(description) = parts.first_mut() {
         let _ = write!(
             description.content,
-            "\nsummary {} {}",
-            summary_length(&comment),
+            "{}\nbrackets {}",
+            cuts(&comment, &said.lines),
             broken_brackets(&comment)
         );
     }
@@ -110,147 +114,81 @@ pub(crate) fn content(
     Some(parts.into_iter().map(|part| part.content).collect())
 }
 
-/// The length of the first sentence of a comment, without white space. It is shown as the summary.
+/// Marks at the start of a line that can end the first sentence. The JDK takes a `.` for one in brackets.
+const MARKS: [char; 8] = ['*', '_', '+', '-', '=', '#', '>', '.'];
+
+/// Where the lines of the description are cut, as far as `javadoc` may take its summary from it.
 ///
-/// The JDK looks for its end in the text between two tags, where a reference is a tag and code is a part of
-/// the text. That is white space after a period, an empty line, or a mark at the start of a later line that
-/// is less than four columns in. In a text whose first line has nothing on it, and whose second line is
-/// empty or has a mark, nothing is an end. A period between a `(` and the next `)` is none either.
-fn summary_length(comment: &DocComment) -> usize {
-    let mut length = 0;
-    for (text, is_tag) in texts(comment) {
-        let count = |text: &str| {
-            let characters = text.chars().filter(|character| *character != ' ');
-            characters.filter(|character| *character != '\n').count()
-        };
-        let end = if is_tag { None } else { end_of_sentence(&text) };
-        length += count(end.and_then(|end| text.get(..end)).unwrap_or(&text));
-        if end.is_some() {
+/// The JDK ends the first sentence at an empty line, or before a line that starts with one of some marks, but
+/// not always at the first one. So each of those is a cut that has to stay, up to the first empty line outside
+/// of an inline tag. All of the description counts when the sentence can go on after that: when the comment
+/// starts with an empty line, or when a tag or a reference is the last on a line and a cut is next.
+fn cuts(comment: &DocComment, lines: &[Range<usize>]) -> String {
+    let mut nodes = comment.nodes();
+    let end = nodes.find(|node| node.kind() == NodeKind::BlockTag);
+    let end = end.map_or(usize::MAX, |tag| tag.range().to_usize().start);
+    let source = comment.source().as_str();
+    let mut texts: Vec<(usize, &str)> = lines
+        .iter()
+        .take_while(|line| line.start < end)
+        .map(|line| (line.start, source.get(line.clone()).unwrap_or_default()))
+        .map(|(start, text)| (start, text.trim_end_matches(BLANKS)))
+        .collect();
+    while texts.pop_if(|(_, text)| text.is_empty()).is_some() {}
+
+    let is_cut = |text: &str| {
+        let words = text.trim_start_matches(BLANKS);
+        words.is_empty() || words.starts_with(MARKS)
+    };
+    let tags = comment.nodes().filter(|node| {
+        let is_open = node.kind() == NodeKind::Erroneous && node.text().starts_with("{@");
+        is_open || node.kind() == NodeKind::InlineTag
+    });
+    let tags: Vec<Range<usize>> = tags.map(|tag| tag.range().to_usize()).collect();
+    let mut tags = tags.iter().peekable();
+    let mut tag_end = 0;
+    let mut goes_on = texts.first().is_some_and(|(_, text)| text.is_empty());
+    let mut last = "";
+    // How many lines count.
+    let mut count = texts.len();
+    for (index, (start, text)) in texts.iter().enumerate() {
+        while let Some(tag) = tags.next_if(|tag| tag.start < *start) {
+            tag_end = tag_end.max(tag.end);
+        }
+        goes_on |= last.ends_with(['}', ']']) && is_cut(text);
+        if goes_on {
             break;
         }
+        if text.is_empty() && tag_end <= *start {
+            // The empty lines right after it count too.
+            let after = texts.iter().skip(index);
+            count = index + after.take_while(|(_, text)| text.is_empty()).count();
+            break;
+        }
+        last = text;
     }
-    length
+
+    let mut cuts = String::from("\ncuts");
+    let mut before = 0;
+    for (_, text) in texts.iter().take(count) {
+        let words = text.trim_start_matches(BLANKS);
+        if is_cut(text) {
+            // The JDK takes no mark that is four columns in.
+            let far = if text.len() - words.len() > 3 {
+                "far "
+            } else {
+                ""
+            };
+            let mark = words.chars().next().map_or_else(String::new, String::from);
+            let _ = write!(cuts, " {before}:{far}{mark}");
+        }
+        before += words.split(BLANKS).map(str::len).sum::<usize>();
+    }
+    cuts
 }
 
 /// Stands for a character of code.
 const CODE: char = '\u{FFFC}';
-
-/// The description of a comment, cut into its tags and the texts around them.
-fn texts(comment: &DocComment) -> Vec<(String, bool)> {
-    let is_reference = |node: DocNode<'_>| node.kind() == NodeKind::Reference;
-    let mut closed: Vec<(Range<usize>, bool)> = Vec::new();
-    let mut end = usize::MAX;
-    for node in comment.nodes() {
-        let range = node.range().to_usize();
-        let is_tag = match node.kind() {
-            NodeKind::BlockTag => {
-                end = end.min(range.start);
-                continue;
-            }
-            NodeKind::CodeSpan | NodeKind::CodeBlock => false,
-            NodeKind::InlineTag | NodeKind::Reference => true,
-            NodeKind::Link | NodeKind::Image if node.children().any(is_reference) => true,
-            _ => continue,
-        };
-        if closed
-            .last()
-            .is_none_or(|(last, _)| last.end <= range.start)
-        {
-            closed.push((range, is_tag));
-        }
-    }
-    let mut closed = closed.into_iter().peekable();
-    let mut texts = vec![(String::new(), false)];
-    let mut tag = 0..0;
-    for piece in comment.pieces() {
-        let start = piece.range().to_usize().start;
-        if start >= end {
-            break;
-        }
-        while closed.next_if(|(range, _)| range.end <= start).is_some() {}
-        let inside = closed.peek().filter(|(range, _)| range.start <= start);
-        let is_tag = inside.is_some_and(|(_, is_tag)| *is_tag);
-        let range = inside.map_or(0..0, |(range, _)| range.clone());
-        if texts.last().is_some_and(|(_, last)| *last != is_tag) || is_tag && range != tag {
-            if is_tag && texts.last().is_some_and(|(_, last)| *last) {
-                texts.push((String::new(), false));
-            }
-            texts.push((String::new(), is_tag));
-        }
-        if is_tag {
-            tag = range;
-        }
-        let Some((text, _)) = texts.last_mut() else {
-            continue;
-        };
-        if piece.kind() == PieceKind::LineBreak {
-            text.push(if is_tag { ' ' } else { '\n' });
-        } else if !piece.kind().is_frame() {
-            let is_code = inside.is_some() && !is_tag;
-            text.extend(piece.text().chars().map(|character| match character {
-                character if BLANKS.contains(&character) || character == '\r' => ' ',
-                '\n' => ' ',
-                '.' | '(' if is_code => CODE,
-                character => character,
-            }));
-        }
-    }
-    texts
-}
-
-/// What is between each `(` that is no escape and the next `)`.
-fn brackets(text: &str) -> Vec<Range<usize>> {
-    let mut brackets = Vec::new();
-    let mut start = 0;
-    while let Some((before, after)) = text.get(start..).and_then(|text| text.split_once('(')) {
-        start += before.len() + 1;
-        if before.ends_with('\\') {
-            continue;
-        }
-        let Some(length) = after.find(')') else {
-            break;
-        };
-        brackets.push(start..start + length);
-        start += length;
-    }
-    brackets
-}
-
-/// Where the first sentence ends in a text between two tags, if it does.
-fn end_of_sentence(text: &str) -> Option<usize> {
-    let has_mark = |line: &str| {
-        let words = line.trim_start_matches(' ');
-        line.len() - words.len() < 4 && words.starts_with(['*', '_', '+', '-', '=', '#', '>'])
-    };
-    let brackets = brackets(text);
-    let is_in_brackets = |at: usize| {
-        let index = brackets.partition_point(|range| range.end <= at);
-        brackets.get(index).is_some_and(|range| range.contains(&at))
-    };
-    // White space at the end of the tag's line is layout.
-    let first = text.len() - text.trim_start_matches(' ').len() + 1;
-    let mut start = 0;
-    for (index, line) in text.split('\n').enumerate() {
-        let is_empty = line.trim_matches(' ').is_empty();
-        let is_end = is_empty && text.len() > start + line.len() || has_mark(line);
-        if index == 1 && start == first && is_end {
-            return None;
-        }
-        if index > 0 && is_end {
-            return Some(start);
-        }
-        let mut periods = line.match_indices(". ").map(|(at, _)| start + at);
-        if let Some(period) = periods.find(|period| !is_in_brackets(*period)) {
-            return Some(period + 1);
-        }
-        start += line.len();
-        if line.ends_with('.') && text.len() > start && !is_in_brackets(start - 1) {
-            return Some(start);
-        }
-        start += 1;
-    }
-    None
-}
 
 /// How many lines end right after a `[` or start with a `]`. The JDK stops with an error on a reference like
 /// that.
@@ -331,6 +269,19 @@ fn lines_of(comment: &DocComment) -> Vec<Range<usize>> {
     lines
 }
 
+/// The last line with text that is four or more columns in.
+fn last_far_line(comment: &DocComment, lines: &[Range<usize>]) -> Option<usize> {
+    lines.iter().rposition(|line| {
+        let line = comment
+            .source()
+            .as_str()
+            .get(line.clone())
+            .unwrap_or_default();
+        let text = line.trim_start_matches(BLANKS);
+        !text.is_empty() && line.len() - text.len() > 3
+    })
+}
+
 /// Whether text is before what comes next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Before {
@@ -346,6 +297,8 @@ struct Said<'t> {
     comment: &'t DocComment,
     version: JavaVersion,
     lines: Vec<Range<usize>>,
+    /// The last line with text that is four or more columns in.
+    last_far_line: Option<usize>,
     /// Where the marks of quotes start.
     marks: BTreeSet<usize>,
     parts: Vec<Part>,
@@ -377,7 +330,9 @@ impl<'t> Said<'t> {
         let root = self.comment.root();
         let mut rest = vec![root.children_with_pieces()];
         while let Some(children) = rest.last_mut() {
-            match children.next() {
+            let next = children.next();
+            let after = children.clone();
+            match next {
                 None => {
                     rest.pop();
                     if let Some(kind) = self.open.pop() {
@@ -393,7 +348,7 @@ impl<'t> Said<'t> {
                         self.write("(");
                         self.open.push(node.kind());
                         rest.push(node.children_with_pieces());
-                    } else if self.enter(node) {
+                    } else if self.enter(node, &after) {
                         self.open.push(node.kind());
                         rest.push(node.children_with_pieces());
                     }
@@ -436,15 +391,51 @@ impl<'t> Said<'t> {
     /// Writes whether text that is four or more columns in is on a line after the last one, when this is in an
     /// item. A snippet ends the item to the JDK, so that text is code.
     fn write_far_line(&mut self) {
-        let source = self.comment.source().as_str();
-        let mut after = self.lines.iter().skip(self.last_line + 1);
-        let is_far = |line: &Range<usize>| {
-            let line = source.get(line.clone()).unwrap_or_default();
-            let text = line.trim_start_matches(BLANKS);
-            !text.is_empty() && line.len() - text.len() > 3
-        };
-        if self.count(NodeKind::ListItem) > 0 && after.any(is_far) {
+        let is_before_far_line = self.last_far_line.is_some_and(|line| line > self.last_line);
+        if self.count(NodeKind::ListItem) > 0 && is_before_far_line {
             self.write(" far");
+        }
+    }
+
+    /// Writes whether a snippet of a paragraph in an item, or a line after that, starts further out than the
+    /// paragraph. For the JDK it is no part of the item then.
+    fn write_outside(&mut self, paragraph: DocNode<'t>) {
+        let mut nodes = paragraph.descendants();
+        let is_snippet =
+            |node: &DocNode<'_>| node.kind() == NodeKind::InlineTag && name(*node) == "snippet";
+        let Some(snippet) = nodes.find(is_snippet) else {
+            return;
+        };
+        let mut snippets = vec![snippet.range().to_usize()];
+        snippets.extend(nodes.filter(is_snippet).map(|node| node.range().to_usize()));
+        let source = self.comment.source().as_str();
+        let range = paragraph.range().to_usize();
+        let place = |line: &Range<usize>| {
+            let text = source.get(line.clone()).unwrap_or_default();
+            let words = text.trim_start_matches([' ', '>']);
+            line.start + text.len() - words.len()
+        };
+        let first = self.line_at(range.start);
+        let column = self
+            .lines
+            .get(first)
+            .map_or(0, |line| range.start - line.start);
+        let after = first.max(
+            self.line_at(snippet.range().to_usize().start)
+                .saturating_sub(1),
+        ) + 1;
+        let last = self.line_at(range.end);
+        let mut lines = self.lines.iter().take(last + 1).skip(after);
+        let is_outside = lines.any(|line| {
+            let place = place(line);
+            let index = snippets.partition_point(|snippet| snippet.end <= place);
+            let is_in_snippet = snippets
+                .get(index)
+                .is_some_and(|snippet| snippet.start < place);
+            !is_in_snippet && place - line.start < column
+        });
+        if is_outside {
+            self.write("\noutside");
         }
     }
 
@@ -476,8 +467,8 @@ impl<'t> Said<'t> {
         matches!(self.open.last(), Some(NodeKind::Link | NodeKind::Image))
     }
 
-    /// Writes what the JDK takes from the place of a node in a tag.
-    fn write_places(&mut self, node: DocNode<'t>) {
+    /// Writes what the JDK takes from the place of a node. `rest` is what follows it in its parent.
+    fn write_places(&mut self, node: DocNode<'t>, rest: &ChildrenWithPieces<'t>) {
         let range = node.range().to_usize();
         let kind = node.kind();
         // The JDK leaves out the white space before what is first in a tag, and only there.
@@ -494,11 +485,27 @@ impl<'t> Said<'t> {
                 .last_mut()
                 .map(|part| write!(part.content, "\ncolumn {}", range.start - start));
         }
-        let is_before = |other: DocNode<'_>| range.end <= other.range().to_usize().start;
-        let has_next = node
-            .parent()
-            .is_some_and(|parent| parent.children().any(is_before));
-        if kind == NodeKind::Paragraph && has_next && self.count(NodeKind::BlockTag) > 0 {
+        if kind == NodeKind::Paragraph && self.count(NodeKind::ListItem) > 0 {
+            self.write_outside(node);
+        }
+        if kind == NodeKind::HtmlBlock {
+            // The page can show how much further in it is than the text of the item or the quote.
+            let item = node
+                .parent()
+                .filter(|parent| parent.kind() == NodeKind::ListItem);
+            let text = item.and_then(|item| item.children().next());
+            let around = text.map_or(0, |text| self.column_at(text.range().to_usize().start));
+            let column = self.column_at(range.start).saturating_sub(around);
+            let _ = self
+                .parts
+                .last_mut()
+                .map(|part| write!(part.content, "\nfrom {column}"));
+        }
+        let is_node = |next| matches!(next, DocElement::Node(_));
+        if kind == NodeKind::Paragraph
+            && self.count(NodeKind::BlockTag) > 0
+            && rest.clone().any(is_node)
+        {
             // What is after such a line, which is text, can be in an item for the JDK.
             let lines = self.kept_lines(&range, Keeps::Text).into_iter().skip(1);
             for line in lines.filter(|line| is_item(line)) {
@@ -509,8 +516,8 @@ impl<'t> Said<'t> {
     }
 
     /// Writes the start of a node, and all of one whose lines are kept. Gives whether what is in it is
-    /// still to be read.
-    fn enter(&mut self, node: DocNode<'t>) -> bool {
+    /// still to be read. `rest` is what follows it in its parent.
+    fn enter(&mut self, node: DocNode<'t>, rest: &ChildrenWithPieces<'t>) -> bool {
         let range = node.range().to_usize();
         let kind = node.kind();
         if kind == NodeKind::BlockTag {
@@ -536,7 +543,7 @@ impl<'t> Said<'t> {
             .parts
             .last_mut()
             .map(|part| write!(part.content, "\n{kind:?}("));
-        self.write_places(node);
+        self.write_places(node, rest);
         let keeps = match kind {
             // The white space of the text in it shows.
             NodeKind::Paragraph
@@ -616,6 +623,20 @@ impl<'t> Said<'t> {
         true
     }
 
+    /// How far in a place is on its line, in the quotes. The space after a mark is a part of it.
+    fn column_at(&self, at: usize) -> usize {
+        let line = self.lines.get(self.line_at(at));
+        let start = line.map_or(at, |line| line.start);
+        match self.marks.range(start..at).next_back() {
+            Some(mark) if self.count(NodeKind::BlockQuote) > 0 => {
+                let inside = self.comment.source().as_str().get(mark + 1..at);
+                let inside = inside.unwrap_or_default();
+                inside.strip_prefix(' ').unwrap_or(inside).len()
+            }
+            _ => at - start,
+        }
+    }
+
     /// The lines of a part of the comment, without the white space that ends each.
     fn kept_lines(&self, range: &Range<usize>, keeps: Keeps) -> Vec<String> {
         let source = self.comment.source().as_str();
@@ -623,13 +644,7 @@ impl<'t> Said<'t> {
         let first = self.line_at(range.start);
         let last = self.line_at(range.end);
         let start = self.lines.get(first).map_or(range.start, |line| line.start);
-        // How far in the first line is, in the quotes. The space after a mark is a part of it.
-        let column = match self.marks.range(start..range.start).next_back() {
-            Some(mark) if quotes > 0 => {
-                range.start - mark - 1 - usize::from(range.start > mark + 1)
-            }
-            _ => range.start - start,
-        };
+        let column = self.column_at(range.start);
         let is_alone = quotes == 0 && self.count(NodeKind::List) == 0;
         let mut kept = Vec::new();
         if keeps == Keeps::AllColumns && is_alone {

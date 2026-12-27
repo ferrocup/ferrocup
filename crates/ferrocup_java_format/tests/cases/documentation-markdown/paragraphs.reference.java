@@ -4,8 +4,10 @@
 /// A second paragraph with *emphasis that goes on*, **strong text**, a
 /// [link](https://example.com/a), a type [java.util.List], a method [java.util.List#add(Object)]
 /// and {@link String a label on two lines} in it.
+///
+/// The third one.
 class Paragraphs {
-  /// The text starts and ends with an empty line.
+  /// The text ends with an empty line.
   int a;
 
   /// It moves with the declaration that it is before. A word that could start a list stays on the

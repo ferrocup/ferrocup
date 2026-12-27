@@ -1821,15 +1821,15 @@ fn a_markdown_comment_may_have_its_words_on_other_lines_while_the_option_is_on()
     };
     for (before, after) in [
         ("a\nb  c", "a b c"),
-        ("a. b\n*c* d", "a. b *c* d"),
-        ("a\n    *b* c", "a *b* c"),
-        ("{@inheritDoc}\n*a* b\n*c* d", "{@inheritDoc}\n*a* b *c* d"),
+        ("a\n\nb\n*c* d", "a\n\nb *c* d"),
+        ("a\n   *b* c\nd", "a\n*b* c d"),
+        ("{@inheritDoc}\n*a* b\nc", "{@inheritDoc}\n*a* b c"),
         ("a [b][A#c(int,\nd)]", "a\n[b][A#c(int,\nd)]"),
-        ("a\n\n\nb", "a\n\nb"),
+        ("a\n\nb\n\n\nc", "a\n\nb\n\nc"),
         ("*   a\n    b", "* a b"),
-        ("a.\n> a\n> b", "a.\n> a b"),
+        ("a.\n\n> a\n> b", "a.\n\n> a b"),
         (">> a", "> > a"),
-        ("a.\n```\n x\n```", "a.\n\n```\n x\n```"),
+        ("a.\n\nb\n```\n x\n```", "a.\n\nb\n\n```\n x\n```"),
         ("> ```\n>  x\n> ```", ">```\n>  x\n>```"),
         ("a <br>b", "a <br>\nb"),
         ("@return a\n@param b\n    c", "@param b c\n@return a"),
@@ -1849,11 +1849,11 @@ fn a_markdown_comment_that_says_something_else_is_a_difference() {
         ("a b", "a\n\nb"),
         ("a\n\nb", "a b"),
         ("a - b", "a\n- b"),
-        // Where the summary ends.
-        ("a\n*b* c", "a *b* c"),
-        ("a *b* c", "a\n*b* c"),
-        ("# a\nb", "# a\n\nb"),
-        ("a\n```\nb\n```", "a\n\n```\nb\n```"),
+        // A line that is out of the item with a snippet.
+        (
+            "1. a\n{@snippet :\n b\n}\nc\n===",
+            "1. a\n   {@snippet :\n b\n}\n   c ===",
+        ),
         // A snippet, whose line has no Markdown to the JDK.
         ("{@snippet :\n a\n}\n*b*", "{@snippet :\n a\n} *b*"),
         // References.
@@ -1910,6 +1910,18 @@ fn a_markdown_comment_that_says_something_else_is_a_difference() {
         ("```\na\n\nb\n```", "```\na\nb\n```"),
         ("a\n\n    b\n     c", "a\n\n    b\n    c"),
         ("<pre>\n  a\n</pre>", "<pre>\n a\n</pre>"),
+        (
+            "- a\n    <pre>\n     b\n    </pre>",
+            "- a\n  <pre>\n   b\n  </pre>",
+        ),
+        (
+            "> a\n>   <pre>\n>    b\n>   </pre>",
+            "> a\n> <pre>\n>  b\n> </pre>",
+        ),
+        (
+            ">- a\n>   <pre>\n>    b\n>   </pre>",
+            "> - a\n>    <pre>\n>     b\n>    </pre>",
+        ),
         ("`a  b`", "`a b`"),
         ("`a\nb`", "`a b`"),
         ("a `b` c", "a`b` c"),
@@ -1927,6 +1939,35 @@ fn a_markdown_comment_that_says_something_else_is_a_difference() {
         let [before, after] =
             ["/// a\n/// b", "/// a b"].map(|text| format!("{start}{text}\n{end}"));
         assert!(!check_at(VERSION, &before, &after, &settings), "{before}");
+    }
+}
+
+/// `javadoc` shows the first sentence as the summary. It can end at any of these empty lines and marks.
+#[test]
+fn a_markdown_comment_with_another_line_where_its_summary_can_end_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        ("a\n\n\nb", "a\n\nb"),
+        ("\na", "a"),
+        ("a (b .c) d. e", "a (b\n.c) d. e"),
+        ("a (b\n.c) d. e", "a (b .c) d. e"),
+        ("a. b\n*c* d", "a. b *c* d"),
+        ("a\n    *b* c", "a *b* c"),
+        ("a.\n> a\n> b", "a.\n> a b"),
+        ("a.\n```\n x\n```", "a.\n\n```\n x\n```"),
+        ("[a. b](c) d\n*e*", "[a. b](c) d *e*"),
+        ("a (`b()`). c *d* `e`", "a (`b()`). c\n*d* `e`"),
+        ("\n    a\n\nb", "    a\n\nb"),
+        (
+            "{@inheritDoc}\n\na\n\nb\n# c",
+            "{@inheritDoc}\n\na\n\nb\n\n# c",
+        ),
+        ("a\n*b* c", "a *b* c"),
+        ("a *b* c", "a\n*b* c"),
+        ("# a\nb", "# a\n\nb"),
+        ("a\n```\nb\n```", "a\n\n```\nb\n```"),
+    ] {
+        assert!(!takes_lines(before, after, &settings), "{before}");
     }
 }
 

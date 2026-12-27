@@ -1,13 +1,14 @@
 /// One line
 /// and  another   one that is long enough, together with the first, to be broken again at the width of a line.
 ///
-///
 /// A second paragraph with *emphasis that goes on*, **strong text**, a [link](https://example.com/a), a type
 /// [java.util.List], a method [java.util.List#add(Object)] and {@link String a label
 /// on two lines} in it.
+///
+///
+/// The third one.
 class Paragraphs {
-  ///
-  /// The text starts and ends
+  /// The text ends
   /// with an empty line.
   ///
   int a;

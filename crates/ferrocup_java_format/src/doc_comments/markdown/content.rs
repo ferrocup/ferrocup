@@ -60,7 +60,11 @@ pub(in super::super) fn content(
         }
     }
     if let Some(description) = content.parts.first_mut() {
-        let _ = write!(description.text, "{MARK}{}", Summary::of(comment).length);
+        let _ = write!(
+            description.text,
+            "{MARK}{}",
+            Summary::of(comment, &content.lines).shape
+        );
     }
     let mut parts = content.parts.into_iter();
     let mut result = parts.next().unwrap_or_default().text;

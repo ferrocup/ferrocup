@@ -2,8 +2,8 @@ use super::*;
 
 /// Comments, each with what its layout is at column 0 in 60 columns, without the `///`.
 const LAID_OUT: &[(&str, &str)] = &[
-    ("a\nb  c\n\n\nd", "a b c\n\nd"),
-    ("\n\na\n\n", "a"),
+    ("a\nb  c\n\n\nd\n\n\ne", "a b c\n\n\nd\n\ne"),
+    ("\n\na\n\n", "\n\na"),
     ("", ""),
     (
         "one two three four five six seven eight nine ten eleven twelve",
@@ -17,17 +17,47 @@ const LAID_OUT: &[(&str, &str)] = &[
         "one two three four five six seven eight nine ten elevn 1986. A",
         "one two three four five six seven eight nine ten\nelevn 1986. A",
     ),
-    ("a.\n# A  b ##\nc\n## D", "a.\n\n# A  b ##\n\nc\n\n## D"),
-    // The first sentence ends where it did.
-    ("# A\nb\nc. d\n# E", "# A\nb c. d\n\n# E"),
+    ("a.\n\n# A  b ##\nc\n## D", "a.\n\n# A  b ##\n\nc\n\n## D"),
+    // Up to the first empty line, no empty line is added, and no line starts or stops to start with a mark.
+    ("a.\n# A  b ##\nc\n## D", "a.\n# A  b ##\nc\n## D"),
+    ("# A\nb\nc. d\n# E", "# A\nb c. d\n# E"),
     ("a\n```\nb. c\n```\nd. e", "a\n```\nb. c\n```\nd. e"),
-    ("a\n*b* c\n*d* e. f", "a\n*b* c *d* e. f"),
+    ("a\n*b* c\n*d* e. f", "a\n*b* c\n*d* e. f"),
     ("a\n   *b* c. d", "a\n*b* c. d"),
-    ("a\n    *b* c. d", "a *b* c. d"),
-    // After a tag that ends its line, neither an empty line nor a mark ends it.
+    ("a\n\nb\n    *b* c. d", "a\n\nb *b* c. d"),
+    ("a `b\n_c` d\ne", "a `b\n_c` d e"),
+    // It is so for a period in a link, in HTML or after code in brackets too.
+    (
+        "See [the U.S. law](http://a.b/c) for a\nlist and\n**all** of it. More",
+        "See [the U.S. law](http://a.b/c) for a list and\n**all** of it. More",
+    ),
+    (
+        "See [the U.S. law](http://a.b/c) for a list and it with **all** of it",
+        "See [the U.S. law](http://a.b/c) for a list and it\nwith **all** of it",
+    ),
+    (
+        "See <a title=\"Fig. 1\">b</a> for\na\n+ b",
+        "See <a title=\"Fig. 1\">b</a> for a\n+ b",
+    ),
+    (
+        "Closes it (see `close()`). It waits\nuntil\n*all* of `x` is done.\n```\ny\n```",
+        "Closes it (see `close()`). It waits until\n*all* of `x` is done.\n```\ny\n```",
+    ),
+    // In brackets a `.` is a mark too.
+    (
+        "one two three four five six seven eight (nine, ten, elevn, ...) a",
+        "one two three four five six seven eight (nine, ten,\nelevn, ...) a",
+    ),
+    (
+        "The endings (such as\n.class) that\nare known. a",
+        "The endings (such as\n.class) that are known. a",
+    ),
+    // After an empty line at the start it is so everywhere.
+    ("\n    a\n\nb\nc\n# d", "\n    a\n\nb c\n# d"),
+    // So it is after a tag that ends its line, before an empty line or a mark.
     (
         "{@inheritDoc}\n\nAs [A] does, use\n```\nb\n```\nand c. d\n# E",
-        "{@inheritDoc}\n\nAs [A] does, use\n```\nb\n```\nand c. d\n\n# E",
+        "{@inheritDoc}\n\nAs [A] does, use\n```\nb\n```\nand c. d\n# E",
     ),
     (
         "{@inheritDoc}\n\na\n\nb. c\n```\nd\n```\ne",
@@ -35,50 +65,41 @@ const LAID_OUT: &[(&str, &str)] = &[
     ),
     (
         "{@inheritDoc}\n*a* b\n*c* d. e\nf",
-        "{@inheritDoc}\n*a* b *c* d. e f",
+        "{@inheritDoc}\n*a* b\n*c* d. e f",
     ),
     (
         "See {@link A}\n\nAs [A] a\n*b* c. d\ne",
         "See {@link A}\n\nAs [A] a\n*b* c. d e",
     ),
     ("a `b`\n\nc\n# d", "a `b`\n\nc\n\n# d"),
-    // A mark and an empty line in code do.
-    ("a\n```\nx\n# c\n```\nd", "a\n```\nx\n# c\n```\n\nd"),
+    // An empty line in code ends that part.
+    ("a\n```\nx\n# c\n```\nd", "a\n```\nx\n# c\n```\nd"),
     ("a\n```\nx\n\ny. z\n```\nd", "a\n```\nx\n\ny. z\n```\n\nd"),
-    ("a `b\n_c` d\n*e*", "a `b\n_c` d *e*"),
-    // A period in brackets does not end it.
+    ("a `b\n_c` d\n*e*", "a `b\n_c` d\n*e*"),
+    ("a (e.g. {@code b})\n# c", "a (e.g. {@code b})\n# c"),
+    // In a quote each line starts with a mark.
+    ("> a b\n> c\n> d", "> a b\n> c\n> d"),
+    ("a\n\n> b\n> c\nd", "a\n\n> b c d"),
     (
-        "a (e.g. b)\n```\nc\n```\n*d*",
-        "a (e.g. b)\n```\nc\n```\n\n*d*",
+        "> one two three four five six seven eight nine ten eleven twelve\n> `c`\n> d",
+        "> one two three four five six seven eight nine ten eleven twelve\n> `c`\n> d",
     ),
-    (
-        "a (e.g. b\n```\nc\n```\n*d*",
-        "a (e.g. b\n\n```\nc\n```\n\n*d*",
-    ),
-    ("a (e.g. {@code b})\n# c", "a (e.g. {@code b})\n\n# c"),
-    // In a quote each line ends it.
-    ("> a b\n> c\n> d", "> a b\n> c d"),
-    ("> a b. c\n> d", "> a b. c d"),
-    (
-        "> one two three four five six seven eight nine ten eleven twelve\n> c\n> d",
-        "> one two three four five six seven eight nine ten eleven twelve\n> c d",
-    ),
-    ("a\n> b\n> c\nd", "a\n> b c d"),
-    ("a *b* c.\n*d* e", "a *b* c. *d* e"),
+    ("> a <br> b\n> c", "> a <br> b\n> c"),
+    ("a *b* c.\n*d* e", "a *b* c.\n*d* e"),
     (
         "one two three four five six seven eight nine ten elev _abcd_. b",
         "one two three four five six seven eight nine ten\nelev _abcd_. b",
     ),
     ("A\nb\n---\nc\nd", "A\nb\n---\nc d"),
-    ("x.\n>a\n>---\n>>#b\n>>c", "x.\n> a\n> ---\n> > #b c"),
+    ("x.\n\n>a\n>---\n>>#b\n>>c", "x.\n\n> a\n> ---\n> > #b c"),
     (
-        "x.\n>> # a\n>># b\n>>|c|\n>>|-|",
+        "x.\n\n>> # a\n>># b\n>>|c|\n>>|-|",
         "x.\n\n> > # a\n> >\n> > # b\n> >\n> > |c|\n> > |-|",
     ),
     ("a\n***\nb", "a\n***\nb"),
     (
-        "a\n*   b\n    c\n* d\n    * e\n\n      f\n1) g\n2) h",
-        "a\n* b c\n* d\n  * e\n\n    f\n1) g\n2) h",
+        "a\n\n*   b\n    c\n* d\n    * e\n\n      f\n1) g\n2) h",
+        "a\n\n* b c\n* d\n  * e\n\n    f\n1) g\n2) h",
     ),
     (
         "- one two three four five six seven eight nine ten eleven twelve",
@@ -89,13 +110,13 @@ const LAID_OUT: &[(&str, &str)] = &[
         "- a\n  ```\n   x\n  y\n  ```\n  b\n- c",
     ),
     (
-        "a.\n  ```java\n    x\n   y\n  ```\nb",
+        "a.\n\n  ```java\n    x\n   y\n  ```\nb",
         "a.\n\n```java\n  x\n y\n```\n\nb",
     ),
     ("a\n\n      b\n    c\nd", "a\n\n      b\n    c\nd"),
     (
-        "x.\n> a\nb\n> - c\n>   d\n>\n> e\n>```\n>  x\n>```",
-        "x.\n> a b\n> - c d\n>\n> e\n>\n> ```\n>  x\n> ```",
+        "x.\n\n> a\nb\n> - c\n>   d\n>\n> e\n>```\n>  x\n>```",
+        "x.\n\n> a b\n> - c d\n>\n> e\n>\n> ```\n>  x\n> ```",
     ),
     (
         "| a | b |\n|---|---|\n| c   | d |",
@@ -104,6 +125,23 @@ const LAID_OUT: &[(&str, &str)] = &[
     (
         " <pre>\n   a   b\n </pre>\n\nc\nd",
         " <pre>\n   a   b\n </pre>\n\nc d",
+    ),
+    // The page shows how much further in than the item or the quote it is.
+    (
+        "x\n\n-   a\n      <pre>\n       b\n      </pre>",
+        "x\n\n- a\n    <pre>\n     b\n    </pre>",
+    ),
+    (
+        "x\n\n1. a\n   - b\n     c\n\n       <pre>\n         d\n       </pre>",
+        "x\n\n1. a\n   - b c\n\n       <pre>\n         d\n       </pre>",
+    ),
+    (
+        "x\n\n>>a\n>>  <pre>\n>>   b\n>>  </pre>\nc\nd",
+        "x\n\n> > a\n> >  <pre>\n> >   b\n> >  </pre>\nc d",
+    ),
+    (
+        "x\n\n>- a\n>\n>   <pre>\n>    b\n>   </pre>",
+        "x\n\n> - a\n>\n>   <pre>\n>    b\n>   </pre>",
     ),
     ("a  \nb c\nd", "a  \nb c d"),
     ("a\\\nb c\nd", "a\\\nb c d"),
@@ -138,7 +176,7 @@ const LAID_OUT: &[(&str, &str)] = &[
         "one two three four five six seven eight nine ten eleven a[ B ] c",
         "one two three four five six seven eight nine ten eleven\na[ B ] c",
     ),
-    ("a.\n> b {@link A}\n> c", "a.\n> b {@link A} c"),
+    ("a.\n\n> b {@link A}\n> c", "a.\n\n> b {@link A} c"),
     (
         "From [0, n) or [b][A] or `c`,\nd int[][][]",
         "From [0, n) or [b][A] or `c`, d int[][][]",
@@ -200,10 +238,17 @@ const UNFOLLOWED: &[(&str, &str)] = &[
     ("a {@snippet :\n b\n} c\nd", "a {@snippet :\n b\n}\nc d"),
     // A fence that a less indented one does not end.
     ("a.\n- b\n  ```\n  c\n```\nd", "a.\n- b\n\n```\nd\n```"),
-    // The first sentence, when a mark comes to be less than four columns in.
-    ("* a\n    * b\n    * c", "* a.\n    * b\n    * c"),
-    // A comment that starts with an empty line, and then a mark.
-    ("\n- a\n- b\n\nc. d", "- a\n- b\n\nc. d"),
+    // What can be the summary, when a mark comes to be less than four columns in or a mark is added.
+    ("* a\n    * b\n    * c", "* a\n  * b\n  * c"),
+    ("a\n    *b* c. d", "a\n   *b* c. d"),
+    ("a\n> b\n> c\nd", "a\n> b\n> c\n> d"),
+    ("> a\n*b*", "> a\n> *b*"),
+    // Lines after an item with a snippet that are out of the item.
+    (
+        "1. a\n2. b\n{@snippet :\n  c\n}\nHead\n===",
+        "1. a\n2. b\n   {@snippet :\n  c\n}\n   Head",
+    ),
+    ("- {@snippet :\n  c\n  }\nd", "- {@snippet :\n  c\n  }\n  d"),
     // What starts a block for the JDK after a snippet.
     (
         "{@snippet :\n a\n}\n| b |\n|---|\n| c |",

@@ -42,8 +42,8 @@ pub(crate) struct MarkdownLayout {
 /// Lines that belong together.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Block {
-    /// What an empty line before it has after the `///`, if there is one.
-    empty: Option<String>,
+    /// What each empty line before it has after the `///`.
+    empty: Vec<String>,
     /// What its first line starts with, and what each later one does.
     first: String,
     later: String,
@@ -66,9 +66,10 @@ impl MarkdownLayout {
         let width = usize::try_from(line_width.saturating_sub(column + 4)).unwrap_or(usize::MAX);
         let mut lines = Lines::default();
         for block in &self.blocks {
-            if let Some(empty) = &block.empty {
-                lines.done.push(trim_end(empty).to_owned());
-            }
+            let empty = block.empty.iter();
+            lines
+                .done
+                .extend(empty.map(|empty| trim_end(empty).to_owned()));
             match &block.body {
                 Body::Filled { words, has_break } => {
                     let starts = Starts {
@@ -123,6 +124,7 @@ pub(super) fn lay_out(
     {
         return None;
     }
+    let summary = Summary::of(comment, &lines);
     let mut builder = Builder {
         lines,
         version,
@@ -130,7 +132,7 @@ pub(super) fn lay_out(
         containers: Vec::new(),
         tag: None,
         text_end: 0,
-        summary: Summary::of(comment),
+        summary,
     };
     let mut done = 0;
     for node in comment.nodes() {
@@ -171,7 +173,7 @@ fn finish(parts: Vec<Part>, sorts_tags: bool) -> MarkdownLayout {
     let mut blocks = description.blocks;
     for mut tag in tags {
         if let Some(first) = tag.blocks.first_mut() {
-            first.empty = has_empty_line.then(String::new);
+            first.empty = vec![String::new(); usize::from(has_empty_line)];
         }
         has_empty_line = tag.has_empty_after;
         blocks.append(&mut tag.blocks);
@@ -188,6 +190,8 @@ struct Container {
     /// What its first line has, until that is written.
     first: Option<String>,
     later: String,
+    /// For an item, the column in the file where its text starts, after the marks of quotes.
+    column: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -293,7 +297,17 @@ impl<'t> Builder<'t> {
             end,
             first,
             later: later.to_owned(),
+            column: 0,
         });
+    }
+
+    /// Goes into an item, whose text starts at `start`.
+    fn open_item(&mut self, end: usize, first: Option<String>, later: &str, start: usize) {
+        let column = self.lines.column_of(start, self.quotes());
+        self.open(ContainerKind::Item, end, first, later);
+        if let Some(item) = self.containers.last_mut() {
+            item.column = column;
+        }
     }
 
     /// How many quotes are around what is next.
@@ -340,7 +354,13 @@ impl<'t> Builder<'t> {
     fn end_tag(&mut self) {
         if let Some(tag) = self.tag.take() {
             let later = " ".repeat(TAG_INDENT);
-            self.push(None, String::new(), later, filled(tag.words, false), false);
+            self.push(
+                Vec::new(),
+                String::new(),
+                later,
+                filled(tag.words, false),
+                false,
+            );
         }
     }
 
@@ -378,17 +398,12 @@ impl<'t> Builder<'t> {
                 container.later.clear();
             }
             let later = " ".repeat(width.max(TAG_INDENT));
-            self.open(ContainerKind::Item, range.end, None, &later);
+            self.open_item(range.end, None, &later, start);
             return Some(());
         }
         self.end_tag();
         let first = format!("{} ", slice(self.lines.source(), marker));
-        self.open(
-            ContainerKind::Item,
-            range.end,
-            Some(first),
-            &" ".repeat(width),
-        );
+        self.open_item(range.end, Some(first), &" ".repeat(width), start);
         Some(())
     }
 
@@ -411,7 +426,7 @@ impl<'t> Builder<'t> {
 
     fn push(
         &mut self,
-        empty: Option<String>,
+        empty: Vec<String>,
         first: String,
         later: String,
         body: Body,
@@ -428,24 +443,35 @@ impl<'t> Builder<'t> {
         }
     }
 
-    /// The empty line before a block that starts at `start`: one that the file has, or one that the rules
-    /// ask for.
+    /// The empty lines before a block that starts at `start`: one where the file has some, or where the rules
+    /// ask for one.
     ///
-    /// In a list they ask for none, because one there puts space between the items on the page. In the first
-    /// sentence of the comment they ask for none either, because one ends it.
-    fn empty_line(&self, start: usize, is_apart: bool, empty: String) -> Option<String> {
-        let part = self.parts.last().filter(|part| !part.blocks.is_empty())?;
-        let lines = self.lines.index_of(start) - self.lines.index_of(self.text_end);
-        let is_asked = (is_apart || part.has_empty_after)
-            && !self.is_in(ContainerKind::List)
-            && start >= self.summary.end;
-        (lines > 1 || is_asked).then_some(empty)
+    /// In a list they ask for none, because one there puts space between the items on the page. In what can be
+    /// the summary, and right around it, the file has all that there are.
+    fn empty_lines(&self, start: usize, is_apart: bool, empty: String) -> Vec<String> {
+        let line = self.lines.index_of(start);
+        let part = self.parts.last().filter(|part| !part.blocks.is_empty());
+        let after = part.map(|_| self.lines.index_of(self.text_end));
+        let count = match part {
+            None if self.parts.len() > 1 => 0,
+            // Between two blocks of a quote, those lines have its mark.
+            Some(_) if self.text_end <= self.summary.end && !empty.is_empty() => {
+                line.saturating_sub(after.unwrap_or_default() + 1)
+            }
+            _ if self.text_end <= self.summary.end => self.lines.empty_between(after, line),
+            _ => {
+                let is_asked = is_apart || part.is_some_and(|part| part.has_empty_after);
+                let is_there = after.is_some_and(|after| line > after + 1);
+                usize::from(is_there || is_asked && !self.is_in(ContainerKind::List))
+            }
+        };
+        vec![empty; count]
     }
 
     fn paragraph(&mut self, node: DocNode<'t>, range: &Range<usize>) -> Option<()> {
         let quotes = self.quotes();
         let (empty, mut first, later) = self.starts();
-        let mut empty = self.empty_line(range.start, false, empty);
+        let mut empty = self.empty_lines(range.start, false, empty);
         let segments = words::of(
             &self.lines,
             node,
@@ -458,7 +484,7 @@ impl<'t> Builder<'t> {
         let mut before = Vec::new();
         if let Some(tag) = tag {
             // The words of the tag go on with those of the paragraph.
-            (empty, first) = (None, String::new());
+            (empty, first) = (Vec::new(), String::new());
             before = tag.words;
         }
         for mut segment in segments {
@@ -472,7 +498,13 @@ impl<'t> Builder<'t> {
             words.append(&mut segment.words);
             let body = filled(words, segment.has_break);
             let start = std::mem::replace(&mut first, later.clone());
-            self.push(empty.take(), start, later.clone(), body, false);
+            self.push(
+                std::mem::take(&mut empty),
+                start,
+                later.clone(),
+                body,
+                false,
+            );
         }
         Some(())
     }
@@ -502,6 +534,11 @@ impl<'t> Builder<'t> {
         let added = match kind {
             Copied::IndentedCode => CODE_INDENT,
             Copied::Html if keeps_columns => column,
+            // How much further in than what it is in it starts shows too.
+            Copied::Html => {
+                let around = self.containers.last().map_or(0, |around| around.column);
+                column.saturating_sub(around)
+            }
             _ => 0,
         };
         let mut lines = Vec::new();
@@ -517,7 +554,7 @@ impl<'t> Builder<'t> {
             lines.push((columns, line));
         }
         let (empty, mut first, mut later) = self.starts();
-        let empty = self.empty_line(range.start, is_apart, empty);
+        let empty = self.empty_lines(range.start, is_apart, empty);
         if keeps_columns {
             first.clear();
             later.clear();
