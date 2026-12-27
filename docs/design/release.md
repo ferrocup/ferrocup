@@ -46,7 +46,7 @@ guide.
 | The tool for the job's checks     | `ferrocup_tool_release`, a new crate in `tools/stable/release`, holds the logic of the stages that decides pass or fail. It signs nothing, holds no secret and publishes nothing                                                                                                                                                                                                                                                                        | Decided by the maintainer; recorded here and in [the architecture document](../architecture.md#rules-that-hold-everywhere) |
 | The maintainer's approvals        | A real release takes four: to start it, before the key is read, before anything is public, and before the extension goes to the registries                                                                                                                                                                                                                                                                                                              | Decided by the maintainer; recorded here                                                                                   |
 | The publishing tools              | The Extension stage publishes with each registry's own tool: `@vscode/vsce` for the VS Code Marketplace and `ovsx` for the Open VSX Registry, each pinned to one version                                                                                                                                                                                                                                                                                | Decided by the maintainer; recorded here, and named in [the roadmap](../roadmap.md#6-first-release)                        |
-| Signing in to the registries      | The extension goes to the VS Code Marketplace with the Marketplace's Trusted Publishing, so no token for it is stored. It goes to the Open VSX Registry with a token                                                                                                                                                                                                                                                                                    | Decided by the maintainer; recorded here                                                                                   |
+| Signing in to the registries      | The extension goes to the VS Code Marketplace and to the Open VSX Registry with each registry's own trusted publishing, so no token for either is stored                                                                                                                                                                                                                                                                                                | Decided by the maintainer; recorded here                                                                                   |
 | What `tools/` holds for a release | Besides the tools: the fixed set of Java files that the twelve runs format, which is a small project, and one POSIX `sh` script, which drives a run                                                                                                                                                                                                                                                                                                     | [The architecture document](../architecture.md#rules-that-hold-everywhere), and decided by the maintainer; recorded here   |
 | Programs the job runs             | The runner's own `readelf`, to read what a glibc build needs and imports; the macOS runner's own `nm` and `codesign`, to read what a macOS build imports and the ad hoc signature it carries; `llvm-readobj`, from the `llvm-tools` component of the pinned toolchain, to read what a Windows build imports; and the runner's own `tar`, `zip` and `unzip`, to make and open archives. No dependency is added for any of them                           | [The roadmap](../roadmap.md#6-first-release), and decided by the maintainer; recorded here                                 |
 | The first versions                | The version starts at 0.0.1. Releases may be made before 0.1.0, which is the first official release, meant for early public use                                                                                                                                                                                                                                                                                                                         | Decided by the maintainer; recorded here                                                                                   |
@@ -141,27 +141,28 @@ A release is made by one workflow of GitHub Actions with one trigger: it is star
 the version typed in and a `dry-run` choice that is on unless it is turned off. It has no schedule
 and no trigger from a push, a tag or a pull request. Its stages, in order:
 
-| Stage     | What it does                                                                                                                                                                                     | Holds a secret                               |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| Ready     | Checks that the release may start (below)                                                                                                                                                        | No                                           |
-| Build     | Builds the eight targets from the one commit, and the signing tool                                                                                                                               | No                                           |
-| Run       | The twelve runs                                                                                                                                                                                  | No                                           |
-| Check     | Compares the runs; checks what each glibc and Windows build needs; checks that no traced run used the network                                                                                    | No                                           |
-| Pack      | Makes the archives and the extension's package                                                                                                                                                   | No                                           |
-| Sign      | Waits for the maintainer, then signs each build. Does nothing else                                                                                                                               | The key                                      |
-| Verify    | On each platform, checks each signature with the extension's own checker and the public keys in the packed extension. One job then makes the list of checksums, now that every other file exists | No                                           |
-| Publish   | Waits for the maintainer, then publishes to GitHub releases with the attestation                                                                                                                 | No                                           |
-| Extension | Straight after Publish, waits for the maintainer, then sends the extension's package to the VS Code Marketplace and to the Open VSX Registry, each in a job of its own                           | The job for the Open VSX Registry: its token |
+| Stage     | What it does                                                                                                                                                                                     | Holds a secret |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| Ready     | Checks that the release may start (below)                                                                                                                                                        | No             |
+| Build     | Builds the eight targets from the one commit, and the signing tool                                                                                                                               | No             |
+| Run       | The twelve runs                                                                                                                                                                                  | No             |
+| Check     | Compares the runs; checks what each glibc and Windows build needs; checks that no traced run used the network                                                                                    | No             |
+| Pack      | Makes the archives and the extension's package                                                                                                                                                   | No             |
+| Sign      | Waits for the maintainer, then signs each build. Does nothing else                                                                                                                               | The key        |
+| Verify    | On each platform, checks each signature with the extension's own checker and the public keys in the packed extension. One job then makes the list of checksums, now that every other file exists | No             |
+| Publish   | Waits for the maintainer, then publishes to GitHub releases with the attestation                                                                                                                 | No             |
+| Extension | Straight after Publish, waits for the maintainer, then sends the extension's package to the VS Code Marketplace and to the Open VSX Registry, each in a job of its own                           | No             |
 
 Rules that hold for every stage:
 
 - **Every stage uses the same commit,** the one the workflow was started on.
 - **A job that holds a secret does one thing.** It builds nothing, restores no cache, and runs only
-  a program that an earlier job built. A job that publishes to a registry is the one exception: it
-  runs the publishing tool for that registry, at a pinned version: `@vscode/vsce` for the VS Code
-  Marketplace and `ovsx` for the Open VSX Registry, as the maintainer decided. Each file passes from
-  job to job with its SHA-256 as an output of the job that made it, and the receiving job checks the
-  hash before it uses the file.
+  a program that an earlier job built. A job that publishes to a registry holds no stored secret,
+  but it can get a credential, so it keeps the same rule with one exception: it runs the publishing
+  tool for that registry, at a pinned version: `@vscode/vsce` for the VS Code Marketplace and `ovsx`
+  for the Open VSX Registry, as the maintainer decided. Each file passes from job to job with its
+  SHA-256 as an output of the job that made it, and the receiving job checks the hash before it uses
+  the file.
 - **Every action is pinned to a full commit, and every container image to a digest,** with a comment
   that says how it is raised.
 - **The workflow's own permissions are none,** and each job asks for only what it needs.
@@ -219,9 +220,8 @@ default check.
   job names.
 - The Publish stage names a second environment, `release-publish`, which holds no secret. It is
   there for the approval.
-- The token for the Open VSX Registry is the one secret of a third, `release-registries`, which only
-  the two Extension jobs name. The VS Code Marketplace has no stored token: its Trusted Publishing
-  policy names this environment.
+- The two Extension jobs name a third, `release-registries`, which holds no secret either. It is
+  there for the approval, and each registry's trusted publishing names it.
 - Each environment requires the maintainer's approval and takes only `main`.
 - The only account that can approve is the maintainer's. If anyone else starts the workflow as a
   real run, it stops before the key is read, and signs and publishes nothing, so it is no release.
@@ -234,9 +234,9 @@ So a real release takes the maintainer's hand four times, as the maintainer deci
 before the key is read, before anything is public, and before the extension goes to the registries.
 
 **Why three environments:** a job can reach every secret of the environment it names. Keeping the
-key alone in its environment means no publishing job can reach it. Keeping the token out of the
-Publish stage's environment means the job that makes the release and its tag holds no secret, and a
-job that can publish to a registry cannot write to the repository.
+key alone in its environment means no publishing job can reach it. A registry gives a credential to
+a job in the environment its trusted publishing names, so an environment of their own keeps that to
+the two Extension jobs, and neither of them can write to the repository.
 
 How GitHub's environments, their approvals and its rules for tags behave is to be confirmed when the
 repository is set up, and the Ready stage's check of them is the test.
@@ -493,8 +493,7 @@ key is answered by replacing the checkers, and by what the exposed key still can
 
 When the key in use may have been exposed, the maintainer:
 
-1. Removes the secret, and the token for the Open VSX Registry with it if the job's secrets as a
-   whole may have been read.
+1. Removes the secret.
 2. Makes the next key the key in use, and makes a new next pair.
 3. Publishes a release signed with the new key. Its extension carries the new key in use and the new
    next key, and no longer the exposed one. A checker that is one change of key behind can still
@@ -564,38 +563,33 @@ version it already has is to be confirmed when the stage is written.
 The maintainer makes the publisher's account on each registry. Each registry has a job of its own,
 which publishes to that registry and does nothing else, and which cannot write to the repository.
 
-**The VS Code Marketplace: Trusted Publishing.** GitHub gives the job a signed statement of which
-repository, workflow and environment it runs in. The Marketplace checks it against a policy that the
-maintainer made for the publisher, and answers with a credential that lasts 15 minutes.
+Both jobs sign in with trusted publishing. GitHub gives the job a signed statement of which
+repository, workflow and environment it runs in. The registry checks it against what the maintainer
+registered there, and answers with a credential that lasts minutes: 15 at the VS Code Marketplace,
+and 5 by default at the Open VSX Registry.
 
-- The policy names the owner `ferrocup`, the repository `ferrocup`, the release workflow's file and
-  the environment `release-registries`. Renaming any of them means changing the policy too.
-- The job asks for `id-token: write`, which lets it ask GitHub for the statement, and for no
+- **What is registered is the same in both:** the owner `ferrocup`, the repository `ferrocup`, the
+  release workflow's file and the environment `release-registries`. The Marketplace calls it a
+  policy, and it is made for the publisher. The Open VSX Registry calls it a trusted publisher, and
+  it is made for the extension. Renaming any of the four means registering again.
+- **Each job asks for `id-token: write`,** which lets it ask GitHub for the statement, and for no
   permission to write to the repository.
-- It publishes with `vsce publish --oidc`, which needs `@vscode/vsce` 4.0.0 or later and Node 22 or
-  later. That it does so for a package that is already made is to be confirmed when the stage is
-  written.
-- The Publish job asks for `id-token: write` too, for the attestation. That the Marketplace refuses
-  a job outside the environment that the policy names is to be confirmed when the policy is made.
+- **The commands** are `vsce publish --oidc`, which needs `@vscode/vsce` 4.0.0 or later and Node 22
+  or later, and `ovsx publish --trusted-publishing`.
 
-**The Open VSX Registry: a token.**
+**Why:** whoever can publish an extension can reach every user's editor, which installs a new
+version by itself. A credential that is never stored cannot be read from a store, and nothing has to
+be renewed. The alternative is a stored token for each registry. For the Marketplace that is an
+Azure DevOps token, which its documentation advises against, and Azure DevOps retires its global
+tokens on January 27, 2027.
 
-- The token is the secret of `release-registries`, and only the job for this registry reads it.
-- It is given the narrowest reach the registry offers. Where it must expire, the maintainer renews
-  it.
-- No agent sees it.
+To be confirmed when the stage is written:
 
-**Why Trusted Publishing:** whoever can publish an extension can reach every user's editor, which
-installs a new version by itself. A credential that is never stored cannot be read from a store, and
-nothing has to be renewed. The alternative, a stored Azure DevOps token, is one the Marketplace's
-documentation advises against, and Azure DevOps retires its global tokens on January 27, 2027.
-
-**Why a token for the Open VSX Registry:** it has trusted publishing of its own, but only for an
-extension that already has a published version. The first version needs a token. Whether later ones
-do is an open question below.
-
-What the Open VSX Registry's token can reach and how long it lasts are to be confirmed when the
-stage is written.
+- that each command publishes a package that is already made;
+- that each registry refuses a job outside the environment that is registered, because the Publish
+  job asks for `id-token: write` too, for the attestation;
+- that the public Open VSX Registry offers trusted publishing, which its project's wiki describes
+  and a registry can leave off.
 
 ### What macOS and Windows do with a downloaded build
 
@@ -687,9 +681,9 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 No test of any stage uses the real key, and none publishes.
 
 Still to be confirmed by running, each named where it is used above: GitHub's environments, rules
-for tags and unchangeable releases; the output of `readelf` and of `llvm-readobj`; what the Open VSX
-Registry's token is, and what the Marketplace's Trusted Publishing accepts; what macOS and Windows
-do with a marked build; and what the glibc and Windows builds import.
+for tags and unchangeable releases; the output of `readelf` and of `llvm-readobj`; what each
+registry's trusted publishing accepts; what macOS and Windows do with a marked build; and what the
+glibc and Windows builds import.
 
 Rust 1.88.0, which most of what was run for this document used, is older than the toolchain the
 workspace pins. Each thing seen with it is seen again with the pinned toolchain in the change that
@@ -729,7 +723,7 @@ relies on it.
   and nothing was built.
 - The VS Code documentation's page on publishing an extension, for Trusted Publishing, what its
   policy holds and the retirement of global tokens. The wiki of the Open VSX Registry's project, for
-  its tokens and its trusted publishing. Nothing was published.
+  its trusted publishing. Nothing was published.
 
 ## Open questions
 
@@ -739,7 +733,6 @@ relies on it.
 | Is every system where glibc is 2.28 or later sure to have `libgcc_s`?                                                                  | Milestone 6, First release                                                   | Find out which libraries a real build needs. If it needs `libgcc_s`, the user guide says so and names the musl build as the way out                                                                                        |
 | Can a rule of GitHub's keep every tag that starts with `v` to the release workflow while the Publish job holds no secret?              | Milestone 6, First release                                                   | Find out when the repository is set up. If GitHub has no such rule, drop the rule and keep the Publish job without a secret: an unchangeable release, the signature and the attestation already show which release is real |
 | Can the first version of the extension go to the VS Code Marketplace with Trusted Publishing, or must the extension exist there first? | Milestone 6, First release                                                   | Ask the Marketplace or find out when the policy is made: its documentation does not say. If the extension must exist first, the maintainer uploads the first version's package by hand on the publisher's page             |
-| Does the Open VSX Registry's job move to that registry's trusted publishing after the first version?                                   | Milestone 6, First release                                                   | Yes. No token would then be stored for either registry, and `release-registries` would be there for the approval alone. That the public registry offers it is to be confirmed first                                        |
 | Does the AlmaLinux 8 image hold a linker?                                                                                              | Milestone 6, First release                                                   | Find out by running the image. If it holds none, the job installs one as the builds' section says                                                                                                                          |
 | Do the bytes of a build hold paths of the runner, such as the places that the message of a panic names?                                | Milestone 6, First release                                                   | Find out from the first real builds. No promise depends on it, because a build is not promised to be the same twice. Whether such paths are taken out, and how, is chosen then                                             |
 | What does 1.0.0 promise, above all for the formatter's output?                                                                         | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it                                                                                                              |
