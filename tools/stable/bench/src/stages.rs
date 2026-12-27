@@ -18,7 +18,7 @@ use crate::formatting::layout_alone;
 use crate::harness::{Benchmark, Prepared, Work};
 use crate::record::Fingerprint;
 use crate::shapes::{Shape, Size, source};
-use crate::{doc_comments, formatting};
+use crate::{doc_comments, formatting, lsp};
 
 /// The version that every input is read at.
 pub(crate) const VERSION: JavaVersion = JavaVersion::NEWEST;
@@ -66,7 +66,7 @@ struct Files {
     errors: Errors,
 }
 
-/// Every benchmark of a stage: on each shape at these sizes, and on each project.
+/// Every benchmark of a stage and of the language server: on shapes at these sizes, and on each project.
 pub fn benchmarks(sizes: &[Size], projects: &[Project]) -> Vec<Benchmark> {
     let mut benchmarks = Vec::new();
     for stage in Stage::ALL {
@@ -89,6 +89,7 @@ pub fn benchmarks(sizes: &[Size], projects: &[Project]) -> Vec<Benchmark> {
             each_file(&files, check_parser, parse_on_a_new_thread)
         }),
     });
+    benchmarks.extend(lsp::benchmarks(sizes, projects));
     benchmarks
 }
 
@@ -331,6 +332,16 @@ mod tests {
             "format-layout/corpus-one",
             "lines/corpus-one",
             "thread/empty",
+            "lsp-format/members-256k",
+            "lsp-format/corpus-one",
+            "lsp-format/unit",
+            "lsp-format/unit-deep",
+            "lsp-format-utf-8/non-ascii-1m",
+            "lsp-range/members-256k",
+            "lsp-change/members-1m",
+            "lsp-ping/none",
+            "lsp-open/members-1m",
+            "lsp-open/unit",
         ] {
             assert!(names.contains(name), "{name}");
         }

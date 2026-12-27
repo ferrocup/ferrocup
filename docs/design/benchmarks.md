@@ -181,8 +181,18 @@ needs fetched files.
   tells the two apart.
 - **Its counts are the threads, the files that change and the files that are reported.** The number
   of threads is the machine's, and not the input's.
-- **The program is told where `ferr` is,** with the option `--ferr`, which the recipes give. Without
-  it these benchmarks are left out, and a line says so.
+
+`ferr-lsp` works so:
+
+- **Its name is `ferr-lsp/none`,** because it has no input.
+- **The clock covers the start alone:** from the start of the process to the last byte of its answer
+  to `initialize`. After the clock, the answer is checked, the server is told to shut down and to
+  exit, and its exit code must be 0. A process that is still there when something went wrong is
+  stopped.
+- **Its counts are the bytes sent and the bytes of the answer.**
+
+For both, the program is told where `ferr` is with the option `--ferr`, which the recipes give.
+Without it they are left out, and a line says so.
 
 **Why public functions only:** a number for something no caller calls says nothing a user would
 feel, and a benchmark that reaches inside a crate breaks whenever the crate is tidied.
@@ -306,15 +316,24 @@ The inputs:
   in each folder. In a document that small, nearly all the time is the server's own. The difference
   between the two is what it costs to look for the settings through folders.
 - **The counts** are the bytes of what was sent, the bytes of the answer, and the number of edits in
-  it.
+  it. The bytes are those of the bodies. The address of the folder made for the run is not counted,
+  because its length differs between machines and processes. An answer that has another length than
+  the one that was checked stops the benchmark.
+- **The names** are `lsp-format`, `lsp-range`, `lsp-change`, `lsp-ping` and `lsp-open` with their
+  input after them, such as `lsp-format/members-256k`, `lsp-format/unit-deep` and `lsp-ping/none`.
+  The one with UTF-8 is `lsp-format-utf-8`.
+- **In `lsp-open` the document is open already,** so that an iteration leaves the server as it found
+  it. The server then drops the text it held, and also says in its log that the document was opened
+  again, which is in the time.
 - **What the server and the engine add is worked out:** the time of `lsp-format` less the times of
   `parse` and `format` on the same input.
 - **A benchmark stops rather than time the wrong thing.** Before the clock, one exchange is checked:
   the answer is a result and not an error, and it holds as many edits as the engine gives for the
-  same text and settings. During the run the benchmark stops if an answer to a request to format is
-  an error, or if the server sends `window/showMessage`, which it does only when it lets a document
-  go or a worker fails. A document that was let go would drop every later change without a word, and
-  the number would be fast and wrong.
+  same text and settings, where edits that touch count as one, because the server joins them. During
+  the run the benchmark stops if an answer to a request to format is an error, or if the server
+  sends `window/showMessage`, which it does only when it lets a document go or a worker fails. A
+  document that was let go would drop every later change without a word, and the number would be
+  fast and wrong.
 
 **Why through `serve`, and not the built `ferr lsp`:** in one process there is no pipe and no second
 program, so the time is the server's and not the system's. It is also the entry point that the
@@ -694,28 +713,29 @@ The benchmarks carry none of the numbered properties of
 [the architecture document](../architecture.md#how-correctness-is-shown). What is checked is the
 program that measures, because a mistake in it gives a number that looks right.
 
-| Check                                                                                                                                                                                                | Against                                      | Kind         |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------ |
-| The median and the quartiles                                                                                                                                                                         | Lists whose answers are worked out by hand   | Default test |
-| A result file that is written and read back                                                                                                                                                          | The values written                           | Default test |
-| A result file with a version the program does not know is refused                                                                                                                                    | An expected error                            | Default test |
-| `compare` on two sets of equal numbers says "no difference seen". On sets that do not overlap it says which is slower. On four runs a side it gives no verdict                                       | Result files written for the test            | Default test |
-| `compare` refuses files whose machine, compiler, target or fingerprint differ                                                                                                                        | Result files written for the test            | Default test |
-| Each shape built twice gives the same bytes, and its fingerprint is the one the test holds                                                                                                           | A fingerprint kept in the test               | Default test |
-| Each shape but `broken` has no syntax error, and `broken` has some                                                                                                                                   | The parser                                   | Default test |
-| Each shape but `broken` is formatted, one unit of it, with the default options and with every switch off, and the result has no syntax error and is changed by no second run. It starts no benchmark | The parser and the formatter                 | Default test |
-| The `escapes` shape holds the number of Unicode escapes its rule says                                                                                                                                | A count                                      | Default test |
-| Each benchmark's iteration, run once on a small shape with no clock: the tokens cover the text, and the tree gives it back                                                                           | The shape's text                             | Asked for    |
-| Each of the language server's benchmarks, run once on `unit` with no clock: every answer is a result, the edits are as many as the engine gives, and the server stops after a shutdown               | The engine                                   | Default test |
-| A language server benchmark stops when an answer is an error, or when the server sends `window/showMessage`                                                                                          | Answers written for the test                 | Default test |
-| The folder that the language server's benchmarks make is gone after a run, and after a run that stopped early                                                                                        | The temporary folder                         | Default test |
-| The release profile of the workspace under `tools/` equals the main workspace's                                                                                                                      | The two manifests                            | Default test |
-| What the harness does around a process is outside the clock, each process is one sample, and one that fails ends the benchmark                                                                       | A clock written for the test, and no process | Default test |
-| The copy that `ferr-fmt` makes is written anew and is gone at the end. Its `ferrocup.toml` has no problem, a file that `ferr` reports is to stay as it is, and a wrong text or exit code is an error | Files written for the test, and no process   | Default test |
-| `run` refuses to start in a build with debug assertions                                                                                                                                              | An expected error                            | Default test |
-| The benchmarks themselves, on the shapes and the corpus                                                                                                                                              | Earlier numbers, read by a person            | Asked for    |
-| The noise check: a build compared with itself                                                                                                                                                        | "No difference seen"                         | Asked for    |
-| The CI job                                                                                                                                                                                           | That the benchmarks build and run            | Asked for    |
+| Check                                                                                                                                                                                                | Against                                      | Kind                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------- |
+| The median and the quartiles                                                                                                                                                                         | Lists whose answers are worked out by hand   | Default test                                                                |
+| A result file that is written and read back                                                                                                                                                          | The values written                           | Default test                                                                |
+| A result file with a version the program does not know is refused                                                                                                                                    | An expected error                            | Default test                                                                |
+| `compare` on two sets of equal numbers says "no difference seen". On sets that do not overlap it says which is slower. On four runs a side it gives no verdict                                       | Result files written for the test            | Default test                                                                |
+| `compare` refuses files whose machine, compiler, target or fingerprint differ                                                                                                                        | Result files written for the test            | Default test                                                                |
+| Each shape built twice gives the same bytes, and its fingerprint is the one the test holds                                                                                                           | A fingerprint kept in the test               | Default test                                                                |
+| Each shape but `broken` has no syntax error, and `broken` has some                                                                                                                                   | The parser                                   | Default test                                                                |
+| Each shape but `broken` is formatted, one unit of it, with the default options and with every switch off, and the result has no syntax error and is changed by no second run. It starts no benchmark | The parser and the formatter                 | Default test                                                                |
+| The `escapes` shape holds the number of Unicode escapes its rule says                                                                                                                                | A count                                      | Default test                                                                |
+| Each benchmark's iteration, run once on a small shape with no clock: the tokens cover the text, and the tree gives it back                                                                           | The shape's text                             | Asked for                                                                   |
+| Each of the language server's benchmarks, run once on `unit` with no clock: every answer is a result, the edits are as many as the engine gives, and the server stops after a shutdown               | The engine                                   | Asked for, with the row above. Proposed; not yet approved by the maintainer |
+| A language server benchmark stops when an answer is an error, or when the server sends `window/showMessage`                                                                                          | Answers written for the test                 | Default test                                                                |
+| The folder that the language server's benchmarks make is gone after a run, and after a run that stopped early                                                                                        | The temporary folder                         | Default test                                                                |
+| The release profile of the workspace under `tools/` equals the main workspace's                                                                                                                      | The two manifests                            | Default test                                                                |
+| One short exchange with a server through the streams in memory: it has the edits that the engine gives, and the server stops after a shutdown. It starts no benchmark                                | The engine                                   | Default test                                                                |
+| What the harness does around a process is outside the clock, each process is one sample, and one that fails ends the benchmark                                                                       | A clock written for the test, and no process | Default test                                                                |
+| The copy that `ferr-fmt` makes is written anew and is gone at the end. Its `ferrocup.toml` has no problem, a file that `ferr` reports is to stay as it is, and a wrong text or exit code is an error | Files written for the test, and no process   | Default test                                                                |
+| `run` refuses to start in a build with debug assertions                                                                                                                                              | An expected error                            | Default test                                                                |
+| The benchmarks themselves, on the shapes and the corpus                                                                                                                                              | Earlier numbers, read by a person            | Asked for                                                                   |
+| The noise check: a build compared with itself                                                                                                                                                        | "No difference seen"                         | Asked for                                                                   |
+| The CI job                                                                                                                                                                                           | That the benchmarks build and run            | Asked for                                                                   |
 
 ## What was consulted
 

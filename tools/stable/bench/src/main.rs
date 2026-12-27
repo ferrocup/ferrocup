@@ -14,11 +14,11 @@ use std::{env, fs, thread};
 use ferrocup_java_parser::STACK_SIZE;
 use ferrocup_tool_bench::compare::compare;
 use ferrocup_tool_bench::corpus::projects;
-use ferrocup_tool_bench::ferr_fmt;
 use ferrocup_tool_bench::harness::{Benchmark, Plan, check_build, measure};
 use ferrocup_tool_bench::record::{Header, Results, TABLE_HEAD};
 use ferrocup_tool_bench::shapes::Size;
 use ferrocup_tool_bench::stages::benchmarks;
+use ferrocup_tool_bench::{ferr_fmt, ferr_lsp};
 
 const USAGE: &str = "\
 usage: ferrocup_tool_bench list [--corpus <folder>]
@@ -90,7 +90,10 @@ fn all(
     let corpus = corpus.unwrap_or_default();
     let mut all = benchmarks(&sizes, &corpus);
     match ferr {
-        Some(ferr) => all.extend(ferr_fmt::benchmarks(Path::new(ferr), &corpus)),
+        Some(ferr) => {
+            all.extend(ferr_fmt::benchmarks(Path::new(ferr), &corpus));
+            all.push(ferr_lsp::benchmark(Path::new(ferr)));
+        }
         None => eprintln!("The benchmarks of `ferr` are left out: `--ferr` names no program"),
     }
     Ok(all)

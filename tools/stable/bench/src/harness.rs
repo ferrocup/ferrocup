@@ -21,7 +21,7 @@ pub trait Work {
     /// the next.
     fn iterate(&mut self);
 
-    /// Whether an iteration starts a process and waits for its end. The harness then calls
+    /// Whether an iteration starts a process, which has ended when it is checked. The harness then calls
     /// [`Self::make_ready`] before each one and [`Self::check`] after it, both outside the clock.
     fn is_a_process(&self) -> bool {
         false

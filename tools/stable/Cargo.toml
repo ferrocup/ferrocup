@@ -16,12 +16,14 @@ publish = false
 [workspace.dependencies]
 # Ferrocup's own crates.
 ferrocup_config = { path = "../../crates/ferrocup_config" }
+ferrocup_engine = { path = "../../crates/ferrocup_engine" }
 ferrocup_java_doc = { path = "../../crates/ferrocup_java_doc" }
 ferrocup_java_format = { path = "../../crates/ferrocup_java_format" }
 ferrocup_java_lexer = { path = "../../crates/ferrocup_java_lexer" }
 ferrocup_java_parser = { path = "../../crates/ferrocup_java_parser" }
 ferrocup_java_syntax = { path = "../../crates/ferrocup_java_syntax" }
 ferrocup_java_version = { path = "../../crates/ferrocup_java_version" }
+ferrocup_lsp = { path = "../../crates/ferrocup_lsp" }
 ferrocup_text = { path = "../../crates/ferrocup_text" }
 
 # Snapshot tests, whose expected text is in the test itself.
