@@ -4,12 +4,13 @@ use std::collections::BTreeMap;
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxTree;
-use ferrocup_text::TextEdit;
+use ferrocup_text::{TextEdit, TextRange};
 
 use crate::edits::Printed;
 use crate::error::FormatError;
 use crate::formatter::Formatter;
 use crate::printer::{PrintOptions, print};
+use crate::ranges::touched;
 
 /// The edits that lay out the file that `tree` is of. They are in order, and there is none when the
 /// file is formatted already.
@@ -31,6 +32,27 @@ pub fn format(
     settings: &FormatterSettings,
 ) -> Result<Vec<TextEdit>, FormatError> {
     Ok(print_tree(tree, settings)?.edits(tree.text())?)
+}
+
+/// The edits of [`format()`] that lay out what the ranges touch: each statement, member, import or other
+/// unit of the file, as a whole. `docs/design/formatter.md` says what a unit is. The ranges can be in
+/// any order and can overlap. One that holds no more than whitespace gives no edit.
+///
+/// The indent of the line after a unit stays as it is when the ranges do not touch that line, so an edit
+/// can be less than the one that [`format()`] has there.
+///
+/// # Errors
+///
+/// Those of [`format()`], wherever in the file the reason is.
+pub fn format_ranges(
+    tree: &SyntaxTree,
+    settings: &FormatterSettings,
+    ranges: &[TextRange],
+) -> Result<Vec<TextEdit>, FormatError> {
+    let printed = print_tree(tree, settings)?;
+    let is_touched = touched(tree, &printed, ranges);
+    let is_kept = |piece| is_touched.get(piece) == Some(&true);
+    Ok(printed.edits_of(tree.text(), is_kept)?)
 }
 
 /// The formatted text that the edits of [`format()`] give, with where each part of it came from.

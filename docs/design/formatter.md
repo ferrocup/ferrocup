@@ -565,8 +565,18 @@ to the ranges.
 - **A range is widened to units.** A unit is a statement, a member, an import, the package
   declaration or a directive of a module, with the comments that lead it. A statement or declaration
   that holds a block is cut into the runs of its own tokens around the block, such as the header up
-  to its `{`, and the statements inside are units of their own. A range that touches only whitespace
-  gives no edits.
+  to its `{`, and the statements inside are units of their own. So are the labels of a `switch`, and
+  the constants of an enum that has each on a line. What an expression holds, such as the body of a
+  lambda, is a part of its statement. A range that touches only whitespace gives no edits.
+- **A unit starts where a line starts,** in the file and in the output. What is on one line of the
+  file is one unit, and so are two around a place inside a rewrite. Where a line breaks says how
+  comments and rows are laid out, so a new break before what the range does not touch would change
+  what that becomes when the whole file is formatted.
+- **Some units go together** for the same reason. A comment that gets a line of its own leads what
+  follows the next time, so what follows is a part of its unit. In a list of fields that each have a
+  documentation comment after them on their line, that makes the whole list one unit. The same holds
+  for the comments that a removed semicolon or import was between. Semicolons next to each other are
+  one unit, because which of them go is one change.
 - **The edits kept** are those inside the widened range, the gap before it, which holds the
   indentation of its first line, and the line breaks of the gap after it.
 - **A rewrite is kept only when its whole span is inside the widened range.** The import section is
@@ -575,12 +585,15 @@ to the ranges.
 - **A tree with a syntax error is refused,** wherever the error is. The product document's rule has
   no exception for a range.
 
-google-java-format 2.0.0, run on ranges of lines of an input written for this document, widens them
-the same way. A line inside a statement gave the whole statement. A line that holds only the header
-of a block gave the header, and the statements inside were left. It differs in one thing: whatever
-the range, it sorts the imports of the whole file and removes the unused ones. Ferrocup does not, by
-the rule above. The style names that among the places where a departure is expected, which are not
-yet in its table.
+google-java-format 2.0.0, run on ranges of lines of inputs written for this document, widens them
+the same way. A line inside a statement gave the whole statement, also when the line was inside a
+lambda or an anonymous class. A line that holds only the header of a block gave the header, and the
+text of the statements inside was left. It differs in two things. Whatever the range, it sorts the
+imports of the whole file and removes the unused ones. And it changes the indentation of lines
+outside the range: in a class with an indentation of four spaces, a range of one field gave every
+member and statement of the file the indentation of the style, with the rest of their lines as it
+was. Ferrocup does neither, by the rules above. The style lists that as a departure, which the
+maintainer decided.
 
 **Why:** a statement broken across lines in part can leave the rest over the longest line, so a
 whole unit is the least that can be laid out. Formatting the whole file costs what `ferr fmt` costs
@@ -817,10 +830,10 @@ into the file, between any two of its tokens. If the file parses with no error, 
 1. formats it, applies the edits, and parses the result;
 2. checks property 5 with `kept`;
 3. checks property 4: formatting the result gives no edits;
-4. formats a range chosen from the input's bytes, and checks that its edits lie inside the widened
-   range and the gaps around it that the rule for a range keeps, that `kept` holds for the result,
-   that the same range formatted again gives no edits, and that formatting the whole result gives
-   what formatting the whole input gave.
+4. formats one or two ranges chosen from the input's bytes, and checks that each edit is one of the
+   whole file or changes whitespace alone, that `kept` holds for the result, that the same ranges
+   formatted again give no edits, and that formatting the whole result gives what formatting the
+   whole input gave.
 
 The file is what the input's bytes say, or words of Java, or pieces of Java's text inside a frame,
 such as a class, a comment or a text block. Without the frames, a run hardly ever has a valid file

@@ -2,10 +2,13 @@
 
 use std::ops::Range;
 
-use ferrocup_java_lexer::units;
+use ferrocup_java_lexer::{Unit, units};
 use ferrocup_text::{Offset, SourceText, TextEdit, TextRange};
 
 use crate::error::InternalError;
+
+/// What ends a line, each a whole terminator or a half of one.
+pub(crate) const LINE_ENDS: [char; 2] = ['\r', '\n'];
 
 /// A text or a rewrite that was printed: where it is in the file, and where in the output.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +40,23 @@ impl Printed {
         &self.text
     }
 
+    pub(crate) fn pieces(&self) -> &[Piece] {
+        &self.pieces
+    }
+
+    /// Whether a piece starts a line of the output.
+    pub(crate) fn breaks_before(&self, piece: usize) -> bool {
+        let end = |piece: &Piece| piece.output.end;
+        let before = piece
+            .checked_sub(1)
+            .and_then(|piece| self.pieces.get(piece));
+        let gap = self
+            .pieces
+            .get(piece)
+            .and_then(|piece| self.text.get(before.map_or(0, end)..piece.output.start));
+        gap.is_some_and(|gap| gap.contains(LINE_ENDS))
+    }
+
     /// The edits that turn `source`, the text that was formatted, into this one. They are in order,
     /// and none replaces text with the same text.
     ///
@@ -49,35 +69,57 @@ impl Printed {
     /// Refuses a record that is not in order, does not fit `source`, or leaves out text of it that is
     /// not layout. Another text of the same shape is not noticed.
     pub fn edits(&self, source: &SourceText) -> Result<Vec<TextEdit>, InternalError> {
+        self.edits_of(source, |_| true)
+    }
+
+    /// The edits of some of the pieces, by their numbers, and of the whitespace around them. Where the next
+    /// piece is not one of them and starts a line, the indent of that line is left as it is.
+    pub(crate) fn edits_of(
+        &self,
+        source: &SourceText,
+        is_kept: impl Fn(usize) -> bool,
+    ) -> Result<Vec<TextEdit>, InternalError> {
         let mut edits = Vec::new();
         let (mut input_end, mut output_end) = (0, 0);
-        for piece in &self.pieces {
+        let mut is_after_kept = false;
+        for (number, piece) in self.pieces.iter().enumerate() {
+            let is_this_kept = is_kept(number);
             #[cfg(test)]
             crate::work::add(1);
             let input = piece.input.to_usize();
-            edits.extend(self.gap(
+            let gap = self.gap(
                 source,
                 input_end..input.start,
                 output_end..piece.output.start,
-            )?);
+            )?;
             let change = self.change(source, input.clone(), piece.output.clone())?;
-            edits.extend(change.map(Change::into_edit));
+            if is_this_kept {
+                edits.extend(gap.and_then(Change::trimmed).map(Change::into_edit));
+                edits.extend(change.map(Change::into_edit));
+            } else if is_after_kept {
+                let breaks = gap.and_then(Change::without_indent);
+                edits.extend(breaks.and_then(Change::trimmed).map(Change::into_edit));
+            }
+            is_after_kept = is_this_kept;
             (input_end, output_end) = (input.end, piece.output.end);
         }
         let input = input_end..source.as_str().len();
-        edits.extend(self.gap(source, input, output_end..self.text.len())?);
+        let gap = self.gap(source, input, output_end..self.text.len())?;
+        if is_kept(self.pieces.len().saturating_sub(1)) {
+            edits.extend(gap.and_then(Change::trimmed).map(Change::into_edit));
+        }
         Ok(edits)
     }
 
-    /// The edit of what is between two pieces, which has to be layout in the file.
+    /// The change of what is between two pieces, which has to be layout in the file.
     ///
     /// It can hold Unicode escapes: a part of a line terminator, or the Ctrl-Z that ends the file.
-    fn gap(
-        &self,
-        source: &SourceText,
+    fn gap<'a>(
+        &'a self,
+        source: &'a SourceText,
         input: Range<usize>,
         output: Range<usize>,
-    ) -> Result<Option<TextEdit>, InternalError> {
+    ) -> Result<Option<Change<'a>>, InternalError> {
         let layout = [' ', '\t', '\u{C}', '\r', '\n', '\u{1A}'];
         let is_layout = Offset::from_usize(input.start)
             .zip(Offset::from_usize(input.end))
@@ -86,8 +128,7 @@ impl Printed {
         if !is_layout {
             return Err(InternalError::RecordOutOfOrder);
         }
-        let change = self.change(source, input, output)?;
-        Ok(change.and_then(Change::trimmed).map(Change::into_edit))
+        self.change(source, input, output)
     }
 
     /// What replaces a range of the file, if that is another text.
@@ -124,6 +165,21 @@ struct Change<'a> {
 }
 
 impl Change<'_> {
+    /// The change of whitespace without the indent of the line after it, or `None` when it takes the
+    /// line's start away.
+    fn without_indent(self) -> Option<Self> {
+        let text = SourceText::from_string(self.old.to_owned()).ok()?;
+        let all = source_range(0..self.old.len())?;
+        let is_end = |unit: &Unit| LINE_ENDS.iter().any(|&end| unit.is(end));
+        let line = units(&text, all)?.filter(is_end).last()?;
+        let line = line.range.to_usize().end;
+        let start = self.range.to_usize().start;
+        let old = self.old.get(..line)?;
+        let new = self.new.get(..=self.new.rfind(LINE_ENDS)?)?;
+        let range = source_range(start..start + line)?;
+        (old != new).then_some(Self { range, old, new })
+    }
+
     /// The change without the characters that both texts start with, and then those that both end
     /// with.
     fn trimmed(self) -> Option<Self> {

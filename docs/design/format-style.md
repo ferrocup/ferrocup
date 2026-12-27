@@ -1505,6 +1505,11 @@ maintainer, and added to the table when it is approved.
 **Why:** the roadmap closes milestone 4 only when every remaining difference from the tool is a
 listed departure, so the list must be exact, and each entry must be something a check can run.
 
+A range of lines is a departure too, which the maintainer decided. It has no row above, because each
+case is a whole file. Given a range, the tool still sorts the imports of the whole file, removes the
+unused ones, and changes the indentation of lines outside the range. Ferrocup changes nothing
+outside the units that the range touches. The design document for the formatter says what a unit is.
+
 These are further places where a departure is proposed or expected. None is decided. Each says what
 a run of google-java-format 2.0.0 has shown so far, and the rest is checked against the tool before
 the departure is proposed:
@@ -1521,8 +1526,6 @@ the departure is proposed:
   wrote the call `yield(1);` as a `yield` statement, `yield (1);`. Ferrocup reads each as the file's
   Java version does.
 - **A name with a character outside the Basic Multilingual Plane.** The tool refuses the file.
-- **A range.** Given a range of lines, the tool still sorts the imports of the whole file and
-  removes the unused ones. Ferrocup changes the imports only when the range touches one.
 - **Very deep expressions.** If each level of a long chain of conditionals or casts is indented from
   the one before, the output grows with the square of the input. A cap on that indentation would be
   a departure, and belongs to the design document for the formatter.

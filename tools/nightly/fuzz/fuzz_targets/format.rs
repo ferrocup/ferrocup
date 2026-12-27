@@ -19,12 +19,13 @@ use std::sync::Arc;
 use std::thread;
 
 use ferrocup_config::{FormatterSettings, LineEnding};
-use ferrocup_java_format::{format, print_tree};
+use ferrocup_java_format::{format, format_ranges, print_tree};
 use ferrocup_java_format_check::{Difference, kept};
+use ferrocup_java_lexer::units;
 use ferrocup_java_parser::{STACK_SIZE, SyntaxErrorKind, parse};
 use ferrocup_java_syntax::SyntaxTree;
 use ferrocup_java_version::JavaVersion;
-use ferrocup_text::{SourceText, apply_edits};
+use ferrocup_text::{Offset, SourceText, TextEdit, TextRange, apply_edits};
 use ferrocup_tool_fuzz::{java_text, java_version, java_words};
 use libfuzzer_sys::fuzz_target;
 
@@ -49,7 +50,9 @@ fuzz_target!(|data: &[u8]| {
                         (settings.off_marker, settings.on_marker) =
                             ("a".to_owned(), "b".to_owned());
                     }
-                    check_formatter(marked.as_ref().unwrap_or(&text), version, &settings);
+                    let text = marked.as_ref().unwrap_or(&text);
+                    let ranges = ranges(text, rest);
+                    check_formatter(text, version, &settings, &ranges);
                 })
                 .expect("the system starts a thread");
         });
@@ -235,7 +238,96 @@ fn options(widths: u8, endings: u8, switches: u8, more: u8) -> FormatterSettings
     settings
 }
 
-fn check_formatter(text: &Arc<SourceText>, version: JavaVersion, settings: &FormatterSettings) {
+/// One or two ranges of a file, which the last bytes of the input choose. They can start and end inside a
+/// character, which is a place like any other to the formatter.
+fn ranges(text: &SourceText, rest: &[u8]) -> Vec<TextRange> {
+    let length = text.as_str().len();
+    let ranges = rest.rchunks_exact(3).take(1 + rest.len() % 2);
+    let ranges = ranges.filter_map(|bytes| {
+        let [high, low, size] = bytes else {
+            return None;
+        };
+        let start = usize::from(u16::from_be_bytes([*high, *low])) % (length + 1);
+        range(start, (start + usize::from(*size)).min(length))
+    });
+    ranges.collect()
+}
+
+fn range(start: usize, end: usize) -> Option<TextRange> {
+    TextRange::new(Offset::from_usize(start)?, Offset::from_usize(end)?)
+}
+
+/// Where a range is after some edits. An end inside one is at that end of what the edit writes.
+fn moved(old: TextRange, edits: &[TextEdit]) -> Option<TextRange> {
+    let old = old.to_usize();
+    let (mut start, mut end) = (old.start, old.end);
+    let (mut longer, mut shorter) = (0, 0);
+    for edit in edits {
+        let place = edit.range().to_usize();
+        let new = place.start + longer - shorter;
+        longer += edit.replacement().len();
+        shorter += place.len();
+        if place.end <= old.start {
+            start = old.start + longer - shorter;
+        } else if place.start <= old.start {
+            start = new;
+        }
+        if place.end <= old.end {
+            end = old.end + longer - shorter;
+        } else if place.start < old.end {
+            end = new + edit.replacement().len();
+        }
+    }
+    range(start, end)
+}
+
+/// What is layout in a file, the character that can end one included.
+const LAYOUT: [char; 6] = [' ', '\t', '\u{C}', '\r', '\n', '\u{1A}'];
+
+/// Checks the ranges of a file against `all`, the edits of the whole file that make `whole` of it.
+fn check_ranges(
+    before: &SyntaxTree,
+    version: JavaVersion,
+    settings: &FormatterSettings,
+    ranges: &[TextRange],
+    (all, whole): (&[TextEdit], &str),
+) {
+    let text = before.text().as_str();
+    let edits = format_ranges(before, settings, ranges).expect("the ranges are formatted");
+    for edit in &edits {
+        // A part of a line terminator can be a Unicode escape.
+        let mut old = units(before.text(), edit.range()).expect("the edit is in the file");
+        let is_layout = old.all(|unit| LAYOUT.iter().any(|&layout| unit.is(layout)))
+            && edit.replacement().trim_matches(LAYOUT).is_empty();
+        assert!(is_layout || all.contains(edit), "it is one of the file's");
+    }
+    let result = apply_edits(text, &edits).expect("the edits are in order");
+    let result = Arc::new(SourceText::from_string(result).expect("the result is a file"));
+    let after = parse(&result, version).expect("the parser describes a right tree");
+    if (settings.add_braces || settings.reflow_strings)
+        && let [error] = after.errors.as_slice()
+        && error.kind == SyntaxErrorKind::TooDeep
+    {
+        return;
+    }
+    assert!(after.errors.is_empty(), "the result has no syntax error");
+    let after = after.tree;
+    assert_eq!(kept(before, &after, settings), Ok(()));
+
+    let again = ranges.iter().filter(|range| !range.is_empty());
+    let again: Vec<_> = again.filter_map(|&range| moved(range, &edits)).collect();
+    assert_eq!(format_ranges(&after, settings, &again), Ok(Vec::new()));
+    let edits = format(&after, settings).expect("the result is formatted");
+    let result = apply_edits(result.as_str(), &edits).expect("the edits are in order");
+    assert_eq!(result, whole);
+}
+
+fn check_formatter(
+    text: &Arc<SourceText>,
+    version: JavaVersion,
+    settings: &FormatterSettings,
+    ranges: &[TextRange],
+) {
     let Some(before) = tree(text, version) else {
         return;
     };
@@ -243,6 +335,7 @@ fn check_formatter(text: &Arc<SourceText>, version: JavaVersion, settings: &Form
     let result = apply_edits(text.as_str(), &edits).expect("the edits are in order");
     let printed = print_tree(&before, settings).expect("the file is formatted");
     assert_eq!(result, printed.text());
+    check_ranges(&before, version, settings, ranges, (&edits, &result));
 
     let result = Arc::new(SourceText::from_string(result).expect("the result is a file"));
     let after = parse(&result, version).expect("the parser describes a right tree");
