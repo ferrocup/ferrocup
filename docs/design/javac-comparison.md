@@ -164,8 +164,8 @@ the JDK's own.
 - **It turns every position into a byte offset.** javac counts UTF-16 code units. The program
   converts, so the Rust side compares byte offsets with byte offsets and never works out a column.
 - **It runs javac on a thread with a large stack.** With the default stack, the parser of javac 27
-  overflowed on 10,000 nested parentheses; with a stack of 1 GiB it parsed them. The size is not
-  final: it is set when the nesting limit is measured.
+  overflowed on 10,000 nested parentheses; with a stack of 1 GiB it parsed them. That is ten times
+  the depth of Ferrocup's limit on nesting, so the stack stays at 1 GiB.
 - **A file that makes javac throw gets no answer.** The program catches what javac throws for one
   file, says so in that file's record, and goes on to the next file. A mistake of the program's own
   stops it. No hand-written input may be without an answer for this reason.

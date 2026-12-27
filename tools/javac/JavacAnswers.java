@@ -55,7 +55,7 @@ import javax.tools.ToolProvider;
  */
 @SuppressWarnings({"deprecation", "removal"}) // JDK 27 has a newer way to ask for a tree's position.
 public final class JavacAnswers {
-    /** The stack of the thread that runs javac. Not final: it follows Ferrocup's limit on nesting. */
+    /** The stack of the thread that runs javac. It parsed ten times Ferrocup's limit on nesting. */
     private static final long STACK_SIZE = 1L << 30;
 
     /** The longest chain of operators whose starts are also asked for one by one. */
