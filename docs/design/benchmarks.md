@@ -464,10 +464,10 @@ C <count> <value>                    a count, such as `tokens` or `looks`
 - **The quartiles are the middles of the lower and the upper half of the samples.** Of an odd number
   of samples, the middle one is in neither half.
 - **The table that `run` prints is Markdown,** so that it can be copied into the document below.
-- **The machine's label is typed by a person, or given by the CI job,** which names itself and its
-  runner. The recipes take it from the environment variable `FERROCUP_BENCH_MACHINE`. Nothing in the
-  standard library names the hardware. The maintainer benchmarks on a machine of their own and in
-  CI, so every record says which.
+- **The machine's label is typed by a person, or given by the CI job,** which names itself, its
+  runner and the runner's processor. The recipes take it from the environment variable
+  `FERROCUP_BENCH_MACHINE`. Nothing in the standard library names the hardware. The maintainer
+  benchmarks on a machine of their own and in CI, so every record says which.
 - **A result file is not committed.** It is written under a folder that Git ignores. A file from
   another machine compares with nothing, and one from another day is not to be trusted.
 
@@ -533,7 +533,7 @@ The version on a result file's first line lets a later `compare` read an earlier
 ### No result gates a change
 
 There is no threshold: not in the program, not in a recipe, not in CI. `compare` never fails on a
-number. The CI job fails only when the benchmarks cannot be built or run.
+number. The CI job fails only when the benchmarks cannot be built, run or compared.
 
 A slower number is information for the author and the reviewer. It may be the right price: the
 priorities are ordered, and a change that makes Ferrocup correct and slower is a good change.
@@ -560,13 +560,16 @@ request.
 stable Rust under `tools/`, so the one command builds it and runs its tests, and no benchmark. One
 more test runs each benchmark's iteration once, on one unit of a shape, with no clock, but for the
 two that start `ferr` as a process, and checks what comes back. It measures nothing, and it reads no
-fetched file. It starts every benchmark, so it is asked for too:
-`cargo test --locked --package ferrocup_tool_bench -- --ignored`, in `tools/stable`. It stays out of
+fetched file. It starts benchmarks, so it is asked for too, with `just bench-once`. It stays out of
 the default checks, and the CI job runs it first, before it measures.
 
-**The CI job** is the job of its own that a check which is asked for has. It is started by hand,
-with a commit to compare against. It runs on Linux, fetches the corpus, runs the comparison of the
-two commits in one job on one runner, and prints the table. It never fails on a number.
+**The CI job** is the job of its own that a check which is asked for has. It is
+`.github/workflows/bench.yml`. It is started by hand, with a commit to compare against. A second
+commit and the build that starts each turn may be named too, as for the recipe. It runs on Linux,
+fetches the corpus, runs the comparison of the two commits in one job on one runner, and prints the
+table. Then it prints the result of each run, because what is written down of a run is more than the
+comparison shows. It never fails on a number. The recipes, the corpus and the check that runs first
+are those of the branch it is started on.
 
 Numbers from that job are recorded as numbers from a person's machine are, with the job named as
 their source. Its noise is not assumed. It is measured as on any machine, by comparing a commit with

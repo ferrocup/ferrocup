@@ -470,6 +470,23 @@ bench filter="":
         target/bench/result.txt {{ quote(filter) }}
     echo "The result is in target/bench/result.txt"
 
+# It starts the benchmarks, on one unit of each shape and not on the corpus, so it is asked for and is
+# no default check.
+
+# Run one iteration of each benchmark of a shape, without a clock, and check what it gives
+bench-once:
+    #!/bin/sh
+    set -eu
+    mkdir -p target/bench
+    result=$PWD/target/bench/once.txt
+    cd tools/stable
+    cargo test --locked --package ferrocup_tool_bench --lib -- --ignored --exact \
+        stages::tests::one_iteration_of_each_benchmark_does_its_work_on_one_unit > "$result" ||
+        { cat "$result"; exit 1; }
+    cat "$result"
+    # A test that was renamed would run nothing, and pass.
+    grep -q "1 passed" "$result" || { echo "the test was not found" >&2; exit 1; }
+
 # Without a second commit, the later build is the working tree. A commit compared with itself shows the
 # noise of the machine. `first` is `earlier` or `later`, and says which build runs first in each turn.
 
