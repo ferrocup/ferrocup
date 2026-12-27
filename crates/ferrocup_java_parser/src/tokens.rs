@@ -1,4 +1,5 @@
-//! The one door through which the grammar reads tokens. It counts every look.
+//! The one door through which the grammar reads tokens. With the feature `count-looks`,
+//! it counts every look.
 
 #[cfg(feature = "count-looks")]
 use std::cell::Cell;

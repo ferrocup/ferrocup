@@ -23,7 +23,7 @@ ferrocup_text.workspace = true
 [dev-dependencies]
 expect-test.workspace = true
 # The tests need the count.
-ferrocup_java_parser = { path = ".", features = ["count-looks"] }
+ferrocup_java_parser = { workspace = true, features = ["count-looks"] }
 proptest.workspace = true
 
 [lints]

@@ -164,8 +164,8 @@ empty node has no place in the text, so nothing could say where it is.
 ### Tokens are read through one door, and the door counts
 
 The grammar reads tokens through one small type, which holds the tokens that are not whitespace or
-comments. Every look at a token, whether to read it or to look ahead, adds one to a counter, and a
-binary search adds the number of its steps. `Parsed::looks` is the total.
+comments. Every look at a token, whether to read it or to look ahead, adds one to a counter.
+`Parsed::looks` is the total.
 
 The counter and `Parsed::looks` are there only with the feature `count-looks`. The crate's own tests
 and the fuzz target turn it on, and nothing that ships does. The benchmarks leave it off, so that
