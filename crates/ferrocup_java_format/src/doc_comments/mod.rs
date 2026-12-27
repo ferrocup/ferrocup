@@ -105,26 +105,33 @@ const TRIED_WIDTH: u64 = 100;
 /// The layout of the comment at `range`, or `None` for one that is only to be moved.
 ///
 /// The layout is tried before it is used: at each of two columns, what it gives has to be read as the
-/// same content, and has to be laid out the same again.
+/// same content, and has to be laid out the same again. With `sorts_tags`, the content is that of the
+/// comment with its block tags in the order of the style.
 pub(crate) fn plan(
     source: &Arc<SourceText>,
     range: TextRange,
     version: JavaVersion,
+    sorts_tags: bool,
 ) -> Option<FilledComment> {
     let comment = parse_traditional(source, range, version).ok()?;
-    let filled = lay_out(&comment, version)?;
-    reads_back(&comment, &filled, version).then_some(filled)
+    let filled = lay_out(&comment, version, sorts_tags)?;
+    reads_back(&comment, &filled, version, sorts_tags).then_some(filled)
 }
 
 /// Whether what a layout of a comment gives is read as the same content, and laid out the same again.
-fn reads_back(comment: &DocComment, filled: &FilledComment, version: JavaVersion) -> bool {
+fn reads_back(
+    comment: &DocComment,
+    filled: &FilledComment,
+    version: JavaVersion,
+    sorts_tags: bool,
+) -> bool {
     let source = comment.source();
-    let content = content::content(comment, version);
+    let content = content::content(comment, version, sorts_tags);
     TRIED_COLUMNS.iter().all(|&column| {
         let text = filled.text(source, column, TRIED_WIDTH);
         read(&text, version).is_some_and(|again| {
-            content::content(&again, version) == content
-                && lay_out(&again, version)
+            content::content(&again, version, false) == content
+                && lay_out(&again, version, sorts_tags)
                     .is_some_and(|filled| filled.text(again.source(), column, TRIED_WIDTH) == text)
         })
     })
@@ -139,8 +146,11 @@ fn read(text: &str, version: JavaVersion) -> Option<DocComment> {
 }
 
 /// The layout of a comment by the rules alone.
-fn lay_out(comment: &DocComment, version: JavaVersion) -> Option<FilledComment> {
-    let structure = structure::Structure::of(comment, version)?;
+fn lay_out(comment: &DocComment, version: JavaVersion, sorts_tags: bool) -> Option<FilledComment> {
+    let mut structure = structure::Structure::of(comment, version)?;
+    if sorts_tags {
+        structure.sort_tags(comment.source());
+    }
     writer::write(&structure)
 }
 

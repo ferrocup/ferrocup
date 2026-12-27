@@ -504,8 +504,12 @@ impl<'t> Formatter<'t> {
             && is_doc_block(token.kind(), token.text())
             && !self.regions.touch(&range);
         if is_filled
-            && let Some(comment) =
-                doc_comments::plan(self.tree.text(), token.range(), self.tree.version())
+            && let Some(comment) = doc_comments::plan(
+                self.tree.text(),
+                token.range(),
+                self.tree.version(),
+                self.settings.sort_doc_tags,
+            )
         {
             self.document()
                 .start_rewrite(RewriteKind::DocComment, range);

@@ -822,7 +822,16 @@ rewrites leave alone.
   a documentation comment are put in that order, among the places those four kinds held. Tags of one
   kind keep their order, and any other tag keeps its place. `@exception` is sorted as `@throws`,
   because the two are one kind to the documentation tool. Each `@deprecated` still starts a line, so
-  the mark javac reads is kept. It is made only in a comment that the formatter reflows.
+  the mark javac reads is kept. It is made only in a comment that the formatter reflows, so not
+  while `format-doc-comments` is off, not in a region with formatting turned off, and not in a
+  comment that is only re-indented. One that a new order would let the JDK read in another way, such
+  as with a `{@link` without an end in a tag that would come to be the last, is only re-indented as
+  well.
+
+  A tag is moved with all that is in it, to the next tag or the end of the comment. The name has to
+  be written exactly so: `@Param` keeps its place, and so does a name with a Unicode escape in it. A
+  tag of the four that has something wrong in it, such as a `@param` without a name, is moved as any
+  other. These exact places are proposed, and not yet approved by the maintainer.
 
 The exact places each of the six is made are written here, each with its test, before it is built.
 

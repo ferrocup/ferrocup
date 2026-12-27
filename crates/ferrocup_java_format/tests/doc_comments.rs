@@ -207,10 +207,11 @@ proptest! {
         closing in prop::sample::select(&["*/", " */", "\n */", "**/"][..]),
         version in prop::sample::select(&VERSIONS[..]),
         line_width in prop::sample::select(&[100, 60, 30, 1][..]),
+        sort_doc_tags in any::<bool>(),
     ) {
         let pieces: String = pieces.into_iter().map(|(piece, after)| [piece, after].concat()).collect();
         let text = [start, opening, &pieces, closing, end].concat().replace('§', "\\u");
-        let settings = FormatterSettings { line_width, ..FormatterSettings::default() };
+        let settings = FormatterSettings { line_width, sort_doc_tags, ..FormatterSettings::default() };
         if let Some(before) = tree(&text, version) {
             let result = formatted(&before, &settings);
             let after = tree(&result, version);

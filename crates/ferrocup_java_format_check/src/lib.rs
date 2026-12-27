@@ -79,7 +79,8 @@ impl std::error::Error for Difference {}
 /// the comments among them where they were. The suffix of a `long` literal may have become `L`.
 /// Semicolons that declare and do nothing may be gone, and the empty parentheses of an annotation.
 /// The words of a documentation comment may be on other lines, with the markers of its paragraphs,
-/// lists and line breaks as the style has them, when it says the same.
+/// lists and line breaks as the style has them, when it says the same. Then its block tags may be in the
+/// guide's order.
 /// The statement that an `if`, an `else` or a loop is for may be in braces, with the comments before it
 /// and those after it on its line. Everything else has to be the same too, in the same order.
 ///
@@ -108,7 +109,9 @@ pub fn kept(
         });
     }
     let (before_tree, after_tree) = (before, after);
-    let (mut before, mut after) = (entries(before, settings), entries(after, settings));
+    // The result is taken as it is, so its tags have to be in the order.
+    let mut before = entries(before, settings, settings.sort_doc_tags);
+    let mut after = entries(after, settings, false);
     // The others compare the text of comments.
     doc_comments::allow(&mut before, &mut after);
     removals::allow(&mut before, &after, settings);

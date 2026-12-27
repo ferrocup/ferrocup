@@ -117,6 +117,57 @@ impl Structure {
     }
 }
 
+impl Structure {
+    /// Puts the block tags in the order of the style, each with all that is in it.
+    pub(super) fn sort_tags(&mut self, source: &SourceText) {
+        let mut parts = std::mem::take(&mut self.parts).into_iter().peekable();
+        while let Some(part) = parts.next_if(|part| part.kind != PartKind::Tag) {
+            self.parts.push(part);
+        }
+        let mut tags = Vec::new();
+        while let Some(tag) = parts.next() {
+            let name = tag.lines.first().map(|line| slice(source, line.clone()));
+            let place = place_in_order(name.unwrap_or_default());
+            let mut parts_of_tag = vec![tag];
+            while let Some(part) = parts.next_if(|part| part.kind != PartKind::Tag) {
+                parts_of_tag.push(part);
+            }
+            tags.push((place, parts_of_tag));
+        }
+        self.parts.extend(sorted(tags).into_iter().flatten());
+    }
+}
+
+/// The place of a block tag in the order of the style (§7.1.3), or `None` for one that is not moved.
+pub(super) fn place_in_order(tag: &str) -> Option<u8> {
+    match tag {
+        "@param" => Some(0),
+        "@return" => Some(1),
+        // The two are one tag to the documentation tool.
+        "@throws" | "@exception" => Some(2),
+        "@deprecated" => Some(3),
+        _ => None,
+    }
+}
+
+/// Block tags, those that have a place in the order sorted among the places that they are in.
+pub(super) fn sorted<T>(tags: Vec<(Option<u8>, T)>) -> Vec<T> {
+    let is_moved: Vec<bool> = tags.iter().map(|(place, _)| place.is_some()).collect();
+    let (mut moved, others): (Vec<_>, Vec<_>) =
+        tags.into_iter().partition(|(place, _)| place.is_some());
+    moved.sort_by_key(|(place, _)| *place);
+    let (mut moved, mut others) = (moved.into_iter(), others.into_iter());
+    let tags = is_moved.into_iter().filter_map(|is_moved| {
+        let next = if is_moved {
+            moved.next()
+        } else {
+            others.next()
+        };
+        next.map(|(_, tag)| tag)
+    });
+    tags.collect()
+}
+
 /// Whether something that is wrong in a comment keeps it from being laid out.
 fn stops(kind: DocProblemKind, text: &str) -> bool {
     // An inline tag that has an end is copied, whatever is wrong in it.

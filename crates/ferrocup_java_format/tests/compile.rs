@@ -42,7 +42,7 @@ use kept_results::{Compiled, Input, Kept, empty_folder};
 
 /// The rewrites that are built, by the options that turn them off. A folder of each has to be there.
 /// The change that builds a rewrite moves its option here from [`NOT_BUILT`].
-const BUILT: [&str; 10] = [
+const BUILT: [&str; 11] = [
     "add-braces",
     "format-doc-comments",
     "remove-empty-annotation-parentheses",
@@ -50,13 +50,14 @@ const BUILT: [&str; 10] = [
     "remove-redundant-semicolons",
     "remove-unused-imports",
     "reorder-modifiers",
+    "sort-doc-tags",
     "sort-imports",
     "sort-module-directives",
     "uppercase-long-suffix",
 ];
 
 /// The options of the rewrites that are not built. A folder of one is a mistake until it is built.
-const NOT_BUILT: [&str; 2] = ["reflow-long-strings", "sort-doc-tags"];
+const NOT_BUILT: [&str; 1] = ["reflow-long-strings"];
 
 /// Files by their paths in a folder, with a `/` between the parts.
 type Files<T> = BTreeMap<String, T>;
@@ -285,6 +286,13 @@ fn programs() -> BTreeMap<String, BTreeMap<String, Files<String>>> {
         .collect()
 }
 
+/// The options that are on to show the rewrite of one. Block tags are only sorted in a comment that is
+/// laid out.
+fn alone(option: &str) -> Vec<&str> {
+    let needed = (option == "sort-doc-tags").then_some("format-doc-comments");
+    needed.into_iter().chain([option]).collect()
+}
+
 /// The settings with the rewrites of some options on, and all others off.
 fn settings(on: &[&str]) -> FormatterSettings {
     let options = BUILT.iter().chain(&NOT_BUILT);
@@ -332,7 +340,7 @@ fn each_rewrite_that_is_built_has_programs() {
             let is_changed = JavaVersion::all().any(|version| {
                 let layout = formatted(files, version, &settings(&[]));
                 layout.is_some()
-                    && layout != formatted(files, version, &settings(&[option]))
+                    && layout != formatted(files, version, &settings(&alone(option)))
                     && formatted(files, version, &settings(&without))
                         != formatted(files, version, &all)
             });
@@ -361,7 +369,7 @@ fn check(
     let folder = root.join(&name).join(number.to_string());
     let mut wrong = Vec::new();
     // The layout alone, the one rewrite, and all of them.
-    let kinds = [&[][..], &[option], &BUILT];
+    let kinds = [&[][..], &alone(option), &BUILT];
     let results = kinds.map(|on| formatted(files, jdk.version, &settings(on)));
     let [Some(layout), Some(rewritten), Some(all)] = results else {
         // A program that only Ferrocup refuses would be passed over at this version.

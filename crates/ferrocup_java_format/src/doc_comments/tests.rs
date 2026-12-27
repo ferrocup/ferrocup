@@ -53,7 +53,7 @@ fn comment(text: &str, version: JavaVersion) -> DocComment {
 }
 
 fn planned(comment: &DocComment, version: JavaVersion) -> Option<FilledComment> {
-    plan(comment.source(), comment.range(), version)
+    plan(comment.source(), comment.range(), version, false)
 }
 
 /// The layout is read back at two columns only, so here it is at each.
@@ -69,11 +69,15 @@ fn a_comment_says_the_same_at_each_column_and_is_laid_out_the_same_again() {
             refused.push((*text, version.number()));
             continue;
         };
-        let content = content::content(&comment, version);
+        let content = content::content(&comment, version, false);
         for column in 0..=TRIED_WIDTH {
             let result = filled.text(comment.source(), column, TRIED_WIDTH);
             let again = read(&result, version).unwrap();
-            assert_eq!(content::content(&again, version), content, "{result}");
+            assert_eq!(
+                content::content(&again, version, false),
+                content,
+                "{result}"
+            );
             let filled = planned(&again, version).unwrap();
             let again = filled.text(again.source(), column, TRIED_WIDTH);
             assert_eq!(again, result);
@@ -204,13 +208,13 @@ fn a_layout_that_says_something_else_does_not_read_back() {
     let version = JavaVersion::NEWEST;
     let reads_back_after = |text: &str, change: &dyn Fn(&mut FilledComment)| {
         let comment = comment(text, version);
-        let mut filled = lay_out(&comment, version).unwrap();
+        let mut filled = lay_out(&comment, version, false).unwrap();
         change(&mut filled);
-        reads_back(&comment, &filled, version)
+        reads_back(&comment, &filled, version, false)
     };
     let text = "/**\n * a @return b <br>c\n *\n * d-e {@code f  g} h\n */";
     assert!(reads_back_after(text, &|_| {}));
-    let words = lay_out(&comment(text, version), version).unwrap();
+    let words = lay_out(&comment(text, version), version, false).unwrap();
     for (at, paragraph) in words.paragraphs.iter().enumerate() {
         for index in 0..paragraph.words.len() {
             let is_kept = reads_back_after(text, &|filled| {
@@ -268,10 +272,58 @@ fn a_mark_that_javac_reads_is_counted_as_it_reads_it() {
         ),
     ] {
         let comment = comment(text, JavaVersion::NEWEST);
-        let content = content::content(&comment, JavaVersion::NEWEST);
+        let content = content::content(&comment, JavaVersion::NEWEST, false);
         assert!(
             content.ends_with(&format!("\0{count}")),
             "{text}: {content}"
         );
     }
+}
+
+/// Each tag is written with its number in the comment.
+#[test]
+fn block_tags_are_sorted_among_the_places_of_the_four_kinds() {
+    for (tags, sorted) in [
+        ("@deprecated @throws @return @param", "4 3 2 1"),
+        ("@param @return @throws @deprecated", "1 2 3 4"),
+        // Tags of one kind keep their order, and `@exception` is of the kind of `@throws`.
+        ("@throws @param @exception @param @throws", "2 4 1 3 5"),
+        // Any other tag keeps its place.
+        ("@see @return @since @param @unknown", "1 4 3 2 5"),
+        ("@Param @throws @paramx @param @returns", "1 4 3 2 5"),
+    ] {
+        let tags = tags.split(' ').zip(1..);
+        let lines: Vec<String> = tags
+            .map(|(tag, at)| format!(" * {tag} A{at} <ul><li>b</ul>"))
+            .collect();
+        let text = format!("/**\n * a\n *\n{}\n */", lines.join("\n"));
+        for version in VERSIONS {
+            let comment = comment(&text, version);
+            let filled = plan(comment.source(), comment.range(), version, true).unwrap();
+            let result = filled.text(comment.source(), 0, 100);
+            let order: Vec<&str> = result
+                .lines()
+                .filter_map(|line| line.strip_prefix(" * @")?.split_once(" A"))
+                .map(|(_, at)| at)
+                .collect();
+            assert_eq!(order.join(" "), sorted, "{result}");
+        }
+    }
+}
+
+#[test]
+fn a_layout_with_the_tags_in_another_order_does_not_read_back() {
+    let version = JavaVersion::NEWEST;
+    let comment = comment(
+        "/**\n * @return a\n * @param b c\n * @param d e\n */",
+        version,
+    );
+    let sorted = lay_out(&comment, version, true).unwrap();
+    let written = lay_out(&comment, version, false).unwrap();
+    assert!(reads_back(&comment, &sorted, version, true));
+    assert!(!reads_back(&comment, &sorted, version, false));
+    assert!(!reads_back(&comment, &written, version, true));
+    let mut other = sorted;
+    other.paragraphs.swap(0, 1);
+    assert!(!reads_back(&comment, &other, version, true));
 }

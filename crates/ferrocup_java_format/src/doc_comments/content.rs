@@ -8,16 +8,20 @@ use std::fmt::Write as _;
 use ferrocup_java_doc::{DocComment, DocElement, DocNode, NodeKind, PieceKind};
 use ferrocup_java_lexer::{UnitValue, units};
 use ferrocup_java_version::JavaVersion;
+use ferrocup_text::Offset;
 
-use super::structure::{InlineKind, form_feeds_at_start, is_block_tag, name};
+use super::structure::{
+    InlineKind, first_word, form_feeds_at_start, is_block_tag, name, place_in_order, sorted,
+};
 use crate::tokens::trim_end;
 
 /// What ends a part that is not text. No comment can hold it, because a NUL is a syntax error.
 const END: char = '\0';
 
 /// What a comment says, as one text: its words with one space for any white space between them, the
-/// starts and the ends of its nodes, and copied text line by line.
-pub(super) fn content(comment: &DocComment, version: JavaVersion) -> String {
+/// starts and the ends of its nodes, and copied text line by line. With `sorts_tags`, it is what the
+/// comment says once its block tags are in the order of the style.
+pub(super) fn content(comment: &DocComment, version: JavaVersion, sorts_tags: bool) -> String {
     let mut content = Content {
         version,
         result: String::new(),
@@ -32,6 +36,7 @@ pub(super) fn content(comment: &DocComment, version: JavaVersion) -> String {
         left_out: None,
         is_before_name: false,
         is_hidden: false,
+        tags: Vec::new(),
     };
     let mut open = vec![(comment.root(), comment.root().children_with_pieces())];
     // How many nodes are around the value of an attribute that is copied.
@@ -63,12 +68,30 @@ pub(super) fn content(comment: &DocComment, version: JavaVersion) -> String {
             }
         }
     }
-    let mut result = content.result;
+    let (mut result, mut tags) = content.parts();
     for problem in comment.problems() {
-        let _ = write!(result, "{END}{:?}", problem.kind);
+        let tag = tags
+            .iter_mut()
+            .rfind(|tag| tag.start <= problem.range.start());
+        let text = tag.map_or(&mut result, |tag| &mut tag.content);
+        let _ = write!(text, "{END}{:?}", problem.kind);
+    }
+    let tags = tags.into_iter().map(|tag| (tag.place, tag.content));
+    if sorts_tags {
+        result.extend(sorted(tags.collect()));
+    } else {
+        result.extend(tags.map(|(_, content)| content));
     }
     let _ = write!(result, "{END}{}", deprecated_lines(comment));
     result
+}
+
+/// What is said in one block tag.
+#[derive(Debug)]
+struct TagContent {
+    start: Offset,
+    place: Option<u8>,
+    content: String,
 }
 
 #[derive(Debug)]
@@ -101,6 +124,8 @@ struct Content {
     is_before_name: bool,
     /// Whether the node that is read is not added.
     is_hidden: bool,
+    /// The block tags: where each starts in the file and in `result`, and its place in the order.
+    tags: Vec<(Offset, usize, Option<u8>)>,
 }
 
 /// Whether an element has a part of the page to itself.
@@ -131,6 +156,22 @@ fn is_copied_element(name: &str) -> bool {
 }
 
 impl Content {
+    /// What was read before the first block tag, and in each.
+    fn parts(self) -> (String, Vec<TagContent>) {
+        let mut before = self.result;
+        let mut tags = Vec::new();
+        for (start, at, place) in self.tags.into_iter().rev() {
+            let content = before.split_off(at);
+            tags.push(TagContent {
+                start,
+                place,
+                content,
+            });
+        }
+        tags.reverse();
+        (before, tags)
+    }
+
     /// Adds a part of the page that has lines of its own, or its start.
     fn edge(&mut self, text: &str) {
         self.left_out = None;
@@ -170,6 +211,13 @@ impl Content {
         }
         if is_block_tag(node) {
             self.element = None;
+            let tag = match node.kind() {
+                NodeKind::BlockTag => format!("@{}", name(node)),
+                _ => first_word(node).to_owned(),
+            };
+            let place = place_in_order(&tag);
+            let at = self.result.len();
+            self.tags.push((node.range().start(), at, place));
             self.edge("\n");
             self.is_before_name = true;
         }

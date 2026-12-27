@@ -18,6 +18,8 @@ pub(crate) struct Entry<'t> {
     pub(crate) text: Cow<'t, str>,
     /// What a documentation comment says, while its text may be laid out.
     pub(crate) content: Option<String>,
+    /// The text of a documentation comment as it is, once `text` stands for all that are alike.
+    pub(crate) written: Option<Cow<'t, str>>,
     /// What a rewrite can make of the token.
     pub(crate) rewritten: Option<String>,
     /// How many of the entries after this one are inside the node.
@@ -28,16 +30,33 @@ pub(crate) struct Entry<'t> {
 }
 
 impl Entry<'_> {
+    /// Whether a documentation comment of the result is this one. The text of its group says less: a
+    /// comment with its tags in the order of the file is in a group with the same tags in the order
+    /// of the style, when both are in the file.
+    fn says_the_same(&self, after: &Self) -> bool {
+        self.written.is_none()
+            || after.written.is_none()
+            || self.written == after.written
+            || self.content.is_some() && self.content == after.content
+    }
+
     /// Whether an entry of the result is the same as this one of the file, or what a rewrite makes of
     /// it, whatever is inside them.
     pub(crate) fn is_like(&self, after: &Self) -> bool {
         self.kind == after.kind
             && (self.text == after.text || self.rewritten.as_deref() == Some(&after.text))
+            && self.says_the_same(after)
     }
 }
 
 /// The nodes and the tokens of a tree in the order of the file, each node before what it holds.
-pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) -> Vec<Entry<'t>> {
+///
+/// With `sorts_tags`, what a documentation comment says is what it says once its block tags are sorted.
+pub(crate) fn entries<'t>(
+    tree: &'t SyntaxTree,
+    settings: &FormatterSettings,
+    sorts_tags: bool,
+) -> Vec<Entry<'t>> {
     let mut entries: Vec<Entry<'t>> = Vec::new();
     let mut nodes = tree.nodes().peekable();
     // The nodes that the token is in, each with the index of its entry and its last token.
@@ -53,6 +72,7 @@ pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) ->
                 kind: node.kind(),
                 text: Cow::Borrowed(""),
                 content: None,
+                written: None,
                 rewritten: None,
                 beneath: 0,
                 range: node.range(),
@@ -64,8 +84,9 @@ pub(crate) fn entries<'t>(tree: &'t SyntaxTree, settings: &FormatterSettings) ->
                 kind: token.kind(),
                 text: text(token, settings),
                 content: (settings.format_doc_comments && !is_off)
-                    .then(|| content(token))
+                    .then(|| content(token, sorts_tags))
                     .flatten(),
+                written: None,
                 rewritten: (!is_off).then(|| uppercase_long(token, settings)).flatten(),
                 beneath: 0,
                 range: token.range(),

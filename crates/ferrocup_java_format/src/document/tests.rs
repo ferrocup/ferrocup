@@ -415,7 +415,7 @@ fn a_filled_comment_is_only_in_the_rewrite_of_it() {
     let tokens = Lexed::new("{ /** a */ }");
     let range = tokens.range(tokens.written()[1]).unwrap();
     let source = Arc::new(SourceText::from_string(tokens.text().as_str().to_owned()).unwrap());
-    let plan = || plan(&source, range, JavaVersion::NEWEST).unwrap();
+    let plan = || plan(&source, range, JavaVersion::NEWEST, false).unwrap();
     let is_allowed = |kind, rule: &dyn Fn(&mut Builder<'_>, u32)| {
         rewrite("{ /** a */ }", kind, |b, t| rule(b, t[0])).is_ok()
     };

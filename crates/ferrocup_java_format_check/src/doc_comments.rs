@@ -30,10 +30,11 @@ pub(crate) fn allow<'t>(before: &mut [Entry<'t>], after: &mut [Entry<'t>]) {
         // Where formatting is off, the text itself is compared.
         if entry.kind == SyntaxKind::DocComment && !entry.is_off {
             let group = groups.of(format!("text {}", entry.text));
-            if let Some(content) = entry.content.take() {
+            if let Some(content) = &entry.content {
                 let same = groups.of(format!("content {content}"));
                 groups.join(group, same);
             }
+            entry.written = Some(entry.text.clone());
             comments.push((entry, group));
         }
     }
@@ -83,8 +84,9 @@ impl Groups {
     }
 }
 
-/// What a documentation comment says, or `None` for one that the style never lays out.
-pub(crate) fn content(token: SyntaxToken<'_>) -> Option<String> {
+/// What a documentation comment says, or `None` for one that the style never lays out. With
+/// `sorts_tags`, it is what the comment says once its block tags are in the order of the style.
+pub(crate) fn content(token: SyntaxToken<'_>, sorts_tags: bool) -> Option<String> {
     let is_laid_out = token.kind() == SyntaxKind::DocComment && !token.text().starts_with("/***");
     if !is_laid_out {
         return None;
@@ -97,16 +99,60 @@ pub(crate) fn content(token: SyntaxToken<'_>) -> Option<String> {
     let places = Places::of(&comment, version)?;
     let mut text = Text::default();
     text.read(&comment, &places);
-    let mut content = text.content;
+    // The description, and then each block tag.
+    let mut parts = text.parts;
+    parts.push(Part {
+        start: text.part_start,
+        tag: text.part_tag,
+        content: text.content,
+    });
     // The words could be the same and be read as something else.
     for node in comment.nodes().filter(|node| !may_change(*node)) {
-        let _ = write!(content, "\n{:?} {}", node.kind(), name(node));
+        let start = node.range().to_usize().start;
+        if let Some(part) = parts.iter_mut().rfind(|part| part.start <= start) {
+            let _ = write!(part.content, "\n{:?} {}", node.kind(), name(node));
+        }
     }
     for problem in comment.problems() {
-        let _ = write!(content, "\n{:?}", problem.kind);
+        let start = problem.range.to_usize().start;
+        if let Some(part) = parts.iter_mut().rfind(|part| part.start <= start) {
+            let _ = write!(part.content, "\n{:?}", problem.kind);
+        }
     }
+    if sorts_tags {
+        sort(&mut parts);
+    }
+    let mut content: String = parts.into_iter().map(|part| part.content).collect();
     let _ = write!(content, "\n{}", deprecated(token));
     Some(content)
+}
+
+/// Puts the block tags that the guide orders in that order (§7.1.3). Each stays in a place that one of
+/// them had, and no other part is moved.
+fn sort(parts: &mut [Part]) {
+    let kind = |part: &Part| match part.tag.as_str() {
+        "@param" => Some(0),
+        "@return" => Some(1),
+        "@throws" | "@exception" => Some(2),
+        "@deprecated" => Some(3),
+        _ => None,
+    };
+    // The sort is stable, so tags of one kind stay in their order.
+    let places: Vec<usize> = parts
+        .iter()
+        .enumerate()
+        .filter_map(|(at, part)| kind(part).map(|_| at))
+        .collect();
+    let mut tags: Vec<Part> = Vec::new();
+    for at in &places {
+        tags.extend(parts.get_mut(*at).map(std::mem::take));
+    }
+    tags.sort_by_key(kind);
+    for (at, tag) in places.into_iter().zip(tags) {
+        if let Some(part) = parts.get_mut(at) {
+            *part = tag;
+        }
+    }
 }
 
 /// Whether a node is wrong and more than words is in it, which the tree does not show: an element, a
@@ -417,9 +463,24 @@ enum Last {
     Block,
 }
 
+/// The description of a comment, or one block tag of it.
+#[derive(Debug, Default)]
+struct Part {
+    /// Where it starts in the file. The description starts with the file.
+    start: usize,
+    /// The `@` and the name of the tag.
+    tag: String,
+    content: String,
+}
+
 /// The text that stands for a comment.
 #[derive(Debug, Default)]
 struct Text {
+    /// The parts before the one that is read.
+    parts: Vec<Part>,
+    part_start: usize,
+    part_tag: String,
+    /// The text of the part that is read.
     content: String,
     last: Last,
     has_space: bool,
@@ -453,6 +514,16 @@ impl Text {
             }
             if let Some((own, place)) = own.next_if(|(own, _)| own.start <= range.start) {
                 let text = comment.source().as_str().get(own.clone());
+                if *place == Place::Tag {
+                    self.parts.push(Part {
+                        start: self.part_start,
+                        tag: std::mem::take(&mut self.part_tag),
+                        content: std::mem::take(&mut self.content),
+                    });
+                    self.part_start = own.start;
+                    let tag = comment.source().as_str().get(own.clone());
+                    tag.unwrap_or_default().clone_into(&mut self.part_tag);
+                }
                 self.enter(*place, text.unwrap_or_default());
                 at = Some((*place, own.end));
             }

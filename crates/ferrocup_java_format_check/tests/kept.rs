@@ -1508,6 +1508,67 @@ fn a_documentation_comment_that_was_laid_out_is_the_same_for_the_other_rewrites(
     assert!(!check_at(VERSION, &before, &after, &settings));
 }
 
+#[test]
+fn block_tags_are_in_the_order_of_the_guide_or_as_they_were() {
+    let sorted = FormatterSettings::default();
+    let written = FormatterSettings {
+        sort_doc_tags: false,
+        ..FormatterSettings::default()
+    };
+    let tags = |order: &[usize]| {
+        let tags = [
+            "@deprecated a",
+            "@see B",
+            "@throws C c",
+            "@return d {@code e  f}",
+            "@exception G g",
+            "@param h <ul><li>i</ul>",
+            "@param<p>j",
+        ];
+        let tags: Vec<&str> = order.iter().map(|at| tags[*at]).collect();
+        format!(" a\n *\n * {} ", tags.join("\n * "))
+    };
+    let all = [0, 1, 2, 3, 4, 5, 6];
+    let right = [5, 1, 6, 3, 2, 4, 0];
+    for version in [JavaVersion::JAVA_8, JavaVersion::JAVA_17, VERSION] {
+        let takes =
+            |after: &[usize], settings| takes_comment(version, &tags(&all), &tags(after), settings);
+        assert!(takes(&right, &sorted));
+        assert!(!takes(&right, &written));
+        assert!(takes(&all, &sorted));
+        assert!(takes(&all, &written));
+        // Two in each other's place, and one that is gone.
+        for one in all {
+            let mut gone = right.to_vec();
+            gone.remove(one);
+            assert!(!takes(&gone, &sorted), "{gone:?}");
+            for other in one + 1..right.len() {
+                let mut swapped = right;
+                swapped.swap(one, other);
+                assert!(!takes(&swapped, &sorted), "{swapped:?}");
+            }
+        }
+    }
+}
+
+/// The order of one comment says nothing about another with the same tags.
+#[test]
+fn the_order_of_block_tags_is_that_of_each_comment() {
+    let sorted = "/**\n * a\n *\n * @param b c\n * @return d\n */";
+    let written = "/**\n * a\n *\n * @return d\n * @param b c\n */";
+    let file = |[one, two]: [&str; 2]| format!("class A {{\n{one}\nint e;\n{two}\nint f;\n}}");
+    let settings = FormatterSettings::default();
+    let takes = |before, after| {
+        let [before, after] = [before, after].map(|both| tree(&file(both)).unwrap());
+        kept(&before, &after, &settings).is_ok()
+    };
+    let before = [written, sorted];
+    assert!(takes(before, [sorted, sorted]));
+    assert!(takes(before, [written, sorted]));
+    assert!(!takes(before, [written, written]));
+    assert!(!takes(before, [sorted, written]));
+}
+
 /// Each word of a comment that is gone, doubled or in the place of the next.
 #[test]
 fn a_word_of_a_documentation_comment_that_changed_is_never_taken() {
