@@ -790,11 +790,12 @@ that, so the first rule holds.
 This is the stack that parsing code at the limit uses, for the construct that uses the most. That is
 a parenthesized expression or a lambda, or one of them around a method reference:
 
-| Platform                  | No optimization | The build for development | The release build |
-| ------------------------- | --------------: | ------------------------: | ----------------: |
-| macOS 27.2 on ARM64       |       6,608 KiB |                 1,760 KiB |         1,456 KiB |
-| Linux, Debian 12 on ARM64 |       6,624 KiB |                 1,776 KiB |         1,408 KiB |
-| Windows                   |    Not measured |              Not measured |      Not measured |
+| Platform                      | No optimization | The build for development | The release build |
+| ----------------------------- | --------------: | ------------------------: | ----------------: |
+| macOS 27.2 on ARM64           |       6,608 KiB |                 1,760 KiB |         1,456 KiB |
+| Linux, Debian 12 on ARM64     |       6,624 KiB |                 1,776 KiB |         1,408 KiB |
+| Linux, Ubuntu 26.04 on x86-64 |       6,128 KiB |                 1,584 KiB |         1,456 KiB |
+| Windows                       |    Not measured |              Not measured |      Not measured |
 
 The walk used 448 KiB at most with no optimization, and no more than 128 KiB, the least that was
 tried, in the two other builds. So the stack is 9.9 times the most that was used, and the second
@@ -802,7 +803,7 @@ rule holds on macOS and Linux.
 
 With no optimization, the code for x86-64 on macOS used 6,032 KiB. It ran on a Mac with ARM64,
 through Rosetta, which stopped with an error of its own in the two other builds. They are not
-measured on x86-64, and neither is Linux on it.
+measured for macOS on x86-64.
 
 **The release build does not show the difference on macOS and Linux.** It parses code at the limit
 on a thread of the default size, which is 2 MiB for a thread that Rust starts. So does the build for

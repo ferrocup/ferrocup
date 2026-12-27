@@ -129,10 +129,10 @@ Three boundaries in this table carry most of the design:
   fuzz target or a measurement of the stack, may use another size that it works out from the
   constant. Nesting deeper than a fixed limit, 1,000 nodes of the tree, is reported as an error and
   not followed. The deepest tree of the corpus has 31. Code at the limit uses at most 6.5 MiB of
-  stack in a build with no optimization, and 1.5 MiB in the release build, measured on macOS and
-  Linux on ARM64. [The design document for the parser](design/parser.md) has the measurements and
-  the rules. A run of operators of one precedence, a chain of `else if`, and a chain of calls and
-  selections are each one node of the tree, so a long chain is not deep.
+  stack in a build with no optimization, and 1.5 MiB in the release build, measured on macOS on
+  ARM64, and on Linux on ARM64 and x86-64. [The design document for the parser](design/parser.md)
+  has the measurements and the rules. A run of operators of one precedence, a chain of `else if`,
+  and a chain of calls and selections are each one node of the tree, so a long chain is not deep.
 - **No `unsafe` code in what ships.** There are two exceptions, and neither ships. One is the
   allocator that counts memory for the benchmarks, in the benchmark package under `tools/`. The
   other is test code: a test may use `unsafe` code on Linux, macOS or Windows where it needs a call
