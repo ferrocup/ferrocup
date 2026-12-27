@@ -341,6 +341,11 @@ fn a_request_that_the_editor_cancels_is_answered_at_once() {
     editor.format(1);
     editor.begun.recv().unwrap();
     editor.format(2);
+    // An id is a number or a string, and `1` is not `"1"`. None of these names a request.
+    for id in [json!("1"), json!("2"), json!(7), json!(1.5), json!(null)] {
+        editor.cancel(&id);
+    }
+    assert_eq!(editor.catch_up(), Vec::<Value>::new());
     editor.cancel(&json!(1));
     assert_error(&editor.receive(), 1, REQUEST_CANCELLED);
     // The id is free again, and the late result of the first request is not taken for this one's.
