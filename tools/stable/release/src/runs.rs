@@ -67,18 +67,10 @@ pub(crate) fn taken(folder: &Path, outputs: &str) -> Result<BTreeMap<String, Kep
 /// because a file that a job hands on loses that permission. `outputs` is the outputs of the jobs that
 /// built, as a JSON object. It gives the path of the build, with `/` for the shell.
 pub(crate) fn runnable(target: &str, folder: &str, outputs: &str) -> Result<String, String> {
-    let name = files::binary(target);
-    let hashes = files::hashes_of_builds(outputs)?;
-    let hash = hashes
-        .get(&name)
-        .ok_or_else(|| format!("{target:?} is not a target of a release"))?;
-    let path = Path::new(folder).join(&name);
-    if files::sha256(&files::read(&path)?) != *hash {
-        return Err(format!("{name} is not the file that its job made"));
-    }
+    let path = files::build(target, Path::new(folder), outputs)?;
     files::permit(&path, true)
         .map_err(|error| format!("cannot let {} be run: {error}", path.display()))?;
-    Ok(format!("{folder}/{name}"))
+    Ok(format!("{folder}/{}", files::binary(target)))
 }
 
 /// The line that makes the hash of what a run kept, in `folder`, an output of a job.

@@ -89,10 +89,28 @@ fn every_run_is_made() {
     for part in [" if: ", "||", "continue-on-error"] {
         assert!(!check.contains(part), "{part}");
     }
-    assert!(words(&self::job("pack")).contains(" needs: [build, run, check] "));
+    assert!(words(&self::job("pack")).contains(" needs: [build, run, check, check-builds] "));
     for name in ["sign", "sign-dry-run"] {
         let needs = " needs: [ready, build, signing-tool, pack, pack-extension] ";
         assert!(words(&self::job(name)).contains(needs), "{name}");
+    }
+}
+
+/// Every glibc build is checked for what it needs, and the archives wait for that.
+#[test]
+fn what_a_build_needs_is_checked() {
+    let check = words(&job("check-builds")).replace("\\ ", "");
+    let targets: Vec<&str> = TARGETS
+        .into_iter()
+        .filter(|target| target.ends_with("-linux-gnu"))
+        .collect();
+    let command = format!(
+        "--package ferrocup_tool_release -- check builds {}",
+        targets.join(" ")
+    );
+    assert!(check.ends_with(&command), "{check}");
+    for part in [" if: ", "||", "continue-on-error"] {
+        assert!(!check.contains(part), "{part}");
     }
 }
 

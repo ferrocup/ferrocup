@@ -110,6 +110,10 @@ same checks on it.
 - **`runs.rs` in the release tool names the twelve runs of a release.** The workflow has a job for
   each, and a test holds the two lists equal. `compare.rs` compares them, and has the names of the
   set's files that `ferr` reports or leaves out: change them there with the set.
+- **`needs.rs` in the release tool checks what a build needs of a system,** from what a program of
+  the runner's prints. Its lists say what is allowed. Add to one only after finding out that the
+  systems a build is for have it, and write in the guide what a system can lack. `outputs/` beside
+  the tool holds what was printed for real builds: take it from a build and never write it by hand.
 - **The tests of the archives run on Linux alone,** and need `zip` and `unzip` there.
 - **`.github/workflows/release.yml` runs it.** The tool finds a stage and an earlier run by the
   names that the workflow gives them, so change such a name in both.

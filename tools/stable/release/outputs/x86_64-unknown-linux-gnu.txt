@@ -1,0 +1,117 @@
+
+Elf file type is DYN (Shared object file)
+Entry point 0xa5c00
+There are 12 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x0002a0 0x0002a0 R   0x8
+  INTERP         0x0002e0 0x00000000000002e0 0x00000000000002e0 0x00001c 0x00001c R   0x1
+      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x0a4c00 0x0a4c00 R   0x1000
+  LOAD           0x0a4c00 0x00000000000a5c00 0x00000000000a5c00 0x240850 0x240850 R E 0x1000
+  LOAD           0x2e5450 0x00000000002e7450 0x00000000002e7450 0x00c420 0x00cbb0 RW  0x1000
+  LOAD           0x2f1870 0x00000000002f4870 0x00000000002f4870 0x000b10 0x000bf0 RW  0x1000
+  TLS            0x2e5450 0x00000000002e7450 0x00000000002e7450 0x000038 0x000098 R   0x8
+  DYNAMIC        0x2f1368 0x00000000002f3368 0x00000000002f3368 0x0001e0 0x0001e0 RW  0x8
+  GNU_RELRO      0x2e5450 0x00000000002e7450 0x00000000002e7450 0x00c420 0x00cbb0 R   0x1
+  GNU_EH_FRAME   0x071060 0x0000000000071060 0x0000000000071060 0x00662c 0x00662c R   0x4
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x0
+  NOTE           0x0002fc 0x00000000000002fc 0x00000000000002fc 0x000044 0x000044 R   0x4
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     
+   01     .interp 
+   02     .interp .note.ABI-tag .note.gnu.build-id .dynsym .gnu.version .gnu.version_r .gnu.hash .dynstr .rela.dyn .rela.plt .gcc_except_table .rodata .eh_frame_hdr .eh_frame 
+   03     .text .init .fini .plt 
+   04     .tdata .data.rel.ro .fini_array .init_array .dynamic .got .got.plt .relro_padding 
+   05     .tm_clone_table .data .bss 
+   06     .tdata .tbss 
+   07     .dynamic 
+   08     .tdata .data.rel.ro .fini_array .init_array .dynamic .got .got.plt .relro_padding 
+   09     .eh_frame_hdr 
+   10     
+   11     .note.ABI-tag .note.gnu.build-id 
+   None   .comment .annobin.notes .gnu.build.attributes .symtab .shstrtab .strtab 
+Dynamic section at offset 0x2f1368 contains 30 entries:
+  Tag                Type           Name/Value
+  0x0000000000000001 (NEEDED)       Shared library: [libgcc_s.so.1]
+  0x0000000000000001 (NEEDED)       Shared library: [libpthread.so.0]
+  0x0000000000000001 (NEEDED)       Shared library: [libdl.so.2]
+  0x0000000000000001 (NEEDED)       Shared library: [libc.so.6]
+  0x000000000000001e (FLAGS)        BIND_NOW 
+  0x000000006ffffffb (FLAGS_1)      NOW PIE 
+  0x0000000000000015 (DEBUG)        0x0
+  0x0000000000000007 (RELA)         0x1330
+  0x0000000000000008 (RELASZ)       63864 (bytes)
+  0x0000000000000009 (RELAENT)      24 (bytes)
+  0x000000006ffffff9 (RELACOUNT)    2576
+  0x0000000000000017 (JMPREL)       0x10ca8
+  0x0000000000000002 (PLTRELSZ)     144 (bytes)
+  0x0000000000000003 (PLTGOT)       0x2f3828
+  0x0000000000000014 (PLTREL)       RELA
+  0x0000000000000006 (SYMTAB)       0x340
+  0x000000000000000b (SYMENT)       24 (bytes)
+  0x0000000000000005 (STRTAB)       0xddc
+  0x000000000000000a (STRSZ)        1362 (bytes)
+  0x000000006ffffef5 (GNU_HASH)     0xdc0
+  0x0000000000000019 (INIT_ARRAY)   0x2f3358
+  0x000000000000001b (INIT_ARRAYSZ) 16 (bytes)
+  0x000000000000001a (FINI_ARRAY)   0x2f3350
+  0x000000000000001c (FINI_ARRAYSZ) 8 (bytes)
+  0x000000000000000c (INIT)         0x2e63ac
+  0x000000000000000d (FINI)         0x2e63c8
+  0x000000006ffffff0 (VERSYM)       0xbc8
+  0x000000006ffffffe (VERNEED)      0xc80
+  0x000000006fffffff (VERNEEDNUM)   4
+  0x0000000000000000 (NULL)         0x0
+Version symbols section '.gnu.version' contains 91 entries:
+ Addr: 0000000000000bc8  Offset: 0x000bc8  Link: 4 (.dynsym)
+  000:   0 (*local*)       2 (GLIBC_2.2.5)   0 (*local*)       0 (*local*)    
+  004:   0 (*local*)       2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   3 (GCC_3.0)    
+  008:   2 (GLIBC_2.2.5)   4 (GLIBC_2.14)    2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+  00c:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)
+  010:   6 (GLIBC_2.17)    2 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)
+  014:   2 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)   3 (GCC_3.0)       2 (GLIBC_2.2.5)
+  018:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+  01c:   2 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+  020:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)
+  024:   5 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)
+  028:   5 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+  02c:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)   7 (GLIBC_2.3.4)
+  030:   3 (GCC_3.0)       3 (GCC_3.0)       8 (GCC_4.2.0)     3 (GCC_3.0)    
+  034:   3 (GCC_3.0)       3 (GCC_3.0)       0 (*local*)       9 (GCC_3.3)    
+  038:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+  03c:   a (GLIBC_2.3)     b (GLIBC_2.28)    7 (GLIBC_2.3.4)   2 (GLIBC_2.2.5)
+  040:   2 (GLIBC_2.2.5)   c (GLIBC_2.18)    5 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)
+  044:   5 (GLIBC_2.2.5)   3 (GCC_3.0)       2 (GLIBC_2.2.5)   3 (GCC_3.0)    
+  048:   3 (GCC_3.0)       5 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)   5 (GLIBC_2.2.5)
+  04c:   d (GLIBC_2.2.5)   e (GLIBC_2.12)    5 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+  050:   f (GLIBC_2.16)    2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   9 (GCC_3.3)    
+  054:   9 (GCC_3.3)       2 (GLIBC_2.2.5)  10 (GLIBC_2.25)   11 (GLIBC_2.4)  
+  058:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+
+Version needs section '.gnu.version_r' contains 4 entries:
+ Addr: 0000000000000c80  Offset: 0x000c80  Link: 8 (.dynstr)
+  0x0000: Version: 1  File: libgcc_s.so.1  Cnt: 3
+  0x0040:   Name: GCC_3.0  Flags: none  Version: 3
+  0x0050:   Name: GCC_3.3  Flags: none  Version: 9
+  0x0060:   Name: GCC_4.2.0  Flags: none  Version: 8
+  0x0010: Version: 1  File: libpthread.so.0  Cnt: 2
+  0x0070:   Name: GLIBC_2.2.5  Flags: none  Version: 5
+  0x0080:   Name: GLIBC_2.12  Flags: none  Version: 14
+  0x0020: Version: 1  File: libdl.so.2  Cnt: 1
+  0x0090:   Name: GLIBC_2.2.5  Flags: none  Version: 13
+  0x0030: Version: 1  File: libc.so.6  Cnt: 10
+  0x00a0:   Name: GLIBC_2.2.5  Flags: none  Version: 2
+  0x00b0:   Name: GLIBC_2.3  Flags: none  Version: 10
+  0x00c0:   Name: GLIBC_2.3.4  Flags: none  Version: 7
+  0x00d0:   Name: GLIBC_2.4  Flags: none  Version: 17
+  0x00e0:   Name: GLIBC_2.14  Flags: none  Version: 4
+  0x00f0:   Name: GLIBC_2.16  Flags: none  Version: 15
+  0x0100:   Name: GLIBC_2.17  Flags: none  Version: 6
+  0x0110:   Name: GLIBC_2.18  Flags: WEAK  Version: 12
+  0x0120:   Name: GLIBC_2.25  Flags: WEAK  Version: 16
+  0x0130:   Name: GLIBC_2.28  Flags: WEAK  Version: 11
+

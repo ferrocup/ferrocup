@@ -69,7 +69,9 @@ reads the same text a person does. A site can be added later without changing a 
 
 **Getting started** takes a person from nothing to a formatted project, in order:
 
-1. Which file of a release is for which system, with the choice between the two Linux builds.
+1. Which file of a release is for which system, with the choice between the two Linux builds: a
+   glibc build needs glibc 2.28 and `libgcc_s`, which a bare image may lack, and a musl build
+   neither.
 2. Downloading and unpacking it from a terminal, and putting `ferr` where the shell finds it. On
    macOS and Windows, what the system does with a program that was downloaded, and what to do.
 3. Checking the download: against `SHA256SUMS`, and with GitHub's attestation.

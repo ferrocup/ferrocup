@@ -11,6 +11,8 @@
 //! - `ran <run> <folder>` prints the hash of what a run of a build kept, as an output of a job.
 //! - `compare <version> <runs>` compares what the twelve runs kept, from a folder that has one for each.
 //!   The variable `RUNS` holds the outputs of the jobs that made them, as JSON.
+//! - `check <builds> <target>...` checks what the builds for the targets need of the system they run on.
+//!   It needs `readelf`. The variable `BUILDS` is as above.
 //! - `pack <version> <seconds> <builds> <runs> <folder>` makes the archives from the folders of the
 //!   builds and of the runs, each file with the time given, and prints their hashes as `sha256sum`
 //!   does. The variables `BUILDS` and `RUNS` are as above.
@@ -37,6 +39,7 @@ mod build;
 mod changelog;
 mod compare;
 mod files;
+mod needs;
 mod notices;
 mod pack;
 mod package;
@@ -61,6 +64,7 @@ const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <ve
        ferrocup_tool_release runnable <target> <folder>
        ferrocup_tool_release ran <run> <folder>
        ferrocup_tool_release compare <version> <runs>
+       ferrocup_tool_release check <builds> <target>...
        ferrocup_tool_release pack <version> <seconds> <builds> <runs> <folder>
        ferrocup_tool_release package <dry-run or release> <version> <package>
        ferrocup_tool_release release <version> <made> <folder>
@@ -149,6 +153,17 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
                 Err(Failure::Refused(problems))
             }
         }
+        ["check", builds, ref targets @ ..] if !targets.is_empty() => {
+            let problems = needs::check(Path::new(builds), targets, &variable("BUILDS")?)?;
+            if problems.is_empty() {
+                Ok(vec![format!(
+                    "nothing is wrong with {}",
+                    targets.join(", ")
+                )])
+            } else {
+                Err(Failure::Refused(problems))
+            }
+        }
         ["pack", version, seconds, builds, runs, folder] => {
             let seconds = seconds
                 .parse()
@@ -225,7 +240,12 @@ mod tests {
         for word in ["", "true", "false", "Release", "dry-run "] {
             assert_eq!(kind_of(word), Err(Failure::Usage), "{word:?}");
         }
-        for arguments in [&[][..], &["ready"], &["ready", "dry-run", "0.0.1"]] {
+        for arguments in [
+            &[][..],
+            &["ready"],
+            &["ready", "dry-run", "0.0.1"],
+            &["check", "builds"],
+        ] {
             assert_eq!(run(arguments), Err(Failure::Usage), "{arguments:?}");
         }
     }

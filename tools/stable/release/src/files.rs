@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
 
@@ -95,6 +95,21 @@ pub(crate) fn check_builds(folder: &Path, outputs: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The path of the build for `target` in `folder`, which has to have the hash that its job gave.
+/// `outputs` is as for [`hashes_of_builds`].
+pub(crate) fn build(target: &str, folder: &Path, outputs: &str) -> Result<PathBuf, String> {
+    let name = binary(target);
+    let hashes = hashes_of_builds(outputs)?;
+    let hash = hashes
+        .get(&name)
+        .ok_or_else(|| format!("{target:?} is not a target of a release"))?;
+    let path = folder.join(&name);
+    if sha256(&read(&path)?) != *hash {
+        return Err(format!("{name} is not the file that its job made"));
+    }
+    Ok(path)
 }
 
 pub(crate) fn read(path: &Path) -> Result<Vec<u8>, String> {

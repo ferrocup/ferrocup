@@ -417,7 +417,7 @@ every platform. If Windows printed another separator, the runs could not be the 
 
 ### A glibc build that needs too much is refused
 
-The job runs `readelf --dynamic --version-info --program-headers` on each glibc build, and the tool
+The tool runs `readelf --wide --program-headers --dynamic --version-info` on each glibc build and
 reads its output. `readelf` is a tool of the runner's. The maintainer approved its use here, and the
 roadmap names it. The build is refused when:
 
@@ -428,6 +428,12 @@ roadmap names it. The build is refused when:
 - the output names no needed library or no glibc version at all, which means it was not the output
   of that command for a glibc build.
 
+A build from the container needs `libgcc_s.so.1`, `libpthread.so.0`, `libdl.so.2` and `libc.so.6`,
+and no glibc above 2.28. `libgcc_s` comes with GCC and not with glibc, so a system can have glibc
+and not have it: a bare container image is the likely one. The getting started page of the user
+guide says so, and names the musl build as the way out. (Proposed; not yet approved by the
+maintainer.)
+
 The design document for the check of a download needs the loader's path: the extension picks the
 glibc build only when its own runtime was started by the same loader. A default test holds the path
 the extension carries for each CPU equal to the tool's.
@@ -437,10 +443,11 @@ check is how it is shown. Running on AlmaLinux 8 shows only that the fixed set's
 code start there. The list of libraries fails closed: a new library is a failure until a person adds
 it.
 
-The form of `readelf`'s output and the exact list are to be confirmed by running: the output for a
-real build is kept as an input of the tool's tests. An alternative is to read the ELF file in the
-tool itself. It needs either a dependency or a hand-written reader of a format the job's own
-`readelf` already reads, so it loses.
+What `readelf` printed for a build of each CPU is kept as an input of the tool's tests. Those builds
+were made in the image that the job builds in, the one for x86-64 under emulation. The program was
+the one of LLVM, which prints the form of GNU's. GNU's own, which the runner has, is still to be
+confirmed by running. An alternative is to read the ELF file in the tool itself. It needs either a
+dependency or a hand-written reader of a format the job's own `readelf` already reads, so it loses.
 
 ### A Windows build that imports a DLL outside the list is refused
 
@@ -824,7 +831,6 @@ relies on it.
 | Question                                                                                                                  | Decided in                                                                   | Recommendation                                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | How is the next key's private half kept offline?                                                                          | Milestone 6, First release                                                   | None: this is the maintainer's to choose. The options are below                                                                                                                                                            |
-| Is every system where glibc is 2.28 or later sure to have `libgcc_s`?                                                     | Milestone 6, First release                                                   | Find out which libraries a real build needs. If it needs `libgcc_s`, the user guide says so and names the musl build as the way out                                                                                        |
 | Can a rule of GitHub's keep every tag that starts with `v` to the release workflow while the Publish job holds no secret? | Milestone 6, First release                                                   | Find out when the repository is set up. If GitHub has no such rule, drop the rule and keep the Publish job without a secret: an unchangeable release, the signature and the attestation already show which release is real |
 | Do the bytes of a build hold paths of the runner, such as the places that the message of a panic names?                   | Milestone 6, First release                                                   | Find out from the first real builds. No promise depends on it, because a build is not promised to be the same twice. Whether such paths are taken out, and how, is chosen then                                             |
 | What does 1.0.0 promise, above all for the formatter's output?                                                            | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it                                                                                                              |

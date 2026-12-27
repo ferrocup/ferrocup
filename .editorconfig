@@ -21,5 +21,9 @@ end_of_line = unset
 insert_final_newline = unset
 trim_trailing_whitespace = unset
 
+# What another program printed, as it printed it.
+[tools/stable/release/outputs/**]
+trim_trailing_whitespace = unset
+
 [*.{json,md,toml,ts,yaml,yml}]
 indent_size = 2
