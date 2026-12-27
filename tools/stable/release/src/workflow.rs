@@ -93,6 +93,53 @@ fn a_dry_run_signs_as_a_release_does() {
     assert!(dry_run.ends_with(signing));
 }
 
+/// The extension's package is made by code from npm, so in a job with nothing else of the release. A
+/// package that the check refuses is one before the key is used, and every later job gets its hash.
+#[test]
+fn the_package_is_checked_before_a_version_is_signed() {
+    let package = words(&job("pack-extension"));
+    let steps = [
+        "pnpm install --frozen-lockfile",
+        "node editors/vscode/scripts/package.ts \"$seconds\" package",
+        // Nothing between the two takes a refusal for a pass.
+        "--package ferrocup_tool_release -- package \"$KIND\" \"$VERSION\" \"package/$name\" \
+         sums=\"$(cd package && sha256sum \"$name\")\"",
+        "uses: actions/upload-artifact@",
+    ];
+    let places = steps.map(|step| {
+        assert_eq!(package.matches(step).count(), 1, "{step}");
+        package.find(step)
+    });
+    assert!(places.is_sorted());
+    assert!(package.contains(&format!("name=\"{}\"", files::package("$VERSION"))));
+    for part in ["download-artifact", "continue-on-error", "||", " if: "] {
+        assert!(!package.contains(part), "{part}");
+    }
+    // A job waits for the ones it needs, and runs after a failure only if its condition says so.
+    for (name, condition) in [
+        (
+            "sign",
+            "if: ${{ !inputs.dry-run && needs.ready.outputs.attempt == github.run_attempt }} environment:",
+        ),
+        ("sign-dry-run", "if: ${{ inputs.dry-run }} runs-on:"),
+    ] {
+        assert!(words(&job(name)).contains(condition), "{name}");
+    }
+    for name in ["sign", "sign-dry-run", "verify", "release-files"] {
+        let job = words(&job(name));
+        let (_, needs) = job.split_once(" needs: [").unwrap();
+        let (needs, _) = needs.split_once(']').unwrap();
+        assert!(
+            needs.split(", ").any(|need| need == "pack-extension"),
+            "{name}"
+        );
+    }
+    for name in ["verify", "release-files"] {
+        assert!(words(&job(name)).contains("${{ needs.pack-extension.outputs.sums }}"));
+    }
+    assert_eq!(WORKFLOW.matches("pnpm install").count(), 1);
+}
+
 /// Only the job that publishes may write to the repository, and it waits for the maintainer.
 #[test]
 fn one_job_publishes() {

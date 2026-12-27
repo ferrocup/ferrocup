@@ -9,10 +9,13 @@
 //! - `pack <version> <seconds> <builds> <folder>` makes the archives from the folder of the builds, each
 //!   file with the time given, and prints their hashes as `sha256sum` does. The variable `BUILDS` holds
 //!   the outputs of the jobs that built, as JSON.
+//! - `package <dry-run or release> <version> <package>` checks the package of the VS Code extension:
+//!   that it holds the files that ship and no other, each as the repository has it once the extension
+//!   is built, and that its version and its keys are right. It needs `unzip`.
 //! - `release <version> <made> <folder>` copies the files of a release from the folder with everything
 //!   that the jobs made, writes `SHA256SUMS` beside them, and prints its hash as an output of a job. The
-//!   variable `SUMS` holds what `sha256sum` printed for the archives and the signatures, and `BUILDS` is
-//!   as above.
+//!   variable `SUMS` holds what `sha256sum` printed for the archives, the signatures and the package,
+//!   and `BUILDS` is as above.
 //! - `notes <version>` prints what `CHANGELOG.md` says of the version.
 //!
 //! The tool signs nothing, holds no secret, uses no network and publishes nothing. Its design document is
@@ -29,6 +32,7 @@ mod build;
 mod changelog;
 mod files;
 mod pack;
+mod package;
 mod ready;
 mod release;
 #[cfg(test)]
@@ -45,6 +49,7 @@ use std::{env, fs};
 const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <version> <answers>
        ferrocup_tool_release build <target> <folder>
        ferrocup_tool_release pack <version> <seconds> <builds> <folder>
+       ferrocup_tool_release package <dry-run or release> <version> <package>
        ferrocup_tool_release release <version> <made> <folder>
        ferrocup_tool_release notes <version>";
 
@@ -117,6 +122,9 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
             files::check_builds(Path::new(builds), &variable("BUILDS")?)?;
             let (builds, folder) = (Path::new(builds), Path::new(folder));
             Ok(pack::pack(version, seconds, &root()?, builds, folder)?)
+        }
+        ["package", kind, version, package] => {
+            package::check(kind_of(kind)?, version, &root()?, Path::new(package))
         }
         ["release", version, made, folder] => {
             let (builds, sums) = (variable("BUILDS")?, variable("SUMS")?);

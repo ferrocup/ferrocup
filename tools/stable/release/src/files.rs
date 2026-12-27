@@ -48,6 +48,11 @@ pub(crate) fn archive(version: &str, target: &str) -> String {
     format!("ferr-{version}-{target}.{form}")
 }
 
+/// The name of the package of the VS Code extension.
+pub(crate) fn package(version: &str) -> String {
+    format!("ferrocup-{version}.vsix")
+}
+
 /// The name under which the job hands on what the build for `target` printed for `ferr licenses`. It
 /// is no file of a release.
 pub(crate) fn notices(target: &str) -> String {
@@ -142,6 +147,18 @@ mod tests {
             .collect();
         let text = serde_json::to_string_pretty(&json!({"version": version, "files": files}));
         expect_file!["../names.json"].assert_eq(&format!("{}\n", text.unwrap()));
+    }
+
+    /// The packaging script names the file by the manifest.
+    #[test]
+    fn the_name_of_the_package_is_the_one_of_the_manifest() {
+        let manifest = include_str!("../../../../editors/vscode/package.json");
+        let manifest: serde_json::Value = serde_json::from_str(manifest).unwrap();
+        let name = manifest.get("name").and_then(serde_json::Value::as_str);
+        assert_eq!(
+            Some(package("1.2.0")),
+            name.map(|name| format!("{name}-1.2.0.vsix"))
+        );
     }
 
     #[test]

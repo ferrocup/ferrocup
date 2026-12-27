@@ -59,6 +59,9 @@ const NOT_WAITED_FOR: [&str; 3] = [
     // It measures and never fails, and a person starts it when a number is asked for.
     "bench.yml",
 ];
+/// The extension's list of the public keys.
+pub(crate) const KEYS: &str = "editors/vscode/src/keys.ts";
+
 /// How the text of every public key on P-384 starts: its form and its curve, in X.509 and Base64.
 const P384: &str = "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE";
 /// The length of that text.
@@ -131,7 +134,7 @@ fn for_a_release(
             .map(|log| changelog::problem(&log, version).into_iter().collect()),
         no_tag(answers, version),
         never_signed(kind, answers, version, run),
-        read(root, "editors/vscode/src/keys.ts").map(|keys| two_keys(&keys).into_iter().collect()),
+        read(root, KEYS).map(|keys| two_keys(&keys).into_iter().collect()),
         musl_notice(root),
     ] {
         problems.extend(found.unwrap_or_else(|problem| vec![problem]));
@@ -420,32 +423,51 @@ fn musl_notice(root: &Path) -> Result<Vec<String>, String> {
     Ok(problems)
 }
 
-/// Asks for two different public keys in the extension's list of them.
+/// What every public key in a text starts with.
+const KEY_START: &str = "-----BEGIN PUBLIC KEY-----";
+const KEY_END: &str = "-----END PUBLIC KEY-----";
+
+/// Asks for two different public keys in the extension's list of them, and for nothing else in it that
+/// looks like a key.
 fn two_keys(keys: &str) -> Option<String> {
-    let path = "editors/vscode/src/keys.ts";
     if keys.contains("PRIVATE KEY") {
-        return Some(format!("{path} holds a private key"));
+        return Some(format!("{KEYS} holds a private key"));
     }
-    let mut found: Vec<String> = Vec::new();
-    for block in keys.split("-----BEGIN PUBLIC KEY-----").skip(1) {
-        let body = block
-            .split("-----END PUBLIC KEY-----")
-            .next()
-            .unwrap_or_default();
-        // The key may be written over several lines, or with `\n` in a string.
-        let body: String = body
-            .replace("\\n", "")
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        if !body.starts_with(P384) || body.len() != P384_LENGTH {
-            return Some(format!(
-                "{path} holds something that is not a public key on P-384"
-            ));
-        }
-        found.push(body);
+    let found = keys.split(KEY_START).skip(1).map(key).collect::<Vec<_>>();
+    not_two(KEYS, &found)
+}
+
+/// The Base64 text of each whole public key in `text`. The extension's code has the first line of a key
+/// by itself too, which is none.
+pub(crate) fn whole_keys(text: &str) -> Vec<String> {
+    text.split(KEY_START)
+        .skip(1)
+        .filter(|block| block.contains(KEY_END))
+        .map(key)
+        .collect()
+}
+
+/// The Base64 text of the key that a block starts with. It may be written over several lines, or with
+/// `\n` in a string.
+fn key(block: &str) -> String {
+    let body = block.split(KEY_END).next().unwrap_or_default();
+    body.replace("\\n", "")
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
+}
+
+/// Why the keys found in `path` are not two different public keys on P-384.
+pub(crate) fn not_two(path: &str, keys: &[String]) -> Option<String> {
+    if keys
+        .iter()
+        .any(|key| !key.starts_with(P384) || key.len() != P384_LENGTH)
+    {
+        return Some(format!(
+            "{path} holds something that is not a public key on P-384"
+        ));
     }
-    match found.as_slice() {
+    match keys {
         [one, other] if one != other => None,
         _ => Some(format!("{path} does not hold two different public keys")),
     }
@@ -503,7 +525,7 @@ fn environment(answers: &Answers, name: &str) -> Result<Vec<String>, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use serde_json::json;
 
     use super::*;
@@ -519,7 +541,7 @@ mod tests {
         run: Run,
     }
 
-    fn key(letter: char) -> String {
+    pub(crate) fn a_key(letter: char) -> String {
         let body = format!(
             "{P384}{}",
             letter.to_string().repeat(P384_LENGTH - P384.len())
@@ -567,7 +589,7 @@ mod tests {
             root.file("editors/vscode/package.json", r#"{"version": "1.2.0"}"#);
             root.file(
                 "editors/vscode/src/keys.ts",
-                format!("const KEYS = [`{}`, `{}`];", key('A'), key('B')),
+                format!("const KEYS = [`{}`, `{}`];", a_key('A'), a_key('B')),
             );
             root.file(
                 "CHANGELOG.md",
@@ -994,12 +1016,12 @@ mod tests {
     fn the_extension_has_two_different_public_keys() {
         let made = Made::new();
         let keys = |text: &str| made.root.file("editors/vscode/src/keys.ts", text);
-        let (one, other) = (key('A'), key('B'));
+        let (one, other) = (a_key('A'), a_key('B'));
         for text in [
             "export const RELEASE_KEYS: readonly string[] = [];".to_owned(),
             one.clone(),
             format!("{one}{one}"),
-            format!("{one}{other}{}", key('C')),
+            format!("{one}{other}{}", a_key('C')),
         ] {
             keys(&text);
             made.refuses("does not hold two different public keys");
@@ -1023,7 +1045,7 @@ mod tests {
         let vectors = include_str!("../../sign/vectors.json");
         let vectors: Value = serde_json::from_str(vectors).unwrap();
         let public = text(&vectors, "/publicKey");
-        assert_eq!(two_keys(&format!("{public}{}", key('A'))), None);
+        assert_eq!(two_keys(&format!("{public}{}", a_key('A'))), None);
     }
 
     #[test]

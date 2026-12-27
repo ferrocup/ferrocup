@@ -162,6 +162,10 @@ test("no release key is here yet, so nothing passes", () => {
 test("a release key is a whole public key on P-384", () => {
   // A damaged one would be passed over in silence, and may be the one that is not in use yet.
   const isWhole = (pem: string): boolean => {
+    // Node takes one with something before it, and the extension does not.
+    if (!pem.startsWith("-----BEGIN PUBLIC KEY-----\n")) {
+      return false;
+    }
     try {
       const key = createPublicKey(pem);
       return key.asymmetricKeyDetails?.namedCurve === "secp384r1";
@@ -170,6 +174,7 @@ test("a release key is a whole public key on P-384", () => {
     }
   };
   assert.equal(isWhole(pair.pem), true);
+  assert.equal(isWhole(`\n${pair.pem}`), false);
   const at = pair.pem.length - 60;
   const damaged =
     pair.pem.slice(0, at) + (pair.pem[at] === "A" ? "B" : "A") + pair.pem.slice(at + 1);

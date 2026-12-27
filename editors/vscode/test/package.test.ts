@@ -11,10 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { type TestContext, test } from "node:test";
-import { inflateRawSync } from "node:zlib";
 
 import manifest from "../package.json" with { type: "json" };
 import { makePackage } from "../scripts/package.ts";
+import { entries } from "../scripts/zip.ts";
 
 /** 2026-12-25 12:34:56 UTC. */
 const SECONDS = 1_798_202_096;
@@ -52,35 +52,11 @@ function repository(t: TestContext) {
   return { root, write };
 }
 
-/** The files in a `.zip` file, by its own list of them: the name, the time and the bytes of each. */
-function entries(zip: Buffer): { name: string; time: string; bytes: Buffer }[] {
-  const end = zip.length - 22;
-  assert.equal(zip.readUInt32LE(end), 0x06054b50, "it ends without a comment");
-  const found = [];
-  let at = zip.readUInt32LE(end + 16);
-  for (let left = zip.readUInt16LE(end + 10); left > 0; left -= 1) {
-    assert.equal(zip.readUInt32LE(at), 0x02014b50);
-    const [method, time, day] = [10, 12, 14].map((offset) => zip.readUInt16LE(at + offset));
-    const size = zip.readUInt32LE(at + 20);
-    const [name = 0, extra = 0, comment = 0] = [28, 30, 32].map((o) => zip.readUInt16LE(at + o));
-    const local = zip.readUInt32LE(at + 42);
-    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
-    const packed = zip.subarray(start, start + size);
-    found.push({
-      name: zip.toString("utf8", at + 46, at + 46 + name),
-      time: `${day} ${time}`,
-      bytes: method === 0 ? packed : inflateRawSync(packed),
-    });
-    at += 46 + name + extra + comment;
-  }
-  return found;
-}
-
 test("the package holds the files that ship and no other, as they are", async (t) => {
   const { root } = repository(t);
   const made = await makePackage(root, SECONDS, path.join(root, "out", "folder"));
   assert.equal(made, path.join(root, "out", "folder", "ferrocup-1.2.0.vsix"));
-  const files = entries(readFileSync(made));
+  const files = [...entries(readFileSync(made))];
   assert.deepEqual(
     files.map(({ name }) => name).sort(),
     ["[Content_Types].xml", ...Object.keys(FILES), "extension.vsixmanifest"].sort(),
@@ -122,7 +98,7 @@ test("the same files and the same time give the same package", async (t) => {
   const day = ((2026 - 1980) << 9) | (12 << 5) | 25;
   const time = (12 << 11) | (34 << 5) | (56 / 2);
   for (const entry of entries(packages[0] ?? Buffer.alloc(0))) {
-    assert.equal(entry.time, `${day} ${time}`, entry.name);
+    assert.deepEqual([entry.day, entry.time], [day, time], entry.name);
   }
 });
 

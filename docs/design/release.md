@@ -225,9 +225,15 @@ How Ready checks these, and what else holds for a real run:
   Once the release is public the job can't be started again. The notes of the release are what
   `CHANGELOG.md` says under the version. After it publishes, it checks that the tag is on the commit
   that was built.
-- **Until the extension's package is made, Verify reads the two keys from the extension's source**
-  at the same commit, and the list of files that a release must have is without the package. Each
-  runner checks all eight signatures.
+- **The extension's package is made in a job of its own.** Code from npm makes it, so that job holds
+  nothing else of the release. Sign waits for it, so a package that the check refuses stops a run
+  before the version is used up. (Proposed; not yet approved by the maintainer.)
+- **Verify reads the keys from the packed extension** and asks that they are, to the letter, the
+  ones of the extension's source, which it then checks the signatures with. It has a reader of its
+  own for a `.zip` file, because it runs on every platform. Each runner checks all eight signatures.
+  A dry run compares the keys too, and then checks with its own. It stops when the extension's
+  manifest has another version than the root `Cargo.toml`, because there is then no package of the
+  version. (Proposed; not yet approved by the maintainer.)
 - **An answer of GitHub's that is missing, not whole or of another form is a problem,** and never
   read as a yes.
 
@@ -238,9 +244,9 @@ a published release can't be tried twice.
 **What a dry run does not reach:** the Publish and Extension stages, and a part of four others.
 Those parts are the Ready checks that only a real run makes, as they run against GitHub itself; the
 Sign stage's environment, its approval and its reading of the real key; the Pack stage's refusal of
-a package with no public keys; and, in the Verify stage, the check against the two keys the
-extension ships and the notes of the release. Each is tested on made-up inputs where it can be, and
-runs whole for the first time in a real release. A change to one of them says so.
+a package with no public keys; and, in the Verify stage, the check of the signatures with the two
+keys the extension ships and the notes of the release. Each is tested on made-up inputs where it can
+be, and runs whole for the first time in a real release. A change to one of them says so.
 
 The logic of the stages that decides pass or fail is a Rust tool, `ferrocup_tool_release`, in the
 folder `tools/stable/release` of the `tools/` workspace for stable Rust: the comparison of runs, the
@@ -475,8 +481,11 @@ should get a file that keeps its permission to run and has the licenses beside i
   every file, so the same input gives the same package on the Linux runner. It is given a folder
   with the files that ship and no other: the bundled code, the manifest, the README, `NOTICES.txt`
   and the two licenses. The source map stays out. `ferrocup_tool_release` then opens it and checks
-  that it holds exactly the files that ship, that its manifest has the version, and that its code
-  holds the two public keys.
+  that it holds exactly those files, each with the bytes of the repository that it was made from,
+  beside the two lists that the packaging tool writes; that its manifest has the version; and that
+  its code holds the two public keys, and the ones of the extension's source. The list that the
+  registries read has to have the name, the publisher and the version of the manifest, and to mark
+  the package neither for one platform nor as a prerelease.
 
 The packaging tool and the tools that publish to the two registries are dependencies of the
 extension's package. The maintainer chose each registry's own tool to publish, `@vscode/vsce` and

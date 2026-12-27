@@ -251,13 +251,62 @@ jobs:
           if-no-files-found: error
           retention-days: 35
 
+  # Code from npm makes the package, so this job holds nothing else of the release.
+  pack-extension:
+    name: Pack (extension)
+    needs: ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      # The hash and the name of the package, as `sha256sum` prints them.
+      sums: ${{ steps.pack.outputs.sums }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain is the one rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      # The version of pnpm is the one package.json names.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.12.1
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Pack
+        id: pack
+        env:
+          # The order of the files in the package follows it.
+          LC_ALL: C
+        run: |
+          name="ferrocup-$VERSION.vsix"
+          # Every file in the package gets the time of the commit.
+          seconds="$(git show --no-patch --format=%ct HEAD)"
+          (cd editors/vscode && pnpm run build)
+          node editors/vscode/scripts/package.ts "$seconds" package
+          cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
+            --package ferrocup_tool_release -- package "$KIND" "$VERSION" "package/$name"
+          sums="$(cd package && sha256sum "$name")"
+          echo "sums=$sums" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension-package
+          path: package/
+          if-no-files-found: error
+          retention-days: 35
+
   # The one job that reads the key. It waits for the maintainer, and it checks out nothing, builds
   # nothing and runs no program but the runner's own and the signing tool.
   #
   # It is skipped when Ready did not check this very start of the run: a version is signed once.
   sign:
     name: Sign
-    needs: [ready, build, signing-tool, pack]
+    needs: [ready, build, signing-tool, pack, pack-extension]
     if: ${{ !inputs.dry-run && needs.ready.outputs.attempt == github.run_attempt }}
     environment: release-sign
     runs-on: ubuntu-24.04
@@ -339,7 +388,7 @@ jobs:
   # public key with the signatures.
   sign-dry-run:
     name: Sign (dry run)
-    needs: [ready, build, signing-tool, pack]
+    needs: [ready, build, signing-tool, pack, pack-extension]
     if: ${{ inputs.dry-run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -406,7 +455,7 @@ jobs:
   # A person on any platform gets a build that the extension would take.
   verify:
     name: Verify (${{ matrix.runner }})
-    needs: [build, sign, sign-dry-run]
+    needs: [build, pack-extension, sign, sign-dry-run]
     # One of the two is always skipped, and a job that needs a skipped one is skipped too unless it says
     # when it runs.
     if: >-
@@ -438,22 +487,24 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{build-*,signatures}"
+          pattern: "{build-*,extension-package,signatures}"
           path: made/
           merge-multiple: true
       - name: Verify
         env:
           BUILDS: ${{ toJSON(needs.build.outputs) }}
-          SIGNATURES: ${{ needs.sign.outputs.sums || needs.sign-dry-run.outputs.sums }}
+          SUMS: |
+            ${{ needs.pack-extension.outputs.sums }}
+            ${{ needs.sign.outputs.sums || needs.sign-dry-run.outputs.sums }}
         run: |
-          # A release is checked with the keys of the extension, and a dry run with its own.
+          # A release is checked with the keys in the extension's package, and a dry run with its own.
           key=()
           if [ "$KIND" = dry-run ]; then key=(made/dry-run-key.pem); fi
           node editors/vscode/scripts/verify.ts "$VERSION" made "${key[@]}"
 
   release-files:
     name: Verify (checksums)
-    needs: [build, pack, sign, sign-dry-run, verify]
+    needs: [build, pack, pack-extension, sign, sign-dry-run, verify]
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -471,7 +522,7 @@ jobs:
       - run: rustup toolchain install --no-self-update
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{build-*,archives,signatures}"
+          pattern: "{build-*,archives,extension-package,signatures}"
           path: made/
           merge-multiple: true
       - name: List the checksums
@@ -481,6 +532,7 @@ jobs:
           BUILDS: ${{ toJSON(needs.build.outputs) }}
           SUMS: |
             ${{ needs.pack.outputs.sums }}
+            ${{ needs.pack-extension.outputs.sums }}
             ${{ needs.sign.outputs.sums || needs.sign-dry-run.outputs.sums }}
         run: |
           cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \

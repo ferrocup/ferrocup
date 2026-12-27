@@ -70,6 +70,7 @@ fn names(version: &str) -> Vec<String> {
             ]
         })
         .collect();
+    names.push(files::package(version));
     names.sort_unstable();
     names
 }
@@ -144,7 +145,7 @@ mod tests {
             listed.push(name.to_owned());
         }
         assert_eq!(listed, names("1.2.0"));
-        assert_eq!(listed.len(), 3 * TARGETS.len());
+        assert_eq!(listed.len(), 3 * TARGETS.len() + 1);
         assert_eq!(fs::read_dir(&folder).unwrap().count(), listed.len() + 1);
         assert!(made.release(&folder).is_err());
     }
