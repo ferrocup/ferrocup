@@ -72,9 +72,9 @@ fn output(command: &mut Command) -> Result<String, String> {
 }
 
 /// The variables that are refused by their whole names. The first two replace the flags in
-/// `.cargo/config.toml`, which link the C runtime into the builds for Windows. The last four are read by
-/// the linkers of macOS and Windows, or say which macOS a build is for.
-const REFUSED: [&str; 7] = [
+/// `.cargo/config.toml`, which link the C runtime into the builds for Windows. The last five are read by
+/// the linkers, or say which macOS a build is for. GNU's linker makes a run path of `LD_RUN_PATH`.
+const REFUSED: [&str; 8] = [
     "RUSTFLAGS",
     "CARGO_ENCODED_RUSTFLAGS",
     "CARGO_INCREMENTAL",
@@ -82,6 +82,7 @@ const REFUSED: [&str; 7] = [
     "SDKROOT",
     "LINK",
     "_LINK_",
+    "LD_RUN_PATH",
 ];
 
 /// The first variable that is known to change how Cargo, the compiler or the linker builds, even an
@@ -143,6 +144,7 @@ mod tests {
             "CARGO_INCREMENTAL",
             "MACOSX_DEPLOYMENT_TARGET",
             "_LINK_",
+            "LD_RUN_PATH",
         ] {
             assert_eq!(in_the_way(&["PATH", name]), Some(name.to_owned()));
         }

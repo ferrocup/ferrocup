@@ -309,7 +309,8 @@ repository is set up, and the Ready stage's check of them is the test.
   would replace the flags the repository's Cargo configuration gives. That holds for an empty one
   too. It also refuses the other variables that are known to change a build, such as
   `CARGO_PROFILE_RELEASE_DEBUG`, `RUSTC_WRAPPER` and `MACOSX_DEPLOYMENT_TARGET`. The tool has the
-  list, which can't be complete.
+  list, which can't be complete. `LD_RUN_PATH`, of which GNU's linker makes a run path, is on it.
+  Proposed; not yet approved by the maintainer.
 - **The glibc builds are made inside a container whose glibc is 2.28,** on each architecture's own
   runner. The image is AlmaLinux 8 itself, with the pinned toolchain installed in it. A Rust build
   also needs a linker, which it starts through a C compiler. The image for AlmaLinux 8.10 holds `ld`
@@ -437,6 +438,10 @@ here, and the roadmap names it. The build is refused when:
 - it needs a library that is not on a short list: glibc's own libraries, the loader of its CPU, and
   the unwinder `libgcc_s`;
 - the loader it asks the system to start it with is not the path the tool expects for its CPU;
+- its dynamic section has an entry that changes which files are loaded: a run path, which is `RPATH`
+  or `RUNPATH`, or one of `AUDIT`, `DEPAUDIT`, `FILTER` and `AUXILIARY`. The needed libraries are
+  compared by their names alone, and a run path decides where they are looked for. Proposed; not yet
+  approved by the maintainer;
 - the output names no needed library or no glibc version at all, which means it was not the output
   of that command for a glibc build.
 

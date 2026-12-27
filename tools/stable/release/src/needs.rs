@@ -30,6 +30,17 @@ const LOADERS: [(&str, &str); 2] = [
     ("x86_64-unknown-linux-gnu", "/lib64/ld-linux-x86-64.so.2"),
 ];
 
+/// The entries of the dynamic section that no glibc build may have. The first two are folders in which
+/// libraries are looked for before those of the system, and the others name more libraries to load.
+const REFUSED_ENTRIES: [&str; 6] = [
+    "RPATH",
+    "RUNPATH",
+    "AUDIT",
+    "DEPAUDIT",
+    "AUXILIARY",
+    "FILTER",
+];
+
 /// The libraries that a macOS build may need, by their whole paths: a library of the same name in another
 /// folder is another one. This one is part of every macOS.
 const MACOS_LIBRARIES: [&str; 1] = ["/usr/lib/libSystem.B.dylib"];
@@ -233,6 +244,12 @@ fn of_glibc(loader: &str, printed: &str) -> Vec<String> {
     for library in libraries.filter(|library| !LIBRARIES.contains(library)) {
         problems.push(format!(
             "it needs {library}, which is not on the list of what a build may need"
+        ));
+    }
+    // Every entry has its name in brackets, before its value.
+    for entry in between(printed, " (", ")").filter(|entry| REFUSED_ENTRIES.contains(entry)) {
+        problems.push(format!(
+            "it has the entry {entry}, which changes what the loader loads"
         ));
     }
     let mut versions: Vec<&str> = between(printed, " Name: GLIBC_", " ").collect();
@@ -481,6 +498,48 @@ Import {
                     "it needs {library}, which is not on the list of what a build may need"
                 )]
             );
+        }
+    }
+
+    #[test]
+    fn an_entry_that_changes_what_is_loaded_is_refused() {
+        for (tag, entry) in [
+            (
+                "RUNPATH",
+                "0x000000000000001d (RUNPATH)            Library runpath: [/home/runner/evil:$ORIGIN]",
+            ),
+            (
+                "RPATH",
+                "0x000000000000000f (RPATH)              Library rpath: [/tmp/evil]",
+            ),
+            (
+                "AUDIT",
+                "0x000000006ffffefc (AUDIT)              Audit library: [evil.so]",
+            ),
+            (
+                "DEPAUDIT",
+                "0x000000006ffffefb (DEPAUDIT)           Dependency audit library: [evil.so]",
+            ),
+            (
+                "FILTER",
+                "0x000000007fffffff (FILTER)             Filter library: [evil.so]",
+            ),
+            (
+                "AUXILIARY",
+                "0x000000007ffffffd (AUXILIARY)          Auxiliary library: [evil.so]",
+            ),
+        ] {
+            for ((_, loader), printed) in LOADERS.iter().zip(PRINTED) {
+                let needed = "  0x0000000000000001 (NEEDED) ";
+                assert!(printed.contains(needed));
+                let printed = printed.replacen(needed, &format!("  {entry}\n{needed}"), 1);
+                assert_eq!(
+                    of_glibc(loader, &printed),
+                    [format!(
+                        "it has the entry {tag}, which changes what the loader loads"
+                    )]
+                );
+            }
         }
     }
 
