@@ -3,10 +3,11 @@
 Ferrocup formats Java code. It is one program, `ferr`, that needs no Java installation, and an
 extension that runs it in VS Code.
 
-| Page                                | What it covers                                              |
-| ----------------------------------- | ----------------------------------------------------------- |
-| [The command line](command-line.md) | Each command, its options, its output and its exit codes    |
-| [The editor](editor.md)             | The VS Code extension, its settings, and how it gets `ferr` |
+| Page                                  | What it covers                                              |
+| ------------------------------------- | ----------------------------------------------------------- |
+| [Getting started](getting-started.md) | Installing `ferr`, and formatting a first project           |
+| [The command line](command-line.md)   | Each command, its options, its output and its exit codes    |
+| [The editor](editor.md)               | The VS Code extension, its settings, and how it gets `ferr` |
 
 This guide describes the version of Ferrocup that it is stored with. For the version you installed,
 read the guide at that version's tag.
