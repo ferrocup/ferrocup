@@ -2536,6 +2536,36 @@
         Reference "D"
     marks: [ ![ ] ][ ] [ ] [ ![ ] ][ ] [ ![ ][ ] ][ ] [ ] ![ [ ] ][ ] [ ][ ]
 
+"/// ![B][C][D] ![B][C][1d] ![t][A](d) ![A][](d) ![t][A][1d](d)\n\n [1d]: e"
+    Paragraph "![B][C][D] ![B][C][1d] ![t][A](d) ![A][](d) ![t][A][1d](d)"
+      Image "![B][C]"
+        Reference "C"
+      Link "[D]"
+        Reference "D"
+      Link "[C][1d]"
+      Link "[A](d)"
+      Link "[](d)"
+      Link "[A][1d]"
+    LinkDefinition "[1d]: e"
+    marks: ![ ][ ] [ ] [ ][ ] [ ]( ) []( ) [ ][ ] [ ]:
+
+"/// ![t][1d](d) [![t][A] b][C] ![a [B] c][D](d) ![a [B] c][D]\n\n [1d]: e"
+    Paragraph "![t][1d](d) [![t][A] b][C] ![a [B] c][D](d) ![a [B] c][D]"
+      Image "![t][1d]"
+      Link "[![t][A] b][C]"
+        Image "![t][A]"
+          Reference "A"
+        Reference "C"
+      Link "[B]"
+        Reference "B"
+      Link "[D](d)"
+      Image "![a [B] c][D]"
+        Link "[B]"
+          Reference "B"
+        Reference "D"
+    LinkDefinition "[1d]: e"
+    marks: ![ ][ ] [ ![ ][ ] ][ ] [ ] [ ]( ) ![ [ ] ][ ] [ ]:
+
 ## commonmark-tables
 
 "/// a|b\n -|-"

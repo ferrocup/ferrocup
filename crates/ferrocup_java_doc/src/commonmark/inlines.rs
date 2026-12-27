@@ -399,25 +399,29 @@ impl Inlines<'_, '_> {
     fn link_end(&mut self, bracket: Bracket, close: usize) -> Option<usize> {
         let after = close + 1;
         if let Some(end) = self.address(after) {
+            self.mark(after..after + 1);
+            self.mark(end - 1..end);
             return Some(end);
         }
         if let Some(end) = html::label(&self.characters, after) {
             self.text.step(end - after);
             if end - after > 2 {
-                let is_defined = self.is_label(after + 1..end - 1, bracket);
+                let is_defined = self.is_label(after + 1..end - 1, bracket, end);
                 if is_defined {
                     self.mark(after..after + 1);
                     self.mark(end - 1..end);
                 }
                 return is_defined.then_some(end);
             }
-            let is_defined = !bracket.holds_another && self.is_label(bracket.text..close, bracket);
+            let is_defined =
+                !bracket.holds_another && self.is_label(bracket.text..close, bracket, end);
             if is_defined {
                 self.mark(after..end);
             }
             return is_defined.then_some(end);
         }
-        let is_defined = !bracket.holds_another && self.is_label(bracket.text..close, bracket);
+        let is_defined =
+            !bracket.holds_another && self.is_label(bracket.text..close, bracket, after);
         is_defined.then_some(after)
     }
 
@@ -440,29 +444,64 @@ impl Inlines<'_, '_> {
         if text.get(end) != Some(')') {
             return None;
         }
-        self.mark(at..at + 1);
-        self.mark(end..end + 1);
         Some(end + 1)
     }
 
     /// Whether a label is that of a link: a definition has it, or it is a reference to a program element.
-    /// The JDK's parser makes a link of such a reference, and Ferrocup makes a node of it.
-    fn is_label(&mut self, range: Range<usize>, bracket: Bracket) -> bool {
-        // A label is no longer than that.
-        if range.is_empty() || range.len() > 999 {
-            return false;
+    /// The JDK's parser makes a link of such a reference, and Ferrocup makes a node of it. The link or
+    /// the image ends at `end`.
+    fn is_label(&mut self, range: Range<usize>, bracket: Bracket, end: usize) -> bool {
+        if self.is_defined(range.clone()) {
+            return true;
         }
-        self.text.step(range.len());
-        let label = self.characters.slice(range.clone()).unwrap_or_default();
-        let Some(name) = html::normalized(label) else {
-            return false;
+        // A link to a program element has no other in it. An image may. But `javadoc` makes no image of
+        // such a reference, so the brackets are the text of a link when an address or a label follows.
+        let can_refer = if bracket.is_image {
+            !self.is_link_text_before(end)
+        } else {
+            !bracket.holds_reference
         };
-        // A link to a program element has no other in it. An image may.
-        let can_refer = bracket.is_image || !bracket.holds_reference;
-        self.text.labels.contains(&name) || (can_refer && self.reference(range))
+        can_refer && self.reference(range)
     }
 
+    /// Whether what is at `at` makes a link of the brackets before it: an address, or a label that a
+    /// definition has. Such a label is a link of its own when a reference to a program element follows.
+    fn is_link_text_before(&mut self, at: usize) -> bool {
+        if self.address(at).is_some() {
+            return true;
+        }
+        let Some(end) = html::label(&self.characters, at) else {
+            return false;
+        };
+        if !self.is_defined(at + 1..end - 1) {
+            return false;
+        }
+        let Some(next) = html::label(&self.characters, end) else {
+            return true;
+        };
+        let whole = self.text.whole.len();
+        let refers = !self.is_defined(end + 1..next - 1) && self.reference(end + 1..next - 1);
+        // The label is read again when its own link is.
+        self.text.whole.truncate(whole);
+        !refers
+    }
+
+    /// Whether a definition has a label.
+    fn is_defined(&mut self, label: Range<usize>) -> bool {
+        // A label is no longer than that.
+        if label.is_empty() || label.len() > 999 {
+            return false;
+        }
+        self.text.step(label.len());
+        let label = self.characters.slice(label).unwrap_or_default();
+        html::normalized(label).is_some_and(|name| self.text.labels.contains(&name))
+    }
+
+    /// Whether a label is a reference to a program element, which is then read.
     fn reference(&mut self, range: Range<usize>) -> bool {
+        if range.len() > 999 {
+            return false;
+        }
         // White space may be between any two parts of the reference.
         let is_space = |at: usize| self.value(at).is_some_and(html::is_space);
         let mut parts: Vec<usize> = Vec::new();

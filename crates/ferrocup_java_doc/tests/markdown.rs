@@ -438,6 +438,49 @@ fn an_image_that_is_a_reference_may_be_in_a_link_with_one() {
     .assert_eq(&markdown("[![A] b][C]"));
 }
 
+#[test]
+fn an_image_leaves_a_reference_to_the_link_that_it_is_the_text_of() {
+    let definition = "\n\n[x]: y";
+    expect![[r#"
+        Paragraph "![t][A](d)"
+          Link "[A](d)"
+    "#]]
+    .assert_eq(&markdown("![t][A](d)"));
+    expect![[r#"
+        Paragraph "![B][C][x]"
+          Link "[C][x]"
+        LinkDefinition "[x]: y"
+    "#]]
+    .assert_eq(&markdown(&format!("![B][C][x]{definition}")));
+    // The label after it is a link of its own, so the image keeps the reference.
+    expect![[r#"
+        Paragraph "![B][C][D]"
+          Image "![B][C]"
+            Reference "C"
+          Link "[D]"
+            Reference "D"
+    "#]]
+    .assert_eq(&markdown("![B][C][D]"));
+    // `javadoc` has this one so, though the JDK's parser alone does not, so no hand-written comment for
+    // the comparison has it.
+    expect![[r#"
+        Paragraph "![B][C][x][D]"
+          Image "![B][C]"
+            Reference "C"
+          Link "[x][D]"
+            Reference "D"
+        LinkDefinition "[x]: y"
+    "#]]
+    .assert_eq(&markdown(&format!("![B][C][x][D]{definition}")));
+    // A definition has the label, so nothing refers to a program element.
+    expect![[r#"
+        Paragraph "![t][x](d)"
+          Image "![t][x]"
+        LinkDefinition "[x]: y"
+    "#]]
+    .assert_eq(&markdown(&format!("![t][x](d){definition}")));
+}
+
 /// The JDK's parser reads these otherwise, so no hand-written comment for the comparison has them.
 #[test]
 fn a_line_after_a_definition_that_only_starts_like_a_title() {
