@@ -1,9 +1,19 @@
 //! The limit on nesting, for each construct that nests, and long code that is not nested. What nests
 //! is parsed on a thread with exactly the stack that the crate asks for.
 #![expect(
+    clippy::indexing_slicing,
+    clippy::panic,
     clippy::unwrap_used,
-    reason = "a helper of tests, whose texts can always be parsed"
+    reason = "a test stops at the first thing that is wrong"
 )]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::print_stdout,
+    reason = "a test reads the corpus, and says what it measured"
+)]
+
+mod corpus;
+mod stack;
 
 use std::sync::Arc;
 use std::thread;
@@ -191,21 +201,27 @@ const LONG: &[[&str; 3]] = &[
     ["class A { A() { this(); ", "a(); ", " } }"],
 ];
 
+fn nested([before, open, inside, close, after]: &[&str; 5], levels: usize) -> String {
+    let (open, close) = (open.repeat(levels), close.repeat(levels));
+    format!("{before}{open}{inside}{close}{after}")
+}
+
+/// How many levels of the code fit under the limit. The last level of a tree is for an error node.
+fn deepest(case: &[&str; 5]) -> usize {
+    let [once, again] = [5, 6].map(|levels| depth(&parsed(&nested(case, levels))));
+    5 + (NESTING_LIMIT - 1 - once) / (again - once)
+}
+
 #[test]
 fn code_is_read_to_the_limit_and_no_deeper() {
-    on_large_stacks(NESTED, |[before, open, inside, close, after]| {
-        let nested = |levels: usize| {
-            let (open, close) = (open.repeat(levels), close.repeat(levels));
-            parsed(&format!("{before}{open}{inside}{close}{after}"))
-        };
-        // The last level of a tree is for an error node.
-        let [once, again] = [5, 6].map(|levels| depth(&nested(levels)));
-        let deepest = 5 + (NESTING_LIMIT - 1 - once) / (again - once);
-        let right = nested(deepest);
+    on_large_stacks(NESTED, |case| {
+        let [_, open, ..] = case;
+        let deepest = deepest(case);
+        let right = parsed(&nested(case, deepest));
         assert_eq!(right.errors, [], "{open} {deepest} times");
         assert!(depth(&right) < NESTING_LIMIT);
 
-        let wrong = nested(deepest + 1);
+        let wrong = parsed(&nested(case, deepest + 1));
         let kinds: Vec<_> = wrong.errors.iter().map(|error| error.kind).collect();
         assert_eq!(kinds, [SyntaxErrorKind::TooDeep], "{open} one more time");
         assert!(depth(&wrong) <= NESTING_LIMIT);

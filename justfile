@@ -451,6 +451,39 @@ corpus:
     cd tools/stable && cargo test --locked --package ferrocup_tool_corpus -- --ignored
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus
 
+# The stack is measured in three builds: with no optimization, for development, and as `ferr` is released.
+
+# Measure how deep the corpus is, the parser's looks on it, and the stack that code at the limit uses
+parser-limits:
+    #!/bin/sh
+    set -eu
+    # It fetches nothing that is there, and refuses files that are not what the list of projects names.
+    (cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus)
+    export FERROCUP_CORPUS="$PWD/target/corpus"
+    mkdir -p target/parser-limits
+    result=target/parser-limits/result
+    unset CARGO_PROFILE_DEV_OPT_LEVEL
+
+    # One test, which the default tests skip.
+    run_test() {
+        name=$1
+        shift
+        cargo test --locked --package ferrocup_java_parser --test nesting "$@" \
+            -- --ignored --exact --nocapture "$name" > "$result" || { cat "$result"; exit 1; }
+        cat "$result"
+        # A test that was renamed would measure nothing, and pass.
+        grep -q "1 passed" "$result"
+    }
+
+    run_test corpus::no_file_of_the_corpus_is_near_a_limit
+    stack=stack::the_stack_is_twice_what_code_at_the_limit_uses
+    echo "With no optimization:"
+    (export CARGO_PROFILE_DEV_OPT_LEVEL=0; run_test "$stack")
+    echo "The build for development:"
+    run_test "$stack"
+    echo "The release build:"
+    run_test "$stack" --release
+
 # What a result of the benchmarks says of the machine. Name one whose numbers are written down.
 bench_machine := env("FERROCUP_BENCH_MACHINE", "unnamed")
 
