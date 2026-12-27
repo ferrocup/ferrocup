@@ -449,7 +449,7 @@ fn starts_block(word: &str) -> bool {
 
 /// Whether a word starts with a tag, a comment or a declaration of HTML, but for a tag that no block can
 /// start with.
-fn starts_html(word: &str) -> bool {
+pub(super) fn starts_html(word: &str) -> bool {
     const IN_LINES: [&str; 22] = [
         "a", "abbr", "b", "bdi", "bdo", "br", "cite", "code", "em", "i", "img", "kbd", "mark", "q",
         "s", "samp", "small", "span", "strong", "sub", "sup", "u",

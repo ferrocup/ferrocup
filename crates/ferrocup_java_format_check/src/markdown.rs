@@ -397,6 +397,17 @@ impl<'t> Said<'t> {
         }
     }
 
+    /// Writes what is after a place on its line. The JDK reads it as HTML after a tag with a block in it, and
+    /// the next line as Markdown.
+    fn write_rest_of_line(&mut self, at: usize) {
+        let line = self.lines.get(self.line_at(at));
+        let after = line.and_then(|line| self.comment.source().as_str().get(at..line.end));
+        let after = after.unwrap_or_default().trim_matches(BLANKS);
+        self.write("\nbeside ");
+        self.write(after);
+        self.write("\n");
+    }
+
     /// Whether a place is in an inline tag, with text before it on its line. How far in it is says where the
     /// tag is on that line.
     fn is_after_text_of_a_tag(&self, at: usize) -> bool {
@@ -558,6 +569,9 @@ impl<'t> Said<'t> {
             .last_mut()
             .map(|part| write!(part.content, "\n{kind:?}("));
         self.write_places(node, rest);
+        if kind == NodeKind::InlineTag && has_block(node) {
+            self.write_rest_of_line(range.end);
+        }
         let keeps = match kind {
             // The white space of the text in it shows, but for what starts a line of a heading.
             NodeKind::Heading if self.shows_lines(node) => Some(Keeps::Text),
@@ -737,6 +751,27 @@ fn is_preformatted_after(html: &str, before: bool) -> bool {
         }
     }
     is_open
+}
+
+/// The HTML elements that are a part of a line of text.
+const PHRASES: [&str; 22] = [
+    "a", "abbr", "b", "bdi", "bdo", "br", "cite", "code", "em", "i", "img", "kbd", "mark", "q",
+    "s", "samp", "small", "span", "strong", "sub", "sup", "u",
+];
+
+/// Whether a node has HTML in it with an element that may not be a part of a line. A comment is none.
+fn has_block(node: DocNode<'_>) -> bool {
+    let is_html =
+        |node: &DocNode<'_>| matches!(node.kind(), NodeKind::HtmlInline | NodeKind::HtmlBlock);
+    node.descendants().filter(is_html).any(|html| {
+        let text = html.text().to_ascii_lowercase();
+        text.split('<').skip(1).any(|tag| {
+            let tag = tag.trim_start_matches('/');
+            let end = tag.find(|character: char| !character.is_ascii_alphanumeric());
+            let name = tag.get(..end.unwrap_or(tag.len())).unwrap_or_default();
+            !name.is_empty() && !PHRASES.contains(&name)
+        })
+    })
 }
 
 /// Whether a node is an HTML tag that starts text whose white space shows.

@@ -311,6 +311,16 @@ const UNFOLLOWED: &[(&str, &str)] = &[
         "a\nb\n@throws C d\\e\n\n@return f",
         "a\nb\n@throws C d\\ee\n\n@return f",
     ),
+    // An inline tag with a block of HTML in it. What is after it on its line is no Markdown.
+    (
+        "w {@summary u <div>v</div>}\nx *y*",
+        "w {@summary u <b>v</b>}\nx *y*",
+    ),
+    ("{@return u <p>v}\nx *y*", "{@return u <!-- p --> v}\nx *y*"),
+    (
+        "- w {@linkplain q.A <UL><li>v</UL>}\n  x *y*",
+        "- w {@linkplain q.A <em>v</em>}\n  x *y*",
+    ),
     // An end of a line after another, before a line that ends in a mark or in an inline.
     ("a  \n*b*\nc", "a\n*b*\nc"),
     ("a  \nb*\nc", "a  \nb\nc"),

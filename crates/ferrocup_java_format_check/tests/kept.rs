@@ -1947,6 +1947,27 @@ fn a_markdown_comment_that_says_something_else_is_a_difference() {
     }
 }
 
+/// The rest of the line after such a tag is no Markdown to the JDK, and the next line is.
+#[test]
+fn a_markdown_comment_with_another_line_end_by_html_in_a_tag_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        (
+            "a {@summary b <div>c</div>}\nd *e*",
+            "a {@summary b <div>c</div>} d *e*",
+        ),
+        (
+            "a {@summary b <div>c</div>} d *e*",
+            "a {@summary b <div>c</div>} d\n*e*",
+        ),
+        ("{@return a <hr>}\nb", "{@return a <hr>} b"),
+        ("- a {@linkplain B <P>c}\n  d", "- a {@linkplain B <P>c} d"),
+    ] {
+        assert!(!takes_lines(before, after, &settings), "{before}\n{after}");
+        assert!(takes_lines(before, before, &settings), "{before}");
+    }
+}
+
 /// `javadoc` shows the first sentence as the summary. It can end at any of these empty lines and marks.
 #[test]
 fn a_markdown_comment_with_another_line_where_its_summary_can_end_is_a_difference() {

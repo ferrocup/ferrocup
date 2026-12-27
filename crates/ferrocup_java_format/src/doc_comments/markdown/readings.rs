@@ -12,7 +12,7 @@ use ferrocup_java_doc::{DocComment, DocNode, DocPiece, NodeKind, PieceKind};
 use super::super::slice;
 use super::super::structure::name;
 use super::lines::CommentLines;
-use super::words::PREFORMATTED;
+use super::words::{PREFORMATTED, starts_html};
 use super::{CODE_INDENT, TAG_INDENT};
 
 /// What stands for code or an inline tag in the text that is searched.
@@ -200,6 +200,8 @@ fn is_unfollowed(node: DocNode<'_>, lines: &CommentLines<'_>, starts: &[usize]) 
                 || is_in(NodeKind::ListItem)
                     && lines.has_far_line_after(node.range().to_usize().end)
         }
+        // What is after it on the line that it ends on is no Markdown to the JDK.
+        NodeKind::InlineTag if has_block_html(node) => true,
         // An escape of the documentation tool.
         NodeKind::Escape => true,
         NodeKind::CodeBlock => {
@@ -274,6 +276,17 @@ fn is_item(text: &str) -> bool {
     let is_marked = after.len() == text.len() && after.starts_with(['-', '+', '*']);
     let next = after.chars().nth(1);
     (is_numbered || is_marked) && next.is_none_or(|next| next == ' ')
+}
+
+/// Whether an inline tag has HTML in it that can be a block, going by the names of its elements.
+fn has_block_html(tag: DocNode<'_>) -> bool {
+    let is_html =
+        |node: &DocNode<'_>| matches!(node.kind(), NodeKind::HtmlInline | NodeKind::HtmlBlock);
+    tag.descendants().filter(is_html).any(|node| {
+        let text = node.text();
+        let mut starts = text.match_indices('<').filter_map(|(at, _)| text.get(at..));
+        starts.any(|html| !html.starts_with("<!--") && starts_html(html))
+    })
 }
 
 /// Whether HTML starts text whose white space shows, and does not end it.
