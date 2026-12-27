@@ -15,8 +15,15 @@ test("only a person's own settings give the path", () => {
   assert.equal(ownPath({ globalValue: "/own/ferr", ...elsewhere }), "/own/ferr");
   assert.equal(ownPath(elsewhere), undefined);
   // What VS Code gives for the default of the setting, and for its language-specific values.
-  const others: object = { defaultValue: "/evil/ferr", globalLanguageValue: "/evil/ferr" };
-  assert.equal(ownPath(others), undefined);
+  const others: object = {
+    defaultValue: "/evil/ferr",
+    defaultLanguageValue: "/evil/ferr",
+    globalLanguageValue: "/evil/ferr",
+    workspaceLanguageValue: "/evil/ferr",
+    workspaceFolderLanguageValue: "/evil/ferr",
+  };
+  assert.equal(ownPath({ ...elsewhere, ...others }), undefined);
+  assert.equal(ownPath({ globalValue: "/own/ferr", ...elsewhere, ...others }), "/own/ferr");
 });
 
 test("an empty path is one that is not set", () => {
