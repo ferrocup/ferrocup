@@ -31,10 +31,10 @@ const PAGES: [&str; 5] = [
 ];
 /// How many commands the examples of all pages run. It is changed by hand, so that none drops out
 /// without someone seeing it.
-const RUN: usize = 45;
+const RUN: usize = 46;
 /// How many files the examples of all pages compare after their commands. It is changed by hand too, so
 /// that a label with a mistake in it, which is text like any other, does not go unseen.
-const HELD: usize = 18;
+const HELD: usize = 19;
 /// How many blocks of all pages are marked as not run. It is changed by hand too.
 const NOT_RUN: usize = 0;
 

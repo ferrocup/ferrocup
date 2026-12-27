@@ -156,6 +156,53 @@ class Point {
 A file that is skipped comes out as it went in, with exit code 0. When the text can't be formatted,
 standard output stays empty and the exit code is not 0.
 
+### Format some lines of a file
+
+With `--lines`, `ferr fmt` formats only the lines from the first number to the last, and leaves the
+others as they are. It takes one file, or standard input. The first line of a file is 1. A statement
+that is only partly on these lines is formatted whole. The start of a method or a class is formatted
+without its body, unless the lines reach into it.
+
+`ferrocup.toml`:
+
+```toml
+ferrocup-version = "0.0.1"
+java-version = 21
+```
+
+`src/Order.java`:
+
+```java
+class Order {
+  int  count;
+
+  int total( int price ) {
+    return price*count;
+  }
+}
+```
+
+```console
+$ ferr fmt --lines 4:6 src/Order.java
+1 file written, 0 already formatted, 0 reported
+```
+
+`src/Order.java` afterwards:
+
+```java
+class Order {
+  int  count;
+
+  int total(int price) {
+    return price * count;
+  }
+}
+```
+
+**Format the whole project once before you use this.** The lines get the indentation that
+`ferrocup.toml` sets. In a file that was indented in another way, they look out of place until the
+rest of the file is formatted too.
+
 ### Files that can't be formatted
 
 A file with a syntax error is reported and left as it is. The other files are still formatted.
