@@ -1,5 +1,7 @@
 //! Formatting a whole file.
 
+use std::collections::BTreeMap;
+
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxTree;
 use ferrocup_text::TextEdit;
@@ -40,8 +42,23 @@ pub fn print_tree(tree: &SyntaxTree, settings: &FormatterSettings) -> Result<Pri
     if tree.has_errors() {
         return Err(FormatError::SyntaxError);
     }
-    let mut formatter = Formatter::new(tree, settings);
-    formatter.node(tree.root());
-    let document = formatter.finish()?;
-    Ok(print(&document, tree, PrintOptions::from(settings))?)
+    // Strings that are joined can fit on a line where they did not before, so that what is around them is
+    // laid out once more, with the pieces that they have now. Each time some take less room.
+    let mut pieces = BTreeMap::new();
+    let mut rounds = 1;
+    loop {
+        let mut formatter = Formatter::new(tree, settings).with_pieces(pieces.clone());
+        formatter.node(tree.root());
+        let document = formatter.finish()?;
+        let mut printed = print(&document, tree, PrintOptions::from(settings))?;
+        if printed.shorter.is_empty() || rounds == MOST_ROUNDS {
+            return Ok(printed);
+        }
+        pieces.extend(printed.shorter.drain(..));
+        rounds += 1;
+    }
 }
+
+/// How often a file is laid out at most. One more time is needed for strings that are joined, and again
+/// only for some that are inside each other.
+const MOST_ROUNDS: u32 = 8;

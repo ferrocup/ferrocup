@@ -19,11 +19,17 @@ pub(crate) struct Piece {
 pub struct Printed {
     text: String,
     pieces: Vec<Piece>,
+    /// The strings that take less room on one line than they did, by the token of the first.
+    pub(crate) shorter: Vec<(u32, Vec<String>)>,
 }
 
 impl Printed {
     pub(crate) fn new(text: String, pieces: Vec<Piece>) -> Self {
-        Self { text, pieces }
+        Self {
+            text,
+            pieces,
+            shorter: Vec::new(),
+        }
     }
 
     /// The formatted text.

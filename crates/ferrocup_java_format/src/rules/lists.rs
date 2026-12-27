@@ -10,7 +10,7 @@ use crate::document::{GroupId, IndentKind};
 use crate::formatter::Formatter;
 
 /// The width of an argument that is short.
-const SHORT: usize = 9;
+pub(super) const SHORT: usize = 9;
 
 /// Lays out the parameters of a method or the components of a record, and gives the group of the
 /// items, which is broken when there is one to a line. It gives none when a comment puts the `)` on a

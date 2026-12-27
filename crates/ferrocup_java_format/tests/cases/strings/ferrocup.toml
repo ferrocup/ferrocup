@@ -1,0 +1,15 @@
+java-version = 27
+
+[formatter]
+sort-imports = false
+remove-unused-imports = false
+reorder-modifiers = false
+format-doc-comments = false
+remove-redundant-semicolons = false
+remove-empty-annotation-parentheses = false
+remove-lambda-parameter-parentheses = false
+# The reference formatter makes none of these rewrites.
+sort-module-directives = false
+add-braces = false
+uppercase-long-suffix = false
+sort-doc-tags = false

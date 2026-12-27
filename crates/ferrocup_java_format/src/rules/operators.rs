@@ -3,7 +3,8 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use super::lists::is_short;
-use super::{add, children, first_token};
+use super::literals::neighbours;
+use super::{add, children, first_token, last_token};
 use crate::document::IndentKind;
 use crate::formatter::Formatter;
 
@@ -14,10 +15,16 @@ pub(super) fn binary<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     // The lines of a fill with a comment in it could be others the next time.
     let is_filled = node.children().all(|operand| is_short(f, operand))
         && !f.has_comments_before(node.last_token());
+    let parts: Vec<_> = children(node).collect();
+    let neighbours = neighbours(f, &parts);
+    // A line ends after each line feed in strings that are cut, so they are not filled.
+    let is_filled = is_filled && neighbours.iter().all(|(range, _)| range.len() == 1);
     let operands = |f: &mut Formatter<'t>| {
         f.indent(IndentKind::Continuation, |f| {
             let mut follows_operand = false;
-            for part in children(node) {
+            let mut neighbours = neighbours.into_iter().peekable();
+            let mut parts = parts.into_iter().enumerate();
+            while let Some((index, part)) = parts.next() {
                 let is_operand = matches!(part, SyntaxElement::Node(_));
                 // The tokens of `>>` are one operator.
                 if follows_operand {
@@ -25,7 +32,16 @@ pub(super) fn binary<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                 } else if is_operand && first_token(part) != node.first_token() {
                     f.space();
                 }
-                add(f, part);
+                if let Some((range, strings)) =
+                    neighbours.next_if(|(range, _)| range.start == index)
+                {
+                    let others = range.len() - 1;
+                    let last = parts.by_ref().take(others).last();
+                    let last = last.map_or(part, |(_, last)| last);
+                    f.add_strings(strings, last_token(last));
+                } else {
+                    add(f, part);
+                }
                 follows_operand = is_operand;
             }
         });

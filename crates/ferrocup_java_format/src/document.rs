@@ -14,8 +14,10 @@ use crate::doc_comments::FilledComment;
 use crate::error::InternalError;
 use crate::lines::lines;
 use crate::rewrites::{MadeText, RewriteKind};
+use crate::strings::Strings;
 use crate::tokens::{
-    Role, Tokens, is_later_part, is_line_comment, line_comment_text, role, token_text, trim_end,
+    Role, Tokens, is_comment, is_later_part, is_line_comment, line_comment_text, role, token_text,
+    trim_end,
 };
 
 /// The width that a filled comment is laid out as: that of its `/**`. What is after it is on another line.
@@ -80,6 +82,10 @@ pub(crate) enum Element {
     Made { text: MadeText, width: u32 },
     /// A documentation comment, filled at the column that it lands on. It is on lines of its own.
     Filled(Box<FilledComment>),
+    /// String literals. In a broken group each is on a line of its own, and they are cut again when one
+    /// does not fit there. `after` is the width of the code that follows them on their last line, without
+    /// a comment and what comes after that.
+    Strings { strings: Box<Strings>, after: u32 },
     /// One space, or nothing at the start of a line.
     Space,
     /// A space when its group is flat, and a line break when that is broken.
@@ -446,8 +452,19 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     ///
     /// Its lines break no group, as those of a comment that is copied do not.
     pub(crate) fn filled(&mut self, comment: FilledComment) {
-        if self.count.add_filled() {
+        if self.count.add_filled(RewriteKind::DocComment) {
             self.text(FILLED_WIDTH, Element::Filled(Box::new(comment)));
+        }
+    }
+
+    /// Adds string literals that the printer can cut again. Only the rewrite that does that may hold them.
+    pub(crate) fn strings(&mut self, strings: Strings) {
+        if self.count.add_filled(RewriteKind::Strings) {
+            let strings = Box::new(strings);
+            self.text(
+                narrow(strings.width()),
+                Element::Strings { strings, after: 0 },
+            );
         }
     }
 
@@ -894,7 +911,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             self.count.mistake(InternalError::Unbalanced);
         }
         self.count.finish()?;
-        add_what_follows(&mut self.elements, self.end_notes);
+        add_what_follows(self.tokens, &mut self.elements, self.end_notes);
         for row in self.rows {
             if let Some(Element::Group { width, .. }) = self.elements.get(row.group) {
                 let line = narrow(row.before + u64::from(*width));
@@ -911,9 +928,15 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
 
 /// Adds to the width of each group what follows it on its line, up to the next place where the line
 /// can break, and the same to the width of the last item of each fill, in one pass from the end.
-fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
+fn add_what_follows(
+    tokens: &(impl Tokens + ?Sized),
+    elements: &mut [Element],
+    mut end_notes: Vec<EndNote>,
+) {
     // The width from here to the next line element.
     let mut follows: u64 = 0;
+    // The same, up to the first comment.
+    let mut code_follows: u64 = 0;
     // Whether that starts with a space.
     let mut is_space_next = false;
     // For each container that this pass is in, what follows its end.
@@ -939,19 +962,30 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
         match element {
             Element::Token { width, .. } | Element::Made { width, .. } => {
                 follows += u64::from(*width);
+                code_follows += u64::from(*width);
                 is_space_next = false;
             }
             Element::Filled(_) => {
                 follows += u64::from(FILLED_WIDTH);
                 is_space_next = false;
             }
+            Element::Strings { strings, after } => {
+                *after = narrow(code_follows);
+                // A line can break at the first place to cut at, where it may be broken already.
+                let first = strings.width_to_a_cut();
+                follows = first.unwrap_or_else(|| strings.width() + follows);
+                code_follows = follows;
+                is_space_next = false;
+            }
             Element::Copied { width, breaks, .. } => {
                 follows = u64::from(*width) + if *breaks { 0 } else { follows };
+                code_follows = follows;
                 is_space_next = false;
             }
             // A space before a line break prints nothing.
             Element::Space => {
                 follows += u64::from(follows > 0);
+                code_follows += u64::from(code_follows > 0);
                 is_space_next = true;
             }
             Element::Line
@@ -961,6 +995,7 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
             | Element::EmptyLineIfBroken { .. }
             | Element::Separator { .. } => {
                 follows = 0;
+                code_follows = 0;
                 is_space_next = false;
             }
             Element::End => after_ends.push((after_end, is_space_next)),
@@ -986,6 +1021,21 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
             }
             Element::Escaped { .. } => {}
         }
+        if is_comment_element(tokens, element) {
+            code_follows = 0;
+        }
+    }
+}
+
+/// Whether an element is a comment or starts with one.
+fn is_comment_element(tokens: &(impl Tokens + ?Sized), element: &Element) -> bool {
+    match element {
+        Element::Token { token, .. } => tokens.kind(*token).is_some_and(is_comment),
+        Element::Made { text, .. } => text.as_str().starts_with("//"),
+        // A region starts with its marker.
+        Element::Copied { kind, .. } => *kind != CopyKind::AsWritten,
+        Element::Filled(_) => true,
+        _ => false,
     }
 }
 

@@ -509,6 +509,84 @@ fn the_suffix_of_a_long_may_be_uppercase_while_the_option_is_on() {
 }
 
 #[test]
+fn strings_may_be_cut_at_other_places_while_the_option_is_on() {
+    let is_off = FormatterSettings {
+        reflow_strings: false,
+        ..FormatterSettings::default()
+    };
+    for (before, after) in [
+        ("\"a b\"", "\"a\" + \" b\""),
+        ("\"a\" + \" b\"", "\"a b\""),
+        ("\"a\" + \"b\" + \"c\"", "\"ab\" + \"c\""),
+        ("\"\" + \"a\" + \"\"", "\"a\""),
+        ("\"\" + \"\"", "\"\""),
+        ("a + \"b c\" + d", "a + \"b\" + \" c\" + d"),
+        ("a - b + \"b c\" - d", "a - b + \"b\" + \" c\" - d"),
+        ("(\"a b\").c()", "(\"a\" + \" b\").c()"),
+        ("\"a b\" == c", "\"a\" + \" b\" == c"),
+        ("a(b, \"c d\")", "a(b, \"c\" + \" d\")"),
+        ("\"a\\n§0041§005cnb\"", "\"a\\n§0041\" + \"§005cnb\""),
+        ("\"\\12\" + \"8\"", "\"\\128\""),
+        ("§0022a b§0022", "\"a\" + \" b\""),
+        ("a + /* b */ \"c d\"", "a + /* b */ \"c\" + \" d\""),
+    ] {
+        let [before, after] =
+            [before, after].map(|value| format!("class A {{ Object a = {value}; }}"));
+        let is_taken = |settings: &FormatterSettings| check_at(VERSION, &before, &after, settings);
+        assert!(is_taken(&FormatterSettings::default()), "{before}");
+        assert!(!is_taken(&is_off), "{before}");
+    }
+    for (before, after) in [
+        // Another string.
+        ("\"a b\"", "\"a\" + \"b\""),
+        ("\"a b\"", "\"a \" + \" b\""),
+        ("\"a\" + \"b\"", "\"b\" + \"a\""),
+        ("\"a\" + \"b\"", "\"a\""),
+        ("\"a b\"", "\"a§0020b\""),
+        // An escape that is cut, or that takes the next character.
+        ("\"\\12\"", "\"\\1\" + \"2\""),
+        ("\"\\1\" + \"2\"", "\"\\12\""),
+        ("\"\\37\" + \"7\"", "\"\\377\""),
+        ("\"\\\\\" + \"u0041\"", "\"§0041\""),
+        ("\"\\\\n\"", "\"\\\\\\n\""),
+        // What javac reads as a Unicode escape after half of a character.
+        ("\"§d83d\" + \"\\\\u0074\"", "\"§d83d\\\\u0074\""),
+        ("\"§d83d\\\\u0074\"", "\"§d83d\" + \"\\\\u0074\""),
+        ("\"§d83d\" + \"\" + \"\\\\u0074\"", "\"§d83d\\\\u0074\""),
+        ("\"§d83d\\\\\" + \"\\\\u0074\"", "\"§d83d\\\\\\\\u0074\""),
+        ("\"§d83d§005c\\\" + \"\\n\"", "\"§d83d§005c\\\\n\""),
+        // What binds tighter, or has something else on its left.
+        ("\"a b\".c()", "\"a\" + \" b\".c()"),
+        ("(A) \"a b\"", "(A) \"a\" + \" b\""),
+        ("a - \"b c\"", "a - \"b\" + \" c\""),
+        ("a * \"b c\"", "a * \"b\" + \" c\""),
+        ("a + \"b\" + \"c\"", "a + (\"b\" + \"c\")"),
+        ("\"a b\"", "(\"a\" + \" b\")"),
+        ("1 + 2 + \"a\"", "12 + \"a\""),
+        ("\"a\" + 'b'", "\"ab\""),
+        ("\"a\" - \"b\"", "\"ab\""),
+        // A comment, or whitespace that is an escape.
+        ("\"a\" /* b */ + \"c\"", "\"ac\" /* b */"),
+        ("\"a\" + /* b */ \"c\"", "/* b */ \"ac\""),
+        ("\"a\"§0020+ \"b\"", "\"ab\"§0020"),
+        // A region.
+        (
+            "/* @formatter:off */ \"a b\"",
+            "/* @formatter:off */ \"a\" + \" b\"",
+        ),
+        (
+            "\"a\" /* @formatter:off */ + \"b\" /* @formatter:on */",
+            "\"ab\" /* @formatter:off */ /* @formatter:on */",
+        ),
+    ] {
+        let [before, after] =
+            [before, after].map(|value| format!("class A {{ Object a = {value}; }}"));
+        let is_taken = check_at(VERSION, &before, &after, &FormatterSettings::default());
+        assert!(!is_taken, "{before} and {after}");
+    }
+}
+
+#[test]
 fn the_directives_of_a_module_may_be_in_the_order_of_the_guide_while_the_option_is_on() {
     let is_off = FormatterSettings {
         sort_module_directives: false,
@@ -929,6 +1007,7 @@ fn a_result_that_is_nested_too_deeply_has_an_answer_of_its_own() {
         let default = FormatterSettings::default();
         let is_off = FormatterSettings {
             add_braces: false,
+            reflow_strings: false,
             ..FormatterSettings::default()
         };
         let read = |text: String| parse(&source(&text), VERSION).unwrap();

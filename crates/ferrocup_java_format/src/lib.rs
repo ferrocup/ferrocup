@@ -31,6 +31,7 @@ mod regions;
 mod removals;
 mod rewrites;
 mod rules;
+mod strings;
 mod tokens;
 mod tree;
 

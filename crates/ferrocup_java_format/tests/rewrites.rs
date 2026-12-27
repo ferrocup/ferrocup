@@ -158,6 +158,122 @@ const STATEMENTS: [&str; 29] = [
     "g = new H() { void i() { if (a) b(); else c(); } };",
 ];
 
+/// What a string literal is made of.
+const CONTENT: [&str; 26] = [
+    "a",
+    "bb",
+    "cccc",
+    "dddddddddd",
+    "eeeeeeeeeeeeeeeeeeee",
+    " ",
+    " ",
+    " ",
+    "  ",
+    " f",
+    "\u{A0}",
+    "\t",
+    "\\t",
+    "\\n",
+    "\\n",
+    "\\r\\n",
+    "\\\\",
+    "\\0",
+    "\\12",
+    "7",
+    "u0041",
+    "§0020",
+    "§005c§005c",
+    "§005cn",
+    "§d83d",
+    "§de00",
+];
+
+/// What is between two operands: an operator, with something around it.
+const OPERATORS: [&str; 14] = [
+    " + ",
+    " + ",
+    " + ",
+    " + ",
+    " + ",
+    "+",
+    "\n+ ",
+    " +\n",
+    " - ",
+    " == ",
+    " * ",
+    " /* g */ + ",
+    " + /* h */ ",
+    " // i\n + ",
+];
+
+/// What a chain with strings is in. A `~` stands for it.
+const AROUND: [&str; 27] = [
+    "~",
+    "~",
+    "(~)",
+    "(~).a()",
+    "~.b()",
+    "a(~)",
+    "a(b, ~)",
+    "a(~, b)",
+    "a(~, 1, 2, 3)",
+    "a.b(~).c(~)",
+    "(A) ~",
+    "a ? ~ : ~",
+    "a -> ~",
+    "a(b -> ~)",
+    "new String[] {~, ~}",
+    "new String[][] {\n{~, a},\n{~, b}\n}",
+    "a[~]",
+    "a = ~",
+    "switch (a) { case ~: yield ~; default -> ~; }",
+    "switch (a) { case ~ -> ~; default -> { return ~; } }",
+    "~ == ~",
+    "/* c */ ~",
+    "~ /* d */",
+    "a.format(~, b, c)",
+    "a(/* @formatter:off */ ~ /* @formatter:on */)",
+    "a(~ /* @formatter:off */)",
+    "a(~ /* @formatter:off */ +\nb + /* @formatter:on */ ~, c)",
+];
+
+/// Operands with strings among them, joined by operators.
+fn chain() -> impl Strategy<Value = String> {
+    let string = prop::collection::vec(prop::sample::select(&CONTENT[..]), 0..7)
+        .prop_map(|content| format!("\"{}\"", content.concat()));
+    let operand = prop_oneof![
+        5 => string,
+        1 => prop::sample::select(&["a", "1", "bbbbbbbbbbbbb", "c(d)", "'e'"][..])
+            .prop_map(str::to_owned),
+    ];
+    let rest = prop::collection::vec(
+        (prop::sample::select(&OPERATORS[..]), operand.clone()),
+        0..5,
+    );
+    (operand, rest).prop_map(|(first, rest)| {
+        let rest = rest
+            .into_iter()
+            .map(|(operator, operand)| [operator, &operand].concat());
+        first + &rest.collect::<String>()
+    })
+}
+
+/// A chain in something that is in something.
+fn nested_chains() -> impl Strategy<Value = String> {
+    let around = prop::collection::vec(prop::sample::select(&AROUND[..]), 0..4);
+    (around, prop::collection::vec(chain(), 1..4)).prop_map(|(around, chains)| {
+        let mut chains = chains.iter().cycle();
+        let whole = around.iter().fold("~".to_owned(), |whole, around| {
+            whole.replacen('~', around, 1)
+        });
+        whole
+            .split('~')
+            .map(str::to_owned)
+            .reduce(|text, after| text + chains.next().map_or("", String::as_str) + &after)
+            .unwrap_or_default()
+    })
+}
+
 /// The tree of a file, or `None` when it has a syntax error.
 fn tree(text: String) -> Option<SyntaxTree> {
     let text = Arc::new(SourceText::from_string(text).unwrap());
@@ -287,5 +403,38 @@ proptest! {
             ..FormatterSettings::default()
         };
         check(&["class Z { void z() {", before, &statements, "} }"].concat(), &settings)?;
+    }
+
+    #[test]
+    fn any_strings_are_cut_once(
+        value in nested_chains(),
+        (start, end) in prop::sample::select(&[
+            ("class Z { Object z = ", "; }"),
+            ("class Z { Object z() { return ", "; } }"),
+            ("class Z { void z() { a(", "); } }"),
+            ("@A(", ") class Z { }"),
+        ][..]),
+        reflow_strings in prop::bool::weighted(0.95),
+        line_width in prop::sample::select(&[100, 60, 40, 30, 20, 1][..]),
+    ) {
+        let settings = FormatterSettings { reflow_strings, line_width, ..FormatterSettings::default() };
+        check(&[start, &value, end].concat(), &settings)?;
+    }
+}
+
+/// Strings that are cut again and then take another room, or are fewer than before.
+#[test]
+fn strings_that_are_fewer_than_before_stay() {
+    for (value, line_width) in [
+        ("c(d) + a + \" \" + \" cccc\\n\"", 20),
+        ("\"\" + \"aaaaaaaaaaaa\"", 23),
+        ("a(b -> \"\" + \"cccc dddd\" + \"\")", 24),
+    ] {
+        let settings = FormatterSettings {
+            line_width,
+            ..FormatterSettings::default()
+        };
+        let text = format!("class A {{ A a = {value}; }}");
+        check(&text, &settings).unwrap();
     }
 }

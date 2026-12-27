@@ -8,6 +8,7 @@ mod braces;
 mod modifiers;
 mod parts;
 
+use std::collections::BTreeMap;
 use std::iter::successors;
 use std::ops::Range;
 
@@ -16,6 +17,7 @@ use ferrocup_java_syntax::{
     Comment, CommentMap, Element, Placement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree,
     TokenId,
 };
+use ferrocup_text::TextRange;
 
 use crate::braces::Braces;
 use crate::doc_comments;
@@ -26,6 +28,7 @@ use crate::regions::Regions;
 use crate::removals::Removals;
 use crate::rewrites::{MadeText, RewriteKind, spaced_comment, uppercase_long};
 use crate::rules;
+use crate::strings::Strings;
 use crate::tokens::{
     Role, is_comment, is_doc_block, is_later_part, is_line_comment, line_comment_text, role,
 };
@@ -132,6 +135,8 @@ pub(crate) struct Formatter<'t> {
     removal_end: Option<u32>,
     /// The end of what is in the braces that are open, of those that are not in the file.
     braces_end: u32,
+    /// The pieces of strings that stand for the ones in the file, by the token of the first.
+    pieces: BTreeMap<u32, Vec<String>>,
 }
 
 impl<'t> Formatter<'t> {
@@ -170,7 +175,15 @@ impl<'t> Formatter<'t> {
             region: RegionState::Outside,
             removal_end: None,
             braces_end: u32::MAX,
+            pieces: BTreeMap::new(),
         }
+    }
+
+    /// Lays out the file as if some strings were written in other pieces, which are given by the token
+    /// of the first literal.
+    pub(crate) fn with_pieces(mut self, pieces: BTreeMap<u32, Vec<String>>) -> Self {
+        self.pieces = pieces;
+        self
     }
 
     /// Whether an annotation with this simple name is taken for a part of the type after it.
@@ -271,6 +284,60 @@ impl<'t> Formatter<'t> {
         }
         self.pass_escapes();
         self.trailing_comments(TokenId::new(tokens.end.saturating_sub(1)));
+    }
+
+    /// The string literals from one token to another, when they may be cut again.
+    pub(crate) fn strings(&self, first: SyntaxToken<'t>, last: SyntaxToken<'t>) -> Option<Strings> {
+        let literals = self.neighbours(first, last)?;
+        let start = first.id().get();
+        let mut strings = Strings::new(self.tree.text(), start, &literals)?;
+        if let Some(pieces) = self.pieces.get(&start) {
+            strings.set_pieces(pieces.clone());
+            return Some(strings);
+        }
+        strings.can_change().then_some(strings)
+    }
+
+    /// The ranges of the string literals from one token to another, when nothing but a `+` and layout is
+    /// between two, formatting is not turned off for any, and strings are to be cut.
+    pub(crate) fn neighbours(
+        &self,
+        first: SyntaxToken<'t>,
+        last: SyntaxToken<'t>,
+    ) -> Option<Vec<TextRange>> {
+        let (start, end) = (first.id().get(), last.id().get().saturating_add(1));
+        if !self.settings.reflow_strings || self.regions.touch(&(start..end)) {
+            return None;
+        }
+        let mut literals = Vec::new();
+        for index in start..end {
+            match self.tree.token(TokenId::new(index)) {
+                Some(token) if token.kind() == SyntaxKind::StringLiteral => {
+                    literals.push(token.range());
+                }
+                Some(token) if token.kind() == SyntaxKind::Plus => {}
+                _ if role(self.tree, index) == Role::Layout => {}
+                _ => return None,
+            }
+        }
+        Some(literals)
+    }
+
+    /// Adds the string literals up to the token `last`, for the printer to cut again.
+    pub(crate) fn add_strings(&mut self, strings: Strings, last: SyntaxToken<'t>) {
+        let (first, last) = (strings.first(), last.id().get());
+        self.pass_to(first);
+        if self.skip(last) {
+            return;
+        }
+        self.document();
+        let end = last.saturating_add(1);
+        self.document
+            .start_rewrite(RewriteKind::Strings, first..end);
+        self.document.strings(strings);
+        self.document.end();
+        self.after_text(end);
+        self.trailing_comments(TokenId::new(last));
     }
 
     /// Adds the comments before a token that are not added yet, for a rule that wants them outside a

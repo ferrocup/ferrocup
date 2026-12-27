@@ -77,6 +77,7 @@ impl<T: ?Sized> Printer<'_, T> {
                     (*width, *breaks)
                 }
                 Element::Filled(_) => (FILLED_WIDTH, false),
+                Element::Strings { strings, .. } => (u32::try_from(strings.width()).unwrap(), false),
                 Element::HardLine | Element::BlankLine if inside > 0 && breaks_group => {
                     return false;
                 }

@@ -10,6 +10,7 @@ use crate::doc_comments::FilledComment;
 use crate::document::{CopyKind, Document, Element, FILLED_WIDTH, IndentKind};
 use crate::edits::{Piece, Printed};
 use crate::lines::{escape_at_end, lines};
+use crate::strings::{Strings, width_of};
 use crate::tokens::{
     Role, Tokens, is_comment, is_line_comment, role, token_text, trim_end, trim_start,
 };
@@ -89,9 +90,12 @@ fn print_up_to(
         rewrites: Vec::new(),
         piece_start: None,
         pieces: Vec::new(),
+        shorter: Vec::new(),
     };
     printer.document(document)?;
-    Ok(Printed::new(printer.output, printer.pieces))
+    let mut result = Printed::new(printer.output, printer.pieces);
+    result.shorter = printer.shorter;
+    Ok(result)
 }
 
 /// Which text the last line has. Whitespace that is an escape is none.
@@ -170,6 +174,8 @@ struct Printer<'t, T: ?Sized> {
     piece_start: Option<usize>,
     /// The pieces that were written.
     pieces: Vec<Piece>,
+    /// The strings that take less room on one line than before, by the token of the first.
+    shorter: Vec<(u32, Vec<String>)>,
 }
 
 /// Whether the group whose element has the index `group` is broken, by what is known of each element.
@@ -203,6 +209,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                 }
                 Element::Made { text, .. } => self.made(text.as_str(), top.indent)?,
                 Element::Filled(comment) => self.filled(comment, top.indent)?,
+                Element::Strings { strings, after } => self.strings(strings, *after, top)?,
                 Element::Space => self.ask_for_space(),
                 Element::Line if top.flat => self.ask_for_space(),
                 Element::SoftLine if top.flat => {}
@@ -483,6 +490,46 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         // The groups count it as its first line.
         self.ahead += u64::from(FILLED_WIDTH).saturating_sub(last);
         self.end_text("/**", None, false, None);
+        Ok(())
+    }
+
+    /// Writes string literals: on one line in a flat group, and otherwise each on a line of its own, cut
+    /// again when one does not fit there.
+    fn strings(&mut self, strings: &Strings, after: u32, top: Frame) -> Result<(), TooLarge> {
+        self.start_text("\"", None, top.indent)?;
+        let mut pieces = strings.pieces();
+        let cut;
+        if !top.flat {
+            let first = self.column + self.ahead;
+            // The operator and its space are before each of the others.
+            let later = u64::from(top.indent) + 2;
+            let line_width = u64::from(self.options.line_width);
+            if let Some(new) = strings.cut(first, later, u64::from(after), line_width) {
+                if width_of(&new) < strings.width() {
+                    self.shorter.push((strings.first(), new.clone()));
+                }
+                cut = new;
+                pieces = &cut;
+            }
+        }
+        for (index, piece) in pieces.iter().enumerate() {
+            if index > 0 {
+                if top.flat {
+                    self.write(" ")?;
+                    self.column += 1;
+                } else {
+                    self.break_line(1, top.indent);
+                    self.start_line(top.indent)?;
+                    self.place = Place::Text;
+                }
+                self.write("+ ")?;
+                self.column += 2;
+            }
+            self.write_piece(piece)?;
+            self.column += text_width(piece) as u64;
+        }
+        let last = pieces.last().map_or("", String::as_str);
+        self.end_text(last, None, false, None);
         Ok(())
     }
 

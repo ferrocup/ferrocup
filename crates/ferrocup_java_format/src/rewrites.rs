@@ -86,6 +86,8 @@ pub enum RewriteKind {
     LineCommentSpace,
     /// A documentation comment whose text is laid out.
     DocComment,
+    /// Neighbouring string literals of a chain of `+`, or one literal, cut again.
+    Strings,
 }
 
 impl RewriteKind {
@@ -156,6 +158,18 @@ impl RewriteKind {
             Self::LongSuffix => is_one(SyntaxKind::LongLiteral),
             Self::LineCommentSpace => is_one(SyntaxKind::LineComment),
             Self::DocComment => is_one(SyntaxKind::DocComment),
+            Self::Strings => {
+                let text = range
+                    .clone()
+                    .filter(|&token| role(tokens, token) != Role::Layout);
+                let mut kinds = text.map(|token| tokens.kind(token));
+                let string = Some(Some(SyntaxKind::StringLiteral));
+                let mut is_right = kinds.next() == string;
+                while let Some(operator) = kinds.next() {
+                    is_right &= operator == Some(SyntaxKind::Plus) && kinds.next() == string;
+                }
+                is_right
+            }
         }
     }
 
@@ -171,6 +185,7 @@ impl RewriteKind {
             Self::LongSuffix => kind == SyntaxKind::LongLiteral,
             Self::LineCommentSpace => kind == SyntaxKind::LineComment,
             Self::DocComment => kind == SyntaxKind::DocComment,
+            Self::Strings => matches!(kind, SyntaxKind::StringLiteral | SyntaxKind::Plus),
         }
     }
 
@@ -178,7 +193,7 @@ impl RewriteKind {
     pub(crate) fn makes(self) -> u32 {
         match self {
             Self::Braces => 2,
-            Self::LongSuffix | Self::LineCommentSpace | Self::DocComment => 1,
+            Self::LongSuffix | Self::LineCommentSpace | Self::DocComment | Self::Strings => 1,
             Self::Imports
             | Self::Directives
             | Self::UnusedImport

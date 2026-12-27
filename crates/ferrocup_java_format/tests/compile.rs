@@ -42,9 +42,10 @@ use kept_results::{Compiled, Input, Kept, empty_folder};
 
 /// The rewrites that are built, by the options that turn them off. A folder of each has to be there.
 /// The change that builds a rewrite moves its option here from [`NOT_BUILT`].
-const BUILT: [&str; 11] = [
+const BUILT: [&str; 12] = [
     "add-braces",
     "format-doc-comments",
+    "reflow-long-strings",
     "remove-empty-annotation-parentheses",
     "remove-lambda-parameter-parentheses",
     "remove-redundant-semicolons",
@@ -57,7 +58,7 @@ const BUILT: [&str; 11] = [
 ];
 
 /// The options of the rewrites that are not built. A folder of one is a mistake until it is built.
-const NOT_BUILT: [&str; 1] = ["reflow-long-strings"];
+const NOT_BUILT: [&str; 0] = [];
 
 /// Files by their paths in a folder, with a `/` between the parts.
 type Files<T> = BTreeMap<String, T>;

@@ -109,9 +109,10 @@ impl<'t, T: Tokens + ?Sized> Count<'t, T> {
     pub(crate) fn add_made(&mut self, text: &MadeText) -> Option<u32> {
         let frame = self.rewrites.last_mut();
         let place = frame.and_then(|frame| Some((frame.kind?, frame)));
-        let Some((kind, frame)) = place
-            .filter(|(kind, frame)| frame.made < kind.makes() && *kind != RewriteKind::DocComment)
-        else {
+        let Some((kind, frame)) = place.filter(|(kind, frame)| {
+            let is_laid_out = matches!(kind, RewriteKind::DocComment | RewriteKind::Strings);
+            frame.made < kind.makes() && !is_laid_out
+        }) else {
             self.mistake(InternalError::MadeTextOutOfPlace);
             return None;
         };
@@ -124,10 +125,11 @@ impl<'t, T: Tokens + ?Sized> Count<'t, T> {
         last
     }
 
-    /// Adds a comment that is filled. Returns whether it may be there.
-    pub(crate) fn add_filled(&mut self) -> bool {
+    /// Adds text that the printer lays out, as a rewrite of this kind makes it. Returns whether it may be
+    /// there.
+    pub(crate) fn add_filled(&mut self, kind: RewriteKind) -> bool {
         let frame = self.rewrites.last_mut();
-        let frame = frame.filter(|frame| frame.kind == Some(RewriteKind::DocComment));
+        let frame = frame.filter(|frame| frame.kind == Some(kind));
         let Some(frame) = frame.filter(|frame| frame.made == 0) else {
             self.mistake(InternalError::MadeTextOutOfPlace);
             return false;

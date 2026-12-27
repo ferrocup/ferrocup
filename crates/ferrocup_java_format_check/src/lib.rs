@@ -15,6 +15,7 @@ mod items;
 mod modifiers;
 mod regions;
 mod removals;
+mod strings;
 
 use std::fmt;
 use std::iter::successors;
@@ -33,8 +34,8 @@ pub enum Difference {
     /// The file or the result has a syntax error that its tree shows.
     SyntaxError,
     /// The result ends in one error that is deeper than anything in the file, as it does when new braces
-    /// nest it deeper than the parser reads, so the two cannot be compared. Another error can be as deep.
-    /// The caller has to see from the parser's errors that it is this one.
+    /// or strings that were cut nest it deeper than the parser reads, so the two cannot be compared.
+    /// Another error can be as deep. The caller has to see from the parser's errors that it is this one.
     TooDeep,
     /// A node, a token or a comment is not the same. This is the first.
     Changed {
@@ -77,6 +78,7 @@ impl std::error::Error for Difference {}
 /// that adds nothing may be gone. The directives of a module may be in the guide's order, each with
 /// its comments. Keyword modifiers with no annotation between them may be in the style's order, with
 /// the comments among them where they were. The suffix of a `long` literal may have become `L`.
+/// String literals next to each other in a chain of `+` may be cut at other places, or be one.
 /// Semicolons that declare and do nothing may be gone, and the empty parentheses of an annotation.
 /// The words of a documentation comment may be on other lines, with the markers of its paragraphs,
 /// lists and line breaks as the style has them, when it says the same. Then its block tags may be in the
@@ -103,7 +105,9 @@ pub fn kept(
     }
     // The tree of a file with an error can have the nodes and the tokens of another program.
     if before.has_errors() || after.has_errors() {
-        let is_too_deep = !before.has_errors() && settings.add_braces && is_too_deep(before, after);
+        let is_too_deep = !before.has_errors()
+            && (settings.add_braces || settings.reflow_strings)
+            && is_too_deep(before, after);
         return Err(if is_too_deep {
             Difference::TooDeep
         } else {
@@ -114,6 +118,8 @@ pub fn kept(
     // The result is taken as it is, so its tags have to be in the order.
     let mut before = entries(before, settings, settings.sort_doc_tags);
     let mut after = entries(after, settings, false);
+    strings::join(before_tree, &mut before, settings);
+    strings::join(after_tree, &mut after, settings);
     // The others compare the text of comments.
     doc_comments::allow(&mut before, &mut after);
     removals::allow(&mut before, &after, settings);

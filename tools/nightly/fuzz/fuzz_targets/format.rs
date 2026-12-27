@@ -57,7 +57,7 @@ fuzz_target!(|data: &[u8]| {
 });
 
 /// What the pieces of a file are put into, so that most files are valid.
-const FRAMES: [(&str, &str); 70] = [
+const FRAMES: [(&str, &str); 73] = [
     ("", ""),
     ("/*", "*/"),
     ("/**", "*/ class A { }"),
@@ -136,6 +136,15 @@ const FRAMES: [(&str, &str); 70] = [
         "class A { /** a\n * @param b ",
         "\n * @return c */ void a() { } }",
     ),
+    (
+        "class A { { a(\"b cc ddd eeee\" + ",
+        " + \"f ggg\\n hhhh\\tii\", j); } }",
+    ),
+    (
+        "class A { { a = \"b cc\\\\ddd\\1\" + \"",
+        "\" + \"7 e\\n\"; } }",
+    ),
+    ("class A { { a(b -> \"c ddd eeee\\nf ggg\", ", "); } }"),
     ("/** <ul><li>a ", " <pre>\n b\n</pre> */ class A { }"),
 ];
 
@@ -229,8 +238,8 @@ fn check_formatter(text: &Arc<SourceText>, version: JavaVersion, settings: &Form
 
     let result = Arc::new(SourceText::from_string(result).expect("the result is a file"));
     let after = parse(&result, version).expect("the parser describes a right tree");
-    // New braces can nest the result deeper than the parser reads.
-    if settings.add_braces
+    // New braces, and strings that are cut, can nest the result deeper than the parser reads.
+    if (settings.add_braces || settings.reflow_strings)
         && let [error] = after.errors.as_slice()
         && error.kind == SyntaxErrorKind::TooDeep
     {

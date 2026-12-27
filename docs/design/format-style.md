@@ -532,10 +532,8 @@ Specification).
 
 #### Reflowing long strings
 
-A string literal that does not fit on its line is split into shorter literals joined by `+`, and
-literals joined by `+` that would fit as one are joined (tool). Where a literal is split, how the
-pieces are laid out, and which strings the tool leaves alone are all **(tool)** rules. Whatever they
-turn out to be, Ferrocup makes the rewrite only inside these limits:
+A string literal that does not fit on its line is split into shorter literals joined by `+` (tool).
+Ferrocup makes the rewrite only inside these limits:
 
 - **Only string literals.** A text block and a character literal are never split or joined.
 - **Only where `+` already binds, or anything may stand.** A literal is split only when it is an
@@ -551,8 +549,38 @@ turn out to be, Ferrocup makes the rewrite only inside these limits:
   would make longer (section 3.10.7). Nor are they when the first ends with a backslash character
   and the second starts with `u`, because the join could make a Unicode escape that neither had. The
   backslash may itself be the second half of an escape, one of its halves written as a Unicode
-  escape. javac 8, 11, 17, 21 and 27 each gave a joined string of that form another value.
-- **A join never makes a literal longer than its line.**
+  escape. javac 8, 11, 17, 21 and 27 each gave a joined string of that form another value. Two
+  halves of a surrogate pair, each written as a Unicode escape in a literal of its own, stay there.
+  Nor does a literal start or end after the first half, written so, or after escaped backslashes
+  that follow it, when a backslash is next, unless one does in the file. javac 17, 21 and 27 were
+  seen to read two backslashes and a `u` there as a Unicode escape, against section 3.3, so a join
+  there gave another string or an error.
+- **A join never makes a literal longer than its line.** Two literals with no place to cut at where
+  they meet stay apart when they do not fit on a line together. The tool joins them in some cases,
+  which is a listed departure.
+
+Inside them, these are the rules:
+
+- **Strings change only when a line of them is too long** once the code is laid out, the code that
+  follows on that line included. Literals that each fit on their line stay as they are, also when
+  they would fit as one, such as `"a " + "b"` (tool).
+- **Then the whole run of neighbors is filled again,** and not only the piece that is too long, so
+  breaks that were made by hand are lost (tool). A comment between two literals, or another operand,
+  ends the run.
+- **A literal is cut before white space,** which starts the next piece, also before one that is
+  written as `\t`, and after each `\n` or `\r`, though more would fit on the line (tool). Several of
+  those in a row stay together. Nothing else is a place to cut, and neither is white space that is
+  written as a Unicode escape or as another escape sequence (tool). So a text without white space
+  stays too long, and what is before it is still cut off, unless that is four columns or less
+  (tool).
+- **A piece takes as much as fits.** The last leaves room for the code that follows it on its line.
+  A comment after the strings does not count for that, and neither does what follows such a comment,
+  so that no string is cut for the sake of a comment. That is a listed departure.
+- **The pieces are laid out as a sum is,** each on a line of its own, with the later ones at the
+  usual indentation of a `+` (tool, on its second run). They are never filled as other short
+  operands are, because a line has to end after each `\n`. That is a listed departure.
+- **A string of at most seven columns is never cut and never joined,** however narrow its line is,
+  because short arguments and operands are laid out in another way.
 
 **Why it is safe:** the value of `"a" + "b"` is the characters of the first followed by the
 characters of the second (section 15.18.1). Two literals joined by `+` are a constant expression, so
@@ -1443,6 +1471,10 @@ maintainer, and added to the table when it is approved.
 | `type-before-class`           | A chain that does not fit and starts with `int.class` or `A[].class`                                                                                                                                                                                                                          | A line break before `.class`                                                                                                                                                                                            | `int.class` kept together                                                                                    | It is one literal, as `A.class` is, which the tool keeps together                                                                                      |
 | `annotation-in-a-header`      | An annotated variable of an enhanced `for`, when the header does not fit                                                                                                                                                                                                                      | A line break after the annotation, with the type at the indentation of the `for`                                                                                                                                        | A line break only if the annotation and the variable do not fit on one line, with the type at a continuation | The next line stays a continuation of the header                                                                                                       |
 | `body-after-a-comment`        | A body without braces, after a `//` comment on the line of its header, while `add-braces` is off                                                                                                                                                                                              | The body at the indentation of its header                                                                                                                                                                               | The body at +1 indent                                                                                        | At the other place it reads as a statement of its own                                                                                                  |
+| `string-refused`              | A long string that is an operand of `==`, of a cast, or of an operator such as `*`, or that has a neighbor it cannot be joined to                                                                                                                                                             | The file refused, because the string would be another                                                                                                                                                                   | The string split where the limits allow it, and otherwise as written                                         | The tool refuses a file that Ferrocup must format                                                                                                      |
+| `string-join`                 | Neighboring literals, one of them too long, with no white space where two of them meet, that do not fit on a line together                                                                                                                                                                    | Some of them joined into a literal longer than the line                                                                                                                                                                 | Each left a literal of its own                                                                               | A join never makes a literal longer than its line, as the rewrite's limits say                                                                         |
+| `string-lines`                | Literals next to each other in a chain of `+` that does not fit, in which every operand is at most nine columns wide                                                                                                                                                                          | As many to a line as fit                                                                                                                                                                                                | One to a line                                                                                                | Strings are cut after each `\n`, one piece to a line, and a second run would fill the pieces                                                           |
+| `comment-after-a-string`      | A string that fits on its line, with a comment after it that does not                                                                                                                                                                                                                         | The string split, with what can be moved off the line of the comment                                                                                                                                                    | The string as written                                                                                        | No string is cut for the sake of a comment                                                                                                             |
 
 - **A departure has one of five reasons:** following the tool would break property 4; following it
   would break property 5 or change what the documentation tool shows; the tool refuses a file that
