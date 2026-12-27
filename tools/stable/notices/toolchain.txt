@@ -19,7 +19,8 @@ rust-toolchain.toml pins. When the toolchain moves, read all of this again:
 
 A linker takes files from outside the toolchain too. What each build takes is read off the map that
 the linker writes with `-Wl,-Map`. A macOS build takes none. Not here yet are the C runtime of a
-Windows build, glibc's own files in a glibc build, and GCC's in the one for x86-64.
+Windows build, and GCC's files in the glibc build for x86-64. The files of glibc itself are not named:
+they are under its linking exception, which asks for no notice.
 
 An item starts with `=== ` and its name. After it come the targets, which are `all` or names, and the
 license. Each text starts with `--- ` and the name of its file, and can name an earlier text instead.

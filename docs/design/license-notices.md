@@ -34,7 +34,7 @@ list for its own target.
 | The tool                     | It is Ferrocup's own: a new crate in the `tools/` workspace for stable Rust, in the folder `tools/stable/notices`, with the package name `ferrocup_tool_notices`. It copies each license text or stops, so nothing is judged. What reads Cargo's JSON is chosen when the tool is built, and is a dependency to approve then | Decided by the maintainer; recorded here and in [the architecture document](../architecture.md#rules-that-hold-everywhere) |
 | The toolchain's part         | The notices name what the Rust toolchain builds into `ferr`, as a part kept by hand: the standard library, from the document its toolchain ships, and the C library that a musl build links in. A check ties that part to the pinned toolchain, so a new toolchain makes a person read it again                             | Decided by the maintainer; recorded here                                                                                   |
 | The licenses of npm packages | A package that the extension bundles may have the licenses that the check of crates allows. The tool for the extension's notices reads the same list, from the same file                                                                                                                                                    | Decided by the maintainer; recorded here                                                                                   |
-| What a linker adds           | The toolchain's part also names what a linker puts into `ferr` from outside the Rust toolchain: the C runtime that the Windows builds link in, and the start files and GCC runtime files of the glibc builds. One line for each, with the terms it is passed on under                                                       | Decided by the maintainer; recorded here                                                                                   |
+| What a linker adds           | The toolchain's part also names what a linker puts into `ferr` from outside the Rust toolchain: the C runtime that the Windows builds link in, and the GCC runtime files of the glibc builds. One line for each, with the terms it is passed on under. The files of glibc itself are not named                              | Decided by the maintainer; recorded here                                                                                   |
 
 ## Decisions
 
@@ -53,11 +53,17 @@ What `ferr licenses` prints, in this order:
 **Why this order:** a person who asks what license Ferrocup has gets the answer in the first lines.
 
 A linker also puts into `ferr` code that comes from outside the Rust toolchain: the C runtime that
-the Windows builds link in, as the design document for a release describes, and the start files of
-the glibc builds. The maintainer decided that the third part names these too: one line for each,
-with the terms it is passed on under. Each is named only in the builds that hold it. Which files a
-real build takes in, and whether Microsoft's terms cover a runtime that is linked in, are an open
-question below.
+the Windows builds link in, as the design document for a release describes, and the GCC runtime
+files of the glibc builds. The maintainer decided that the third part names these too: one line for
+each, with the terms it is passed on under. Each is named only in the builds that hold it.
+
+The files of glibc itself are not named. The maintainer decided that all of them count as being
+under glibc's linking exception, which asks for no notice. That includes `start.S` for ARM64, whose
+license comment has the exception since August 2022 and not yet in glibc 2.28. It is 56 bytes of the
+ARM64 glibc build.
+
+Which files a real build takes in, and whether Microsoft's terms cover a runtime that is linked in,
+are an open question below.
 
 ### Each build lists what it holds
 
@@ -73,9 +79,8 @@ A crate is on a target's list when it is built into `ferr` for that target:
 - it is not one of Ferrocup's own crates, which the first part covers.
 
 The toolchain's part is chosen the same way. Each of its items names the targets it holds for, and a
-target's list holds only the items that name it: the C runtime in the two Windows lists, the start
-files in the two glibc lists, the C library in the two musl lists, and the standard library in all
-eight.
+target's list holds only the items that name it: the C runtime in the two Windows lists, GCC's files
+in the two glibc lists, the C library in the two musl lists, and the standard library in all eight.
 
 **Why a list for each target:** a notice then says what the binary beside it holds, and no more. The
 builds do differ: a crate that is used only on Windows is in no Linux build. An alternative is one
@@ -324,10 +329,11 @@ own terms.
     `lstat64` and `fstatat64` of `libc_nonshared.a`.
 - The license comments of those files' sources in glibc 2.28 and GCC 8.5.0. GCC's `crtstuff.c` has
   the GCC Runtime Library Exception 3.1. Glibc's files are under the GNU Lesser General Public
-  License, version 2.1 or later. All but two have the exception above. The two are part of
-  `Scrt1.o`: `start.S` for ARM64, which has it in today's glibc and in 2.28 for x86-64, and
-  `init.c`, which holds one constant and has it in neither. Whether AlmaLinux changed them was not
-  read.
+  License, version 2.1 or later. All but two have the exception above, and both are sources of
+  `Scrt1.o`. One is `start.S` for ARM64. It has the exception in 2.28 for x86-64, and for ARM64
+  since glibc's commit 06d4381d of August 2022. The other is `init.c`, which holds one constant. By
+  the map, the linker leaves that constant out of the ARM64 build. Whether AlmaLinux changed the
+  files was not read.
 - The license terms of Visual Studio 2022 Community, and the list of what may be passed on that they
   point to. Code on the list may be passed on in object form when the program adds significant
   function of its own and those who receive it agree to terms that protect that code at least as
@@ -339,7 +345,6 @@ own terms.
 | Question                                                                                                                                                                                                                                            | Decided in                 | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Which files from outside the Rust toolchain does a real build take in, and do Microsoft's terms cover a C runtime that is linked into `ferr`?                                                                                                       | Milestone 6, First release | Find the files from the first real builds, and read the terms of each before the part is written: for Windows, the terms of the Visual Studio edition on the runner and of the Windows SDK. What was read so far is under "What was consulted". The list those terms point to names the runtime's DLLs and no static library, and they ask that those who receive the code agree to terms that protect it. If the terms do not cover a runtime that is linked in, that is brought to the maintainer before a Windows build is published |
-| What does a glibc build owe for glibc's `Scrt1.o`? Two of its sources, `start.S` for ARM64 and `init.c`, are under the GNU Lesser General Public License in glibc 2.28 without the exception that the other files have                              | Milestone 6, First release | The maintainer decides before a glibc build is published. One way is to name the file with its license, print that license's text, and say where the source is, and to have it confirmed that this is enough. Another is to replace the start file of the ARM64 build by one from a glibc whose `start.S` has the exception, which leaves `init.c`. Until then the glibc lists name none of glibc's files                                                                                                                               |
 | Does what the lists say of musl do? The toolchain ships no copy of musl's own `COPYRIGHT` file. The musl lists name musl's authors and its license as the license of `libm` gives them, and that text leaves out the authors of other parts of musl | Milestone 6, First release | Copy the `COPYRIGHT` file of musl 1.2.5 from musl's own release into the toolchain's part before a musl build is published                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### Options for the tool
