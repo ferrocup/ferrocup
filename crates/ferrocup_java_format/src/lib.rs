@@ -32,6 +32,7 @@ mod removals;
 mod rewrites;
 mod rules;
 mod strings;
+mod text_blocks;
 mod tokens;
 mod tree;
 

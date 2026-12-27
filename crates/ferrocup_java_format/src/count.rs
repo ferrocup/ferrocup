@@ -110,7 +110,10 @@ impl<'t, T: Tokens + ?Sized> Count<'t, T> {
         let frame = self.rewrites.last_mut();
         let place = frame.and_then(|frame| Some((frame.kind?, frame)));
         let Some((kind, frame)) = place.filter(|(kind, frame)| {
-            let is_laid_out = matches!(kind, RewriteKind::DocComment | RewriteKind::Strings);
+            let is_laid_out = matches!(
+                kind,
+                RewriteKind::DocComment | RewriteKind::Strings | RewriteKind::TextBlock
+            );
             frame.made < kind.makes() && !is_laid_out
         }) else {
             self.mistake(InternalError::MadeTextOutOfPlace);

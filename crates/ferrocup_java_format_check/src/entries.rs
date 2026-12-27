@@ -82,7 +82,14 @@ pub(crate) fn entries<'t>(
         if !is_layout(token) {
             entries.push(Entry {
                 kind: token.kind(),
-                text: text(token, settings),
+                text: if token.kind() == SyntaxKind::TextBlock
+                    && !is_off
+                    && crate::text_blocks::can_be_moved(token)
+                {
+                    Cow::Owned(crate::text_blocks::stripped(token))
+                } else {
+                    text(token, settings)
+                },
                 content: (settings.format_doc_comments && !is_off)
                     .then(|| content(token, sorts_tags))
                     .flatten(),

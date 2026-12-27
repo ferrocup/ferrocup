@@ -5,7 +5,7 @@ use std::ops::Range;
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use super::lists::SHORT;
-use super::{add, children, copied};
+use super::{add, children};
 use crate::document::IndentKind;
 use crate::formatter::Formatter;
 use crate::strings::Strings;
@@ -14,8 +14,7 @@ use crate::strings::Strings;
 pub(super) fn literal<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let token = node.first_token();
     match token.kind() {
-        // A text block has lines of its own.
-        SyntaxKind::TextBlock => copied(f, node),
+        SyntaxKind::TextBlock => f.text_block(token),
         SyntaxKind::StringLiteral if can_become_a_sum(node) => match strings(f, token, token) {
             Some(strings) => {
                 // As a sum is laid out.

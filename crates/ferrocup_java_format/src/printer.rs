@@ -7,10 +7,11 @@ use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_text::{Offset, TextRange, text_width};
 
 use crate::doc_comments::FilledComment;
-use crate::document::{CopyKind, Document, Element, FILLED_WIDTH, IndentKind};
+use crate::document::{CopyKind, Document, Element, FILLED_WIDTH, IndentKind, TEXT_BLOCK_WIDTH};
 use crate::edits::{Piece, Printed};
 use crate::lines::{escape_at_end, lines};
 use crate::strings::{Strings, width_of};
+use crate::text_blocks::TextBlock;
 use crate::tokens::{
     Role, Tokens, is_comment, is_line_comment, role, token_text, trim_end, trim_start,
 };
@@ -109,7 +110,7 @@ enum Place {
 }
 
 /// What the printer knows of a container that is open.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Frame {
     /// Whether it is on one line, so that no line in it breaks.
     flat: bool,
@@ -156,7 +157,7 @@ struct Printer<'t, T: ?Sized> {
     /// The line breaks to write before the next text, and the indent of the line after them.
     breaks: u8,
     break_indent: u32,
-    /// The indent of the last line that was started.
+    /// The indent of the last line that was started or copied.
     line_indent: u32,
     /// How many line breaks are right before the last line.
     line_breaks: u8,
@@ -188,11 +189,7 @@ fn is_broken(broken: &[bool], group: u32) -> bool {
 impl<T: Tokens + ?Sized> Printer<'_, T> {
     fn document(&mut self, document: &Document) -> Result<(), TooLarge> {
         let elements = &document.elements;
-        let mut top = Frame {
-            flat: false,
-            indent: 0,
-            is_rewrite: false,
-        };
+        let mut top = Frame::default();
         let mut around = Vec::new();
         // For each element, whether it is a group, or rows, that is broken.
         let mut broken = vec![false; elements.len()];
@@ -209,6 +206,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                 }
                 Element::Made { text, .. } => self.made(text.as_str(), top.indent)?,
                 Element::Filled(comment) => self.filled(comment, top.indent)?,
+                Element::TextBlock(block) => self.text_block(block, top.indent)?,
                 Element::Strings { strings, after } => self.strings(strings, *after, top)?,
                 Element::Space => self.ask_for_space(),
                 Element::Line if top.flat => self.ask_for_space(),
@@ -533,6 +531,37 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         Ok(())
     }
 
+    /// Writes a text block with its lines at the indent of the line that it starts on. One that stays or
+    /// comes to be at the left margin starts a line there.
+    fn text_block(&mut self, block: &TextBlock, indent: u32) -> Result<(), TooLarge> {
+        const DELIMITER: &str = "\"\"\"";
+        let line_indent = if self.breaks > 0 {
+            self.break_indent
+        } else {
+            self.line_indent
+        };
+        if block.is_at_margin() || line_indent == 0 {
+            self.break_line(1, 0);
+        }
+        self.start_text(DELIMITER, None, indent)?;
+        self.write_piece(DELIMITER)?;
+        let column = u64::from(self.line_indent);
+        for line in block.lines() {
+            self.write(self.options.line_ending)?;
+            if !line.is_empty() {
+                self.spaces(column)?;
+                self.write(line)?;
+            }
+        }
+        self.write(self.options.line_ending)?;
+        self.spaces(column)?;
+        self.write(DELIMITER)?;
+        self.column = column + u64::from(TEXT_BLOCK_WIDTH);
+        self.ahead = 0;
+        self.end_text(DELIMITER, None, false, None);
+        Ok(())
+    }
+
     /// Writes whitespace that is an escape, right after the last text. What is to be written before
     /// the next text goes after it.
     fn escaped(&mut self, token: u32, indent: u32) -> Result<(), TooLarge> {
@@ -602,6 +631,8 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     self.write(line)?;
                     self.column = text_width(line) as u64;
                     self.ahead = 0;
+                    let indent = line.len() - line.trim_start_matches([' ', '\t', '\u{C}']).len();
+                    self.line_indent = u32::try_from(indent).unwrap_or(u32::MAX);
                 }
                 if kind != CopyKind::AsWritten {
                     self.ahead = on_one_line.saturating_sub(self.column);

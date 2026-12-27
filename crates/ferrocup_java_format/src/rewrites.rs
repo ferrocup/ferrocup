@@ -88,6 +88,8 @@ pub enum RewriteKind {
     DocComment,
     /// Neighbouring string literals of a chain of `+`, or one literal, cut again.
     Strings,
+    /// A text block whose content is moved.
+    TextBlock,
 }
 
 impl RewriteKind {
@@ -158,6 +160,7 @@ impl RewriteKind {
             Self::LongSuffix => is_one(SyntaxKind::LongLiteral),
             Self::LineCommentSpace => is_one(SyntaxKind::LineComment),
             Self::DocComment => is_one(SyntaxKind::DocComment),
+            Self::TextBlock => is_one(SyntaxKind::TextBlock),
             Self::Strings => {
                 let text = range
                     .clone()
@@ -185,6 +188,7 @@ impl RewriteKind {
             Self::LongSuffix => kind == SyntaxKind::LongLiteral,
             Self::LineCommentSpace => kind == SyntaxKind::LineComment,
             Self::DocComment => kind == SyntaxKind::DocComment,
+            Self::TextBlock => kind == SyntaxKind::TextBlock,
             Self::Strings => matches!(kind, SyntaxKind::StringLiteral | SyntaxKind::Plus),
         }
     }
@@ -193,7 +197,11 @@ impl RewriteKind {
     pub(crate) fn makes(self) -> u32 {
         match self {
             Self::Braces => 2,
-            Self::LongSuffix | Self::LineCommentSpace | Self::DocComment | Self::Strings => 1,
+            Self::LongSuffix
+            | Self::LineCommentSpace
+            | Self::DocComment
+            | Self::Strings
+            | Self::TextBlock => 1,
             Self::Imports
             | Self::Directives
             | Self::UnusedImport

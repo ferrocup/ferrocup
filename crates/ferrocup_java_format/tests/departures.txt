@@ -27,7 +27,7 @@ guide-rewrites          guide-rewrites/braces
 guide-rewrites          guide-rewrites/braces-comments
 guide-rewrites          guide-rewrites/braces-in-a-region
 guide-rewrites          guide-rewrites/doc-tags
-text-block-whitespace   not-built
+text-block-whitespace          text-blocks/whitespace
 java-lang-import        imports/java-lang
 doc-comment-owner       imports/doc-comment-owner
 doc-comment-owner       removals/doc-comment-owner
@@ -82,3 +82,5 @@ string-lines                   strings/short-lines
 comment-after-a-string         strings/comment-after
 string-join                    strings/joins
 region                         strings/regions
+text-block-after-return        text-blocks/return
+region                         text-blocks/region

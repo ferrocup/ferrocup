@@ -15,6 +15,7 @@ use crate::error::InternalError;
 use crate::lines::lines;
 use crate::rewrites::{MadeText, RewriteKind};
 use crate::strings::Strings;
+use crate::text_blocks::TextBlock;
 use crate::tokens::{
     Role, Tokens, is_comment, is_later_part, is_line_comment, line_comment_text, role, token_text,
     trim_end,
@@ -22,6 +23,9 @@ use crate::tokens::{
 
 /// The width that a filled comment is laid out as: that of its `/**`. What is after it is on another line.
 pub(crate) const FILLED_WIDTH: u32 = 3;
+
+/// The width of each delimiter of a text block.
+pub(crate) const TEXT_BLOCK_WIDTH: u32 = 3;
 
 /// What an indent is for. The printer turns it into columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +82,9 @@ pub(crate) enum Element {
         width: u32,
         breaks: bool,
     },
+    /// A text block, whose lines are moved to the indent of the line that it starts on. The line breaks
+    /// in it break the groups around it.
+    TextBlock(Box<TextBlock>),
     /// Text that is not in the file.
     Made { text: MadeText, width: u32 },
     /// A documentation comment, filled at the column that it lands on. It is on lines of its own.
@@ -465,6 +472,14 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
                 narrow(strings.width()),
                 Element::Strings { strings, after: 0 },
             );
+        }
+    }
+
+    /// Adds a text block whose content the printer moves. Only the rewrite that does that may hold it.
+    pub(crate) fn text_block(&mut self, block: TextBlock) {
+        if self.count.add_filled(RewriteKind::TextBlock) {
+            self.text(TEXT_BLOCK_WIDTH, Element::TextBlock(Box::new(block)));
+            self.force_break();
         }
     }
 
@@ -974,6 +989,11 @@ fn add_what_follows(
                 // A line can break at the first place to cut at, where it may be broken already.
                 let first = strings.width_to_a_cut();
                 follows = first.unwrap_or_else(|| strings.width() + follows);
+                code_follows = follows;
+                is_space_next = false;
+            }
+            Element::TextBlock(_) => {
+                follows = u64::from(TEXT_BLOCK_WIDTH);
                 code_follows = follows;
                 is_space_next = false;
             }

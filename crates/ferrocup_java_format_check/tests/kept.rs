@@ -131,18 +131,18 @@ fn one_thing_that_changed_is_a_difference() {
             "public",
             "final",
         ),
-        // Whitespace in a text block that is not before a line ending.
+        // Whitespace in a text block that is a part of the string.
         (
-            "class A { String a = \"\"\"\n  b \"\"\"; }",
-            "class A { String a = \"\"\"\n  b\"\"\"; }",
-            "\"\"\"\n  b \"\"\"",
-            "\"\"\"\n  b\"\"\"",
+            "class A { String a = \"\"\"\n  b \\s\"\"\"; }",
+            "class A { String a = \"\"\"\n  b\\s\"\"\"; }",
+            "\"\"\"\n  b \\s\"\"\"",
+            "\"\"\"\n  b\\s\"\"\"",
         ),
         (
-            "class A { String a = \"\"\"\n  b\"\"\"; }",
-            "class A { String a = \"\"\"\n b\"\"\"; }",
-            "\"\"\"\n  b\"\"\"",
-            "\"\"\"\n b\"\"\"",
+            "class A { String a = \"\"\"\n  b\n \"\"\"; }",
+            "class A { String a = \"\"\"\n b\n \"\"\"; }",
+            "\"\"\"\n  b\n \"\"\"",
+            "\"\"\"\n b\n \"\"\"",
         ),
         // The same tokens with another meaning: the `else` is of the other `if`.
         (
@@ -503,6 +503,54 @@ fn the_suffix_of_a_long_may_be_uppercase_while_the_option_is_on() {
     ] {
         let [before, after] =
             [before, after].map(|value| format!("class A {{ Object a = {value}; }}"));
+        let is_taken = check_at(VERSION, &before, &after, &FormatterSettings::default());
+        assert!(!is_taken, "{before} and {after}");
+    }
+}
+
+#[test]
+fn the_content_of_a_text_block_may_be_moved_while_its_string_is_the_same() {
+    for (before, after, is_right) in [
+        ("\n  a\n   b\n  ", "\n      a\n       b\n      ", true),
+        ("\n\t\ta\n\t\t\tb\n\t\t", "\n  a\n  \tb\n  ", true),
+        ("\n  a\n ", "\n     a\n    ", true),
+        ("\n  a\n     ", "\n a\n ", true),
+        ("  \n  a  \n\n   \t\n  b\n  ", "\n a\n\n\n b\n ", true),
+        ("\r\n  a\r\n  ", "\n a\n ", true),
+        // The closing delimiter on a line of its own.
+        ("\n  a  ", "\n  a\\\n  ", true),
+        ("\n  a\\\\", "\n  a\\\\\\\n  ", true),
+        ("\n  a", "\n  a\n  ", false),
+        ("\n  a  ", "\n  a  \\\n  ", false),
+        ("\n  a\\\\\n  ", "\n  a\\\\", false),
+        ("\n  a \\\n  ", "\n  a ", false),
+        ("\n  a \\\n  b", "\n  a b", false),
+        // A line at another place among the others.
+        ("\n  a\n   b\n  ", "\n  a\n  b\n  ", false),
+        ("\n  a\n ", "\n  a\n  ", false),
+        ("\n  a\n\n  ", "\n  a\n  ", false),
+        ("\n\ta\n  b\n  ", "\n  a\n  b\n  ", false),
+        // Whitespace that is a part of the string, or is written in another way.
+        ("\n  a\\s\n  ", "\n  a\n  ", false),
+        ("\n  a§0009b\n  ", "\n  a\tb\n  ", false),
+        ("\n  \u{A0}a\n  ", "\n  a\n  ", false),
+        ("\n  a\u{A0}\n  ", "\n  a\n  ", false),
+        ("\n  a\n  ", "\n  b\n  ", false),
+        ("\n  a\u{1C}\n  \u{1C}b\n  \u{1C}", "\n a\n b\n ", false),
+        ("\n \u{1C}a\u{1D}\n \u{1F}", "\n  a\n  ", true),
+        // A backslash that is escaped, or is a Unicode escape.
+        ("\n  a§005c\\", "\n  a§005c\\\\\n  ", true),
+        // What some versions of javac read in another way.
+        ("\n  a§d83d\\\\b\n  ", "\n a§d83d\\\\b\n ", false),
+    ] {
+        let [before, after] = [before, after].map(|text| {
+            let block = ["\"\"\"", text, "\"\"\""].concat();
+            format!("class A {{ Object a = {block}; }}")
+        });
+        let is_taken = check_at(VERSION, &before, &after, &FormatterSettings::default());
+        assert_eq!(is_taken, is_right, "{before} and {after}");
+        // Nothing is moved in a region.
+        let [before, after] = [before, after].map(|text| format!("// @formatter:off\n{text}"));
         let is_taken = check_at(VERSION, &before, &after, &FormatterSettings::default());
         assert!(!is_taken, "{before} and {after}");
     }

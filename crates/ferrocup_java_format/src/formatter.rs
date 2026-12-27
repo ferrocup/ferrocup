@@ -29,6 +29,7 @@ use crate::removals::Removals;
 use crate::rewrites::{MadeText, RewriteKind, spaced_comment, uppercase_long};
 use crate::rules;
 use crate::strings::Strings;
+use crate::text_blocks::TextBlock;
 use crate::tokens::{
     Role, is_comment, is_doc_block, is_later_part, is_line_comment, line_comment_text, role,
 };
@@ -284,6 +285,26 @@ impl<'t> Formatter<'t> {
         }
         self.pass_escapes();
         self.trailing_comments(TokenId::new(tokens.end.saturating_sub(1)));
+    }
+
+    /// Adds a text block, with its content moved where that may be done.
+    pub(crate) fn text_block(&mut self, token: SyntaxToken<'t>) {
+        let index = token.id().get();
+        let range = index..index.saturating_add(1);
+        let Some(block) = TextBlock::new(self.tree.text(), token.range()) else {
+            return self.copy(range);
+        };
+        self.pass_to(index);
+        if self.skip(index) {
+            return;
+        }
+        self.document();
+        self.document
+            .start_rewrite(RewriteKind::TextBlock, range.clone());
+        self.document.text_block(block);
+        self.document.end();
+        self.after_text(range.end);
+        self.trailing_comments(token.id());
     }
 
     /// The string literals from one token to another, when they may be cut again.

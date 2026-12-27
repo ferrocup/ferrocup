@@ -274,6 +274,77 @@ fn nested_chains() -> impl Strategy<Value = String> {
     })
 }
 
+/// What a line of a text block starts with.
+const STARTS: [&str; 12] = [
+    "    ", "    ", "    ", "      ", "", "  ", "\t", "    \t", "\t    ", "\u{A0}", "\u{2003}",
+    "§0020",
+];
+
+/// What else is in a line of a text block.
+const IN_BLOCK: [&str; 14] = [
+    "a",
+    "b c",
+    "\"",
+    " ",
+    "\t",
+    "\\\"\"\"",
+    "\\s",
+    "\\t",
+    "\\\\",
+    "\\",
+    "§0020",
+    "§005c§005c",
+    "§d83d",
+    "\u{A0}",
+];
+
+/// What a text block is in. A `~` stands for it.
+const AROUND_BLOCK: [&str; 29] = [
+    "~",
+    "(~)",
+    "~.b()",
+    "~.b().c(~)",
+    "a(~)",
+    "a(b, ~)",
+    "a(~, b)",
+    "a.b(~).c(d)",
+    "(A) ~",
+    "a ? ~ : ~",
+    "a + ~",
+    "~ + a",
+    "a == ~",
+    "a -> ~",
+    "a(b -> ~)",
+    "a(b -> { return ~; })",
+    "a(() -> { return ~ + b; })",
+    "new String[] {~, \"a\"}",
+    "new String[][] {\n{a, ~},\n{b, c}\n}",
+    "a[~]",
+    "switch (a) { case ~: yield ~; default -> ~; }",
+    "switch (a) { case ~ -> ~; default -> { yield ~.b(); } }",
+    "/* c */ ~ // d\n",
+    "// c\n ~ /* d */",
+    "a(/* @formatter:off */ ~ /* @formatter:on */)",
+    "a(/* @formatter:off */ b /* @formatter:on */, ~)",
+    "a(/* @formatter:off */ b\n   + c /* @formatter:on */ + ~)",
+    "a(/* @formatter:off */ b\n+ (/* @formatter:on */ ~))",
+    "a(/* @formatter:off */ b,\n      c + /* @formatter:on */ ~, d)",
+];
+
+/// A text block with any lines.
+fn text_block() -> impl Strategy<Value = String> {
+    let content = prop::collection::vec(prop::sample::select(&IN_BLOCK[..]), 0..4);
+    let line = (prop::sample::select(&STARTS[..]), content)
+        .prop_map(|(start, content)| start.to_owned() + &content.concat());
+    let end = prop::sample::select(&["\n", "\n", "\r\n", "\r", "§000a"][..]);
+    let line = (end, line).prop_map(|(end, line)| end.to_owned() + &line);
+    (
+        prop::sample::select(&["", "", " ", "\t", "§0020"][..]),
+        prop::collection::vec(line, 1..5),
+    )
+        .prop_map(|(after, lines)| ["\"\"\"", after, &lines.concat(), "\"\"\""].concat())
+}
+
 /// The tree of a file, or `None` when it has a syntax error.
 fn tree(text: String) -> Option<SyntaxTree> {
     let text = Arc::new(SourceText::from_string(text).unwrap());
@@ -403,6 +474,30 @@ proptest! {
             ..FormatterSettings::default()
         };
         check(&["class Z { void z() {", before, &statements, "} }"].concat(), &settings)?;
+    }
+
+    #[test]
+    fn any_text_blocks_are_moved_once(
+        around in prop::collection::vec(prop::sample::select(&AROUND_BLOCK[..]), 1..3),
+        blocks in prop::collection::vec(text_block(), 1..4),
+        (start, end) in prop::sample::select(&[
+            ("class Z { Object z = ", "; }"),
+            ("class Z { { z = ", "; } }"),
+            ("class Z { Object z() { return ", "; } }"),
+            ("class Z { @Y(", ") int z; }"),
+        ][..]),
+        line_width in prop::sample::select(&WIDTHS[..]),
+        indent_width in prop::sample::select(&[2, 2, 4, 1, 0][..]),
+    ) {
+        let mut blocks = blocks.iter().cycle();
+        let whole = around.iter().fold("~".to_owned(), |whole, around| whole.replacen('~', around, 1));
+        let value = whole
+            .split('~')
+            .map(str::to_owned)
+            .reduce(|text, after| text + blocks.next().map_or("", String::as_str) + &after)
+            .unwrap_or_default();
+        let settings = FormatterSettings { line_width, indent_width, ..FormatterSettings::default() };
+        check(&[start, &value, end].concat(), &settings)?;
     }
 
     #[test]

@@ -279,26 +279,26 @@ Layout is the whitespace between tokens. Every other change is a rewrite, and th
 before and after. A rewrite may turn a file that javac rejects into one that it accepts, such as by
 removing an import of a class that does not exist. That is not a change to what a program does.
 
-| Rewrite                                              | Turned off by                                 | What changes                                                                                                                                  |
-| ---------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sorting imports                                      | `sort-imports = false`                        | The order of the import declarations                                                                                                          |
-| Removing unused imports                              | `remove-unused-imports = false`               | Import declarations are removed                                                                                                               |
-| Reordering modifiers                                 | `reorder-modifiers = false`                   | The order of a declaration's keyword modifiers                                                                                                |
-| Reflowing long strings                               | `reflow-long-strings = false`                 | String literals are split and joined around `+`                                                                                               |
-| Formatting documentation comments                    | `format-doc-comments = false`                 | The text of a documentation comment                                                                                                           |
-| Removing a redundant semicolon                       | `remove-redundant-semicolons = false`         | A `;` token is removed                                                                                                                        |
-| Removing an annotation's empty parentheses           | `remove-empty-annotation-parentheses = false` | A `(` and a `)` token are removed                                                                                                             |
-| Removing the parentheses around one lambda parameter | `remove-lambda-parameter-parentheses = false` | A `(` and a `)` token are removed                                                                                                             |
-| Sorting a module's directives                        | `sort-module-directives = false`              | The order of a module's directives                                                                                                            |
-| Adding braces                                        | `add-braces = false`                          | A `{` and a `}` token are added                                                                                                               |
-| Writing the uppercase `L`                            | `uppercase-long-suffix = false`               | The suffix of a `long` literal                                                                                                                |
-| Sorting block tags                                   | `sort-doc-tags = false`                       | The order of a documentation comment's block tags                                                                                             |
-| Writing special escapes                              | A key not yet named                           | An escape, or a whitespace character, inside a string or character literal                                                                    |
-| Splitting declarations                               | A key not yet named                           | Declarations are added, and brackets move to the type                                                                                         |
-| Moving the content of a text block                   | Nothing                                       | The whitespace that starts each line of a text block. A closing delimiter that ends a line of content moves to a line of its own, after a `\` |
-| Writing the configured line ending                   | Nothing                                       | Line endings inside comments and text blocks                                                                                                  |
-| Re-indenting a comment                               | Nothing                                       | Whitespace at the start and end of a comment's lines                                                                                          |
-| Putting a space after `//`                           | Nothing                                       | One space inside a line comment                                                                                                               |
+| Rewrite                                              | Turned off by                                 | What changes                                                                                                                                           |
+| ---------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sorting imports                                      | `sort-imports = false`                        | The order of the import declarations                                                                                                                   |
+| Removing unused imports                              | `remove-unused-imports = false`               | Import declarations are removed                                                                                                                        |
+| Reordering modifiers                                 | `reorder-modifiers = false`                   | The order of a declaration's keyword modifiers                                                                                                         |
+| Reflowing long strings                               | `reflow-long-strings = false`                 | String literals are split and joined around `+`                                                                                                        |
+| Formatting documentation comments                    | `format-doc-comments = false`                 | The text of a documentation comment                                                                                                                    |
+| Removing a redundant semicolon                       | `remove-redundant-semicolons = false`         | A `;` token is removed                                                                                                                                 |
+| Removing an annotation's empty parentheses           | `remove-empty-annotation-parentheses = false` | A `(` and a `)` token are removed                                                                                                                      |
+| Removing the parentheses around one lambda parameter | `remove-lambda-parameter-parentheses = false` | A `(` and a `)` token are removed                                                                                                                      |
+| Sorting a module's directives                        | `sort-module-directives = false`              | The order of a module's directives                                                                                                                     |
+| Adding braces                                        | `add-braces = false`                          | A `{` and a `}` token are added                                                                                                                        |
+| Writing the uppercase `L`                            | `uppercase-long-suffix = false`               | The suffix of a `long` literal                                                                                                                         |
+| Sorting block tags                                   | `sort-doc-tags = false`                       | The order of a documentation comment's block tags                                                                                                      |
+| Writing special escapes                              | A key not yet named                           | An escape, or a whitespace character, inside a string or character literal                                                                             |
+| Splitting declarations                               | A key not yet named                           | Declarations are added, and brackets move to the type                                                                                                  |
+| Moving the content of a text block                   | Nothing                                       | The whitespace that starts and ends each line of a text block. A closing delimiter that ends a line of content moves to a line of its own, after a `\` |
+| Writing the configured line ending                   | Nothing                                       | Line endings inside comments and text blocks                                                                                                           |
+| Re-indenting a comment                               | Nothing                                       | Whitespace at the start and end of a comment's lines                                                                                                   |
+| Putting a space after `//`                           | Nothing                                       | One space inside a line comment                                                                                                                        |
 
 A rewrite is made only where everything it would touch is outside every region that has formatting
 turned off. Writing the configured line ending is the one exception: it reaches into a region, as
@@ -712,16 +712,23 @@ this document. The maintainer decided what Ferrocup does with each:
   whitespace, such as tabs on one line and spaces on another, is left as written, as the maintainer
   decided. The tool moves such a block too, by the number of characters it takes off each line, so
   leaving it is a listed departure. A block whose content starts at the left margin stays there, as
-  the tool leaves it and the guide allows.
+  the tool leaves it and the guide allows. A block is also left as written when whitespace that
+  would go or a delimiter is written with a Unicode escape, when a line terminator is written as
+  such escapes alone, and when a backslash is right after half of a surrogate pair that is written
+  as an escape, which some versions of javac read in another way. Proposed; not yet approved by the
+  maintainer.
 
-  Where the closing delimiter of a block that is moved follows content on its line, the same rewrite
-  moves it to a line of its own, and writes a `\` at the end of that content so that the string
-  gains no line terminator (section 3.10.7). Whitespace between the content and the delimiter is
-  removed first. It was not part of the string, because whitespace at the end of a line of a text
-  block is taken off (section 3.10.6, again as `String.stripIndent` does), and after a `\` it would
-  be. The tool does the same: run on content followed by three spaces and the delimiter, it removed
-  the spaces and wrote the `\`, and javac gave the same class file before and after. With the spaces
-  kept before the `\`, javac gave another.
+  Whitespace that ends a line is taken off (tool). It is not part of the string either, by the same
+  section.
+
+  Where the closing delimiter of such a block, or of one at the left margin, follows content on its
+  line, the same rewrite moves it to a line of its own, and writes a `\` at the end of that content
+  so that the string gains no line terminator (section 3.10.7). Whitespace between the content and
+  the delimiter is removed first. It was not part of the string, because whitespace at the end of a
+  line of a text block is taken off (section 3.10.6, again as `String.stripIndent` does), and after
+  a `\` it would be. The tool does the same: run on content followed by three spaces and the
+  delimiter, it removed the spaces and wrote the `\`, and javac gave the same class file before and
+  after. With the spaces kept before the `\`, javac gave another.
 
 - **A `//` comment that is longer than the line is never wrapped.** The tool wraps one, whether it
   is on a line of its own or after code, so this is a listed departure. A wrap splits a comment that
@@ -1204,7 +1211,8 @@ rule here covers, the tool is run, and the rule is written here in the change th
 - A label is on a line of its own, with its statement on the next line at the same indentation
   (tool).
 - `return`, `throw` and `yield` are followed by their expression after one space, and break only
-  inside it. An `assert` breaks before its `:`, at a continuation (tool).
+  inside it, but for a text block after a `return` or a `yield`, as said below. An `assert` breaks
+  before its `:`, at a continuation (tool).
 
 #### Switch and try
 
@@ -1346,12 +1354,17 @@ rule here covers, the tool is run, and the rule is written here in the change th
   them keeps them so when they would fit.
 - The lengths in an array creation go to the next line, at a continuation, when they do not fit, as
   many to a line as fit. A line starts before one that follows a length with several lines (tool).
-- The opening `"""` of a text block starts a line (§4.8.9). Its content is moved to the indentation
-  of the code (tool). The closing delimiter is on a line of its own at the same indentation
-  (§4.8.9). Where it ended the last line of content, a `\` is written at the end of that line, after
-  the whitespace there is removed, so that the string gains no line terminator (tool; section 3.10.7
-  of the Java Language Specification). "Further rewrites the tool makes" says which blocks are moved
-  and why this is safe.
+- The opening `"""` of a text block starts a line (§4.8.9), after a `return` and a `yield` too,
+  where it is at a continuation. That is a listed departure. It stays on the line of an operator, a
+  grouping `(`, a `case` or a `throw` that starts the line (tool). Its content is moved to the
+  indentation of the line that the `"""` is on (tool). The closing delimiter is on a line of its own
+  at the same indentation (§4.8.9), and a `;`, a `,` or a `)` after it stays there, where a call
+  goes to the next line (tool). When the content is at the left margin, all of the block is, and its
+  `"""` starts a line (tool). The same holds when the line that the `"""` is on has no indentation,
+  as after a region that ends in it. Where the closing delimiter ended the last line of content, a
+  `\` is written at the end of that line, after the whitespace there is removed, so that the string
+  gains no line terminator (tool; section 3.10.7 of the Java Language Specification). "Further
+  rewrites the tool makes" says which blocks are moved and why this is safe.
 - A record pattern's parts go one to a line, at a continuation, when they do not fit. A pattern of a
   type is laid out as a parameter is (tool).
 - No literal is changed, except by a rewrite that "The rewrites beyond layout" lists.
@@ -1437,6 +1450,7 @@ maintainer, and added to the table when it is approved.
 | `switch-label`                | The label of a switch with colons that has a guard or does not fit                                                                                                                                                                                                                            | Its later lines and its guard, always on a line of its own, at the label's own indentation                                                                                                                              | On one line if it fits, and otherwise its later lines and its guard at a continuation indent                 | The maintainer decided to follow the guide                                                                                                             |
 | `guide-rewrites`              | Code that one of the six rewrites that the guide asks for changes                                                                                                                                                                                                                             | The code laid out as written                                                                                                                                                                                            | The rewrite made, while its option is on                                                                     | The maintainer decided to follow the guide                                                                                                             |
 | `text-block-whitespace`       | A text block whose lines start with different whitespace                                                                                                                                                                                                                                      | The content moved                                                                                                                                                                                                       | The block as written                                                                                         | The maintainer decided                                                                                                                                 |
+| `text-block-after-return`     | A `return` or a `yield` of something that starts with a text block                                                                                                                                                                                                                            | The opening delimiter on the line of the keyword, and the content at the indentation of the keyword                                                                                                                     | The opening delimiter on the next line, and the content level with it, at a continuation                     | The maintainer decided to follow the guide, which has the delimiter start a line                                                                       |
 | `java-lang-import`            | A single-type import of a class of `java.lang` whose name the file uses                                                                                                                                                                                                                       | The import removed                                                                                                                                                                                                      | The import kept                                                                                              | Removing it can change which class the name means, and the maintainer decided that the formatter changes nothing the program does                      |
 | `doc-comment-owner`           | A documentation comment that would document something else once a semicolon or an import is removed, or the imports are sorted                                                                                                                                                                | The rewrite made, or the file refused                                                                                                                                                                                   | The rewrite left out                                                                                         | It would change what the program's class files say, and the maintainer decided                                                                         |
 | `java-8-static-import`        | At Java 8, a static import that names a type the file declares, not in the style's order                                                                                                                                                                                                      | The imports sorted                                                                                                                                                                                                      | The imports in the order written                                                                             | javac 8 can refuse the sorted file, and the maintainer decided                                                                                         |
@@ -1608,9 +1622,8 @@ designed in the design document for the formatter. What the style asks of them i
   each result kept beside its input. They confirm the **(tool)** rules under "The file", and those
   under "Comments", "Type declarations", "Members", "Modules", "Annotations and modifiers", "Types
   and lists", "Blocks and local variables", "Control flow", "Switch and try", "Operators", "Calls
-  and chains" and "Lambdas, method references, arrays and patterns", but for text blocks, and those
-  under "Documentation comments", but for `///` comments. The other **(tool)** rules are not
-  confirmed.
+  and chains", "Lambdas, method references, arrays and patterns" and "Documentation comments", but
+  for `///` comments. The other **(tool)** rules are not confirmed.
 
 ## Open questions
 

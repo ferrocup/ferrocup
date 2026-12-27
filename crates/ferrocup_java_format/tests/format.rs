@@ -341,7 +341,7 @@ fn brackets_after_a_name_in_a_catch_stay_with_it() {
 #[test]
 fn every_line_ends_as_the_option_says() {
     let text = "/*a\nb*/ class A {\r  String b = \"\"\"\r\n    c\n    \"\"\"; //d\n\r}";
-    let result = "/*a\nb*/ class A {\n  String b =\n      \"\"\"\n    c\n    \"\"\"; // d\n}\n";
+    let result = "/*a\nb*/ class A {\n  String b =\n      \"\"\"\n      c\n      \"\"\"; // d\n}\n";
     for ending in [LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr] {
         let result = result.replace('\n', ending.as_str());
         assert_eq!(formatted(text, ending), result);

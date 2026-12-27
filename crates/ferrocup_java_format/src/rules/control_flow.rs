@@ -313,9 +313,21 @@ pub(super) fn jump_to_label<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     f.indent(IndentKind::Continuation, |f| jump(f, node));
 }
 
-/// Lays out a `return`, a `throw` or a `yield`.
+/// Lays out a `return`, a `throw` or a `yield`. What starts with a text block goes to the next line, at a
+/// continuation, because a text block starts a line. After a `throw` it stays, as in
+/// google-java-format.
 pub(super) fn jump<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     for (index, part) in children(node).enumerate() {
+        if index > 0
+            && node.kind() != SyntaxKind::ThrowStmt
+            && first_token(part).kind() == SyntaxKind::TextBlock
+        {
+            f.indent(IndentKind::Continuation, |f| {
+                f.hard_line();
+                add(f, part);
+            });
+            continue;
+        }
         if index > 0 && part.kind() != SyntaxKind::Semi {
             f.space();
         }
