@@ -190,6 +190,38 @@ fn lines_of_every_case_get_the_bytes_of_ferr_fmt_for_them() {
 }
 
 #[test]
+fn the_settings_are_those_on_the_disk_when_a_request_comes() {
+    let project = Project::without_settings();
+    let mut client = Client::start_with_unit(Unit::Utf16);
+    // The text is formatted but for its line endings, so it gets edits unless CRLF is configured.
+    let with_lf = Some(FORMATTED.to_owned());
+    let crlf = toml("[formatter]\nline-ending = \"crlf\"\n");
+    let excluded = toml("exclude = [\"A.java\"]\n");
+    // The `ferrocup.toml` is written, changed, broken and removed while one server runs.
+    let steps = [
+        (None, None),
+        (Some(toml("")), with_lf.clone()),
+        (Some(crlf), None),
+        (Some(toml("")), with_lf.clone()),
+        (Some("java-version = \n".to_owned()), None),
+        (Some(toml("")), with_lf.clone()),
+        (Some(excluded), None),
+        (Some(toml("")), with_lf),
+        (None, None),
+    ];
+    for (number, (settings, expected)) in steps.into_iter().enumerate() {
+        match settings {
+            Some(settings) => project.file("ferrocup.toml", settings),
+            // The first step has none to remove.
+            None => drop(fs::remove_file(project.folder.join("ferrocup.toml"))),
+        }
+        let answer = client.formatted(&project, "A.java", CRLF, None);
+        assert_eq!(answer, expected, "step {number}");
+    }
+    assert_eq!(client.stop(true), 1);
+}
+
+#[test]
 fn a_file_that_ferr_fmt_leaves_gets_no_edits() {
     let project = Project::without_settings();
     // Every text would be another one if it were formatted.
