@@ -17,8 +17,9 @@ rust-toolchain.toml pins. When the toolchain moves, read all of this again:
   library and `crtbegin.o` each hold their version. The toolchain has no text of musl's own, so the
   item of musl has the text of `libm`, which quotes musl's.
 
-Not here yet is what a linker takes from outside the toolchain: the C runtime of a Windows build, and
-the start files and GCC runtime files of a glibc build. They are read off the first real builds.
+A linker takes files from outside the toolchain too. What each build takes is read off the map that
+the linker writes with `-Wl,-Map`. A macOS build takes none. Not here yet are the C runtime of a
+Windows build, glibc's own files in a glibc build, and GCC's in the one for x86-64.
 
 An item starts with `=== ` and its name. After it come the targets, which are `all` or names, and the
 license. Each text starts with `--- ` and the name of its file, and can name an earlier text instead.
@@ -1856,6 +1857,10 @@ targets: aarch64-unknown-linux-musl x86_64-unknown-linux-musl
 license: MIT, with the notices for musl in this text
 
 --- LICENSE.txt: the same text as LICENSE.txt of libm 0.2.16 above
+
+=== Start files of GCC 8.5.0, crtbeginS and crtendS
+targets: aarch64-unknown-linux-gnu
+license: GPL-3.0-or-later WITH GCC-exception-3.1, which asks for no notice
 
 === Start files of GCC 9.4.0, crtbegin and crtend
 targets: aarch64-unknown-linux-musl x86_64-unknown-linux-musl

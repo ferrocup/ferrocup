@@ -2143,6 +2143,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 
+Start files of GCC 8.5.0, crtbeginS and crtendS
+license: GPL-3.0-or-later WITH GCC-exception-3.1, which asks for no notice
+
+
 ==== Data
 
 
