@@ -61,6 +61,7 @@ array-brackets                 arrays/brackets-after-a-name
 index-after-an-expression      arrays/index-after-an-array
 comment-beside-a-brace         arrays/comment-beside-a-brace
 rows-of-arrays                 arrays/rows-of-arrays
+rows-of-arrays                 arrays/split-arrays
 comment-after-an-arrow         lambdas/comment-after-an-arrow
 comment-among-arguments        arrays/comment-before-a-comma
 moved-empty-line               removals/line-breaks-beside-parentheses

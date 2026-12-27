@@ -747,6 +747,32 @@ impl<'t> Formatter<'t> {
         (group, result)
     }
 
+    /// Adds rows around what `contents` adds. When one of them does not fit on its line, or takes several
+    /// lines, all of them are broken. `contents` is given the rows, for [`row`](Self::row).
+    pub(crate) fn rows(&mut self, contents: impl FnOnce(&mut Self, GroupId)) {
+        let rows = self.document.start_rows();
+        contents(self, rows);
+        self.document.end();
+    }
+
+    /// Adds one of these rows, right in them, around what `contents` adds.
+    pub(crate) fn row(&mut self, rows: GroupId, contents: impl FnOnce(&mut Self)) {
+        self.document().start_row(rows);
+        contents(self);
+        self.document.end();
+    }
+
+    /// Breaks the groups around this place.
+    pub(crate) fn break_groups(&mut self) {
+        self.document.break_groups();
+    }
+
+    /// Breaks the groups around this place when the innermost container has a comment of several lines so
+    /// far.
+    pub(crate) fn break_at_long_comment(&mut self) {
+        self.document.break_at_long_comment();
+    }
+
     /// Adds what hangs from the line of the innermost group, around what `contents` adds. That group can
     /// stay flat when this goes on over more lines. With `from_line`, those are indented from the line that
     /// this starts on.

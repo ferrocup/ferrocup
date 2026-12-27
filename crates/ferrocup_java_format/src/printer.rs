@@ -185,7 +185,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             is_rewrite: false,
         };
         let mut around = Vec::new();
-        // For each element, whether it is a group that is broken.
+        // For each element, whether it is a group, or rows, that is broken.
         let mut broken = vec![false; elements.len()];
         for (index, element) in elements.iter().enumerate() {
             #[cfg(test)]
@@ -252,9 +252,13 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                 Element::Indent(_)
                 | Element::IndentIfBroken { .. }
                 | Element::Fill
+                | Element::Rows { .. }
                 | Element::Hanging { .. } => {
                     around.push(top);
                     top = self.inside(element, top, &broken);
+                    if let Some(broken) = broken.get_mut(index) {
+                        *broken = !top.flat;
+                    }
                 }
                 Element::Rewrite { range, .. } => {
                     if self.rewrites.is_empty() {
@@ -295,6 +299,10 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             Element::IndentIfBroken { group } if !is_broken(broken, *group) => {}
             Element::Indent(_) | Element::IndentIfBroken { .. } => {
                 frame.indent = frame.indent.saturating_add(columns(2));
+            }
+            // Each row starts at the column that the first line of them does.
+            Element::Rows { width, forced } => {
+                frame.flat |= !forced && self.fits(u64::from(*width));
             }
             Element::Hanging { from_line, .. } => {
                 frame.flat = false;

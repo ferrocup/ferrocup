@@ -197,6 +197,7 @@ building a document, printing it and dropping it never recurse.
 | Group that breaks with another, to its end | The same as a group, and broken when a group that started before it is. Inside a flat group it is flat               |
 | Indent if a group is broken, to its end    | Its contents, with the lines that start inside it at a continuation when a group that started before it is broken    |
 | Fill, to its end                           | Items and separators. A separator breaks only when the next item does not fit                                        |
+| Rows, to their end                         | Rows of arrays, each in a group, on lines of their own. All of the groups are broken when one does not fit or breaks |
 | What hangs from a line, to its end         | The last item of a group, which can go on over more lines while the group is flat                                    |
 | Rewrite, to its end                        | Its contents. It names its kind and the span of the input it replaces                                                |
 
@@ -225,7 +226,10 @@ written into this table with the rule that needs it. The group that breaks with 
 a clause of a header, which breaks when the clause before it took more than one line. The indent
 that depends on a group is there for what follows a name that went to a line of its own. The empty
 line that depends on a group is there for a field that does not fit on the line of its annotations.
-The printer looks ahead for one whose group comes later, over nothing but comments. One more is
+The printer looks ahead for one whose group comes later, over nothing but comments. The rows are
+there for an array of arrays, whose rows are all split when one is. The break between two rows
+leaves them flat, and the widest one is known before the first is printed. A comment of several
+lines in one splits them, because its last line is not measured before it is printed. One more is
 expected: a container that keeps the forced breaks inside it from breaking the groups around it, for
 a block that hangs from the end of a line.
 

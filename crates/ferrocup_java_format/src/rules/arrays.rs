@@ -4,7 +4,7 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use super::lists::are_short;
-use super::rows::{self, rows_of};
+use super::rows::{add_rows, has_long_comment, is_split, rows_of};
 use super::{add, children, first_token, separated};
 use crate::document::IndentKind;
 use crate::formatter::{EmptyLine, Formatter};
@@ -51,10 +51,27 @@ pub(super) fn values<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             let is_short = nodes.len() > 1
                 && are_short(f, nodes.iter().copied())
                 && f.has_only_line_comments_before(close);
-            f.comments_before(first.first_token());
+            let rows = rows_of(node);
+            if rows.is_none() {
+                f.comments_before(first.first_token());
+            }
             let items = items.iter().copied();
-            if let Some(rows) = rows_of(node) {
-                rows::add_rows(f, items, rows);
+            if let Some(rows) = rows {
+                add_rows(f, node, items, rows);
+            } else if is_split(node) {
+                let add_split = |f: &mut Formatter<'t>| {
+                    separated(f, items);
+                    if has_long_comment(node) {
+                        f.break_groups();
+                    } else {
+                        f.break_at_long_comment();
+                    }
+                };
+                if is_in_annotation {
+                    add_split(f);
+                } else {
+                    f.group(add_split);
+                }
             } else if is_short {
                 f.fill(|f| separated(f, items));
             } else if is_in_annotation {

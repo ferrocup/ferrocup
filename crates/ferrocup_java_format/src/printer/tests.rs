@@ -96,7 +96,10 @@ impl<T: ?Sized> Printer<'_, T> {
                 | Element::Escaped { .. } => {
                     continue;
                 }
-                Element::Group { .. } | Element::Fill | Element::Hanging { .. } => {
+                Element::Group { .. }
+                | Element::Rows { .. }
+                | Element::Fill
+                | Element::Hanging { .. } => {
                     opened.push(true);
                     continue;
                 }
@@ -134,6 +137,7 @@ fn containers_to_leave(elements: &[Element], index: usize) -> usize {
         match element {
             Element::End => ended += 1,
             Element::Group { .. }
+            | Element::Rows { .. }
             | Element::Indent(_)
             | Element::IndentIfBroken { .. }
             | Element::Hanging { .. }
@@ -415,6 +419,169 @@ fn what_depends_on_a_group_follows_it() {
         printed(long, rule),
         "aaaaaaaaaaaa\nbbbbbbbbbbbb\nc\n    d\n"
     );
+}
+
+/// Adds rows of two tokens each, between two others.
+fn rows(b: &mut Builder<'_>, t: &[u32]) {
+    b.token(t[0]);
+    b.start_indent(IndentKind::Block);
+    b.hard_line();
+    let rows = b.start_rows();
+    for (index, row) in t[1..t.len() - 1].chunks(2).enumerate() {
+        if index > 0 {
+            b.hard_line();
+        }
+        b.start_row(rows);
+        b.token(row[0]);
+        b.line();
+        b.token(row[1]);
+        b.end();
+    }
+    b.end();
+    b.end();
+    b.hard_line();
+    b.token(t[t.len() - 1]);
+}
+
+#[test]
+fn rows_are_flat_when_each_fits() {
+    // The widest has twenty columns, and then one more. It breaks the rows before it too.
+    let narrow = format!("(a b c {} d e)", "f".repeat(16));
+    assert_eq!(
+        printed(&narrow, rows),
+        format!("(\n  a b\n  c {}\n  d e\n)\n", "f".repeat(16))
+    );
+    let wide = format!("(a b c {} d e)", "f".repeat(17));
+    assert_eq!(
+        printed(&wide, rows),
+        format!("(\n  a\n  b\n  c\n  {}\n  d\n  e\n)\n", "f".repeat(17))
+    );
+}
+
+#[test]
+fn what_is_beside_a_row_is_measured_on_its_own_line() {
+    // The comment and the row after it have twenty columns, and then one more.
+    let rule = |b: &mut Builder<'_>, t: &[u32]| {
+        let rows = b.start_rows();
+        for (index, row) in t.chunks(3).enumerate() {
+            if index > 0 {
+                b.hard_line();
+            }
+            b.token(row[0]);
+            b.space();
+            b.start_row(rows);
+            b.token(row[1]);
+            b.line();
+            b.token(row[2]);
+            b.end();
+        }
+        b.end();
+    };
+    let fits = "/*a*/ bbbbbbb cccccc /*d*/ e f";
+    assert_eq!(printed(fits, rule), "/*a*/ bbbbbbb cccccc\n/*d*/ e f\n");
+    assert_eq!(
+        printed("/*d*/ e f /*a*/ bbbbbbb ccccccc", rule),
+        "/*d*/ e\nf\n/*a*/ bbbbbbb\nccccccc\n"
+    );
+}
+
+/// A line of rows in a test: the width of a comment before the row, those of its items, and that of a
+/// comment after it. A comment of width nothing is not there.
+type RowOfTest = (usize, Vec<usize>, usize);
+
+proptest! {
+    /// Rows are printed as a plain count of each line says.
+    #[test]
+    fn rows_are_split_when_a_line_of_them_is_too_wide(
+        all in prop::collection::vec(
+            (0_usize..6, prop::collection::vec(1_usize..9, 1..4), 0_usize..6),
+            1..5,
+        ),
+    ) {
+        let comment = |width: usize| format!("/*{}*/", "c".repeat(width));
+        let text: Vec<String> = all.iter().map(|(before, items, after)| {
+            let mut words = Vec::new();
+            words.extend((*before > 0).then(|| comment(*before)));
+            words.extend(items.iter().map(|&width| "a".repeat(width)));
+            words.extend((*after > 0).then(|| comment(*after)));
+            words.join(" ")
+        }).collect();
+        let is_split = text.iter().any(|line| line.len() > usize::from(OPTIONS.line_width));
+        let expected: String = all.iter().zip(&text).map(|((before, items, after), line)| {
+            if !is_split {
+                return format!("{line}\n");
+            }
+            let items: Vec<_> = items.iter().map(|&width| "a".repeat(width)).collect();
+            let mut words = Vec::new();
+            words.extend((*before > 0).then(|| comment(*before)));
+            words.push(items.join("\n"));
+            words.extend((*after > 0).then(|| comment(*after)));
+            words.join(" ") + "\n"
+        }).collect();
+        let rule = |b: &mut Builder<'_>, t: &[u32]| add_rows(b, t, &all);
+        prop_assert_eq!(printed(&text.join("\n"), rule), expected);
+    }
+}
+
+fn add_rows(b: &mut Builder<'_>, t: &[u32], all: &[RowOfTest]) {
+    let mut tokens = t.iter().copied();
+    let rows = b.start_rows();
+    for (index, (before, items, after)) in all.iter().enumerate() {
+        if index > 0 {
+            b.hard_line();
+        }
+        if *before > 0 {
+            b.token(tokens.next().unwrap());
+            b.space();
+        }
+        b.start_row(rows);
+        for item in 0..items.len() {
+            if item > 0 {
+                b.line();
+            }
+            b.token(tokens.next().unwrap());
+        }
+        b.end();
+        if *after > 0 {
+            b.space();
+            b.token(tokens.next().unwrap());
+        }
+    }
+    b.end();
+}
+
+#[test]
+fn a_comment_of_several_lines_in_a_row_breaks_all_of_them() {
+    let print = |text, all: &[RowOfTest]| printed(text, |b, t| add_rows(b, t, all));
+    let inside = [(0, vec![1, 1], 0), (0, vec![1, 1, 1], 0)];
+    assert_eq!(print("a b d /*c\n*/ e", &inside), "a\nb\nd\n/*c\n */\ne\n");
+    let after = [(0, vec![1, 1], 1), (0, vec![1, 1], 0)];
+    assert_eq!(print("a b /*c\n*/ d e", &after), "a b /*c\n     */\nd e\n");
+}
+
+#[test]
+fn a_break_in_a_row_breaks_all_of_them_and_one_between_two_does_not() {
+    let rule = |breaks: bool| {
+        move |b: &mut Builder<'_>, t: &[u32]| {
+            let rows = b.start_rows();
+            b.start_row(rows);
+            b.token(t[0]);
+            b.line();
+            b.token(t[1]);
+            b.end();
+            b.hard_line();
+            b.start_row(rows);
+            b.token(t[2]);
+            if breaks {
+                b.hard_line();
+            }
+            b.token(t[3]);
+            b.end();
+            b.end();
+        }
+    };
+    assert_eq!(printed("a b c;", rule(false)), "a b\nc;\n");
+    assert_eq!(printed("a b c;", rule(true)), "a\nb\nc\n;\n");
 }
 
 #[test]
@@ -990,6 +1157,9 @@ pub(crate) enum Call {
     /// An empty line that the next group decides about.
     EmptyLineIfNextBroken,
     Fill,
+    Rows,
+    /// One of the rows of such a container before it, or of a group, by its number.
+    Row(usize),
     /// What hangs from the line of a group, and whether it is indented from that.
     Hanging(bool),
     EndFirstLine,
@@ -1011,6 +1181,8 @@ pub(crate) fn any_call() -> impl Strategy<Value = Call> {
         Just(Call::Indent(IndentKind::Block)),
         Just(Call::Indent(IndentKind::Continuation)),
         Just(Call::Fill),
+        Just(Call::Rows),
+        (0..4_usize).prop_map(Call::Row),
         any::<bool>().prop_map(Call::Hanging),
         Just(Call::EndFirstLine),
         Just(Call::End),
@@ -1120,7 +1292,10 @@ pub(crate) fn run(
                 Call::HardLine => b.hard_line(),
                 Call::BlankLine => b.blank_line(),
                 Call::Group => groups.push(b.start_group()),
-                Call::GroupWith(_) | Call::IndentIfBroken(_) | Call::EmptyLineIfBroken(_)
+                Call::GroupWith(_)
+                | Call::Row(_)
+                | Call::IndentIfBroken(_)
+                | Call::EmptyLineIfBroken(_)
                     if groups.is_empty() =>
                 {
                     continue;
@@ -1137,6 +1312,8 @@ pub(crate) fn run(
                 }
                 Call::Indent(kind) => b.start_indent(*kind),
                 Call::Fill => b.start_fill(),
+                Call::Rows => groups.push(b.start_rows()),
+                Call::Row(rows) => b.start_row(groups[rows % groups.len()]),
                 Call::Hanging(from_line) => b.start_hanging(*from_line),
                 Call::EndFirstLine => b.end_first_line(),
                 Call::End if open == 0 => continue,
@@ -1149,7 +1326,12 @@ pub(crate) fn run(
                         b.set_group(line, groups[groups.len() - 1]);
                     }
                 }
-                Call::Indent(_) | Call::IndentIfBroken(_) | Call::Fill | Call::Hanging(_) => {
+                Call::Indent(_)
+                | Call::IndentIfBroken(_)
+                | Call::Fill
+                | Call::Rows
+                | Call::Row(_)
+                | Call::Hanging(_) => {
                     open += 1;
                 }
                 Call::End => open -= 1,

@@ -102,6 +102,10 @@ pub(crate) enum Element {
         with: Option<u32>,
         hanging: Option<u32>,
     },
+    /// Rows of arrays, each in a group that is broken when this is, with a line break between two. A break
+    /// between two rows does not break this. It is flat when each row fits on its line and takes no more
+    /// than that. A break that is always made is `forced`, and so is a comment of several lines in a row. `width` is that of the widest row, with what is beside it on its line.
+    Rows { width: u32, forced: bool },
     /// The last item of the group right around it, which can go on over more lines while that group is
     /// flat. A break that is always made after its first line does not break that group, but breaks the
     /// ones around that. The groups in it are flat only if they fit, also when the one around it is flat.
@@ -141,6 +145,10 @@ pub struct Document {
 
 /// A container that is open.
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a fact of its own about the container, and any of them go together"
+)]
 struct Open {
     /// The index of its element.
     element: usize,
@@ -152,6 +160,8 @@ struct Open {
     stop: Option<u64>,
     /// For what hangs from the line of a group, whether a break in it leaves that group flat.
     spares_group: bool,
+    /// Whether it holds a comment of several lines, for rows one that counts.
+    has_long_comment: bool,
     /// Whether a space is the first that has a width in it.
     starts_with_space: bool,
     /// Which open container is the fill that a line element here separates items of: this one, or
@@ -186,6 +196,17 @@ struct Item {
     stop: Option<u64>,
 }
 
+/// A row that a container of rows holds.
+#[derive(Debug)]
+struct Row {
+    /// The index of the container's element.
+    rows: usize,
+    /// The index of the row's group.
+    group: usize,
+    /// The width of what is before the row on its line.
+    before: u64,
+}
+
 /// Builds a [`Document`] from the first token of a file to the last.
 ///
 /// Each token is added by its index, with the whitespace that the layout wants between it and the
@@ -203,6 +224,8 @@ pub struct DocumentBuilder<'t, T: ?Sized> {
     open: Vec<Open>,
     /// The width of all that was added, as if it were on one line.
     position: u64,
+    /// The position after the last break that is always made, or where the last rows start.
+    line_start: u64,
     /// The position after the last text. A space after it prints nothing at the end of a line.
     text_end: u64,
     /// Whether a space here would print nothing: it is after another, or at the start of a line.
@@ -212,6 +235,7 @@ pub struct DocumentBuilder<'t, T: ?Sized> {
     /// The line comment that ends the line so far, until what ends it is added.
     line_comment: Option<u32>,
     end_notes: Vec<EndNote>,
+    rows: Vec<Row>,
 }
 
 impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
@@ -223,11 +247,13 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             elements: Vec::new(),
             open: Vec::new(),
             position: 0,
+            line_start: 0,
             text_end: 0,
             after_space: true,
             owes_break: false,
             line_comment: None,
             end_notes: Vec::new(),
+            rows: Vec::new(),
         }
     }
 
@@ -353,6 +379,8 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         );
         if breaks {
             self.force_break();
+        } else if lines.len() > 1 {
+            self.mark_long_comment();
         }
         if is_line_comment(self.tokens.kind(last)) {
             self.end_in_line_comment(last);
@@ -519,6 +547,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         self.owes_break = false;
         self.line_comment = None;
         self.after_space = true;
+        self.line_start = self.position;
         self.elements.push(element);
     }
 
@@ -532,9 +561,10 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     /// open in the fill that its own line elements belong to.
     ///
     /// From what hangs from the line of a group, the marks skip that group and what is between when the
-    /// first line of that has ended.
+    /// first line of that has ended. They skip rows when the break is in none of them.
     fn force_break(&mut self) {
         let mut is_spared = false;
+        let mut is_in_group = false;
         for index in (0..self.open.len()).rev() {
             #[cfg(test)]
             crate::work::add(1);
@@ -542,7 +572,11 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
                 continue;
             };
             let element = self.elements.get(open.element);
-            let was_forced = if is_spared {
+            let is_between_rows = !is_in_group && matches!(element, Some(Element::Rows { .. }));
+            is_in_group |= matches!(element, Some(Element::Group { .. }));
+            let was_forced = if is_between_rows {
+                false
+            } else if is_spared {
                 if matches!(element, Some(Element::Group { .. })) {
                     open.stop.get_or_insert(self.text_end);
                     is_spared = false;
@@ -559,6 +593,37 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             if was_forced {
                 break;
             }
+        }
+    }
+
+    /// Marks the open containers at a comment of several lines, and no rows when it is in none of them. As
+    /// in [`force_break`](Self::force_break), each container is marked once.
+    fn mark_long_comment(&mut self) {
+        let mut is_in_group = false;
+        for open in self.open.iter_mut().rev() {
+            #[cfg(test)]
+            crate::work::add(1);
+            let element = self.elements.get(open.element);
+            if !is_in_group && matches!(element, Some(Element::Rows { .. })) {
+                continue;
+            }
+            is_in_group |= matches!(element, Some(Element::Group { .. }));
+            if mem::replace(&mut open.has_long_comment, true) {
+                break;
+            }
+        }
+    }
+
+    /// Breaks the groups around this place, as a line break here that is always made would.
+    pub fn break_groups(&mut self) {
+        self.force_break();
+    }
+
+    /// Breaks the groups around this place when the innermost container has a comment of several lines so
+    /// far, as rows with one are broken.
+    pub fn break_at_long_comment(&mut self) {
+        if self.open.last().is_some_and(|open| open.has_long_comment) {
+            self.force_break();
         }
     }
 
@@ -583,6 +648,31 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             hanging: None,
         };
         GroupId(narrow(self.start(element, |_, _| None) as u64))
+    }
+
+    /// Starts rows, which are on lines of their own. Each is added in a group that
+    /// [`start_row`](Self::start_row) starts, with a line break that is always made between two. When one
+    /// of them does not fit on its line, or holds a break that is always made, all of the groups are
+    /// broken.
+    pub fn start_rows(&mut self) -> GroupId {
+        let element = Element::Rows {
+            width: 0,
+            forced: false,
+        };
+        let rows = self.start(element, |_, _| None);
+        self.line_start = self.position;
+        GroupId(narrow(rows as u64))
+    }
+
+    /// Starts one of these rows, right in them.
+    pub fn start_row(&mut self, rows: GroupId) {
+        let before = self.position.saturating_sub(self.line_start);
+        let GroupId(group) = self.start_group_breaking_with(rows);
+        self.rows.push(Row {
+            rows: rows.0 as usize,
+            group: group as usize,
+            before,
+        });
     }
 
     /// Starts what hangs from the line of the innermost group, whose last item it is: that group can stay
@@ -695,6 +785,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             forced: false,
             stop: None,
             spares_group: false,
+            has_long_comment: false,
             starts_with_space: false,
             fill: fill(around, self.open.len()),
             item: None,
@@ -721,6 +812,9 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
                 let end = open.stop.unwrap_or(self.text_end);
                 *width = narrow(end.saturating_sub(open.start));
                 *forced = open.forced;
+            }
+            Some(Element::Rows { forced, .. }) => {
+                *forced = open.forced || open.has_long_comment;
             }
             Some(Element::Hanging { whole, .. }) => {
                 *whole = if open.forced {
@@ -756,6 +850,14 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         }
         self.count.finish()?;
         add_what_follows(&mut self.elements, self.end_notes);
+        for row in self.rows {
+            if let Some(Element::Group { width, .. }) = self.elements.get(row.group) {
+                let line = narrow(row.before + u64::from(*width));
+                if let Some(Element::Rows { width, .. }) = self.elements.get_mut(row.rows) {
+                    *width = line.max(*width);
+                }
+            }
+        }
         Ok(Document {
             elements: self.elements,
         })
@@ -833,6 +935,7 @@ fn add_what_follows(elements: &mut [Element], mut end_notes: Vec<EndNote>) {
             Element::Indent(_)
             | Element::IndentIfBroken { .. }
             | Element::Fill
+            | Element::Rows { .. }
             | Element::Rewrite { .. } => {
                 after_ends.pop();
             }

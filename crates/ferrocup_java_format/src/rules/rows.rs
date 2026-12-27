@@ -18,9 +18,23 @@ const MOST_BEFORE: usize = 256;
 pub(super) struct Rows {
     /// How many items each row has.
     count: usize,
-    /// Whether the first item of a row is at a continuation too, as the others are. In an array, one that
-    /// is an array itself is not.
-    is_first_indented: bool,
+    /// Whether each row starts with an array, in an array.
+    are_of_arrays: bool,
+}
+
+/// Whether the values of an array start with an array, and each is on a line of its own. That is how
+/// [`add_rows`] splits rows, and then such values stay so when they do not fit on one line.
+pub(super) fn is_split(list: SyntaxNode<'_>) -> bool {
+    let mut items = list.children().peekable();
+    items.next().is_some_and(is_array) && items.peek().is_some() && items.all(starts_line)
+}
+
+fn starts_line(item: SyntaxNode<'_>) -> bool {
+    matches!(line_start(item.first_token()), LineStart::At(_))
+}
+
+fn is_array(item: SyntaxNode<'_>) -> bool {
+    ItemKind::of(item) == ItemKind::named(SyntaxKind::ArrayInitializer)
 }
 
 /// The rows that a list has in the file, if they stay.
@@ -74,10 +88,15 @@ pub(super) fn rows_of(list: SyntaxNode<'_>) -> Option<Rows> {
         && full >= 2
         && has_two_values(list.children().take(count))
         && has_same_kinds(list, count);
-    let is_array = |item| ItemKind::of(item) == ItemKind::named(SyntaxKind::ArrayInitializer);
-    is_kept.then(|| Rows {
+    let are_of_arrays = !is_call && list.children().next().is_some_and(is_array);
+    // Without rows, such an empty line is taken out. Rows that were split can have one.
+    let has_empty_line = || {
+        let mut rest = list.children().skip(1);
+        rest.any(|item| has_empty_line_before_comment(item.first_token()))
+    };
+    (is_kept || (are_of_arrays && count == 1 && has_empty_line())).then_some(Rows {
         count,
-        is_first_indented: is_call || !list.children().next().is_some_and(is_array),
+        are_of_arrays,
     })
 }
 
@@ -85,9 +104,13 @@ pub(super) fn rows_of(list: SyntaxNode<'_>) -> Option<Rows> {
 /// goes to the next line, and so does one after an item that takes several lines.
 pub(super) fn add_rows<'t>(
     f: &mut Formatter<'t>,
+    list: SyntaxNode<'t>,
     items: impl Iterator<Item = SyntaxElement<'t>>,
     rows: Rows,
 ) {
+    if rows.are_of_arrays {
+        return add_rows_of_arrays(f, list, items, rows.count);
+    }
     // The group of the item before in the row.
     let mut before = None;
     let mut index = 0;
@@ -106,10 +129,7 @@ pub(super) fn add_rows<'t>(
         }
         index += 1;
         // Without this, a later line of a row would look like the start of a row the next time.
-        let is_indented = !starts_row || rows.is_first_indented;
-        if is_indented {
-            f.start_indent(IndentKind::Continuation);
-        }
+        f.start_indent(IndentKind::Continuation);
         let group = match before {
             None => f.group(|f| add(f, part)).0,
             Some(before) => {
@@ -122,10 +142,52 @@ pub(super) fn add_rows<'t>(
             }
         };
         before = Some(group);
-        if is_indented {
-            f.end();
-        }
+        f.end();
     }
+}
+
+/// Adds rows that start with arrays. When one of them does not fit on its line, or takes several lines,
+/// each item of each row is on a line of its own, at the column of the first. The next time, that is a
+/// row for each, or [`is_split`] finds it.
+fn add_rows_of_arrays<'t>(
+    f: &mut Formatter<'t>,
+    list: SyntaxNode<'t>,
+    items: impl Iterator<Item = SyntaxElement<'t>>,
+    count: usize,
+) {
+    let mut items = items.peekable();
+    let is_comma = |part: &SyntaxElement<'t>| part.kind() == SyntaxKind::Comma;
+    f.rows(|f, rows| {
+        let mut is_first = true;
+        while let Some(first) = items.next() {
+            if !is_first {
+                f.broken_line();
+            }
+            f.comments_before(first_token(first));
+            f.row(rows, |f| {
+                if is_first && has_long_comment(list) {
+                    f.break_groups();
+                }
+                is_first = false;
+                add(f, first);
+                for _ in 1..count {
+                    if let Some(comma) = items.next_if(is_comma) {
+                        add(f, comma);
+                    }
+                    let Some(item) = items.next() else {
+                        break;
+                    };
+                    f.line();
+                    f.comments_before(first_token(item));
+                    add(f, item);
+                }
+            });
+            // A comment after it is in no row.
+            if let Some(comma) = items.next_if(is_comma) {
+                add(f, comma);
+            }
+        }
+    });
 }
 
 /// What is before a token on its line.
@@ -159,6 +221,60 @@ fn line_start(token: SyntaxToken<'_>) -> LineStart {
     } else {
         LineStart::Code
     }
+}
+
+/// Whether a comment of several lines is in a list, between two values or beside one. One after a comma
+/// or after the `{` that ends its line is beside none.
+///
+/// The one before the `}` counts wherever it is, because the layout can put it beside the last value. One
+/// inside a value is found when that is added.
+pub(super) fn has_long_comment(list: SyntaxNode<'_>) -> bool {
+    children(list).map(first_token).skip(1).any(|end| {
+        let before = std::iter::successors(end.previous(), |token| token.previous());
+        let mut ends_line = false;
+        let mut has_beside = false;
+        let mut has_any = false;
+        let mut after = None;
+        for token in before {
+            if !token.is_skipped() {
+                after = Some(token.kind());
+                break;
+            }
+            if token.kind() == SyntaxKind::LineTerminator {
+                ends_line = true;
+            } else if token.kind().is_comment() {
+                let is_long = token.text().contains(['\n', '\r']);
+                has_any |= is_long;
+                has_beside |= is_long && !ends_line;
+                ends_line = false;
+            }
+        }
+        let is_after_sign = matches!(after, Some(SyntaxKind::Comma | SyntaxKind::LBrace));
+        if is_after_sign {
+            has_beside && end.kind() != SyntaxKind::RBrace
+        } else {
+            has_any
+        }
+    })
+}
+
+/// Whether an empty line is before a comment between a token and the code before it.
+fn has_empty_line_before_comment(token: SyntaxToken<'_>) -> bool {
+    let before = std::iter::successors(token.previous(), |token| token.previous());
+    let mut has_comment = false;
+    let mut breaks = 0;
+    for token in before.take_while(|token| token.is_skipped()) {
+        if token.kind().is_comment() {
+            has_comment = true;
+            breaks = 0;
+        } else if token.kind() == SyntaxKind::LineTerminator {
+            breaks += 1;
+            if has_comment && breaks == 2 {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// The column of a token in the file, or that of the first comment before it on its line. It is none

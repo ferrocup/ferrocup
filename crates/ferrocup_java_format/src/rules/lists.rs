@@ -210,7 +210,7 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>, hanging
             let can_fill = f.has_only_line_comments_before(close);
             f.comments_before(first_token(*first));
             match rest {
-                _ if let Some(rows) = rows => add_rows(f, items.iter().copied(), rows),
+                _ if let Some(rows) = rows => add_rows(f, list, items.iter().copied(), rows),
                 [comma, rest @ ..] if first.node().is_some_and(is_format_string) => {
                     f.group(|f| {
                         add(f, *first);
