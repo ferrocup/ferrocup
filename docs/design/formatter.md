@@ -846,21 +846,21 @@ With google-java-format 2.0.0, on the corpus as it is pinned now:
 | Lines that only the tool's output has | 1,382 |
 | Lines that only Ferrocup's output has | 1,438 |
 
-The lines that differ are in 496 places. Each but one was tied to a departure, and six of them to
-two:
+The lines that differ are in 592 runs of changed lines, with no line that is the same in between.
+Each run but one was tied to a departure, and three of them to two:
 
-| Departure                    | Places |
-| ---------------------------- | ------ |
-| `doc-comment-code`           | 333    |
-| `long-line-comment`          | 124    |
-| `doc-comment-end-tag`        | 26     |
-| `doc-comment-moved`          | 13     |
-| `comment-mark`               | 1      |
-| `doc-comment-margin`         | 1      |
-| `doc-comment-spaces`         | 1      |
-| `doc-comment-type-parameter` | 1      |
-| `line-unit`                  | 1      |
-| None                         | 1      |
+| Departure                    | Runs |
+| ---------------------------- | ---- |
+| `doc-comment-code`           | 379  |
+| `long-line-comment`          | 132  |
+| `doc-comment-moved`          | 50   |
+| `doc-comment-end-tag`        | 28   |
+| `comment-mark`               | 1    |
+| `doc-comment-margin`         | 1    |
+| `doc-comment-spaces`         | 1    |
+| `doc-comment-type-parameter` | 1    |
+| `line-unit`                  | 1    |
+| None                         | 1    |
 
 The last is a block comment on a line of its own before the `}` of an array's values. The style has
 it under its open questions.

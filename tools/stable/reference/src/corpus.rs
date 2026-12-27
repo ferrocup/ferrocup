@@ -116,11 +116,14 @@ fn size(range: &str) -> Option<usize> {
 fn differences(out: &Path, option: &str) -> Result<String, String> {
     let output = Command::new("git")
         .args([
+            "-c",
+            "core.autocrlf=false",
             "diff",
             "--no-index",
             "--no-ext-diff",
             "--no-color",
             "--no-renames",
+            "--inter-hunk-context=0",
         ])
         // A file with a NUL in a literal is text too.
         .args([
@@ -196,7 +199,6 @@ pub(crate) fn compare(
         });
         results.collect::<Result<Vec<_>, _>>()
     })??;
-    let mut compared = 0;
     for (((file, _), theirs), ours) in files.iter().zip(given).zip(results) {
         let (text, runs) = match theirs {
             Outcome::Formatted { text, runs } => (text, runs),
@@ -209,14 +211,21 @@ pub(crate) fn compare(
             counts.reported += 1;
             continue;
         };
-        compared += 1;
+        if text == ours {
+            counts.same += 1;
+        } else {
+            counts.different += 1;
+        }
         counts.settled += usize::from(runs > 1);
         write(&out.join("reference").join(file), &text)?;
         write(&out.join("ferrocup").join(file), &ours)?;
     }
     let [different, missing, added] = count(&differences(out, "--unified=0")?)?;
-    counts.different = different;
-    counts.same = compared - different;
+    // Git can be set to pass over a difference, such as one of line endings.
+    if different != counts.different {
+        let files = counts.different;
+        return Err(format!("{files} files differ, and git gave {different}"));
+    }
     (counts.missing, counts.added) = (missing, added);
     write(
         &out.join("differences.diff"),
