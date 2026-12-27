@@ -400,6 +400,15 @@ fn a_backslash_before_an_empty_line_leaves_a_markdown_comment_as_it_is() {
 }
 
 #[test]
+fn a_fence_in_a_markdown_comment_has_its_end_with_any_line_ending() {
+    for end in ["\n", "\r\n", "\r"] {
+        let text = ["///```", "///  a", "///```", "class A {}", ""].join(end);
+        let result = "/// ```\n///   a\n/// ```\nclass A {}\n";
+        assert_eq!(formatted(&text, LineEnding::Lf), result, "{end:?}");
+    }
+}
+
+#[test]
 fn a_file_with_a_syntax_error_is_refused() {
     let text = Arc::new(SourceText::from_string("class A {".to_owned()).unwrap());
     let tree = parse(&text, JavaVersion::NEWEST).unwrap().tree;

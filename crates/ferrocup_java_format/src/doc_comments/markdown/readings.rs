@@ -349,7 +349,9 @@ fn has_broken_bracket(text: &str) -> bool {
 /// Whether code starts with a fence and does not end with one. A line that is added after it would be in it.
 fn has_no_end(code: &str) -> bool {
     let is_fence = |line: &str| line.starts_with("```") || line.starts_with("~~~");
-    let end = code.lines().skip(1).last().unwrap_or_default();
+    let line_ends = ['\n', '\r'];
+    let lines = code.trim_end_matches(line_ends).rsplit_once(line_ends);
+    let end = lines.map_or("", |(_, end)| end);
     let end = end.trim_start().trim_start_matches(['/', ' ', '>']);
     is_fence(code) && !is_fence(end)
 }
