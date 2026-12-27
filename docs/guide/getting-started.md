@@ -36,13 +36,17 @@ curl --fail --location --remote-name "$release/ferr-$version-$target.tar.gz"
 curl --fail --location --remote-name "$release/SHA256SUMS"
 ```
 
-Check the archive. The answer must end with `OK`:
+On Alpine, `apk add curl` installs `curl` if it is missing.
+
+Check the archive. The answer must end with `OK`. On Linux:
 
 ```sh
-# Linux
-grep " ferr-$version-$target.tar.gz" SHA256SUMS | sha256sum --check
+grep " ferr-$version-$target.tar.gz" SHA256SUMS | sha256sum -c
+```
 
-# macOS
+On macOS:
+
+```sh
 grep " ferr-$version-$target.tar.gz" SHA256SUMS | shasum --algorithm 256 --check
 ```
 
