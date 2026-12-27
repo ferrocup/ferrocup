@@ -27,8 +27,9 @@ struct Significant {
 pub(crate) enum Commas {
     #[default]
     None,
-    /// All of them are between type arguments.
-    InTypeArguments,
+    /// Each comes after a `<` in the parentheses with no `>` between them, where joined ones are other
+    /// tokens: `>>`, `>>>` and `>=` (JLS 3.12).
+    AfterLess,
     Others,
 }
 
@@ -269,44 +270,47 @@ fn find_type_arguments(tokens: &mut [Significant]) {
 
 /// Finds which commas are in each pair of parentheses.
 fn find_commas(tokens: &mut [Significant]) {
-    /// Parentheses that are open.
-    struct Open {
-        first: usize,
-        last: usize,
-        /// Up to where type arguments were seen in them.
-        arguments: usize,
-    }
-    let mut open: Vec<Open> = Vec::new();
+    /// How many joined `>` make one token at most (JLS 3.12).
+    const LONGEST: usize = 3;
+    // Where each pair that is open starts and ends.
+    let mut open: Vec<(usize, usize)> = Vec::new();
+    // The last `<` that no `>` comes after.
+    let mut less = None;
+    // How many `>` are joined to the next token.
+    let mut joined = 0;
     for index in 0..tokens.len() {
         let Some(&token) = tokens.get(index) else {
             return;
         };
-        let closer = token
-            .to_closer
-            .and_then(|closer| usize::try_from(closer).ok())
-            .map(|closer| index + closer);
-        match (token.kind, closer) {
-            (SyntaxKind::LParen, Some(last)) => open.push(Open {
-                first: index,
-                last,
-                arguments: 0,
-            }),
-            (SyntaxKind::Lt, Some(closer)) => {
-                if let Some(around) = open.last_mut() {
-                    around.arguments = closer.max(around.arguments);
+        match token.kind {
+            SyntaxKind::LParen => {
+                let closer = token.to_closer.and_then(|to| usize::try_from(to).ok());
+                open.extend(closer.map(|closer| (index, index + closer)));
+            }
+            SyntaxKind::RParen => {
+                open.pop_if(|&mut (_, last)| last == index);
+            }
+            SyntaxKind::Lt => less = Some(index),
+            SyntaxKind::Gt => {
+                joined += 1;
+                let next = tokens.get(index + 1);
+                let next = next.filter(|next| next.range.start() == token.range.end());
+                match next.map(|next| next.kind) {
+                    Some(SyntaxKind::Gt) => continue,
+                    Some(SyntaxKind::GtEq) => {}
+                    _ if joined % LONGEST == 1 => less = None,
+                    _ => {}
                 }
+                joined = 0;
             }
-            (SyntaxKind::RParen, _) => {
-                open.pop_if(|around| around.last == index);
-            }
-            (SyntaxKind::Comma, _) => {
-                if let Some(around) = open.last()
-                    && let Some(opener) = tokens.get_mut(around.first)
+            SyntaxKind::Comma => {
+                if let Some(&(first, _)) = open.last()
+                    && let Some(opener) = tokens.get_mut(first)
                 {
-                    if index > around.arguments {
+                    if less.is_none_or(|less| less < first) {
                         opener.commas = Commas::Others;
                     } else if opener.commas == Commas::None {
-                        opener.commas = Commas::InTypeArguments;
+                        opener.commas = Commas::AfterLess;
                     }
                 }
             }
@@ -471,11 +475,26 @@ mod tests {
             ("(a(b), c)", Commas::Others),
             ("(a[b, c])", Commas::Others),
             ("(a { b, c })", Commas::Others),
-            ("(a<b, c>)", Commas::InTypeArguments),
-            ("(a<b<c, d>, e>)", Commas::InTypeArguments),
+            ("(a<b, c>)", Commas::AfterLess),
+            ("(a<b, c<d>>)", Commas::AfterLess),
+            ("(a<b<c, d>, e>)", Commas::Others),
             ("(a<b, c>, d)", Commas::Others),
-            ("(a < b, c)", Commas::Others),
+            ("(a < b, c)", Commas::AfterLess),
+            ("(a <= b, c)", Commas::Others),
+            // Joined `>` are other tokens, of three at most.
+            ("(a<b<c<d>>, e>)", Commas::AfterLess),
+            ("(a<b<c<d> >, e>)", Commas::Others),
+            ("(a<b<c<d<e>>>, f>)", Commas::AfterLess),
+            ("(a<b<c<d<e<f>>>>, g>)", Commas::Others),
+            ("(a<b<c<d<e<f<g>>>>>, h>)", Commas::AfterLess),
+            ("(a < b >= c, d)", Commas::AfterLess),
+            ("(a < b >>= c, d)", Commas::AfterLess),
+            ("(a < b > = c, d)", Commas::Others),
+            // A `<` and a `>` in other parentheses count, and one before the parentheses does not.
+            ("(a(b < c), d)", Commas::AfterLess),
+            ("(a < b, c(d > e), f)", Commas::Others),
             ("(a<@B(c, d) e>)", Commas::None),
+            ("(a<@B(c > d) e, f>)", Commas::Others),
             // Nothing closes the first of these.
             ("(a, b", Commas::None),
             ("(a { b, c ) }", Commas::Others),
@@ -486,6 +505,12 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn a_comma_does_not_see_what_is_before_its_parentheses() {
+        let tokens = tokens("a < (b, c)", JavaVersion::NEWEST);
+        assert_eq!(tokens.commas(2), Commas::Others);
     }
 
     #[test]

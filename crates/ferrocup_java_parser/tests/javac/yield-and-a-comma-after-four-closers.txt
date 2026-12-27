@@ -1,0 +1,214 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F error yield-and-a-comma-after-four-closers.java
+E 33 33 33 compiler.err.illegal.start.of.expr
+E 34 34 34 compiler.err.illegal.start.of.expr
+E 38 38 38 compiler.err.illegal.start.of.expr
+E 39 39 39 compiler.err.expected
+E 40 41 40 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 IDENTIFIER
+T 18 19 LPAREN
+T 19 20 IDENTIFIER
+T 20 21 LT
+T 21 22 IDENTIFIER
+T 22 23 LT
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 LT
+T 27 28 IDENTIFIER
+T 28 29 LT
+T 29 30 IDENTIFIER
+T 30 33 GTGTGT
+T 33 34 GT
+T 34 35 COMMA
+T 36 37 IDENTIFIER
+T 37 38 GT
+T 38 39 RPAREN
+T 40 41 IDENTIFIER
+T 41 42 SEMI
+T 43 44 RBRACE
+T 45 46 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error yield-and-a-comma-after-four-closers.java
+E 33 33 33 compiler.err.illegal.start.of.expr
+E 34 34 34 compiler.err.illegal.start.of.expr
+E 38 38 38 compiler.err.illegal.start.of.expr
+E 39 39 39 compiler.err.expected
+E 40 41 40 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 IDENTIFIER
+T 18 19 LPAREN
+T 19 20 IDENTIFIER
+T 20 21 LT
+T 21 22 IDENTIFIER
+T 22 23 LT
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 LT
+T 27 28 IDENTIFIER
+T 28 29 LT
+T 29 30 IDENTIFIER
+T 30 33 GTGTGT
+T 33 34 GT
+T 34 35 COMMA
+T 36 37 IDENTIFIER
+T 37 38 GT
+T 38 39 RPAREN
+T 40 41 IDENTIFIER
+T 41 42 SEMI
+T 43 44 RBRACE
+T 45 46 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error yield-and-a-comma-after-four-closers.java
+E 33 33 33 compiler.err.illegal.start.of.expr
+E 34 34 34 compiler.err.illegal.start.of.expr
+E 38 38 38 compiler.err.illegal.start.of.expr
+E 12 17 12 compiler.err.invalid.yield
+E 39 39 39 compiler.err.expected
+E 40 41 40 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 IDENTIFIER
+T 18 19 LPAREN
+T 19 20 IDENTIFIER
+T 20 21 LT
+T 21 22 IDENTIFIER
+T 22 23 LT
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 LT
+T 27 28 IDENTIFIER
+T 28 29 LT
+T 29 30 IDENTIFIER
+T 30 33 GTGTGT
+T 33 34 GT
+T 34 35 COMMA
+T 36 37 IDENTIFIER
+T 37 38 GT
+T 38 39 RPAREN
+T 40 41 IDENTIFIER
+T 41 42 SEMI
+T 43 44 RBRACE
+T 45 46 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error yield-and-a-comma-after-four-closers.java
+E 33 33 33 compiler.err.illegal.start.of.expr
+E 34 34 34 compiler.err.illegal.start.of.expr
+E 38 38 38 compiler.err.illegal.start.of.expr
+E 12 17 12 compiler.err.invalid.yield
+E 39 39 39 compiler.err.expected
+E 40 41 40 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 IDENTIFIER
+T 18 19 LPAREN
+T 19 20 IDENTIFIER
+T 20 21 LT
+T 21 22 IDENTIFIER
+T 22 23 LT
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 LT
+T 27 28 IDENTIFIER
+T 28 29 LT
+T 29 30 IDENTIFIER
+T 30 33 GTGTGT
+T 33 34 GT
+T 34 35 COMMA
+T 36 37 IDENTIFIER
+T 37 38 GT
+T 38 39 RPAREN
+T 40 41 IDENTIFIER
+T 41 42 SEMI
+T 43 44 RBRACE
+T 45 46 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error yield-and-a-comma-after-four-closers.java
+E 33 33 33 compiler.err.illegal.start.of.expr
+E 34 34 34 compiler.err.illegal.start.of.expr
+E 38 38 38 compiler.err.illegal.start.of.expr
+E 12 17 12 compiler.err.invalid.yield
+E 39 39 39 compiler.err.expected
+E 40 41 40 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 IDENTIFIER
+T 18 19 LPAREN
+T 19 20 IDENTIFIER
+T 20 21 LT
+T 21 22 IDENTIFIER
+T 22 23 LT
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 LT
+T 27 28 IDENTIFIER
+T 28 29 LT
+T 29 30 IDENTIFIER
+T 30 33 GTGTGT
+T 33 34 GT
+T 34 35 COMMA
+T 36 37 IDENTIFIER
+T 37 38 GT
+T 38 39 RPAREN
+T 40 41 IDENTIFIER
+T 41 42 SEMI
+T 43 44 RBRACE
+T 45 46 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error yield-and-a-comma-after-four-closers.java
+E 33 33 33 compiler.err.illegal.start.of.expr
+E 34 34 34 compiler.err.illegal.start.of.expr
+E 38 38 38 compiler.err.illegal.start.of.expr
+E 12 17 12 compiler.err.invalid.yield
+E 39 39 39 compiler.err.expected
+E 40 41 40 compiler.err.not.stmt
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 10 11 LBRACE
+T 12 17 IDENTIFIER
+T 18 19 LPAREN
+T 19 20 IDENTIFIER
+T 20 21 LT
+T 21 22 IDENTIFIER
+T 22 23 LT
+T 23 24 IDENTIFIER
+T 24 25 LT
+T 25 26 IDENTIFIER
+T 26 27 LT
+T 27 28 IDENTIFIER
+T 28 29 LT
+T 29 30 IDENTIFIER
+T 30 33 GTGTGT
+T 33 34 GT
+T 34 35 COMMA
+T 36 37 IDENTIFIER
+T 37 38 GT
+T 38 39 RPAREN
+T 40 41 IDENTIFIER
+T 41 42 SEMI
+T 43 44 RBRACE
+T 45 46 RBRACE

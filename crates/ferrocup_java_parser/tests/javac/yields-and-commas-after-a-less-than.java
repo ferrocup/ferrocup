@@ -1,0 +1,1 @@
+class A { { yield (A<B, C<D>>) e; yield (A<B<C<D>>, E>) f; yield (A<B<C<D<E>>>, F>) g; yield (new A<B[], C<D>>()); yield (() -> { A<B, C> d; }); yield (new boolean[]{a < b, c}); yield (new int[]{a < b ? 1 : 2, c >= d ? 1 : 2, e}); } }

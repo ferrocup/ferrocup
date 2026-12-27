@@ -242,9 +242,15 @@ literal is one: javac's parser rejects `A<B>.class` and `A<B>[].class`, at 8 and
 
 The javac of each version from 8 to 27 was also run on what the parentheses of a `yield` hold. From
 Java 14 it starts a statement with one before a `(`, but for empty parentheses, and parentheses with
-a comma that is inside no other parentheses, brackets or braces. From Java 23 a comma between type
-arguments does not count either, so `yield (new A<B, C>());` is a call up to Java 22, which is an
-error, and a statement from Java 23. What comes after the `)` does not matter.
+a comma that is inside no other parentheses. One in brackets or braces counts, as in
+`yield (new int[]{a, b});`. From Java 23 a comma does not count either that comes after a `<`, until
+a `>` comes, so `yield (new A<B, C>());` is a call up to Java 22, which is an error, and a statement
+from Java 23. The `<` and the `>` may be anywhere in the parentheses, and need not be of type
+arguments. A single `>` ends it, however many `<` came before, and the tokens `>>`, `>>>` and `>=`
+(3.12) do not. So `yield (A<B<C<D>>, E>) f;` is a statement, and `yield (A<B<C>, D>) e;` and
+`yield (A<B, C<D>, E>) f;` are errors from Java 14 on, though they are statements by section 14.21.
+Ferrocup follows javac in all of it. What comes after the `)` matters only if it is a `->`, before
+which the parentheses are the parameters of a lambda, and `yield` starts a statement.
 
 A call of a method named `yield` with nothing before it is an error from Java 14, as section 14.21
 has it. A cast to `void`, such as `(void) a`, is accepted by javac's parser from Java 9, and

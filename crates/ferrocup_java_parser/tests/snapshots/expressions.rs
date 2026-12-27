@@ -701,9 +701,30 @@ fn a_yield_and_parentheses_are_a_statement_when_what_follows_cannot_be_a_call() 
     for code in ["yield (a, b);", "yield ();"] {
         assert!(!is_yield(code, JavaVersion::NEWEST), "{code}");
     }
-    let code = "yield (new A<B, C>());";
-    assert!(!is_yield(code, JavaVersion::JAVA_22));
-    assert!(is_yield(code, JavaVersion::JAVA_23));
+    for code in [
+        "yield (new A<B, C>());",
+        "yield (A<B, C<D>>) e;",
+        "yield (A<B<C<D>>, E>) f;",
+        "yield (A<B<C<D<E>>>, F>) g;",
+        "yield (() -> { A<B, C> d; });",
+        "yield (new boolean[]{a < b, c});",
+        "yield (new int[]{a < b ? 1 : 2, c >= d ? 1 : 2, e});",
+    ] {
+        assert!(!is_yield(code, JavaVersion::JAVA_22), "{code}");
+        assert!(is_yield(code, JavaVersion::JAVA_23), "{code}");
+    }
+    // A `>` comes before a comma.
+    for code in [
+        "yield (A<B<C>, D>) e;",
+        "yield (A<B, C<D>, E>) f;",
+        "yield (A<B<C<D> >, E>) f;",
+        "yield (A<B<C<D<E<F>>>>, G>) h;",
+        "yield (new A<B<C>, D>());",
+        "yield (() -> { A<B<C>, D> e; });",
+        "yield (new int[]{a < b ? 1 : 2, c > d ? 1 : 2, e});",
+    ] {
+        assert!(!is_yield(code, JavaVersion::NEWEST), "{code}");
+    }
 }
 
 #[test]

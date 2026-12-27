@@ -749,7 +749,7 @@ fn at_yield(parser: &Parser) -> bool {
             _ if is_lambda => true,
             _ if parser.nth_at(2, SyntaxKind::RParen) => false,
             Commas::None => true,
-            Commas::InTypeArguments => version >= JavaVersion::JAVA_23,
+            Commas::AfterLess => version >= JavaVersion::JAVA_23,
             Commas::Others => false,
         };
     }
