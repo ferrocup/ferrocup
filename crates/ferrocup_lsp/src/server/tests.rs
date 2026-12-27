@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ferrocup_diagnostics::Subject;
 use gen_lsp_types::{Diagnostic, Position, Range, TextEdit};
@@ -17,7 +17,7 @@ use super::{Event, NotAWholeNumber, Server, Stopped, number_of_workers, serve_wi
 use crate::framing::{read_message, write_message};
 use crate::message::Params;
 use crate::work::{Outcome, Task};
-use crate::workers::{Ended, Finished, PanicReport, Workers};
+use crate::workers::{Dropped, Ended, Finished, PanicReport, Workers};
 
 /// How long a test waits for what the server must send or do. Only a server that is wrong takes so
 /// long, and a test that waited for ever would not say which one it is.
@@ -644,10 +644,25 @@ fn exit_waits_for_the_work_that_has_started_and_begins_and_writes_nothing_more()
     let stopped = server.run(&events, &mut |_, diagnostic| panic!("{diagnostic:?}"));
     assert_eq!(stopped, Stopped::WithoutShutdown);
     begun.recv().unwrap();
-    // The first goes on only now, and there is nothing that would let the second go on.
-    server.drop_work();
-    release.send(()).unwrap();
-    assert_eq!(server.end(&events), []);
+    let dropped: Vec<Dropped> = server
+        .in_progress
+        .values()
+        .map(|work| work.dropped.clone())
+        .collect();
+    assert_eq!(dropped.len(), 2);
+    let unreported = thread::scope(|scope| {
+        // The first goes on only once the end has dropped the second, so nothing lets that one go on.
+        // An end that never drops it is waited for up to the limit. The second is then begun, and fails.
+        scope.spawn(move || {
+            let limit = Instant::now() + LIMIT;
+            while !dropped.iter().all(Dropped::is_set) && Instant::now() < limit {
+                thread::yield_now();
+            }
+            release.send(()).unwrap();
+        });
+        server.end(&events)
+    });
+    assert_eq!(unreported, []);
     assert!(begun.recv().is_err());
     let ended: Vec<_> = finished.iter().map(|it| it.ended).collect();
     assert!(matches!(ended[..], [Ended::Done(_), Ended::NotStarted]));
