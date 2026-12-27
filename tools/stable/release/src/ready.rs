@@ -26,7 +26,7 @@ use crate::files::TARGETS;
 use crate::{Failure, Kind, changelog, version};
 
 /// The environments that the maintainer guards: the one with the key, the one for publishing and the one
-/// with the tokens of the registries.
+/// for the two registries, which holds no secret.
 const ENVIRONMENTS: [&str; 3] = ["release-sign", "release-publish", "release-registries"];
 /// The account of the maintainer.
 const MAINTAINER: &str = "nrayburn-tech";

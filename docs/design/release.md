@@ -205,16 +205,17 @@ How Ready checks these, and what else holds for a real run:
   with a reason, so a new check is waited for until a person decides otherwise. The newest run of
   each on the commit must have passed. It has to be a run on `main` that a push, the schedule or a
   person started. A run for a pull request does not count, because it checks what a merge would
-  give.
+  give. The nightly run on macOS stops early when the newest finished run on the same commit passed,
+  and that counts: the checks have passed on that commit.
 - **Security advisories are looked for here and nowhere else, and only for what ships:** the crates
   that are built into `ferr`, and the packages under `dependencies` in the extension's manifest. No
   tool that builds, tests or signs is looked at. Any advisory stops a real run. The maintainer
   decided this: a flaw in a tool that ships to nobody is no reason to hold back a change or to
   override a version. What it costs is that an advisory against a version that is already released
   goes unseen until the next run, or until a person runs the recipe.
-- **An environment waits for the maintainer's account alone,** which is the one the repository
-  belongs to. Its setting that lets administrators pass the approval by is off, and so is the one
-  that keeps a person from approving a run they started, because the maintainer does both.
+- **An environment waits for the maintainer's account alone.** Its setting that lets administrators
+  pass the approval by is off, and so is the one that keeps a person from approving a run they
+  started, because the maintainer does both.
 - **A job that was to sign and was refused, stopped or failed counts as one that signed.** Only one
   that was skipped does not. That can cost a version number, and never uses one twice. While another
   real run for the version is not over, no second one starts, because GitHub does not list a job
