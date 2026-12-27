@@ -479,10 +479,15 @@ One test program runs the extension inside a real VS Code and compares what is s
   setting to that binary, so nothing is downloaded and no signature is checked.
 - **VS Code is fetched, at the oldest version the manifest allows,** the first time the test runs,
   and is never committed. That is why the test is a check that is asked for and not a default test.
-- **It touches nothing of the developer's own.** VS Code runs with a folder for its user data, a
-  folder for its extensions and a workspace that the test makes in a temporary folder, with every
-  other extension off. VS Code keeps some files in the home folder too, whatever it is told, so it
-  also gets a home folder and a folder for temporary files that the test makes.
+- **It touches nothing of the developer's own, but for one file on macOS.** VS Code runs with a
+  folder for its user data, a folder for its extensions and a workspace that the test makes in a
+  temporary folder, with every other extension off. VS Code keeps some files in the home folder too,
+  whatever it is told, so it also gets a home folder and a folder for temporary files that the test
+  makes. On macOS the system keeps a file of preferences for each application, and finds it without
+  the home folder that a program is given. So a run writes
+  `~/Library/Preferences/com.microsoft.VSCode.plist` again, which is also the file of a VS Code that
+  the developer has installed. It holds what the system keeps for an application, such as the size
+  of its file dialogs, and no setting of VS Code's own.
 - **It formats as a person does.** For each input it opens the file, runs VS Code's own Format
   Document command, saves, and reads the bytes from disk. It then runs the same `ferr` as `ferr fmt`
   on a copy of the input and compares the two files byte for byte.
