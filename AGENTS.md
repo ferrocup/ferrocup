@@ -46,6 +46,7 @@ docs/architecture.md  the planned crates and the rules between them
 docs/benchmarks.md    the numbers of the benchmarks, as measured
 docs/design/          the design documents, one for each component
 docs/roadmap.md       the milestones, in order
+docs/guide/           the user guide, for the people who use Ferrocup
 docs/agents/          agent guidance: provenance, high-risk areas, Rust, verification
 .agents/skills/       task playbooks any agent can follow (see "Skills" below)
 .claude/              Claude Code settings and hooks (other agents: ignore)

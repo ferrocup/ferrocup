@@ -187,8 +187,9 @@ For each project, the test:
 3. Deletes the folder.
 
 A command's output is compared line by line with the lines shown, and they must be the same. One
-line that is only `...` stands for any number of lines, none included. The exit code is always
-compared.
+line that is only `...` stands for any number of lines, none included. A command has at most one.
+With `any order`, it stands for the lines that the page does not show, wherever they are. The exit
+code is always compared.
 
 - **No shell runs.** The test starts `ferr` itself, so the same example means the same on every
   platform.
@@ -210,10 +211,10 @@ need the same.
 - **A line that starts with `$ ferr` outside a `console` block fails the test,** and so does a
   `console` block whose first line is not a command.
 - **A label with no block after it fails the test.**
-- **The test holds two numbers:** how many commands it ran, and how many blocks are marked as not
-  run. Either changing fails the test until the number is changed by hand, so an example can't drop
-  out, or be newly skipped, without someone seeing it. The test prints each block that is not run
-  with its reason.
+- **The test holds three numbers:** how many commands it ran, how many files it compared after them,
+  and how many blocks are marked as not run. Any of them changing fails the test until the number is
+  changed by hand, so an example can't drop out, or be newly skipped, without someone seeing it. The
+  test prints each block that is not run with its reason.
 
 Blocks in another language, such as the `sh` commands that download and unpack a build, are not
 examples and are not run. A `console` block may be marked as not run only for a reason the test
@@ -284,7 +285,7 @@ above:
 | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- | --------------------- |
 | Every example prints what the page shows and exits as the page says                              | The built `ferr`, on all three platforms                       | Default test          |
 | Every result label holds the file's bytes                                                        | The built `ferr`                                               | Default test          |
-| No page, command, label or skipped block goes unseen                                             | The pages, and the two numbers the test holds                  | Default test          |
+| No page, command, label or skipped block goes unseen                                             | The pages, and the three numbers the test holds                | Default test          |
 | The guide's commands, options, exit codes, keys, settings and versions are the ones Ferrocup has | `ferr`, `ferrocup_config`, the manifest, the root `Cargo.toml` | Default test          |
 | The test fails when a `ferrocup.toml` lies above its temporary folder                            | A temporary folder with one above it                           | Default test          |
 | The reader of examples itself: labels, marks, `...`, a command that names a file                 | Made-up pages inside the test                                  | Default test          |
@@ -297,10 +298,8 @@ unchecked.
 
 - [The product document](../product.md), [the architecture document](../architecture.md),
   [the roadmap](../roadmap.md) and [AGENTS.md](../../AGENTS.md).
-- The Cargo book that comes with Rust 1.88.0, for the variable through which Cargo gives an
-  integration test the path of a binary it built. Rust 1.88.0 is older than the toolchain the
-  workspace pins, so this is read again in the book of the pinned toolchain in the change that adds
-  the test.
+- The Cargo book that comes with Rust 1.99.1, for the variable through which Cargo gives an
+  integration test the path of a binary it built.
 
 ## Open questions
 
