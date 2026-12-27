@@ -6,7 +6,7 @@ import { lstat, readFile, rename, stat } from "node:fs/promises";
 import * as path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
-import { type Place, copyFolder, fileNames, mayBeHeld } from "./install.ts";
+import { type Place, copyFolder, fileNames, mayBeHeld, moveTo } from "./install.ts";
 import { type Target, checks, isVersion } from "./signature.ts";
 
 export type Copy =
@@ -105,9 +105,8 @@ export async function checkCopy(
 
   // Since the files were read, another window may have put a good copy in the place of the bad one.
   if (await isRelease(movedTo).catch(() => false)) {
-    if (!(await isThere(folder).catch(() => true))) {
-      await move(movedTo, folder).catch(() => {});
-    }
+    // It is left aside when a new one is there already, or when the system refuses for too long.
+    await moveTo(movedTo, folder, { ...place, patience }).catch(() => {});
     return checkCopy(version, target, keys, place, rechecks);
   }
   return { kind: "movedAside", folder, movedTo };

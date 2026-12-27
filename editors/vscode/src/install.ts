@@ -104,10 +104,10 @@ async function write({ binary, signature }: Build, target: Target, folder: strin
  * Renames `from` to `to`, when both are on one file system. It changes nothing when something is
  * `there` already, which is what another window put there first.
  */
-async function moveTo(
+export async function moveTo(
   from: string,
   to: string,
-  { platform, rename: move = rename, patience = 5_000 }: Place,
+  { platform, rename: move = rename, patience = 5_000 }: Omit<Place, "cache" | "temporary">,
 ): Promise<"moved" | "there" | "otherFileSystem"> {
   const until = Date.now() + patience;
   for (;;) {

@@ -241,6 +241,37 @@ test("a good copy that another window puts there in the meantime is kept", async
   }
 });
 
+test("on Windows a good copy that was moved by chance goes back, also when that is held up", async () => {
+  for (const [fails, patience, kind] of [
+    [2, 60_000, "good"],
+    // Something that holds it up for longer than the patience leaves it aside.
+    [Infinity, 120, "notInstalled"],
+  ] as const) {
+    const place = newPlace();
+    await put(place, version, target, "1.1.0");
+    let tries = 0;
+    const second = {
+      ...place,
+      platform: "win32" as const,
+      patience,
+      rename: async (from: string, to: string) => {
+        if (path.basename(to) === target) {
+          tries += 1;
+          if (tries <= fails) {
+            throw systemError("EBUSY");
+          }
+        } else {
+          assert.equal((await check(place)).kind, "movedAside");
+          await put(place);
+        }
+        await rename(from, to);
+      },
+    };
+    assert.equal((await check(second)).kind, kind);
+    assert.ok(fails === 2 ? tries === 3 : tries > 1, String(tries));
+  }
+});
+
 test("a copy that another window replaces before the move is checked afresh", async () => {
   // The other window's copy is there by the time the system says that the bad one is gone.
   for (const [isGood, kind] of [
