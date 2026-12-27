@@ -1,0 +1,229 @@
+163   execve("/usr/bin/sh", ["sh", "/in/release-run/run.sh", "/in/builds/ferr-aarch64-unknown-"..., "/o/runs/aarch64-unknown-linux-gn"...], 0xffffcec70840 /* 4 vars */) = 0
+165   execve("/usr/bin/dirname", ["dirname", "/in/release-run/run.sh"], 0xaaab0048b488 /* 4 vars */) = 0
+165   exit_group(0)                     = ?
+165   +++ exited with 0 +++
+164   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=165, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+164   exit_group(0)                     = ?
+164   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=164, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+167   execve("/usr/bin/dirname", ["dirname", "/in/builds/ferr-aarch64-unknown-"...], 0xaaab0048b520 /* 4 vars */) = 0
+167   exit_group(0)                     = ?
+167   +++ exited with 0 +++
+166   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=167, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+166   exit_group(0)                     = ?
+166   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=166, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+168   execve("/usr/bin/basename", ["basename", "/in/builds/ferr-aarch64-unknown-"...], 0xaaab0048b510 /* 4 vars */) = 0
+168   exit_group(0)                     = ?
+168   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=168, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+169   execve("/usr/bin/mkdir", ["mkdir", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaaae45c0658 /* 4 vars */) = 0
+169   exit_group(0)                     = ?
+169   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=169, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+170   exit_group(0)                     = ?
+170   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=170, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+171   execve("/usr/bin/cp", ["cp", "-R", "/in/release-run/project", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaaae45c0718 /* 4 vars */) = 0
+171   exit_group(0)                     = ?
+171   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=171, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+172   execve("/usr/bin/mkdir", ["mkdir", ".git"], 0xaaaae45c0630 /* 5 vars */) = 0
+172   exit_group(0)                     = ?
+172   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=172, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+173   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "--version"], 0xaaab0048b4c8 /* 5 vars */) = 0
+173   exit_group(0)                     = ?
+173   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=173, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+174   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "--help"], 0xaaab0048b4c8 /* 5 vars */) = 0
+174   exit_group(0)                     = ?
+174   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=174, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+175   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "licenses"], 0xaaab0048b4d8 /* 5 vars */) = 0
+175   exit_group(0)                     = ?
+175   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=175, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+176   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "config", "java-8/Inventory.java"], 0xaaab0048b558 /* 5 vars */) = 0
+176   exit_group(0)                     = ?
+176   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=176, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+177   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "config", "java-25/Generated.java"], 0xaaab0048b568 /* 5 vars */) = 0
+177   exit_group(0)                     = ?
+177   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=177, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+178   execve("/usr/bin/dirname", ["dirname", "java-17/LineFeed.java"], 0xaaab0048e048 /* 5 vars */) = 0
+178   exit_group(0)                     = ?
+178   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=178, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+179   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+179   exit_group(0)                     = ?
+179   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=179, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+180   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-17/LineFeed.java"], 0xaaab0048e290 /* 5 vars */) = 0
+180   exit_group(0)                     = ?
+181   +++ exited with 0 +++
+180   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=180, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+182   execve("/usr/bin/dirname", ["dirname", "java-25/ByteOrderMark.java"], 0xaaab0048e048 /* 5 vars */) = 0
+182   exit_group(0)                     = ?
+182   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=182, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+183   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+183   exit_group(0)                     = ?
+183   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=183, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+184   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-25/ByteOrderMark.java"], 0xaaab0048e290 /* 5 vars */) = 0
+185   +++ exited with 0 +++
+184   exit_group(3)                     = ?
+184   +++ exited with 3 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=184, si_uid=0, si_status=3, si_utime=0, si_stime=0} ---
+186   execve("/usr/bin/dirname", ["dirname", "java-25/Generated.java"], 0xaaab0048e048 /* 5 vars */) = 0
+186   exit_group(0)                     = ?
+186   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=186, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+187   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+187   exit_group(0)                     = ?
+187   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=187, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+188   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-25/Generated.java"], 0xaaab0048e290 /* 5 vars */) = 0
+188   exit_group(0)                     = ?
+189   +++ exited with 0 +++
+188   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=188, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+190   execve("/usr/bin/dirname", ["dirname", "java-25/OutsideAscii.java"], 0xaaab0048e048 /* 5 vars */) = 0
+190   exit_group(0)                     = ?
+190   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=190, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+191   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+191   exit_group(0)                     = ?
+191   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=191, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+192   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-25/OutsideAscii.java"], 0xaaab0048e290 /* 5 vars */) = 0
+192   exit_group(0)                     = ?
+193   +++ exited with 0 +++
+192   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=192, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+194   execve("/usr/bin/dirname", ["dirname", "java-25/SyntaxError.java"], 0xaaab0048e048 /* 5 vars */) = 0
+194   exit_group(0)                     = ?
+194   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=194, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+195   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+195   exit_group(0)                     = ?
+195   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=195, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+196   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-25/SyntaxError.java"], 0xaaab0048e290 /* 5 vars */) = 0
+197   +++ exited with 0 +++
+196   exit_group(3)                     = ?
+196   +++ exited with 3 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=196, si_uid=0, si_status=3, si_utime=0, si_stime=0} ---
+198   execve("/usr/bin/dirname", ["dirname", "java-8/CarriageReturn.java"], 0xaaab0048e048 /* 5 vars */) = 0
+198   exit_group(0)                     = ?
+198   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=198, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+199   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+199   exit_group(0)                     = ?
+199   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=199, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+200   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-8/CarriageReturn.java"], 0xaaab0048e290 /* 5 vars */) = 0
+200   exit_group(0)                     = ?
+201   +++ exited with 0 +++
+200   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=200, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+202   execve("/usr/bin/dirname", ["dirname", "java-8/CarriageReturnLineFeed.ja"...], 0xaaab0048e050 /* 5 vars */) = 0
+202   exit_group(0)                     = ?
+202   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=202, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+203   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+203   exit_group(0)                     = ?
+203   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=203, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+204   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-8/CarriageReturnLineFeed.ja"...], 0xaaab0048e2f8 /* 5 vars */) = 0
+204   exit_group(0)                     = ?
+205   +++ exited with 0 +++
+204   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=204, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+206   execve("/usr/bin/dirname", ["dirname", "java-8/Formatted.java"], 0xaaab0048e048 /* 5 vars */) = 0
+206   exit_group(0)                     = ?
+206   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=206, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+207   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+207   exit_group(0)                     = ?
+207   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=207, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+208   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-8/Formatted.java"], 0xaaab0048e290 /* 5 vars */) = 0
+208   exit_group(0)                     = ?
+209   +++ exited with 0 +++
+208   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=208, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+210   execve("/usr/bin/dirname", ["dirname", "java-8/Inventory.java"], 0xaaab0048e048 /* 5 vars */) = 0
+210   exit_group(0)                     = ?
+210   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=210, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+211   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+211   exit_group(0)                     = ?
+211   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=211, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+212   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-8/Inventory.java"], 0xaaab0048e290 /* 5 vars */) = 0
+212   exit_group(0)                     = ?
+213   +++ exited with 0 +++
+212   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=212, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+214   execve("/usr/bin/dirname", ["dirname", "java-25/shapes/Shapes.java"], 0xaaab0048e048 /* 5 vars */) = 0
+214   exit_group(0)                     = ?
+214   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=214, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+215   execve("/usr/bin/mkdir", ["mkdir", "-p", "/o/runs/aarch64-unknown-linux-gn"...], 0xaaab0048e020 /* 5 vars */) = 0
+215   exit_group(0)                     = ?
+215   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=215, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+216   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--stdin-filepath", "java-25/shapes/Shapes.java"], 0xaaab0048e290 /* 5 vars */) = 0
+216   exit_group(0 <unfinished ...>
+217   +++ exited with 0 +++
+216   <... exit_group resumed>)         = ?
+216   +++ exited with 0 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=216, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+218   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--check"], 0xaaab0048b548 /* 5 vars */) = 0
+227   +++ exited with 0 +++
+223   +++ exited with 0 +++
+221   +++ exited with 0 +++
+219   +++ exited with 0 +++
+228   +++ exited with 0 +++
+218   exit_group(3)                     = ?
+226   +++ exited with 3 +++
+224   +++ exited with 3 +++
+225   +++ exited with 3 +++
+222   +++ exited with 3 +++
+220   +++ exited with 3 +++
+218   +++ exited with 3 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=218, si_uid=0, si_status=3, si_utime=0, si_stime=1 /* 0.01 s */} ---
+229   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt"], 0xaaab0048b4c8 /* 5 vars */) = 0
+238   +++ exited with 0 +++
+237   +++ exited with 0 +++
+233   +++ exited with 0 +++
+239   +++ exited with 0 +++
+230   +++ exited with 0 +++
+232   +++ exited with 0 +++
+234   +++ exited with 0 +++
+236   +++ exited with 0 +++
+235   +++ exited with 0 +++
+231   +++ exited with 0 +++
+229   exit_group(3)                     = ?
+229   +++ exited with 3 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=229, si_uid=0, si_status=3, si_utime=0, si_stime=4 /* 0.04 s */} ---
+240   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--check"], 0xaaab0048b558 /* 5 vars */) = 0
+249   +++ exited with 0 +++
+248   +++ exited with 0 +++
+243   +++ exited with 0 +++
+242   +++ exited with 0 +++
+244   +++ exited with 0 +++
+241   +++ exited with 0 +++
+240   exit_group(3)                     = ?
+247   +++ exited with 3 +++
+250   +++ exited with 3 +++
+246   +++ exited with 3 +++
+245   +++ exited with 3 +++
+240   +++ exited with 3 +++
+163   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=240, si_uid=0, si_status=3, si_utime=0, si_stime=2 /* 0.02 s */} ---
+163   exit_group(0)                     = ?
+163   +++ exited with 0 +++

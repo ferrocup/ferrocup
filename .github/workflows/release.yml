@@ -239,6 +239,11 @@ jobs:
       run-x86_64-unknown-linux-musl: ${{ steps.run.outputs.run-x86_64-unknown-linux-musl }}
       run-x86_64-unknown-linux-musl-alpine:
         ${{ steps.run.outputs.run-x86_64-unknown-linux-musl-alpine }}
+      # The hashes of the traces of the four native runs on Linux.
+      trace-aarch64-unknown-linux-gnu: ${{ steps.run.outputs.trace-aarch64-unknown-linux-gnu }}
+      trace-aarch64-unknown-linux-musl: ${{ steps.run.outputs.trace-aarch64-unknown-linux-musl }}
+      trace-x86_64-unknown-linux-gnu: ${{ steps.run.outputs.trace-x86_64-unknown-linux-gnu }}
+      trace-x86_64-unknown-linux-musl: ${{ steps.run.outputs.trace-x86_64-unknown-linux-musl }}
     defaults:
       run:
         shell: bash
@@ -270,8 +275,21 @@ jobs:
             # `ferr` never uses the network, and here it could not.
             run=(docker run --rm --network none --volume "$PWD:/work" --workdir /work "$IMAGE" "${run[@]}")
           fi
+          if [ -z "$IMAGE" ] && [[ "$TARGET" == *-linux-* ]]; then
+            if ! command -v strace; then
+              sudo apt-get update
+              sudo apt-get install --yes strace=6.8-0ubuntu2
+            fi
+            strace --version
+            mkdir traces
+            run=(strace --follow-forks --output="traces/$TARGET"
+              "--trace=%network,io_uring_setup,execve,execveat,exit_group" "${run[@]}")
+          fi
           "${run[@]}"
           "${release[@]}" ran "$RUN" "runs/$RUN" | tee -a "$GITHUB_OUTPUT"
+          if [ -d traces ]; then
+            "${release[@]}" traced "$TARGET" traces | tee -a "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: run-${{ matrix.target }}${{ matrix.system }}
@@ -279,6 +297,13 @@ jobs:
           if-no-files-found: error
           # The project has a `.gitignore` file.
           include-hidden-files: true
+          retention-days: 35
+      - if: ${{ !matrix.image && contains(matrix.target, '-linux-') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trace-${{ matrix.target }}
+          path: traces/
+          if-no-files-found: error
           retention-days: 35
 
   check:
@@ -308,6 +333,40 @@ jobs:
         run: |
           cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
             --package ferrocup_tool_release -- compare "$VERSION" runs
+
+  # The four native runs on Linux are made under `strace`. None may have used the network.
+  check-traces:
+    name: Check (traced runs)
+    needs: run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain is the one rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: run-*
+          path: runs/
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: trace-*
+          path: traces/
+          merge-multiple: true
+      - name: Check the traces
+        env:
+          RUNS: ${{ toJSON(needs.run.outputs) }}
+        run: |
+          cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml \
+            --package ferrocup_tool_release -- traces runs traces
 
   check-builds:
     name: Check (builds) (${{ matrix.system }})
@@ -387,7 +446,7 @@ jobs:
 
   pack:
     name: Pack
-    needs: [build, run, check, check-builds]
+    needs: [build, run, check, check-builds, check-traces]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -1,0 +1,7 @@
+345   execve("/usr/bin/getent", ["getent", "hosts", "localhost"], 0xffffc0e16ba8 /* 4 vars */) = 0
+345   socket(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0) = 3
+345   connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT (No such file or directory)
+345   socket(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0) = 3
+345   connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT (No such file or directory)
+345   exit_group(0)                     = ?
+345   +++ exited with 0 +++

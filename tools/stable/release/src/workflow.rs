@@ -1,7 +1,7 @@
 //! What the workflow that makes a release has to agree on with this tool.
 
 use crate::files::{self, TARGETS};
-use crate::runs;
+use crate::{runs, traces};
 
 const WORKFLOW: &str = include_str!("../../../../.github/workflows/release.yml");
 
@@ -89,10 +89,45 @@ fn every_run_is_made() {
     for part in [" if: ", "||", "continue-on-error"] {
         assert!(!check.contains(part), "{part}");
     }
-    assert!(words(&self::job("pack")).contains(" needs: [build, run, check, check-builds] "));
+    assert!(
+        words(&self::job("pack"))
+            .contains(" needs: [build, run, check, check-builds, check-traces] ")
+    );
     for name in ["sign", "sign-dry-run"] {
         let needs = " needs: [ready, build, signing-tool, pack, pack-extension] ";
         assert!(words(&self::job(name)).contains(needs), "{name}");
+    }
+}
+
+/// Each native run on Linux is traced, with the calls that the check knows, and the archives wait for the
+/// check of the traces.
+#[test]
+fn no_run_uses_the_network() {
+    let run = words(&job("run"));
+    for target in traces::targets() {
+        let output = format!("trace-{target}: ${{{{ steps.run.outputs.trace-{target} }}}}");
+        assert!(run.contains(&output), "{output}");
+    }
+    let in_order = [
+        "if [ -z \"$IMAGE\" ] && [[ \"$TARGET\" == *-linux-* ]]; then if ! command -v strace; then ",
+        " sudo apt-get install --yes strace=6.8-0ubuntu2 fi strace --version mkdir traces run=(strace --follow-forks \
+         --output=\"traces/$TARGET\" \"--trace=%network,io_uring_setup,execve,execveat,exit_group\" \
+         \"${run[@]}\") fi \"${run[@]}\" ",
+        " traced \"$TARGET\" traces | tee -a \"$GITHUB_OUTPUT\" fi ",
+        " - if: ${{ !matrix.image && contains(matrix.target, '-linux-') }} uses: actions/upload-artifact@",
+        " name: trace-${{ matrix.target }} path: traces/ if-no-files-found: error ",
+    ];
+    let places = in_order.map(|part| {
+        assert_eq!(run.matches(part).count(), 1, "{part}");
+        run.find(part)
+    });
+    assert!(places.is_sorted());
+    let check = words(&job("check-traces"));
+    assert!(check.contains(" needs: run "));
+    assert!(check.contains(" pattern: trace-* path: traces/ merge-multiple: true "));
+    assert!(check.ends_with("--package ferrocup_tool_release -- traces runs traces"));
+    for part in [" if: ", "||", "continue-on-error"] {
+        assert!(!check.contains(part), "{part}");
     }
 }
 

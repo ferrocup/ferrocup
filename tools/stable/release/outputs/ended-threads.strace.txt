@@ -1,0 +1,9 @@
+837   execve("/in/builds/ferr-aarch64-unknown-linux-gnu", ["/in/builds/ferr-aarch64-unknown-"..., "fmt", "--check"], 0xffffe8577d28 /* 5 vars */) = 0
+841   +++ exited with 0 +++
+837   exit_group(3 <unfinished ...>
+839   +++ exited with 0 +++
+838   ???( <unfinished ...>
+837   <... exit_group resumed>)         = ?
+840   +++ exited with 3 +++
+838   +++ exited with 3 +++
+837   +++ exited with 3 +++

@@ -771,9 +771,25 @@ Three checks, each of a different kind:
 **Why three:** the first is cheap and catches the mistake when it is made. The second covers code
 that the fixed set never reaches. The third covers what only happens when `ferr` runs. The tracer is
 `strace`, as the maintainer decided. The job uses the runner's own copy if the runner has one. If it
-has none, the job installs `strace` from Ubuntu's archive, pinned to an exact version. Whether the
-runner has one is found out when the check is added. Ferrocup only runs `strace` and links nothing
+has none, the job installs `strace` from Ubuntu's archive, pinned to an exact version, 6.8-0ubuntu2.
+GitHub's list of what a runner has does not name it. Ferrocup only runs `strace` and links nothing
 from it.
+
+`strace` is asked for the calls that use the network, `io_uring_setup`, through which a program can
+use it without such a call, and the calls that start a program or end one. The check refuses every
+call but the last kind. It also refuses a trace that does not show `ferr` started as often as the
+run says, or that does not show the end of every process, because a trace that was cut short or
+never made has no network call in it either. One line without a call is accepted: the one that
+`strace` writes when a thread is ended before the call it was about to make, as long as the end of
+the thread is the next thing the trace says of it. In 400 traces of one command of the glibc build,
+`strace` wrote 20 such lines. The programs that the script of a run starts beside `ferr` are held to
+the same.
+
+Both ARM64 Linux builds were run this way in Docker's `ubuntu:24.04` image, on ARM64, with `strace`
+6.8-0ubuntu2. Neither made a network call. The test data of the check is the trace of the glibc
+build and, as one that has to be refused, that of `getent hosts localhost`. A dry run has to confirm
+the x86-64 builds, that this version of `strace` can be installed on both kinds of runner, and that
+a runner lets it trace what it starts.
 
 ### Reports of security problems
 
@@ -811,15 +827,15 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 | The loader the extension expects for each CPU is the one the tool expects of a glibc build                                  | Each other                                                                                                                                 | Default test                                                                                                                        |
 | No crate that ships uses `std::net`, and no dependency is on the list of crates that open connections                       | The lint, and the check of dependencies                                                                                                    | Default check                                                                                                                       |
 | The check of imports refuses a build that imports a function that opens a connection or looks up a name                     | Output kept from real builds, and changed copies of it. For Windows, a text written by hand until there is a real build                    | Default test                                                                                                                        |
-| The check of a traced run refuses a run that made a network call                                                            | Output kept from a real traced run, and a changed copy of it                                                                               | Default test                                                                                                                        |
+| The check of a traced run refuses a run that made a network call                                                            | Output kept from real traced runs, and changed copies of it                                                                                | Default test                                                                                                                        |
 | The check of the ARM64 macOS build refuses a build with no ad hoc signature                                                 | Output kept from a real build, and a changed copy of it                                                                                    | Default test                                                                                                                        |
 
 No test of any stage uses the real key, and none publishes.
 
 Still to be confirmed by running, each named where it is used above: GitHub's environments, rules
-for tags and unchangeable releases; the output of `readelf` and of `llvm-readobj`; what each
-registry's trusted publishing accepts; what macOS and Windows do with a marked build; and what the
-Windows builds import.
+for tags and unchangeable releases; `strace` on GitHub's runners; the output of `readelf` and of
+`llvm-readobj`; what each registry's trusted publishing accepts; what macOS and Windows do with a
+marked build; and what the Windows builds import.
 
 Rust 1.88.0, which most of what was run for this document used, is older than the toolchain the
 workspace pins. Each thing seen with it is seen again with the pinned toolchain in the change that

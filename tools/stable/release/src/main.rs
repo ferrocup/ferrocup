@@ -11,6 +11,9 @@
 //! - `ran <run> <folder>` prints the hash of what a run of a build kept, as an output of a job.
 //! - `compare <version> <runs>` compares what the twelve runs kept, from a folder that has one for each.
 //!   The variable `RUNS` holds the outputs of the jobs that made them, as JSON.
+//! - `traced <target> <folder>` prints the hash of the trace of a run, as an output of a job.
+//! - `traces <runs> <folder>` checks that no traced run used the network, and that each trace is whole.
+//!   The variable `RUNS` is as above, with the hashes of the traces.
 //! - `check <builds> <target>...` checks what the builds for the targets need of the system they run on.
 //!   It needs `readelf` for Linux, `otool`, `nm` and `codesign` for macOS and `llvm-readobj` for Windows. The variable `BUILDS` is as above.
 //! - `pack <version> <seconds> <builds> <runs> <folder>` makes the archives from the folders of the
@@ -50,6 +53,7 @@ mod release;
 mod runs;
 #[cfg(test)]
 mod testing;
+mod traces;
 mod version;
 #[cfg(test)]
 mod workflow;
@@ -64,6 +68,8 @@ const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <ve
        ferrocup_tool_release runnable <target> <folder>
        ferrocup_tool_release ran <run> <folder>
        ferrocup_tool_release compare <version> <runs>
+       ferrocup_tool_release traced <target> <folder>
+       ferrocup_tool_release traces <runs> <folder>
        ferrocup_tool_release check <builds> <target>...
        ferrocup_tool_release pack <version> <seconds> <builds> <runs> <folder>
        ferrocup_tool_release package <dry-run or release> <version> <package>
@@ -149,6 +155,17 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
                     "the {} runs gave the same results",
                     runs.len()
                 )])
+            } else {
+                Err(Failure::Refused(problems))
+            }
+        }
+        ["traced", target, folder] => Ok(vec![traces::output(target, Path::new(folder))?]),
+        ["traces", runs, folder] => {
+            let outputs = variable("RUNS")?;
+            let runs = runs::taken(Path::new(runs), &outputs)?;
+            let problems = traces::check(Path::new(folder), &outputs, &runs)?;
+            if problems.is_empty() {
+                Ok(vec!["no traced run used the network".to_owned()])
             } else {
                 Err(Failure::Refused(problems))
             }
