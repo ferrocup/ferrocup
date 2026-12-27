@@ -719,7 +719,7 @@ specification in these three, and the maintainer accepted each:
 - `[![1][x]][A]`: `javadoc` prints `![1][x]` as it is written in the link to `A`. Ferrocup has an
   image there.
 
-These differ too. Proposed; not yet approved by the maintainer:
+These differ too, and the maintainer accepted each:
 
 - `[![t][A](d)][C]`: `javadoc` has the link `[A](d)` in a link to `C`. Ferrocup has `[A](d)`, and
   then `[C]` as a link of its own.
