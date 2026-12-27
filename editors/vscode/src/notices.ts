@@ -39,9 +39,17 @@ export class Notices {
 
   /** Shows a message, whatever was shown before, and acts on its button. */
   async showAgain(message: Message): Promise<void> {
-    const button = await this.#editor.show(message);
+    const button = await this.#editor.show({ ...message, text: withoutLinks(message.text) });
     if (button !== undefined) {
       await this.#editor.press(button, message);
     }
   }
+}
+
+/**
+ * VS Code makes a link of `[text](href)` in a notification, and one that starts with `command:` runs a
+ * command. A repository chooses the names of its folders, so no text of a message may form one.
+ */
+function withoutLinks(text: string): string {
+  return text.replaceAll("](", "] (");
 }
