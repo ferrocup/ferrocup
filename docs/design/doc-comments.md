@@ -327,9 +327,13 @@ The JDK gave the same tree for a Markdown comment at `--release` 8, 21 and 27.
   It also ends at the first line to the left of the item it is in, and otherwise with the content.
 - **A fence right after a `>`,** with no white space between, starts code too. That ends at the
   first line with fewer `>`, and at no fence. After a `>` and a space there is no fence.
-- **An item of a list** may start in an item on the same line, and there the JDK looks no further. A
-  tab after a marker goes to the next multiple of four on the line. When it takes more than one
-  column, only a tag is found after it: a fence there starts no code.
+- **An item of a list** has a space or a tab after its marker, and may have nothing else: `+ ` is an
+  item, and `+` is text. All the white space after the marker counts for the column that the content
+  is at. An item may start in an item on the same line, and there the JDK looks no further. When
+  that one has nothing in it, a paragraph is open after it, unless the white space after its marker
+  takes at least as many columns as the first marker does with its own. A tab after a marker goes to
+  the next multiple of four on the line. When it takes more than one column, only a tag is found
+  after it: a fence there starts no code.
 - **A code span** ends at the next run of as many backticks. When there is none, a run of one fewer
   is looked for, and so on. The search goes no further than the paragraph, and stops at a fence of
   backticks of another length.

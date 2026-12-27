@@ -234,10 +234,20 @@ impl Parser<'_> {
             self.paragraph_of(kind);
             self.open_item(kind, column);
             if let LineKind::Item(length, inner) = kind {
+                let blanks = inner - self.count(self.at, |c| !is_blank(c));
+                let is_empty = matches!(self.value(self.at + length), None | Some('\n'));
                 // It takes the first character of that one for text when both markers take as many
                 // columns.
-                self.take_text(if inner == columns { length + 1 } else { length });
-                self.paragraph_of(LineKind::Text);
+                let takes_one = inner == columns && !is_empty;
+                self.take_text(if takes_one { length + 1 } else { length });
+                // An item with nothing in it has no paragraph. The JDK sees that only when the white
+                // space after its marker is at least as long as the marker before.
+                let is_blank = is_empty && blanks >= columns;
+                self.paragraph_of(if is_blank {
+                    LineKind::Blank
+                } else {
+                    LineKind::Text
+                });
                 return Some(inner != columns);
             }
         }
@@ -459,7 +469,7 @@ impl Parser<'_> {
         ends && marks >= 3
     }
 
-    /// The marker of an item, if one is here with something after it.
+    /// The marker of an item, if one is here with white space after it. There may be nothing else.
     fn item(&mut self, at: usize, column: usize, first: char) -> LineKind {
         let digits = self.count(at, |c| c.is_ascii_digit());
         let mark = match first {
@@ -471,8 +481,8 @@ impl Parser<'_> {
             }
             _ => return LineKind::Text,
         };
-        let blanks = self.count(at + mark, is_blank);
-        if blanks == 0 || matches!(self.value(at + mark + blanks), None | Some('\n')) {
+        let blanks = self.count(at + mark, |c| matches!(c, ' ' | '\t'));
+        if blanks == 0 {
             return LineKind::Text;
         }
         let end = self.columns_from(column, at, mark + blanks);
@@ -661,6 +671,9 @@ mod tests {
         ("", "* ", "- a"),
         ("", "-  - ", "a"),
         ("", "- \n", "a"),
+        ("", "+ \n", "a"),
+        ("", "- +  \n", "a"),
+        ("", "`` a\n+ \n", ""),
         ("", "- a\n", ""),
         ("", "- @a\n", ""),
         ("", "1. ", "a"),
