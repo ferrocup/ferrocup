@@ -196,7 +196,9 @@ Looking ahead takes three forms, and no other:
      other type arguments, so any other token ends the attempt.
 3. **A scan over the shape of a type** that the grammar is about to read: its names, dots and
    dimensions, with annotations' arguments and type arguments jumped through the tables. It builds
-   nothing, and it stops at the first token a type cannot hold.
+   nothing, and it stops at the first token a type cannot hold. It stops right after a `void` too,
+   which is no type (4.1), so `void[]` and `void.A` start no record pattern. javac's parser refuses
+   both.
 
 **Why:** with the tables, asking "is this `<` the start of type arguments?" or "what follows the
 matching `)`?" costs the same however far away the answer is, and however often it is asked. The

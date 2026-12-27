@@ -99,6 +99,9 @@ pub(crate) fn scan_type(parser: &Parser, first: usize) -> Option<usize> {
     let word = annotations_end(parser, first);
     let end = if parser.nth_at(word, SyntaxKind::Identifier) {
         scan_class(parser, word)?
+    } else if parser.nth_at(word, SyntaxKind::VoidKw) {
+        // `void` is no type (JLS 4.1), and what reads it takes no brackets after it.
+        return Some(word + 1);
     } else if parser.nth_at_set(word, TYPE_START) {
         word + 1
     } else {
@@ -137,7 +140,8 @@ fn scan_class(parser: &Parser, mut end: usize) -> Option<usize> {
 /// has there.
 pub(crate) fn scan_type_or_name(parser: &Parser, first: usize) -> Option<usize> {
     let mut end = scan_type(parser, first)?;
-    if parser.nth_at(end, SyntaxKind::Dot) && !at_class(parser, end) {
+    let is_void = parser.nth_at(end - 1, SyntaxKind::VoidKw);
+    if !is_void && parser.nth_at(end, SyntaxKind::Dot) && !at_class(parser, end) {
         // No type has a name here, and an error says so.
         let part = annotations_end(parser, end + 1);
         end = scan_dimensions(parser, scan_class(parser, part)?);

@@ -159,6 +159,81 @@ fn a_pattern_that_is_wrong() {
     );
 }
 
+/// `void` is no type (JLS 4.1), and neither brackets nor a name after it make it one. javac's parser
+/// refuses each of these, at 8, 17 and 27.
+#[test]
+fn a_type_ends_after_void() {
+    have_shapes(
+        &[
+            "b instanceof void[](C c)",
+            "b instanceof void[]()",
+            "b instanceof void @D [](C c)",
+            "b instanceof @D void[](C c)",
+            "b instanceof final void[](C c)",
+            "b instanceof void.C(D d)",
+            "b instanceof void.C d",
+            "b instanceof void[] c",
+            "b instanceof C(void[](D d))",
+            "b instanceof C(void.D(E e))",
+        ],
+        &expect![[r#"
+            b instanceof void[](C c)
+              InstanceofExpr(NameExpr(b) instanceof VoidType(void))
+              35..35: expected `;`
+            b instanceof void[]()
+              InstanceofExpr(NameExpr(b) instanceof VoidType(void))
+              35..35: expected `;`
+            b instanceof void @D [](C c)
+              InstanceofExpr(NameExpr(b) instanceof VoidType(void))
+              35..35: expected `;`
+              38..38: expected a declaration
+            b instanceof @D void[](C c)
+              InstanceofExpr(NameExpr(b) instanceof VoidType(Annotation(@ Name(D)) void))
+              38..38: expected `;`
+            b instanceof final void[](C c)
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(final) VoidType(void)))
+              41..41: expected a name
+            b instanceof void.C(D d)
+              InstanceofExpr(NameExpr(b) instanceof VoidType(void))
+              35..35: expected `;`
+            b instanceof void.C d
+              InstanceofExpr(NameExpr(b) instanceof VoidType(void))
+              35..35: expected `;`
+            b instanceof void[] c
+              InstanceofExpr(NameExpr(b) instanceof VoidType(void))
+              35..35: expected `;`
+            b instanceof C(void[](D d))
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(VoidType(void)) Error([ ] ( D d )) ))))
+              37..37: expected a name
+            b instanceof C(void.D(E e))
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(VoidType(void)) Error(. D ( E e )) ))))
+              37..37: expected a name
+        "#]],
+    );
+    labels_have_shapes(
+        &[
+            "case void[](B b)",
+            "case void.B(C c)",
+            "case void[] b",
+            "case B(void[](C c))",
+        ],
+        &expect![[r#"
+            case void[](B b)
+              SwitchLabel(case)
+              29..29: expected an expression
+            case void.B(C c)
+              SwitchLabel(case)
+              29..29: expected an expression
+            case void[] b
+              SwitchLabel(case)
+              29..29: expected an expression
+            case B(void[](C c))
+              SwitchLabel(case CallExpr(B Arguments(( Error(void [ ] ( C c )) ))))
+              32..36: expected an expression, found `void`
+        "#]],
+    );
+}
+
 #[test]
 fn a_label_with_patterns() {
     labels_have_shapes(
