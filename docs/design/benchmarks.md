@@ -373,7 +373,9 @@ The program has three actions:
 - **`compare`** reads result files of two builds and prints them side by side.
 
 Two recipes, `just bench` and `just bench-compare <commit>`, run them. The second measures the
-working tree against the commit it is given.
+working tree against the commit it is given. Given a second commit, it measures that one and not the
+working tree, so a commit is compared with itself by naming it twice. Its option `first` says which
+build starts each turn. Proposed; not yet approved by the maintainer: the second commit and `first`.
 
 **The build is the one `ferr` is released with.** The workspace under `tools/` has a release profile
 of its own, so it is kept equal to the main workspace's: a default test compares the text of the two
@@ -496,8 +498,9 @@ compiler. So an old result file would be kept and never used.
 4. **It says "slower" or "faster" only when the two sets of five do not overlap:** every run of one
    build beyond every run of the other. Otherwise it says "no difference seen".
 5. **It refuses what cannot be compared,** and says why: files whose machine, compiler or target
-   differ, and a benchmark whose fingerprints differ. A benchmark that only one build has is listed
-   as new or gone. With fewer than five runs on a side it prints the numbers and no verdict.
+   differ, and a benchmark whose fingerprints differ. That benchmark gets a line that says so, and
+   the others are compared. Where none is left, it fails. A benchmark that only one build has is
+   listed as new or gone. With fewer than five runs on a side it prints the numbers and no verdict.
 6. **Its exit code says only whether it could compare.** It is 0 whatever the numbers are.
 
 **Why in turn:** a machine drifts as it warms up or as something else wakes. Running all of one

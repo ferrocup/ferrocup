@@ -11,13 +11,15 @@ use std::time::Instant;
 use std::{env, fs};
 
 use ferrocup_tool_bench::benchmarks;
+use ferrocup_tool_bench::compare::compare;
 use ferrocup_tool_bench::harness::{Plan, check_build, measure};
 use ferrocup_tool_bench::record::{Header, Results, TABLE_HEAD};
 
 const USAGE: &str = "\
 usage: ferrocup_tool_bench list
        ferrocup_tool_bench run --commit <hash> --tree <clean|dirty> --rustc <version>
-           --target <triple> --machine <label> [--output <file>] [<part of a name>]";
+           --target <triple> --machine <label> [--output <file>] [<part of a name>]
+       ferrocup_tool_bench compare --earlier <file>... --later <file>...";
 
 /// What went wrong: the words were not understood, or the work failed.
 enum Failure {
@@ -38,6 +40,9 @@ fn main() -> ExitCode {
         ["run", arguments @ ..] => read_options(arguments)
             .map_err(Failure::Usage)
             .and_then(|options| run(options).map_err(Failure::Work)),
+        ["compare", "--earlier", files @ ..] => sides(files)
+            .ok_or_else(|| Failure::Usage("`compare` needs files on both sides".into()))
+            .and_then(|(earlier, later)| print_comparison(earlier, later).map_err(Failure::Work)),
         _ => Err(Failure::Usage("name one thing to do".into())),
     };
     match result {
@@ -51,6 +56,33 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// The files before `--later` and those after it, when there are some of each.
+fn sides<'a, 'b>(files: &'b [&'a str]) -> Option<(&'b [&'a str], &'b [&'a str])> {
+    let middle = files.iter().position(|file| *file == "--later")?;
+    let (earlier, later) = files.split_at_checked(middle)?;
+    let (_, later) = later.split_first()?;
+    let is_file = |file: &&str| !file.starts_with('-');
+    let are_files = |files: &[&str]| !files.is_empty() && files.iter().all(is_file);
+    (are_files(earlier) && are_files(later)).then_some((earlier, later))
+}
+
+fn print_comparison(earlier: &[&str], later: &[&str]) -> Result<(), String> {
+    let read = |files: &[&str]| -> Result<Vec<Results>, String> {
+        let results = files.iter().map(|file| {
+            let text =
+                fs::read_to_string(file).map_err(|error| format!("cannot read {file}: {error}"))?;
+            Results::read(&text).map_err(|error| format!("{file}: {error}"))
+        });
+        results.collect()
+    };
+    let comparison = compare(&read(earlier)?, &read(later)?)?;
+    print!("{}", comparison.text);
+    if comparison.compared == 0 {
+        return Err("no benchmark is in both builds with the same input".into());
+    }
+    Ok(())
 }
 
 /// What `run` was asked for.
@@ -170,6 +202,22 @@ mod tests {
         let options = read_options(&more).ok().unwrap();
         assert_eq!(options.output, Some("result.txt"));
         assert_eq!(options.filter, "stage/");
+    }
+
+    #[test]
+    fn a_comparison_needs_files_on_both_sides() {
+        let (earlier, later) = (&["a", "b"][..], &["c"][..]);
+        assert_eq!(sides(&["a", "b", "--later", "c"]), Some((earlier, later)));
+        for files in [
+            &[][..],
+            &["a"],
+            &["--later", "c"],
+            &["a", "--later"],
+            &["a", "--later", "c", "--later", "d"],
+            &["--earlier", "a", "--later", "c"],
+        ] {
+            assert_eq!(sides(files), None, "{files:?}");
+        }
     }
 
     #[test]

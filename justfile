@@ -373,7 +373,82 @@ bench filter="":
         target/bench/result.txt {{ quote(filter) }}
     echo "The result is in target/bench/result.txt"
 
+# Without a second commit, the later build is the working tree. A commit compared with itself shows the
+# noise of the machine. `first` is `earlier` or `later`, and says which build runs first in each turn.
+
+# Compare the benchmarks of two commits, five runs of each in turn, which needs a quiet machine
+bench-compare earlier later="" filter="" first="earlier":
+    #!/bin/sh
+    set -eu
+    first={{ quote(first) }}
+    case $first in
+    earlier) second=later ;;
+    later) second=earlier ;;
+    *)
+        echo "the build that runs first is \`earlier\` or \`later\`, and not \`$first\`" >&2
+        exit 1
+        ;;
+    esac
+
+    # The files of a commit go into a folder of their own, and the working tree stays as it is.
+    check_out() {
+        commit=$(git rev-parse --verify --quiet --end-of-options "$1^{commit}") || {
+            echo "\`$1\` is no commit here" >&2
+            exit 1
+        }
+        folder=target/bench/commits/$commit
+        if [ ! -d "$folder" ]; then
+            mkdir -p "$folder.part"
+            git archive --output "$folder.tar" "$commit"
+            tar -xf "$folder.tar" -C "$folder.part"
+            rm "$folder.tar"
+            mv "$folder.part" "$folder"
+        fi
+        if [ ! -d "$folder/tools/stable/bench" ]; then
+            echo "\`$1\` has no benchmarks" >&2
+            exit 1
+        fi
+        echo "$commit"
+    }
+    build() {
+        (cd "$1/tools/stable" && cargo build --quiet --release --locked --package ferrocup_tool_bench)
+    }
+
+    earlier_commit=$(check_out {{ quote(earlier) }})
+    earlier_folder=target/bench/commits/$earlier_commit
+    earlier_tree=clean
+    later={{ quote(later) }}
+    if [ -n "$later" ]; then
+        later_commit=$(check_out "$later")
+        later_folder=target/bench/commits/$later_commit
+        later_tree=clean
+    else
+        later_commit=$(git rev-parse HEAD)
+        later_folder=.
+        later_tree=clean
+        [ -z "$(git status --porcelain)" ] || later_tree=dirty
+    fi
+    build "$earlier_folder"
+    build "$later_folder"
+
+    out=target/bench/compare
+    mkdir -p "$out"
+    # A result of an earlier comparison would be read as one of this.
+    rm -f "$out"/earlier-*.txt "$out"/later-*.txt
+    for turn in 1 2 3 4 5; do
+        for side in "$first" "$second"; do
+            echo "Turn $turn of 5: $side" >&2
+            eval "folder=\$${side}_folder commit=\$${side}_commit tree=\$${side}_tree"
+            # The table of one run is not for reading: the comparison is.
+            "{{ just_executable() }}" run-bench "$folder" "$commit" "$tree" \
+                "$out/$side-$turn.txt" {{ quote(filter) }} > /dev/null
+        done
+    done
+    "$later_folder/tools/stable/target/release/ferrocup_tool_bench" compare \
+        --earlier "$out"/earlier-*.txt --later "$out"/later-*.txt
+
 # The program that was built in a checkout measures it, and writes the result to a file.
+# An earlier commit's program is started this way too, so the options here do not change lightly.
 [private]
 run-bench checkout commit tree output filter:
     #!/bin/sh

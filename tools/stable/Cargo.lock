@@ -21,6 +21,9 @@ dependencies = [
 [[package]]
 name = "ferrocup_tool_bench"
 version = "0.0.1"
+dependencies = [
+ "expect-test",
+]
 
 [[package]]
 name = "ferrocup_tool_corpus"

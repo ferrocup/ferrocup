@@ -1,9 +1,10 @@
-//! Benchmarks Ferrocup: the harness that times a benchmark and counts its memory, and the file a
-//! result is written to.
+//! Benchmarks Ferrocup: the harness that times a benchmark and counts its memory, the file a
+//! result is written to, and the comparison of two builds.
 //!
 //! The design document is `docs/design/benchmarks.md`.
 
 pub mod allocator;
+pub mod compare;
 pub mod harness;
 pub mod record;
 pub mod statistics;
