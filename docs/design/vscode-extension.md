@@ -28,6 +28,7 @@ the person types.
 | VS Code is the first editor                                                                                                                                                                                                                                                                                                                                         | The roadmap                                                                                                                   |
 | Milestone 5 is done when the server's edits for a text give the bytes of `ferr fmt` for the same text, and formatting a file in VS Code saves those bytes when the file is UTF-8 with no byte-order mark and the configured line ending is LF or CRLF. That is the editor half of property 6                                                                        | The roadmap                                                                                                                   |
 | The extension is published to GitHub releases, the VS Code Marketplace and the Open VSX Registry, in milestone 6                                                                                                                                                                                                                                                    | The product document, and the roadmap                                                                                         |
+| The extension's identifier is `ferrocup.ferrocup`: the publisher `ferrocup` and the name `ferrocup`, the same in the VS Code Marketplace and in the Open VSX Registry. Its display name is `Ferrocup`                                                                                                                                                               | Decided by the maintainer; recorded here                                                                                      |
 | The extension has a setting for the path of `ferr`, for special cases. When it is set, nothing is downloaded and no signature is checked. Without it, the extension runs the build of the version the project names, from the cache that every client tool of Ferrocup shares, and downloads it when it is not there                                                | The product document                                                                                                          |
 | Anything that downloads a build for a user must check it. The download and its check are built in milestone 6                                                                                                                                                                                                                                                       | The product document, and the roadmap                                                                                         |
 | `ferr` never uses the network                                                                                                                                                                                                                                                                                                                                       | The product document                                                                                                          |
@@ -368,35 +369,28 @@ can be any release whose download checks.
 
 ### The name and the publisher
 
-Both are permanent public names. They are the maintainer's choice, and this document does not
-choose. The constraints:
+The extension's identifier is `ferrocup.ferrocup`: the publisher `ferrocup`, then the name
+`ferrocup`. Its display name, which a person sees in the list of extensions, is `Ferrocup`. The
+maintainer chose all three.
 
-- **The identifier is `<publisher>.<name>`.** A person writes it in their settings to make Ferrocup
-  the formatter for Java, a project writes it in its list of recommended extensions, and the user
-  guide prints it. A change after the first release breaks all three.
-- **Both must be free in the VS Code Marketplace and in the Open VSX Registry,** where milestone 6
-  publishes, and the same in both, so one identifier works in VS Code and in the editors built from
-  its source.
-- **Being free can only be learned from each registry, and can change until the name is claimed.**
-  Looking is the maintainer's to do, close to the decision. Claiming the publisher in both
-  registries early is the only way to hold a name, and making those accounts is the maintainer's
-  too. How the release job signs in to them is a question of milestone 6.
-- **The form each registry allows** for a name and for a publisher is to be confirmed with its
-  documentation when the names are chosen.
-- **The display name** is what a person sees in the list of extensions. It is easier to change than
-  the identifier, and should say Ferrocup.
+- **The identifier is permanent.** A person writes it in their settings to make Ferrocup the
+  formatter for Java, a project writes it in its list of recommended extensions, and the user guide
+  prints it. A change after the first release breaks all three. The display name is easier to
+  change.
+- **It is the same in the VS Code Marketplace and in the Open VSX Registry,** where milestone 6
+  publishes, so one identifier works in VS Code and in the editors built from its source.
 - **The names of the two settings and the commands follow the name,** as `ferrocup.path` follows
   `ferrocup`.
-- **A publisher named for the project outlives a change of maintainer;** one named for a person or
-  an account does not. The product document already plans for the maintainer changing.
 
-| Choice    | Options                                                | What each costs                                                                                                       |
-| --------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| Name      | `ferrocup`                                             | Nothing known. It is the project's name, and the setting and the commands already read as its                         |
-| Name      | `ferr`                                                 | Shorter, and the binary's name, but a short word is more likely to be taken, and it is not what a person searches for |
-| Name      | A name that adds the editor, such as `ferrocup-vscode` | It repeats what the registry already says, and reads oddly in an editor that is not VS Code                           |
-| Publisher | The account that owns the repository                   | Nothing to set up on GitHub's side. The identifier then names an account and not the project                          |
-| Publisher | A publisher made for the project                       | Two more accounts to make and keep. The identifier survives a change of maintainer                                    |
+**Why the name `ferrocup`:** it is the project's name, and the setting and the commands already read
+as its. `ferr`, the binary's name, is shorter, but it is not what a person searches for. A name that
+adds the editor, such as `ferrocup-vscode`, repeats what the registry already says, and reads oddly
+in an editor that is not VS Code.
+
+**Why a publisher made for the project:** it outlives a change of maintainer, which the product
+document already plans for. One named for a person or an account does not. It costs two more
+accounts to make and keep. How the release job signs in to them is in
+[the design document for a release](release.md#signing-in-to-the-two-registries).
 
 ### What VS Code does with a document's text
 
@@ -510,13 +504,12 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
 
 ## Open questions
 
-| Question                                                                                                                                                    | Decided in                                                                         | Recommendation                                                                                                                                                                                                                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| What are the extension's name and its publisher?                                                                                                            | Milestone 5, Editor                                                                | None: both are the maintainer's. The constraints and the options are above. The package cannot be made until they are chosen                                                                                                                                                                           |
-| What are the two settings and the two commands called?                                                                                                      | Milestone 5, Editor                                                                | `ferrocup.path`, `ferrocup.restartServer` and `ferrocup.showLog`, if the name is `ferrocup`. None yet for the setting for the number of workers, which the design document for the language server lists with the option it fills. Each is a permanent public name, so each needs the maintainer's yes |
-| Which tool runs the test in a real VS Code, and which makes the package file? Each is a dependency. The options are below                                   | Milestone 5, Editor, for the test, and milestone 6, First release, for the package | None: each is the maintainer's choice, and the maintainer has put both off                                                                                                                                                                                                                             |
-| How does the extension show the state of the file in front, such as why it was not formatted?                                                               | Milestone 7, Linter                                                                | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone                                                                                                                                                                         |
-| Does VS Code apply an edit unchanged when its new text already has the document's line ending, and what does it do with a lone carriage return in new text? | Milestone 5, Editor                                                                | Confirm both in the test in a real VS Code, on each platform. The run for this document saw a lone CR at the end of new text dropped, which is why the extension hands VS Code no line ending but the document's own                                                                                   |
+| Question                                                                                                                                                    | Decided in                                                                         | Recommendation                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What are the two settings and the two commands called?                                                                                                      | Milestone 5, Editor                                                                | `ferrocup.path`, `ferrocup.restartServer` and `ferrocup.showLog`. None yet for the setting for the number of workers, which the design document for the language server lists with the option it fills. Each is a permanent public name, so each needs the maintainer's yes |
+| Which tool runs the test in a real VS Code, and which makes the package file? Each is a dependency. The options are below                                   | Milestone 5, Editor, for the test, and milestone 6, First release, for the package | None: each is the maintainer's choice, and the maintainer has put both off                                                                                                                                                                                                  |
+| How does the extension show the state of the file in front, such as why it was not formatted?                                                               | Milestone 7, Linter                                                                | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone                                                                                                                                              |
+| Does VS Code apply an edit unchanged when its new text already has the document's line ending, and what does it do with a lone carriage return in new text? | Milestone 5, Editor                                                                | Confirm both in the test in a real VS Code, on each platform. The run for this document saw a lone CR at the end of new text dropped, which is why the extension hands VS Code no line ending but the document's own                                                        |
 
 ### The tools the package needs
 
