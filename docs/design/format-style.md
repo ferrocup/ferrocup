@@ -1347,7 +1347,9 @@ rule here covers, the tool is run, and the rule is written here in the change th
   `finally`, and removed in any other block (tool). The tool also keeps one in a lambda when a
   comment is after it. When the braces of an empty block are on two lines, an empty line between
   them is kept where one after the `{` would be (tool). When nothing but a comment that follows the
-  `{` on its line is in a body, no empty line is after that comment (tool).
+  `{` on its line is in a body, no empty line is after that comment (tool). The blocks of an `if`
+  with an `else` and of a `try` with a `catch` or a `finally` are the exception: there an empty line
+  after that comment stays, unless it is a `/** */` in the last of them (tool).
 - A local variable is laid out as a field is, except for its annotations. When there are several or
   one has an argument, those before the first keyword go one to a line, and the rest to the next
   (tool). A single one is on the line of the variable if the whole fits there.

@@ -172,6 +172,42 @@ class EmptyLineAfterACommentAlone {
 
   };
 
+  void w() {
+    if (h) {
+      m();
+    } else { /** a */
+
+    }
+    if (h) {
+      m();
+    } else { /* a */ /** b */
+
+    }
+    if (h) {
+      m();
+    } else { /// a
+
+    }
+    if (h) {
+      m();
+    } else { // a
+
+    }
+    if (h) {
+      m();
+    } else { /* a */
+
+    }
+    try {
+      m();
+    } finally { /** a */
+
+    }
+    do { /** a */
+
+    } while (h);
+  }
+
   void j() { // a
     // b
 

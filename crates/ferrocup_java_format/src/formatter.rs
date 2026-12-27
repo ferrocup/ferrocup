@@ -1383,13 +1383,20 @@ impl<'t> Formatter<'t> {
     /// Starts the first line of a body that has nothing but comments, before its `}`.
     ///
     /// `after` is for the empty line after them when all of them follow the `{` on its line. Gives whether
-    /// they do.
+    /// they do. Where the empty line can stay, one that ends in a `/** */` counts as on a line of its own, where
+    /// it goes.
     pub(crate) fn first_line_of_comments(
         &mut self,
         close: SyntaxToken<'t>,
         first: EmptyLine,
         after: EmptyLine,
     ) -> bool {
+        let comments = self.comments.comments();
+        let end = comments.partition_point(|comment| comment.token < close.id());
+        let last = end.checked_sub(1).and_then(|last| comments.get(last));
+        let ends_in_documentation = last
+            .and_then(|last| self.tree.token(last.token))
+            .is_some_and(|last| is_doc_block(last.kind(), last.text()));
         self.line_comment_after_opening(close.id().get());
         let has_more = self.has_comments_before(close);
         self.first_line_after_comment(close.id().get(), if has_more { first } else { after });
@@ -1397,7 +1404,7 @@ impl<'t> Formatter<'t> {
         if is_all && after == EmptyLine::Never {
             self.owed = self.owed.min(Breaks::Line);
         }
-        is_all
+        is_all && (after == EmptyLine::Never || !ends_in_documentation)
     }
 
     /// Adds a line comment that is after a `{` on its line, with the escapes after the comment, where it
