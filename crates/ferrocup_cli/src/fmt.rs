@@ -4,6 +4,7 @@
 //! `docs/design/engine.md`.
 
 mod file;
+mod lines;
 mod reports;
 mod stdin;
 
@@ -13,6 +14,7 @@ use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
 use std::path::Path;
 
+use ferrocup_config::Kind;
 use ferrocup_diagnostics::{Diagnostic, Subject};
 use ferrocup_java_syntax::STACK_SIZE;
 use ferrocup_workspace::{
@@ -24,9 +26,11 @@ use crate::arguments::{Argument, Arguments, mistake};
 use crate::exit::FmtExit;
 use crate::interrupt::{self, NotCaught};
 use crate::{Exit, Failures, Output, help, path, print, report};
+use lines::Lines;
 use reports::Reports;
 
 const CHECK: &str = "--check";
+const LINES: &str = "--lines";
 const NO_GITIGNORE: &str = "--no-gitignore";
 const STDIN_FILEPATH: &str = "--stdin-filepath";
 const THREADS: &str = "--threads";
@@ -42,6 +46,8 @@ enum Request {
 #[derive(Default)]
 struct Options {
     mode: Mode,
+    /// The lines that are formatted, when it is not the whole file. There is one path then.
+    lines: Option<Lines>,
     no_gitignore: bool,
     /// How many threads are used. Without a number, the system says how many.
     threads: Option<Threads>,
@@ -111,7 +117,15 @@ pub(crate) fn run(
     if options.stdin_filepath.is_some()
         && let Some(path) = paths.pop()
     {
-        return stdin::format(&workspace, path, options.mode, input, output, failures);
+        let (mode, lines) = (options.mode, options.lines);
+        return stdin::format(&workspace, path, mode, lines, input, output, failures);
+    }
+    if options.lines.is_some()
+        && let [path] = paths.as_slice()
+        && workspace.kind(path) == Ok(Some(Kind::Folder))
+    {
+        report(Subject::Nothing, &[lines::not_one_file()], output, failures);
+        return FmtExit::ArgumentsRefused.into();
     }
     // An interrupt ends a run that writes no file as it ends any other program.
     if options.mode == Mode::Write
@@ -128,6 +142,7 @@ pub(crate) fn run(
         &workspace,
         workspace.walk(&paths),
         options.mode,
+        options.lines,
         threads,
         output,
         failures,
@@ -158,6 +173,12 @@ fn read(arguments: &mut Arguments) -> Result<Request, Diagnostic> {
                     return Err(arguments.repeated(&option));
                 }
                 options.mode = Mode::Check;
+            }
+            Argument::Option(option) if option == LINES => {
+                if options.lines.is_some() {
+                    return Err(arguments.repeated(&option));
+                }
+                options.lines = Some(Lines::of(&arguments.value_of(&option)?)?);
             }
             Argument::Option(option) if option == NO_GITIGNORE => {
                 if options.no_gitignore {
@@ -190,6 +211,9 @@ fn read(arguments: &mut Arguments) -> Result<Request, Diagnostic> {
         {
             return Err(arguments.unexpected(&Argument::Value(path.clone())));
         }
+    }
+    if options.lines.is_some() && options.stdin_filepath.is_none() && options.paths.len() != 1 {
+        return Err(lines::not_one_file());
     }
     Ok(Request::Format(options))
 }
@@ -237,6 +261,7 @@ fn format_files<'a>(
     workspace: &'a Workspace,
     files: impl Iterator<Item = Result<Found<'a>, WalkError>> + Send,
     mode: Mode,
+    lines: Option<Lines>,
     threads: NonZeroUsize,
     output: &mut Output<'_>,
     failures: &Failures,
@@ -246,7 +271,7 @@ fn format_files<'a>(
         files,
         threads,
         STACK_SIZE,
-        |found| file::format(workspace, mode, found),
+        |found| file::format(workspace, mode, lines, found),
         || failures.caught(),
         |outcome| {
             let next = reports.add(outcome);
@@ -328,6 +353,7 @@ mod tests {
             &workspace,
             found,
             Mode::Write,
+            None,
             NonZeroUsize::MIN,
             &mut Output::new(&mut stdout, &mut stderr),
             &Failures::default(),

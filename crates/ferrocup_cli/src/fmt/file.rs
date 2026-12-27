@@ -3,13 +3,14 @@
 use std::sync::Arc;
 
 use ferrocup_config::{ReadFailure, Settings};
-use ferrocup_engine::{Admission, FileResult, Reported, admit};
+use ferrocup_engine::{Admission, FileResult, Part, Reported, admit};
 use ferrocup_text::{SourceText, TextError, apply_edits};
 use ferrocup_workspace::{
     FilePath, Found, ReadError, WalkError, WalkErrorKind, Workspace, WriteError, Written,
 };
 
 use super::Mode;
+use super::lines::{Lines, PastTheEnd};
 
 /// What became of one path that a walk gave.
 pub(super) struct Done {
@@ -29,6 +30,8 @@ pub(super) enum End {
     Reported(Reported, Option<Arc<SourceText>>),
     /// The file holds the formatted text already.
     Formatted,
+    /// The file has none of the lines that were asked for, and was left as it is.
+    PastTheEnd(PastTheEnd),
     /// The file was written, or a check found that it would be.
     Changed {
         /// Whether nothing but its line endings changed.
@@ -44,6 +47,7 @@ pub(super) enum End {
 pub(super) fn format(
     workspace: &Workspace,
     mode: Mode,
+    lines: Option<Lines>,
     found: Result<Found<'_>, WalkError>,
 ) -> Done {
     match found {
@@ -52,13 +56,13 @@ pub(super) fn format(
             end: End::NotFound(kind),
         },
         Ok(found) => Done {
-            end: end(workspace, mode, &found),
+            end: end(workspace, mode, lines, &found),
             path: found.path,
         },
     }
 }
 
-fn end(workspace: &Workspace, mode: Mode, found: &Found<'_>) -> End {
+fn end(workspace: &Workspace, mode: Mode, lines: Option<Lines>, found: &Found<'_>) -> End {
     let settings = match admit(&found.facts) {
         Admission::Skip(_) => return End::Skipped,
         Admission::Report(reported) => return End::Reported(reported, None),
@@ -69,9 +73,10 @@ fn end(workspace: &Workspace, mode: Mode, found: &Found<'_>) -> End {
         Err(ReadError::Refused(error)) => Err(error),
         Err(ReadError::Failed(failure)) => return End::NotRead(failure),
     };
-    let (before, after) = match new_text(text, settings) {
-        Ok((before, Some(after))) => (before, after),
-        Ok((_, None)) => return End::Formatted,
+    let (before, after) = match new_text(text, settings, lines) {
+        Ok((before, New::Text(after))) => (before, after),
+        Ok((_, New::Same)) => return End::Formatted,
+        Ok((_, New::PastTheEnd(lines))) => return End::PastTheEnd(lines),
         Err(end) => return end,
     };
     let written = match mode {
@@ -82,13 +87,28 @@ fn end(workspace: &Workspace, mode: Mode, found: &Found<'_>) -> End {
     after_write(written, before.as_str(), &after)
 }
 
-/// A text, and what it is once formatted, which is `None` when it is formatted already. The error is
-/// what becomes of a file that can't be formatted.
+/// What a text is once it is formatted, or the lines of it that were asked for.
+pub(super) enum New {
+    Text(String),
+    /// It is formatted already.
+    Same,
+    /// It has none of the lines, so it stays as it is.
+    PastTheEnd(PastTheEnd),
+}
+
+/// A text, and what it is once formatted. The error is what becomes of a file that can't be formatted.
 pub(super) fn new_text(
     text: Result<Arc<SourceText>, TextError>,
     settings: &Settings,
-) -> Result<(Arc<SourceText>, Option<String>), End> {
-    let edits = match ferrocup_engine::format(text.as_ref(), settings) {
+    lines: Option<Lines>,
+) -> Result<(Arc<SourceText>, New), End> {
+    // A text that was refused has no lines, and is reported by the engine.
+    let part = match (&text, lines) {
+        (Ok(text), Some(lines)) => lines.part_of(text),
+        _ => Ok(Part::WholeFile),
+    };
+    let formatted = part.unwrap_or_else(|_| PastTheEnd::part());
+    let edits = match ferrocup_engine::format(text.as_ref(), settings, formatted) {
         FileResult::Skipped(_) => return Err(End::Skipped),
         FileResult::Reported(reported) => return Err(End::Reported(reported, text.ok())),
         FileResult::Failed(failure) => return Err(End::Failed(failure.to_string())),
@@ -97,11 +117,14 @@ pub(super) fn new_text(
     let Ok(before) = text else {
         return Err(End::Failed("a text that was refused has edits".to_owned()));
     };
+    if let Err(lines) = part {
+        return Ok((before, New::PastTheEnd(lines)));
+    }
     if edits.is_empty() {
-        return Ok((before, None));
+        return Ok((before, New::Same));
     }
     match apply_edits(before.as_str(), &edits) {
-        Ok(after) => Ok((before, Some(after))),
+        Ok(after) => Ok((before, New::Text(after))),
         Err(error) => Err(End::Failed(error.to_string())),
     }
 }

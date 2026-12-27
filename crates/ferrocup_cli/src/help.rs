@@ -46,13 +46,18 @@ pub(crate) const FMT: &str = "\
 Formats Java files in place.
 
 Usage: ferr fmt [--check] [--no-gitignore] [--threads <N>] [PATH]...
-       ferr fmt [--check] [--no-gitignore] [--threads <N>] --stdin-filepath <PATH>
+       ferr fmt [--check] [--no-gitignore] [--threads <N>] --lines <FIRST>:<LAST> <FILE>
+       ferr fmt [--check] [--no-gitignore] [--threads <N>] [--lines <FIRST>:<LAST>]
+                --stdin-filepath <PATH>
 
 Arguments:
   [PATH]...  Files, and folders to look for Java files in [default: the current folder]
 
 Options:
       --check         Write no file, and list each file that would change
+      --lines <FIRST>:<LAST>
+                      Format only these lines of one file, with the rest of each statement or
+                      declaration that they touch. The first line of a file is 1
       --no-gitignore  Also format files that a `.gitignore` file ignores
       --threads <N>   Use this many threads, or as many as the system can run at once with `0`
                       [default: 0]

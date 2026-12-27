@@ -15,13 +15,18 @@ fn the_help() {
         Formats Java files in place.
 
         Usage: ferr fmt [--check] [--no-gitignore] [--threads <N>] [PATH]...
-               ferr fmt [--check] [--no-gitignore] [--threads <N>] --stdin-filepath <PATH>
+               ferr fmt [--check] [--no-gitignore] [--threads <N>] --lines <FIRST>:<LAST> <FILE>
+               ferr fmt [--check] [--no-gitignore] [--threads <N>] [--lines <FIRST>:<LAST>]
+                        --stdin-filepath <PATH>
 
         Arguments:
           [PATH]...  Files, and folders to look for Java files in [default: the current folder]
 
         Options:
               --check         Write no file, and list each file that would change
+              --lines <FIRST>:<LAST>
+                              Format only these lines of one file, with the rest of each statement or
+                              declaration that they touch. The first line of a file is 1
               --no-gitignore  Also format files that a `.gitignore` file ignores
               --threads <N>   Use this many threads, or as many as the system can run at once with `0`
                               [default: 0]
@@ -134,6 +139,73 @@ fn mistakes() {
         error: option `--threads` is given more than once
           = help: run `ferr fmt --help` to see the options
     "#]],
+    );
+}
+
+#[test]
+fn mistakes_with_the_lines() {
+    let cases: &[&[&str]] = &[
+        &["--lines", "A.java"],
+        &["--lines", "3", "A.java"],
+        &["--lines", "0:3", "A.java"],
+        &["--lines", ":3", "A.java"],
+        &["--lines", "1:2:3", "A.java"],
+        &["--lines", "+1:3", "A.java"],
+        &["--lines", "4:3", "A.java"],
+        &["--lines", "99999999999:99999999998", "A.java"],
+        &["--lines", "1:99999999999999999999", "A.java"],
+        &["--lines"],
+        &["--lines", "1:1", "--lines", "2:2", "A.java"],
+        &["--lines", "1:1"],
+        &["--lines", "1:1", "A.java", "B.java"],
+        &["--lines", "1:1", "."],
+    ];
+    check_mistakes(
+        cases,
+        &expect![[r#"
+            ["--lines", "A.java"]
+            error: option `--lines` takes two line numbers, and this is `A.java`
+              = help: write the first line and the last, such as `3:10`, counted from 1
+            ["--lines", "3", "A.java"]
+            error: option `--lines` takes two line numbers, and this is `3`
+              = help: write the first line and the last, such as `3:10`, counted from 1
+            ["--lines", "0:3", "A.java"]
+            error: option `--lines` takes two line numbers, and this is `0:3`
+              = help: write the first line and the last, such as `3:10`, counted from 1
+            ["--lines", ":3", "A.java"]
+            error: option `--lines` takes two line numbers, and this is `:3`
+              = help: write the first line and the last, such as `3:10`, counted from 1
+            ["--lines", "1:2:3", "A.java"]
+            error: option `--lines` takes two line numbers, and this is `1:2:3`
+              = help: write the first line and the last, such as `3:10`, counted from 1
+            ["--lines", "+1:3", "A.java"]
+            error: option `--lines` takes two line numbers, and this is `+1:3`
+              = help: write the first line and the last, such as `3:10`, counted from 1
+            ["--lines", "4:3", "A.java"]
+            error: option `--lines` takes the first line and then the last, and this is `4:3`
+              = help: write the smaller number first
+            ["--lines", "99999999999:99999999998", "A.java"]
+            error: option `--lines` takes the first line and then the last, and this is `99999999999:99999999998`
+              = help: write the smaller number first
+            ["--lines", "1:99999999999999999999", "A.java"]
+            error: option `--lines` takes two line numbers, and this is `1:99999999999999999999`
+              = help: write the first line and the last, such as `3:10`, counted from 1
+            ["--lines"]
+            error: option `--lines` needs a value
+              = help: run `ferr fmt --help` to see the options
+            ["--lines", "1:1", "--lines", "2:2", "A.java"]
+            error: option `--lines` is given more than once
+              = help: run `ferr fmt --help` to see the options
+            ["--lines", "1:1"]
+            error: option `--lines` needs exactly one file
+              = help: name one file and no folder, or use `--stdin-filepath <PATH>`
+            ["--lines", "1:1", "A.java", "B.java"]
+            error: option `--lines` needs exactly one file
+              = help: name one file and no folder, or use `--stdin-filepath <PATH>`
+            ["--lines", "1:1", "."]
+            error: option `--lines` needs exactly one file
+              = help: name one file and no folder, or use `--stdin-filepath <PATH>`
+        "#]],
     );
 }
 

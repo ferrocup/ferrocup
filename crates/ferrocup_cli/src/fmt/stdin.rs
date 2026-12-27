@@ -14,7 +14,8 @@ use ferrocup_workspace::{
     FilePath, Outcome, SpawnError, WalkErrorKind, Workspace, Written, run as run_in_parallel,
 };
 
-use super::file::{Done, End, after_write, new_text};
+use super::file::{Done, End, New, after_write, new_text};
+use super::lines::{Lines, PastTheEnd};
 use super::reports::Reports;
 use super::{Mode, no_thread};
 use crate::exit::FmtExit;
@@ -24,6 +25,8 @@ use crate::{Exit, Failures, Output, report};
 enum Answer {
     /// This is written to standard output.
     Text(Vec<u8>),
+    /// The text has none of the lines that were asked for, and is written to standard output as it came.
+    PastTheEnd(FilePath, PastTheEnd, Vec<u8>),
     /// The path is left out. The text is written to standard output as it came.
     LeftOut(Vec<u8>),
     /// Standard output gets no text.
@@ -35,6 +38,7 @@ pub(super) fn format(
     workspace: &Workspace,
     path: FilePath,
     mode: Mode,
+    lines: Option<Lines>,
     input: &mut dyn Read,
     output: &mut Output<'_>,
     failures: &Failures,
@@ -52,10 +56,14 @@ pub(super) fn format(
         iter::once((path, bytes)),
         NonZeroUsize::MIN,
         STACK_SIZE,
-        |(path, bytes)| answer(workspace, path, mode, bytes),
+        |(path, bytes)| answer(workspace, path, mode, lines, bytes),
         || failures.caught(),
         |outcome| match outcome {
             Outcome::Done(Answer::Text(text)) => reports.text(&text),
+            Outcome::Done(Answer::PastTheEnd(path, lines, text)) => {
+                reports.past_the_end(&path, lines);
+                reports.text(&text)
+            }
             Outcome::Done(Answer::LeftOut(text)) => reports.left_out(&text),
             Outcome::Done(Answer::Done(done)) => reports.add(Outcome::Done(done)),
             Outcome::Panicked => reports.add(Outcome::Panicked),
@@ -67,7 +75,13 @@ pub(super) fn format(
     }
 }
 
-fn answer(workspace: &Workspace, path: FilePath, mode: Mode, bytes: Vec<u8>) -> Answer {
+fn answer(
+    workspace: &Workspace,
+    path: FilePath,
+    mode: Mode,
+    lines: Option<Lines>,
+    bytes: Vec<u8>,
+) -> Answer {
     let end = match workspace.facts(&path, Kind::File) {
         Err(error) => End::NotFound(WalkErrorKind::Facts(error)),
         Ok(facts) => match (admit(&facts), mode) {
@@ -76,14 +90,20 @@ fn answer(workspace: &Workspace, path: FilePath, mode: Mode, bytes: Vec<u8>) -> 
             (Admission::Report(reported), _) => End::Reported(reported, None),
             (Admission::Read(settings), _) => {
                 let text = SourceText::from_bytes(bytes).map(Arc::new);
-                match (new_text(text, settings), mode) {
+                match (new_text(text, settings, lines), mode) {
                     (Err(end), _) => end,
-                    (Ok((before, after)), Mode::Write) => {
-                        let text = after.unwrap_or_else(|| before.as_str().to_owned());
-                        return Answer::Text(text.into_bytes());
+                    (Ok((_, New::Text(after))), Mode::Write) => {
+                        return Answer::Text(after.into_bytes());
                     }
-                    (Ok((_, None)), Mode::Check) => End::Formatted,
-                    (Ok((before, Some(after))), Mode::Check) => {
+                    (Ok((before, New::Same)), Mode::Write) => {
+                        return Answer::Text(before.as_str().into());
+                    }
+                    (Ok((before, New::PastTheEnd(lines))), Mode::Write) => {
+                        return Answer::PastTheEnd(path, lines, before.as_str().into());
+                    }
+                    (Ok((_, New::Same)), Mode::Check) => End::Formatted,
+                    (Ok((_, New::PastTheEnd(lines))), Mode::Check) => End::PastTheEnd(lines),
+                    (Ok((before, New::Text(after))), Mode::Check) => {
                         after_write(Ok(Written::Changed), before.as_str(), &after)
                     }
                 }

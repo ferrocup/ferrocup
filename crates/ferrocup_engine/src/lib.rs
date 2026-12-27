@@ -15,5 +15,5 @@ mod format;
 mod reported;
 
 pub use admit::{Admission, Skipped, admit};
-pub use format::{Failure, FileResult, format};
+pub use format::{Failure, FileResult, Part, format};
 pub use reported::{Reason, Reported, SYNTAX_ERRORS_SHOWN};

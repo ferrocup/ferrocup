@@ -12,9 +12,9 @@ use std::thread;
 use expect_test::{Expect, expect};
 use ferrocup_config::{FERROCUP_VERSION, Settings, read};
 use ferrocup_diagnostics::to_text;
-use ferrocup_engine::{FileResult, Reason, Reported, SYNTAX_ERRORS_SHOWN, format};
+use ferrocup_engine::{FileResult, Part, Reason, Reported, SYNTAX_ERRORS_SHOWN, format};
 use ferrocup_java_syntax::STACK_SIZE;
-use ferrocup_text::{SourceText, TextError, apply_edits};
+use ferrocup_text::{Offset, SourceText, TextError, TextRange, apply_edits};
 use proptest::prelude::*;
 
 fn settings(java_version: u8, line_ending: &str) -> Settings {
@@ -29,11 +29,15 @@ fn settings(java_version: u8, line_ending: &str) -> Settings {
 
 /// The result for a file of these bytes, on a thread with the stack that the engine asks for.
 fn result(bytes: &[u8], settings: &Settings) -> FileResult {
+    result_of(bytes, settings, Part::WholeFile)
+}
+
+fn result_of(bytes: &[u8], settings: &Settings, part: Part) -> FileResult {
     let text = SourceText::from_bytes(bytes.to_vec()).map(Arc::new);
     thread::scope(|scope| {
         thread::Builder::new()
             .stack_size(STACK_SIZE)
-            .spawn_scoped(scope, || format(text.as_ref(), settings))
+            .spawn_scoped(scope, || format(text.as_ref(), settings, part))
             .unwrap()
             .join()
             .unwrap()
@@ -63,6 +67,23 @@ fn check(bytes: &[u8], java_version: u8, reason: Reason, expected: &Expect) {
 }
 
 #[test]
+fn a_range_is_formatted_and_an_error_outside_it_is_reported() {
+    let settings = settings(17, "lf");
+    let part = Part::Range(TextRange::new(Offset::new(10), Offset::new(18)).unwrap());
+    let text = "class A {\n int  a ;\n int  b ;\n}\n";
+    let FileResult::Formatted { edits } = result_of(text.as_bytes(), &settings, part) else {
+        panic!("the range is formatted");
+    };
+    let expected = "class A {\n  int a;\n int  b ;\n}\n";
+    assert_eq!(apply_edits(text, &edits).unwrap(), expected);
+    let text = "class A {\n int  a ;\n int  b\n}\n";
+    let FileResult::Reported(reported) = result_of(text.as_bytes(), &settings, part) else {
+        panic!("the file is reported");
+    };
+    assert_eq!(reported.reason(), Reason::SyntaxError);
+}
+
+#[test]
 fn each_refused_text_is_reported() {
     check(
         b"\xEF\xBB\xBFclass A {}\n",
@@ -84,7 +105,8 @@ fn each_refused_text_is_reported() {
     );
     // No test makes a text this large.
     let error = TextError::TooLarge { len: 5_000_000_000 };
-    let FileResult::Reported(reported) = format(Err(&error), &settings(17, "lf")) else {
+    let FileResult::Reported(reported) = format(Err(&error), &settings(17, "lf"), Part::WholeFile)
+    else {
         panic!("the file is reported");
     };
     assert_eq!(reported.reason(), Reason::Refused);

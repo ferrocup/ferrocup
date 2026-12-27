@@ -4,9 +4,9 @@ use std::fmt;
 use std::sync::Arc;
 
 use ferrocup_config::Settings;
-use ferrocup_java_format::FormatError;
+use ferrocup_java_format::{FormatError, format_ranges};
 use ferrocup_java_parser::{Parsed, ParserBug, parse};
-use ferrocup_text::{SourceText, TextEdit, TextError};
+use ferrocup_text::{SourceText, TextEdit, TextError, TextRange};
 
 use crate::admit::Skipped;
 use crate::reported::Reported;
@@ -18,8 +18,8 @@ pub enum FileResult {
     Skipped(Skipped),
     /// The text was formatted.
     Formatted {
-        /// What makes the text into the formatted one, in order. There is none when it was formatted
-        /// already.
+        /// What makes the text into the formatted one, in order. There is none when the part was
+        /// formatted already.
         edits: Vec<TextEdit>,
     },
     /// The file is left as it is, and these diagnostics say why.
@@ -60,26 +60,44 @@ impl std::error::Error for Failure {
     }
 }
 
+/// What of a text is formatted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// All of it.
+    WholeFile,
+    /// Each statement, member or other unit that a range of it touches, as
+    /// [`format_ranges`] says.
+    Range(TextRange),
+}
+
 /// Formats the text of a file that [`admit`](crate::admit()) said is read, with the settings that it
 /// gave. `text` is the refusal when the file's bytes were refused as text. The result is never
-/// [`FileResult::Skipped`].
+/// [`FileResult::Skipped`]. A syntax error is one wherever it is, also when a part is formatted.
 ///
-/// The edits are empty only when the text is what the formatter writes, byte for byte. A text with
-/// other line endings than the settings name is not.
+/// For a whole file, the edits are empty only when the text is what the formatter writes, byte for
+/// byte. A text with other line endings than the settings name is not.
 ///
 /// Call it on a thread that was started with `STACK_SIZE` bytes of stack, the constant of
 /// `ferrocup_java_syntax`. On a smaller one, deeply nested code may overflow the stack, which ends the
 /// process.
-pub fn format(text: Result<&Arc<SourceText>, &TextError>, settings: &Settings) -> FileResult {
+pub fn format(
+    text: Result<&Arc<SourceText>, &TextError>,
+    settings: &Settings,
+    part: Part,
+) -> FileResult {
     let text = match text {
         Ok(text) => text,
         Err(error) => return FileResult::Reported(Reported::refused(error)),
     };
-    after_parser(parse(text, *settings.java_version().value()), settings)
+    after_parser(
+        parse(text, *settings.java_version().value()),
+        settings,
+        part,
+    )
 }
 
 /// The result for a text that the parser made this of.
-fn after_parser(parsed: Result<Parsed, ParserBug>, settings: &Settings) -> FileResult {
+fn after_parser(parsed: Result<Parsed, ParserBug>, settings: &Settings, part: Part) -> FileResult {
     let parsed = match parsed {
         Ok(parsed) => parsed,
         Err(bug) => return FileResult::Failed(Failure::Parser(bug)),
@@ -89,10 +107,11 @@ fn after_parser(parsed: Result<Parsed, ParserBug>, settings: &Settings) -> FileR
     if !parsed.errors.is_empty() {
         return FileResult::Reported(Reported::syntax_errors(parsed.errors));
     }
-    after_formatter(ferrocup_java_format::format(
-        &parsed.tree,
-        settings.formatter(),
-    ))
+    let (tree, settings) = (&parsed.tree, settings.formatter());
+    after_formatter(match part {
+        Part::WholeFile => ferrocup_java_format::format(tree, settings),
+        Part::Range(range) => format_ranges(tree, settings, &[range]),
+    })
 }
 
 /// The result for a text without a syntax error that the formatter made this of.
@@ -140,7 +159,7 @@ mod tests {
         let bug = ParserBug(BuildError::NoTokenLeft);
         for (result, failure, words) in [
             (
-                after_parser(Err(bug), settings),
+                after_parser(Err(bug), settings, Part::WholeFile),
                 Failure::Parser(bug),
                 "the parser described a wrong tree: a token was taken after the end of the file",
             ),

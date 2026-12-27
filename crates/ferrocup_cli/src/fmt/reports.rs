@@ -8,10 +8,11 @@ use std::ops::ControlFlow;
 use ferrocup_config::ReadFailure;
 use ferrocup_diagnostics::{Diagnostic, Subject, to_text};
 use ferrocup_text::{PrintedKind, printed_form};
-use ferrocup_workspace::{Outcome, WalkErrorKind, Workspace, WriteError, WriteFailure};
+use ferrocup_workspace::{FilePath, Outcome, WalkErrorKind, Workspace, WriteError, WriteFailure};
 
 use super::Mode;
 use super::file::{Done, End};
+use super::lines::PastTheEnd;
 use crate::exit::FmtExit;
 use crate::output::not_written as not_written_output;
 use crate::{Exit, Failures, Output, report, report_first};
@@ -73,9 +74,14 @@ impl<'r, 'o> Reports<'r, 'o> {
     }
 
     fn add_done(&mut self, Done { path, end }: Done) -> ControlFlow<()> {
+        if let End::PastTheEnd(lines) = end {
+            self.past_the_end(&path, lines);
+            self.totals.formatted += 1;
+            return ControlFlow::Continue(());
+        }
         let path = self.workspace.shown(&path);
         match end {
-            End::Skipped => {}
+            End::Skipped | End::PastTheEnd(_) => {}
             End::Formatted => self.totals.formatted += 1,
             End::Changed { only_line_endings } => {
                 self.totals.changed += 1;
@@ -150,6 +156,18 @@ impl<'r, 'o> Reports<'r, 'o> {
             .collect();
         line.push('\n');
         self.write(line.as_bytes())
+    }
+
+    /// Warns of a file that has none of the lines that were asked for.
+    pub(super) fn past_the_end(&mut self, path: &FilePath, lines: PastTheEnd) {
+        let path = self.workspace.shown(path);
+        let subject = Subject::File { path: &path };
+        report(
+            subject,
+            &[lines.to_diagnostic()],
+            self.output,
+            self.failures,
+        );
     }
 
     /// Writes the formatted text of standard input to standard output.
@@ -340,7 +358,6 @@ fn why(failure: WriteFailure) -> &'static str {
 mod tests {
     use expect_test::{Expect, expect};
     use ferrocup_config::{FactsError, FactsErrorKind};
-    use ferrocup_workspace::FilePath;
 
     use super::*;
 
