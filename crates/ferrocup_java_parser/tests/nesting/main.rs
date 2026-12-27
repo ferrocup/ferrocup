@@ -12,6 +12,7 @@
     reason = "a test reads the corpus, and says what it measured"
 )]
 
+mod code;
 mod corpus;
 mod stack;
 
@@ -22,6 +23,8 @@ use ferrocup_java_parser::{NESTING_LIMIT, Parsed, STACK_SIZE, SyntaxErrorKind, p
 use ferrocup_java_syntax::{WalkEvent, check};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::SourceText;
+
+use code::{LONG, NESTED};
 
 /// Runs a test of each case on a thread of its own, with the stack that the crate asks for.
 fn on_large_stacks<T: Sync>(cases: &'static [T], test: fn(&T)) {
@@ -58,148 +61,6 @@ fn depth(parsed: &Parsed) -> usize {
     }
     deepest
 }
-
-/// Code that nests: what is before it, what opens a level, what is inside, what closes a level, and
-/// what is after it.
-const NESTED: &[[&str; 5]] = &[
-    ["@A", "(@A", "", ")", " package a;"],
-    ["@A(b = ", "{", "", "}", ") package a;"],
-    ["", "class A { ", "", "}", ""],
-    ["", "enum A { B { ", "", "} }", ""],
-    ["class A extends B", "<C", "", ">", " {}"],
-    ["class A { int[] a = ", "{", "", "}", "; }"],
-    ["class A { ", "{", "", "}", " }"],
-    ["class A { { ", "if (a) ", ";", "", " } }"],
-    ["class A { { ", "if (a) ; else { ", ";", "}", " } }"],
-    ["class A { { ", "a: ", ";", "", " } }"],
-    ["class A { { ", "for (;;) ", ";", "", " } }"],
-    ["class A { { ", "do ", ";", " while (a);", " } }"],
-    ["class A { { ", "try { ", "", "} catch (A a) {}", " } }"],
-    ["class A { { ", "switch (a) { case b: ", "", "}", " } }"],
-    [
-        "class A { { ",
-        "switch (a) { case b -> { ",
-        "",
-        "} }",
-        " } }",
-    ],
-    ["class A { { ", "class B { { ", "", "} }", " } }"],
-    ["class A { { ", "@B class B { { ", "", "} }", " } }"],
-    ["class A { int a = ", "(", "b", ")", "; }"],
-    ["class A { int a = ", "- ", "b", "", "; }"],
-    ["class A { int a = ", "(A) ", "b", "", "; }"],
-    ["class A { int a = ", "(A & B) ", "b", "", "; }"],
-    ["class A { int a = ", "b(", "", ")", "; }"],
-    ["class A { int a = ", "b.c(", "", ")", "; }"],
-    ["class A { int a = ", "super.c(", "", ")", "; }"],
-    ["class A { int a = ", "b[", "1", "]", "; }"],
-    ["class A { int a = ", "b = ", "c", "", "; }"],
-    ["class A { int a = ", "b ? c : ", "d", "", "; }"],
-    ["class A { int a = ", "b ? ", "c", " : d", "; }"],
-    ["class A { int a = ", "b + (", "c", ")", "; }"],
-    ["class A { int a = ", "", "b", " instanceof B", "; }"],
-    ["class A { int a = ", "new A(", "", ")", "; }"],
-    ["class A { int a = ", "b.new A(", "", ")", "; }"],
-    ["class A { int a = ", "new A[", "1", "]", "; }"],
-    [
-        "class A { int a = ",
-        "new A() { int a = ",
-        "1",
-        "; }",
-        "; }",
-    ],
-    ["class A { int a = new int[] ", "{", "", "}", "; }"],
-    ["class A { int a = ", "b -> ", "c", "", "; }"],
-    ["class A { int a = ", "(b) -> ", "c", "", "; }"],
-    ["class A { int a = ", "b -> { a = ", "c", "; }", "; }"],
-    ["class A { int a = ", "b(c -> ", "d", ")", "; }"],
-    // The type of a method reference, which nests itself or is the innermost operand.
-    ["class A { int a = ", "B<", "C", ">", "::d; }"],
-    ["class A { int a = @B ", "C<", "D", ">", "::e; }"],
-    ["class A { int a = ", "@B((", "c", ")) int[]::new", "; }"],
-    ["class A { int a = ", "- ", "B<C>::d", "", "; }"],
-    ["class A { int a = ", "- ", "int[]::new", "", "; }"],
-    ["class A { int a = ", "- ", "@B C::d", "", "; }"],
-    ["class A { int a = ", "(", "B<C>::d", ")", "; }"],
-    ["class A { int a = ", "b -> ", "C<D>::e", "", "; }"],
-    ["class A { int a = b instanceof ", "C(", "D d", ")", "; }"],
-    [
-        "class A { { switch (a) { case ",
-        "B(",
-        "C c",
-        ")",
-        ": } } }",
-    ],
-    ["class A { int a = ", "switch (", "b", ") { }", "; }"],
-    [
-        "class A { int a = ",
-        "switch (b) { default -> ",
-        "c",
-        "; }",
-        "; }",
-    ],
-    [
-        "class A { { switch (a) { case ",
-        "b(c -> ",
-        "d",
-        ")",
-        ": } } }",
-    ],
-];
-
-/// Code that is long and not nested: what is before it, what is repeated, and what is after it.
-const LONG: &[[&str; 3]] = &[
-    ["package a", ".a", ";"],
-    ["", "import a.b;", ""],
-    ["", "@A ", "package a;"],
-    ["@A(b", ", b", ") package a;"],
-    ["@A({b", ", b", "}) package a;"],
-    ["", "class A {} ", ""],
-    ["class A { ", "class B {} ;", "}"],
-    ["public ", "@A ", "class A {}"],
-    ["class A<T", ", T", "> {}"],
-    ["class A<T extends B", " & B", "> {}"],
-    ["class A implements B", ", B", " {}"],
-    ["class A extends B", ".B<C>", " {}"],
-    ["class A extends B", " @C []", " {}"],
-    ["sealed class A permits B", ", B", " {}"],
-    ["enum A { B", ", B(1)", "}"],
-    ["enum A { B(1", ", 1", ") }"],
-    ["record A(int b", ", int b", ") {}"],
-    ["class A { ", "int a; {} void b() {} ", "}"],
-    ["class A { int a", ", b = 1", "; }"],
-    ["class A { int a", " @B []", "; }"],
-    ["class A { int[] a = {1", ", 1", "}; }"],
-    ["class A { void a(int b", ", int b", ") {} }"],
-    ["class A { void a(A b", ".b", ".this) {} }"],
-    ["class A { void a() throws B", ", B", " {} }"],
-    ["class A { { ", "a b; ; {} class C {}", " } }"],
-    ["class A { { if (a) ;", " else if (a) ;", " } }"],
-    ["class A { { switch (a) { ", "case a: b c; ", " } } }"],
-    ["class A { { switch (a) { case a", ", a", " -> {} } } }"],
-    ["class A { { try {} ", "catch (A | B c) {} ", " } }"],
-    ["class A { { try (a", "; A b = c", ") {} } }"],
-    ["class A { { int a", ", b = 1", "; } }"],
-    ["class A { { a", ".b", " c; } }"],
-    ["class A { int a = b", " + c", "; }"],
-    ["class A { int a = b", " >> c", "; }"],
-    ["class A { int a = b", ".c(d)", "; }"],
-    ["class A { int a = b", "[1]", "; }"],
-    ["class A { int a = b", ".c[1].new D()", "; }"],
-    ["class A { int a = b", "++", "; }"],
-    ["class A { int a = b(1", ", c", "); }"],
-    ["class A { int a = new int[1]", "[1]", "; }"],
-    ["class A { int a = int[]", "[]", ".class; }"],
-    ["class A { int a = b", "::c", "; }"],
-    ["class A { int a = b instanceof C(D d", ", E e", "); }"],
-    ["class A { { switch (a) { case B b", ", C c", ": } } }"],
-    ["class A { int a = b", "::<C>d.e", "; }"],
-    ["class A { int a = (b", ", b", ") -> c; }"],
-    ["class A { int a = (int b", ", int b", ") -> c; }"],
-    ["class A { int a = B<C>", ".D<E>", "::new; }"],
-    ["class A { int a = switch (b) { ", "case 1 -> c; ", "}; }"],
-    ["class A { A() { this(); ", "a(); ", " } }"],
-];
 
 fn nested([before, open, inside, close, after]: &[&str; 5], levels: usize) -> String {
     let (open, close) = (open.repeat(levels), close.repeat(levels));
