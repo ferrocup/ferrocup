@@ -96,6 +96,8 @@ The rest of what the offer does:
   download that runs already goes on.
 - **After an answer everything is asked again:** the settings, and whether open files still wait for
   that build. So nothing is downloaded that the settings forbid by then, or that no file needs.
+- **A version that no open file needs is neither offered nor downloaded,** whatever the setting. It
+  is when the next file that needs it is opened. Proposed; not yet approved by the maintainer.
 - **An offer that waits is shown again when its version is needed again,** such as by Restart
   Server, because VS Code hides a notification after a while. VS Code closes the older of two equal
   notifications, and that is not taken for an answer.

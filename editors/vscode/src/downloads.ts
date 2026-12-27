@@ -140,12 +140,20 @@ export class Downloads {
   async #isAllowed(version: string, target: Target, key: string): Promise<Met> {
     const { asking: ask, isNeeded, tell, info } = this.#options;
     const cause = `${versionCause(version)}notInstalled`;
+    const notNeeded = (): Met => {
+      info(`Version ${version} for ${target} is not needed any more, so it is not downloaded`);
+      return "notNeeded";
+    };
     let isAnswered = false;
     for (;;) {
       // It is read again after each wait: an offer may be answered hours later.
       const asking = ask();
       if (asking === undefined) {
         return false;
+      }
+      // A change of the setting tries each version again, and its last file may be closed by now.
+      if (!isAnswered && !isNeeded(version, target)) {
+        return notNeeded();
       }
       if (asking === "never") {
         tell({ cause, message: neverMessage(version) });
@@ -172,8 +180,7 @@ export class Downloads {
         await this.#setAlways();
       }
       if (!isStillNeeded) {
-        info(`Version ${version} for ${target} is not needed any more, so it is not downloaded`);
-        return "notNeeded";
+        return notNeeded();
       }
     }
   }

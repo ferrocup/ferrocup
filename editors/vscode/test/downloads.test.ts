@@ -226,6 +226,22 @@ test("nothing is downloaded that no file waits for any more, and the next need o
   }
 });
 
+test("a version that no open file needs is neither offered nor downloaded", async () => {
+  // Such as when the setting changes after the file was closed, and each version is tried again.
+  for (const asking of ["always", "ask", "never"] as const) {
+    const { story, state, need } = session(asking);
+    state.isNeeded = false;
+    assert.equal(await need(), "notNeeded");
+    assert.deepEqual(story, []);
+  }
+  const { story, state, need } = session("always");
+  state.isNeeded = false;
+  await need();
+  state.isNeeded = true;
+  assert.equal(await need(), true);
+  assert.deepEqual(story, [`obtain 1.0.0 ${TARGET}`]);
+});
+
 test("an answer counts for nothing once the settings forbid a download", async () => {
   // The answer comes before the change is told of.
   for (const asking of ["never", undefined] as const) {
