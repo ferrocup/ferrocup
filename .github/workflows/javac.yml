@@ -44,7 +44,8 @@ jobs:
         with:
           persist-credentials: false
       # The JDKs are the builds that tools/jdks.txt names, and the recipe refuses any other. The
-      # action leaves the folder of each in JAVA_HOME_<version>_X64.
+      # action leaves the folder of each in JAVA_HOME_<version>_X64. The hand-written inputs have
+      # recorded answers at every version from 8 to 27, so the recipe needs a JDK of each.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -52,6 +53,8 @@ jobs:
           java-version: |
             11.0.32+9
             17.0.21.1+2
+            18.0.2.1+1
+            19.0.2+7
             20.0.2+9
             21.0.13.1+2
             22.0.2+9
@@ -67,6 +70,9 @@ jobs:
           java-version: |
             8.0.514+1
             9.0.7
+            10.0.2+13
+            12.0.2+3
+            13.0.14+5
             14.0.2+12
             15.0.10+5
             16.0.2+7
