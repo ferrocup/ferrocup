@@ -6,7 +6,9 @@
 //! own.
 //!
 //! Results that are the same everywhere can still be wrong everywhere, so the exit code of each command
-//! is compared with the right one too, and so is what the last check of the formatted files says.
+//! is compared with the right one too, and so is what the last check of the formatted files says. Each
+//! file of the copy that was formatted in place is compared with what the same run made of it alone, or
+//! with the file of the set when `ferr` has to leave it as it is.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -85,6 +87,22 @@ pub(crate) fn compare(
         let whole = runs.get(most).and_then(|kept| kept.get(path));
         let wrong = whole.and_then(|bytes| wrong_everywhere(version, path, &codes, bytes, &set));
         problems.extend(wrong.map(|wrong| format!("{most}: {wrong}")));
+
+        if let Some(file) = path.strip_prefix("files/") {
+            // A run that differs in one of the two sides is named above, so one that agrees is enough.
+            let mut of_most = found
+                .iter()
+                .filter(|(_, bytes)| bytes == right)
+                .filter_map(|(run, _)| runs.get(run));
+            if !of_most.any(|kept| left(file, kept, &set) == Some(right)) {
+                let what = if is_formatted(file) {
+                    "what the same run kept of the file alone"
+                } else {
+                    "the file of the set, which `ferr` leaves as it is"
+                };
+                problems.push(format!("{most}: {path} is not {what}"));
+            }
+        }
     }
     Ok(problems)
 }
@@ -104,12 +122,29 @@ fn codes(set: &Kept) -> BTreeMap<String, u8> {
         .collect()
 }
 
+fn is_java(file: &str) -> bool {
+    Path::new(file)
+        .extension()
+        .is_some_and(|extension| extension == "java")
+}
+
 fn java_files(set: &Kept) -> impl Iterator<Item = &str> {
-    set.keys().map(String::as_str).filter(|path| {
-        Path::new(path)
-            .extension()
-            .is_some_and(|extension| extension == "java")
-    })
+    set.keys().map(String::as_str).filter(|file| is_java(file))
+}
+
+/// Whether `ferr` formats a file of the set.
+fn is_formatted(file: &str) -> bool {
+    is_java(file) && file != LEFT_OUT && !REPORTED.contains(&file)
+}
+
+/// What the command that formats in place has to leave of a file of the set, by what the same run
+/// `kept` of the file alone.
+fn left<'a>(file: &str, kept: &'a Kept, set: &'a Kept) -> Option<&'a Vec<u8>> {
+    if is_formatted(file) {
+        kept.get(&format!("alone/{file}.out"))
+    } else {
+        set.get(file)
+    }
 }
 
 /// What has to be the same in every run, of one file that a run kept.
@@ -184,8 +219,7 @@ fn wrong_everywhere(
                 .filter_map(|(place, _)| place.split(':').next())
                 .collect();
             reported.sort_unstable();
-            let formatted =
-                java_files(set).filter(|file| *file != LEFT_OUT).count() - REPORTED.len();
+            let formatted = set.keys().filter(|file| is_formatted(file)).count();
             let summary = format!(
                 "0 files would change, {formatted} already formatted, {} reported",
                 REPORTED.len()
@@ -276,7 +310,9 @@ mod tests {
                 said("format", 3, "", &summary[1]);
                 said(CHECK_FORMATTED, 3, "", &summary[2]);
                 for path in set {
-                    keep(&format!("files/{path}"), "text");
+                    // Only the file that is formatted is another one than in the set.
+                    let left = if path == FORMATTED { "text\n" } else { "text" };
+                    keep(&format!("files/{path}"), left);
                 }
                 runs.insert(run, kept);
             }
@@ -428,6 +464,36 @@ mod tests {
                 "check-formatted.err",
                 "java-25/ByteOrderMark.java: error: a\njava-25/SyntaxError.java:1:2: error: b\n\n1 files would change, 0 already formatted, 2 reported\n",
                 "did not find",
+            ),
+            (
+                "files/java-8/A.java",
+                "",
+                "is not what the same run kept of the file alone",
+            ),
+            (
+                "alone/java-8/A.java.out",
+                "",
+                "is not what the same run kept of the file alone",
+            ),
+            (
+                "files/java-25/SyntaxError.java",
+                "changed",
+                "is not the file of the set",
+            ),
+            (
+                "files/java-25/ByteOrderMark.java",
+                "",
+                "is not the file of the set",
+            ),
+            (
+                "files/java-25/Generated.java",
+                "changed",
+                "is not the file of the set",
+            ),
+            (
+                "files/java-8/ferrocup.toml",
+                "",
+                "is not the file of the set",
             ),
         ] {
             let mut made = Made::new();

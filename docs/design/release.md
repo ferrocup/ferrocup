@@ -406,7 +406,11 @@ The comparison passes when:
   version alone. That a build was made from the commit is what the attestation records, and no
   output of `ferr` says it;
 - in each run, `ferr licenses` prints the two license files and then exactly the committed list for
-  the target of the build that ran, which the design document for the license notices describes.
+  the target of the build that ran, which the design document for the license notices describes;
+- after command 5, each file of the copy that `ferr` formats has the bytes that command 3 gave for
+  it in the same run, and every other file has the bytes of the committed set: the two that are
+  reported, the one that is left out, and each that is no Java file. Proposed; not yet approved by
+  the maintainer.
 
 When runs differ, the output that most runs gave is taken as the reference and each run that differs
 is named, with a short difference.
