@@ -337,6 +337,11 @@ const CASES: &[(&str, &str)] = &[
         "package  p;\n;\nimport  a.«B»;\nclass  A { B b; }\n",
         "package  p;\n\nimport a.B;\n\nclass  A { B b; }\n",
     ),
+    // The comments of an import that goes stay below the package, which is not touched.
+    (
+        "package  p;\nimport «q».C; /* a */ /* b */\n",
+        "package  p;\n/* a */\n/* b */\n",
+    ),
     (
         "package  «p»;\n;\nimport  a.B;\nclass  A { B b; }\n",
         "package p;\n;\nimport  a.B;\nclass  A { B b; }\n",

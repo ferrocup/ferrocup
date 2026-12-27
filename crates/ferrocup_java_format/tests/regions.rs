@@ -260,11 +260,11 @@ fn what_follows_a_region_is_laid_out_as_after_its_last_comment() {
         ),
         (
             "class A { int[] a\n/*@formatter:off*//* b */\n/*@formatter:on*//* c\n */={}; }",
-            "class A {\n  int[] a /*@formatter:off*//* b */\n/*@formatter:on*/\n      /* c\n       */ = {};\n}\n",
+            "class A {\n  int[] a\n      /*@formatter:off*//* b */\n/*@formatter:on*/\n      /* c\n       */ = {};\n}\n",
         ),
         (
             "class A { int a=b(c->\n/* d *//*@formatter:off*/\n{e/*@formatter:on*/();}); }",
-            "class A {\n  int a =\n      b(c -> /* d */ /*@formatter:off*/\n{e/*@formatter:on*/();\n      });\n}\n",
+            "class A {\n  int a =\n      b(c ->\n      /* d */\n      /*@formatter:off*/\n{e/*@formatter:on*/();\n      });\n}\n",
         ),
         (
             "class A { int[] a=/*@formatter:off*/{/** b *//*@formatter:on*/// c\n3,4}; }",

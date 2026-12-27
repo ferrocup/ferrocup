@@ -1118,8 +1118,9 @@ rule here covers, the tool is run, and the rule is written here in the change th
   opening bracket keeps them.
 - Inside a declaration or a statement, a block comment that starts a line and has code after it on
   that line goes where the code goes, so its line break is not kept either: `(` and `/* a */ int b)`
-  on the next line become `(/* a */ int b)` (tool). An empty line after a `//` comment that follows
-  code is not kept there, unless another comment is next (tool).
+  on the next line become `(/* a */ int b)` (tool). Another block comment is no such code: two that
+  have a line of their own keep it (tool). An empty line after a `//` comment that follows code is
+  not kept there, unless another comment is next (tool).
 - A documentation comment written between `/**` and `*/` is on lines of its own, wherever it is, and
   has no blank line after it, but before another comment (tool). One that starts with a further `*`
   is a banner, and is laid out as any block comment (tool).

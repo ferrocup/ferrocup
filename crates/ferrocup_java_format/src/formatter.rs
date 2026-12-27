@@ -8,6 +8,7 @@ mod braces;
 mod modifiers;
 mod parts;
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::iter::successors;
 use std::ops::Range;
@@ -141,6 +142,9 @@ pub(crate) struct Formatter<'t> {
     braces_end: u32,
     /// The pieces of strings that stand for the ones in the file, by the token of the first.
     pieces: BTreeMap<u32, Vec<String>>,
+    /// The first and the last of some block comments on one line, and whether they go with code after
+    /// them.
+    comment_run: Cell<Option<((u32, u32), bool)>>,
 }
 
 impl<'t> Formatter<'t> {
@@ -181,6 +185,7 @@ impl<'t> Formatter<'t> {
             removal_end: None,
             braces_end: u32::MAX,
             pieces: BTreeMap::new(),
+            comment_run: Cell::new(None),
         }
     }
 
@@ -884,12 +889,27 @@ impl<'t> Formatter<'t> {
         after.is_some_and(|token| is_comment(token.kind()))
     }
 
-    /// Whether code or another block comment is after a block comment, on its line.
+    /// Whether code is after a block comment, on its line, with nothing but block comments between
+    /// the two. The answer is the same for each of those, so it is kept for them.
     fn goes_with_what_follows(&self, comment: SyntaxToken<'t>) -> bool {
-        let after = self.text_after(comment).map(SyntaxToken::kind);
-        self.breaks_at(comment.id().get().saturating_add(1)) == Breaks::None
-            && after.is_some()
-            && !is_line_comment(after)
+        if let Some((run, goes)) = self.comment_run.get()
+            && (run.0..=run.1).contains(&comment.id().get())
+        {
+            return goes;
+        }
+        let mut last = comment;
+        let goes = loop {
+            let is_last = self.breaks_at(last.id().get().saturating_add(1)) != Breaks::None;
+            match self.text_after(last) {
+                _ if is_last => break false,
+                Some(after) if is_block_comment(after) => last = after,
+                Some(after) => break !is_comment(after.kind()) && after.kind() != SyntaxKind::Eof,
+                None => break false,
+            }
+        };
+        let run = (comment.id().get(), last.id().get());
+        self.comment_run.set(Some((run, goes)));
+        goes
     }
 
     /// Whether a comment is before the `;` that ends something.
@@ -1348,6 +1368,13 @@ impl<'t> Formatter<'t> {
         };
         Breaks::of(most).min(most_breaks)
     }
+}
+
+/// Whether a token is a block comment that documents nothing.
+fn is_block_comment(token: SyntaxToken<'_>) -> bool {
+    is_comment(token.kind())
+        && !is_line_comment(Some(token.kind()))
+        && !is_doc_block(token.kind(), token.text())
 }
 
 /// Whether a token is the bracket that starts a list or a block.
