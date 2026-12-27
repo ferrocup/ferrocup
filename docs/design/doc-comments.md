@@ -336,7 +336,25 @@ The JDK gave the same tree for a Markdown comment at `--release` 8, 21 and 27.
   after it: a fence there starts no code.
 - **A code span** ends at the next run of as many backticks. When there is none, a run of one fewer
   is looked for, and so on. The search goes no further than the paragraph, and stops at a fence of
-  backticks of another length.
+  backticks of another length. After a run on the line of a heading, or after the fence that closes
+  a code block, it goes on into the paragraph that starts on the next line. So a backtick in a
+  heading and one in the text under it hide the tags between them. When the next line is to the left
+  of the content of the item that the run is in, the search stops before it.
+- **Indented code after a run** on such a line stops the first search too. The JDK then looks from
+  the same place again, for one backtick fewer or for the next run on the line, but as if it was
+  where the last search ended. So the second search goes past the code, to the line that ends the
+  paragraph after it, and a third starts as after that line. How the last one ended decides what the
+  code is read as. It is text when that was in a paragraph, or at an item or a quote. It stays code
+  when that was at its own start, at its end, at a blank line, a heading, an underline or a break.
+  So after one run of a single backtick it is always code. After one run of two it is text when a
+  paragraph follows it that ends with the comment, and code when a blank line is after that
+  paragraph. What the JDK does with other code than that of the two cases here is not followed, as
+  the list of such readings below says. The rule was seen to hold in these, both for code that has
+  no backticks and no block tag after the marker of an item:
+  - After one run, when no line of the code starts with a `>` or a fence or has an item with nothing
+    in it. After the code is the end, a blank line, a heading, a break, or a paragraph or quote that
+    has no backticks and no fence and that no item ends.
+  - After several runs, when the end, a blank line, a heading or a break is after the code.
 - **A backslash** hides the two characters after it, also the end of a line. The JDK counts UTF-16
   code units, so a character from outside the Basic Multilingual Plane is hidden alone, and a
   surrogate with no partner counts as one.
@@ -626,8 +644,18 @@ of whole comments with nested lists, fences, tables and tags, gave 146 of 3,854.
 complete. No hand-written comment has one:
 
 - After a run of backticks that starts no code span, the JDK goes on as if the line that ended the
-  search was read, and is then wrong about some of the lines up to there: a tag may be raw text, or
-  a fence may start no code. Ferrocup does the same for the lines that were seen to matter.
+  search was read, and is then wrong about some of the lines up to there and after it: a tag may be
+  raw text, or a fence may start no code. Ferrocup does the same for the lines that were seen to
+  matter, but not for all of them. In the three lines ```## The `` mark and `x` ```,
+  `### The `` mark` and ``@param p `x` ``, the JDK reads the block tag, and Ferrocup has raw text.
+- Indented code right after the line of a heading, or of a fence that closes a code block, when a
+  run of backticks on that line is not paired with another of the same length there. The code and
+  what is after it were seen to be read as the JDK reads them in the two cases under "Indented code
+  after a run" above. In all others, a tag of the JDK may be raw text to Ferrocup, or raw text a
+  tag. After ```# ` b `` ```, the JDK reads the tag in ``    a ` {@code x}`` when a blank line is
+  next. After `# `` `, it reads the one in `    > {@code x}` when a line of `>` alone is next. After
+  `# ``` `, it has raw text for `    a ``` {@code x}`, but reads the tags in a fenced code block
+  that is next. Ferrocup has raw text for all three.
 - In an item in an item whose markers take as many columns, as in `- - @param a`, the JDK reads no
   tag, and Ferrocup does not either. What else the JDK makes of such a line, and of the lines after
   it, is not followed.

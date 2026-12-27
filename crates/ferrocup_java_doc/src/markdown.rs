@@ -71,9 +71,59 @@ pub(crate) struct Lines {
     /// Where there are only markers and white space, on a line that is no break because of what comes
     /// after them.
     no_break: Range<usize>,
-    /// The last lines that were searched for the end of a code span: as those of a quote or not, and of
-    /// a paragraph or not.
-    searched: [Option<Searched>; 4],
+    /// The last lines that were searched for the end of a code span, for each way to read them.
+    searched: [Option<Searched>; 3],
+    /// How the last search ended for a run on this line, when no paragraph is open and the next line is
+    /// code.
+    ended: Option<Ended>,
+}
+
+/// How the lines are read that are searched for the end of a code span.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    /// As those of a paragraph.
+    Paragraph,
+    /// As those of a paragraph of a quote, which other lines of the quote go on with.
+    Quote,
+    /// As lines after which no paragraph is open. Those up to the first that is not indented as far as
+    /// this column are code.
+    Code(usize),
+}
+
+impl Reading {
+    /// The place of the lines that were read like this in [`Lines::searched`].
+    fn slot(self) -> usize {
+        match self {
+            Self::Paragraph => 0,
+            Self::Quote => 1,
+            Self::Code(_) => 2,
+        }
+    }
+}
+
+/// How a search ended that found no end for a code span, when no paragraph is open and the next line is
+/// code.
+///
+/// The JDK starts the next search with this, though it looks from the same place. After a run of three
+/// there are three searches: for three backticks, for two and for one. So how it reads the code depends
+/// on how many searches there were.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ended {
+    /// At a line that ends a paragraph and starts none, or at the fence that a span ends at. The next
+    /// one ends before a line that is code.
+    Closed,
+    /// In code, or at the start of it. The next one goes on past that.
+    Code,
+    /// In a paragraph. The next one starts in that.
+    Text,
+    /// At an item to the left of the code. So do all that come after it.
+    Item,
+    /// At a quote. The next one goes on in that.
+    Quote,
+    /// At a fence. The next one takes all lines for those of the block.
+    Fence,
+    /// In a fenced code block.
+    InFence,
 }
 
 /// Lines that a code span can run over.
@@ -87,8 +137,61 @@ struct Searched {
     /// The runs that are a fence, each with the line that it is on. That ends the search for a run of
     /// any other length.
     fences: Vec<(usize, Stop)>,
+    /// The lines of text after the first line, each with where the line before it ends. One ends the
+    /// search when it starts no paragraph and none is open.
+    texts: Vec<(usize, Stop)>,
     /// The line that ends them, if one does.
     stop: Option<Stop>,
+    /// Where the lines of code end that are after the first line, if another line follows them.
+    code_end: Option<usize>,
+}
+
+impl Searched {
+    /// The first fence from a place on, with the line that it is on.
+    fn fence_after(&self, from: usize) -> Option<(usize, Stop)> {
+        let next = self.fences.partition_point(|(at, _)| *at < from);
+        self.fences.get(next).copied()
+    }
+
+    /// The first line of text after a place, with where the line before it ends.
+    fn text_after(&self, from: usize) -> Option<(usize, Stop)> {
+        let next = self.texts.partition_point(|(end, _)| *end < from);
+        self.texts.get(next).copied()
+    }
+
+    /// The first run of so many backticks from a place on.
+    fn run_after(&self, length: usize, from: usize) -> Option<usize> {
+        let places = self.runs.get(&length)?;
+        let next = places.partition_point(|at| *at < from);
+        places.get(next).copied()
+    }
+
+    /// How a search from a place on ends that finds nothing, before code that starts at `column`.
+    fn ended(&self, from: usize, column: usize) -> Ended {
+        match self.fence_after(from).map(|(_, stop)| stop).or(self.stop) {
+            Some(stop) => match stop.kind {
+                LineKind::Fence(_) => Ended::Fence,
+                LineKind::Quote => Ended::Quote,
+                LineKind::Item(..) if stop.column < column => Ended::Item,
+                LineKind::Item(..) | LineKind::Text => Ended::Text,
+                _ => Ended::Closed,
+            },
+            None if self.code_end.is_none() => Ended::Code,
+            None => Ended::Text,
+        }
+    }
+
+    /// How the JDK goes on when it was in code, whose lines start at `column` or after it, and finds a
+    /// run at the end of the line before the code: as if the first line of that was read too.
+    fn ended_after_code(&self, from: usize, line_end: usize, column: usize) -> Ended {
+        match self.text_after(line_end + 1) {
+            Some((_, stop)) if stop.column >= column => Ended::Code,
+            _ => match self.ended(from, column) {
+                Ended::Fence => Ended::InFence,
+                ended => ended,
+            },
+        }
+    }
 }
 
 /// A line that ends a search.
@@ -381,6 +484,7 @@ impl Parser<'_> {
                 _ => false,
             };
             lines.is_cut = false;
+            lines.ended = None;
             lines.is_in_a_paragraph =
                 matches!(kind, LineKind::Text | LineKind::Quote | LineKind::Item(..));
         }
@@ -492,36 +596,50 @@ impl Parser<'_> {
     /// The end of the code span whose text starts at `from`, after a run of backticks. One of them is
     /// left out after the other until some that are left start a code span.
     fn span_end(&mut self, from: usize, length: usize) -> Option<usize> {
-        let lines = self.lines.as_mut()?;
-        let is_quote = lines.is_quote;
-        let goes_on = lines.is_in_a_paragraph;
-        let slot = usize::from(is_quote) * 2 + usize::from(goes_on);
-        let known = lines.searched.get_mut(slot).and_then(Option::take);
-        let searched = match known {
-            Some(known) if known.start <= from && from <= known.end => known,
-            _ => self.search(from, is_quote, goes_on),
+        let lines = self.lines.as_ref()?;
+        let goes_on = lines.is_in_a_paragraph && lines.ended.is_none();
+        let base = lines.columns.last().copied().unwrap_or_default();
+        let reading = match (goes_on, lines.is_quote) {
+            (false, _) => Reading::Code(base + INDENTED),
+            (true, true) => Reading::Quote,
+            (true, false) => Reading::Paragraph,
         };
-        let after = |places: &Vec<usize>| {
-            let next = places.partition_point(|at| *at < from);
-            places.get(next).copied()
-        };
-        let next_fence = searched.fences.partition_point(|(at, _)| *at < from);
-        let fence = searched.fences.get(next_fence);
-        let last = fence.map_or(usize::MAX, |(at, _)| *at);
-        let next = searched.runs.get(&length).and_then(after);
-        let found = next.filter(|at| *at <= last).map(|at| at + length);
+        let searched = self.searched(from, reading);
+        let fence = searched.fence_after(from);
+        let last = fence.map_or(usize::MAX, |(at, _)| at);
+        // After a heading or a fenced code block no paragraph is open. A span goes on in the next line
+        // when that starts one: it is no code, and in the same item.
+        let next_text = searched.text_after(from).filter(|_| !goes_on);
+        let other = next_text
+            .filter(|(at, stop)| *at < last && !(base..base + INDENTED).contains(&stop.column));
+        if let Some((line_end, stop)) = other
+            && stop.column >= base + INDENTED
+        {
+            self.keep(reading, searched);
+            return self.span_end_before_code(from, length, line_end, base + INDENTED);
+        }
+        let next = searched.run_after(length, from);
+        let found = next.filter(|at| *at <= last && other.is_none_or(|(end, _)| *at < end));
         let mut shorter = None;
         let mut stop = None;
         if found.is_none() {
-            stop = fence.map(|(_, stop)| *stop).or(searched.stop);
-            let lengths = searched.runs.range(..length).rev();
-            for (length, places) in lengths {
+            stop = other.or(fence).map(|(_, stop)| stop).or(searched.stop);
+            // The JDK looks for these as if the line that ended the search was read.
+            for (&length, _) in searched.runs.range(..length).rev() {
                 self.steps += 1;
-                if let Some(at) = after(places).filter(|at| *at < last) {
+                if let Some(at) = searched.run_after(length, from).filter(|at| *at < last) {
                     shorter = Some(at + length);
                     break;
                 }
             }
+        }
+        // The line of text that it ends in goes on with that paragraph. A fence does not.
+        let end = found.map(|at| at + length).or(shorter);
+        if let (Some(end), Some((line_end, _))) = (end, next_text)
+            && line_end < end
+            && found != Some(last)
+        {
+            self.paragraph_of(LineKind::Text);
         }
         if let Some(stop) = stop {
             self.line_of(stop.kind, stop.column);
@@ -538,22 +656,130 @@ impl Parser<'_> {
                 }
             }
         }
-        if let Some(lines) = &mut self.lines
-            && let Some(slot) = lines.searched.get_mut(slot)
-        {
+        self.keep(reading, searched);
+        end
+    }
+
+    /// The end of the code span as [`Self::span_end`] has it, when no paragraph is open and the next
+    /// line, which is after `line_end`, is code, as are those that start at `column` or after it.
+    ///
+    /// How the JDK reads that line depends on how its last search ended.
+    fn span_end_before_code(
+        &mut self,
+        from: usize,
+        length: usize,
+        line_end: usize,
+        column: usize,
+    ) -> Option<usize> {
+        let lines = self.lines.as_ref()?;
+        let mut ended = lines.ended.unwrap_or(Ended::Closed);
+        let code = Reading::Code(column);
+        let mut end = None;
+        let mut left = length;
+        while left > 0 && end.is_none() {
+            self.steps += 1;
+            let reading = match ended {
+                Ended::Closed | Ended::Code => Some(code),
+                Ended::Text | Ended::Item => Some(Reading::Paragraph),
+                Ended::Quote => Some(Reading::Quote),
+                Ended::Fence | Ended::InFence => None,
+            };
+            let searched = reading.map(|reading| (reading, self.searched(from, reading)));
+            let run = searched.as_ref().and_then(|(_, searched)| {
+                let last = searched.fence_after(from).map_or(usize::MAX, |(at, _)| at);
+                let last = if ended == Ended::Closed {
+                    line_end
+                } else {
+                    last
+                };
+                searched.run_after(left, from).filter(|at| *at <= last)
+            });
+            if let Some(at) = run {
+                end = Some(at + left);
+                ended = match (ended, &searched) {
+                    // As in [`Self::span_end`], a span that ends at a fence opens no paragraph.
+                    (_, Some((_, searched)))
+                        if line_end < at
+                            && searched
+                                .fence_after(from)
+                                .is_some_and(|(last, _)| last == at) =>
+                    {
+                        Ended::Closed
+                    }
+                    // The code goes on after a span that ends in it.
+                    (_, Some((_, searched)))
+                        if line_end < at
+                            && searched.code_end.is_none_or(|code_end| at < code_end) =>
+                    {
+                        Ended::Code
+                    }
+                    _ if line_end < at => Ended::Text,
+                    (Ended::Code, Some((_, searched))) if at + left == line_end => {
+                        searched.ended_after_code(from, line_end, column)
+                    }
+                    _ => ended,
+                };
+            } else {
+                ended = match (ended, &searched) {
+                    (Ended::Closed, _) => Ended::Code,
+                    (Ended::Item, _) => Ended::Item,
+                    (_, Some((_, searched))) => searched.ended(from, column),
+                    (_, None) => Ended::InFence,
+                };
+                left -= 1;
+            }
+            if let Some((reading, searched)) = searched {
+                self.keep(reading, searched);
+            }
+        }
+        let is_text = matches!(
+            ended,
+            Ended::Text | Ended::Item | Ended::Quote | Ended::Fence
+        );
+        self.paragraph_of(if is_text {
+            LineKind::Text
+        } else {
+            LineKind::Blank
+        });
+        if let Some(lines) = &mut self.lines {
+            let is_past = end.is_some_and(|end| line_end < end);
+            lines.ended = (!is_past).then_some(ended);
+        }
+        end
+    }
+
+    /// The lines from a place on that a code span can run over. They are kept with [`Self::keep`], so
+    /// that they are not read again for each run.
+    fn searched(&mut self, from: usize, reading: Reading) -> Searched {
+        let lines = self.lines.as_mut();
+        let slot = lines.and_then(|lines| lines.searched.get_mut(reading.slot()));
+        match slot.and_then(Option::take) {
+            Some(known) if known.start <= from && from <= known.end => known,
+            _ => self.search(from, reading),
+        }
+    }
+
+    fn keep(&mut self, reading: Reading, searched: Searched) {
+        let lines = self.lines.as_mut();
+        if let Some(slot) = lines.and_then(|lines| lines.searched.get_mut(reading.slot())) {
             *slot = Some(searched);
         }
-        found.or(shorter)
     }
 
     /// Looks for runs of backticks from `start` on, up to a line that no code span runs over.
-    fn search(&mut self, start: usize, is_quote: bool, goes_on: bool) -> Searched {
+    fn search(&mut self, start: usize, reading: Reading) -> Searched {
+        let mut code = match reading {
+            Reading::Code(column) => Some(column),
+            Reading::Paragraph | Reading::Quote => None,
+        };
         let mut searched = Searched {
             start,
             end: start,
             runs: BTreeMap::new(),
             fences: Vec::new(),
+            texts: Vec::new(),
             stop: None,
+            code_end: None,
         };
         let mut before = None;
         loop {
@@ -569,7 +795,14 @@ impl Parser<'_> {
                     let blanks = self.count(at + 1, is_blank);
                     let column = self.columns(at + 1, blanks);
                     let text = at + 1 + blanks;
-                    let kind = self.line_kind(text, column);
+                    let mut kind = self.line_kind(text, column);
+                    code = code.filter(|code| *code <= column);
+                    if code.is_some() && kind != LineKind::Blank {
+                        kind = LineKind::Text;
+                    }
+                    if code.is_none() {
+                        searched.code_end.get_or_insert(at);
+                    }
                     let stop = Stop {
                         kind,
                         column,
@@ -577,8 +810,8 @@ impl Parser<'_> {
                     };
                     before = Some(at);
                     match kind {
-                        LineKind::Text if goes_on => {}
-                        LineKind::Quote if is_quote => {}
+                        LineKind::Text => searched.texts.push((at, stop)),
+                        LineKind::Quote if reading == Reading::Quote => {}
                         LineKind::Fence(length) if self.value(text) == Some('`') => {
                             searched.end = text + length;
                             searched.runs.entry(length).or_default().push(text);
@@ -688,6 +921,21 @@ mod tests {
         ("", "> a\n", ""),
         ("", "#", ""),
         ("", "# ", ""),
+        ("", "# `` a\nb\n", ""),
+        ("", "# %\nb\n", ""),
+        ("", "# ` `` a\n    b\n", ""),
+        ("# ", "% a ", "\nb\n    c"),
+        ("# ", "`a` ", "\nb"),
+        ("", "# `` a\n    b\nc\n", ""),
+        ("", "# %\n    b\n", ""),
+        ("# ", "`` a ", "\n    b\nc"),
+        ("# ", "`` a ", "\n    b\n> c"),
+        ("# ", "% a ", "\n    b\nc"),
+        ("# `` a ``` b `\n", "    - c\n", ""),
+        ("# ", "``` a ", "\n    b `` c\nd"),
+        ("", "```\n``` `` a\n    b\n", ""),
+        ("", "```\n``` `` a\n", ""),
+        ("", "```\n``` `` a\nb\n", ""),
         ("", "=", "a"),
         ("", "_ ", "a"),
         ("", "* * *\n", ""),
