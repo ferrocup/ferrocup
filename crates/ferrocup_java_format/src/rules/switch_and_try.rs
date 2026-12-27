@@ -43,7 +43,7 @@ pub(super) fn switch_block<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     if f.has_comments_before(close) {
         f.indent(IndentKind::Block, |f| {
             if is_empty {
-                f.first_line_before(close, EmptyLine::Never);
+                f.first_line_of_comments(close, EmptyLine::Never, EmptyLine::Never);
             } else {
                 f.line_break_before(close, EmptyLine::AsInFile);
             }

@@ -85,7 +85,17 @@ pub(super) fn block<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         f.line_break_before(close, style.first_line);
         f.token(close);
     } else {
-        end_body(f, close, is_empty, [style.first_line, style.last_line]);
+        let after_comments = if style.is_kept_together {
+            EmptyLine::Never
+        } else {
+            style.first_line
+        };
+        end_body(
+            f,
+            close,
+            is_empty,
+            [style.first_line, after_comments, style.last_line],
+        );
     }
 }
 

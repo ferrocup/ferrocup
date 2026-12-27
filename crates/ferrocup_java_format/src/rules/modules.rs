@@ -40,7 +40,7 @@ pub(super) fn body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     f.start_indent(IndentKind::Block);
     if let Some(section) = f.directive_section(node) {
         reordered(f, node, &section);
-        return end_body(f, close, false, [EmptyLine::Never; 2]);
+        return end_body(f, close, false, [EmptyLine::Never; 3]);
     }
     let mut previous = None;
     for directive in children.filter(|child| first_token(*child) != close) {
@@ -62,7 +62,7 @@ pub(super) fn body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         add(f, directive);
         previous = Some(kind);
     }
-    end_body(f, close, previous.is_none(), [EmptyLine::Never; 2]);
+    end_body(f, close, previous.is_none(), [EmptyLine::Never; 3]);
 }
 
 /// Lays out the directives of a module in another order than the file has them in.

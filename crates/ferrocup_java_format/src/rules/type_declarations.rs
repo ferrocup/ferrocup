@@ -128,22 +128,25 @@ pub(super) fn class_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         add(f, child);
     }
     lines.finish(f);
-    end_body(f, close, lines.is_empty(), [EmptyLine::Never; 2]);
+    end_body(f, close, lines.is_empty(), [EmptyLine::Never; 3]);
 }
 
 /// Ends the indent of a body and adds its `}`, on a line of its own unless nothing is in the body.
 ///
-/// The empty lines are the one before a comment that is alone in the body, and the one before the `}`.
+/// The empty lines are the one before the first comment of a body that has nothing else, the one after
+/// such comments when all of them follow the `{` on its line, and the one before the `}`.
 pub(super) fn end_body<'t>(
     f: &mut Formatter<'t>,
     close: SyntaxToken<'t>,
     is_empty: bool,
-    [first_line, last_line]: [EmptyLine; 2],
+    [first_line, after_comments, mut last_line]: [EmptyLine; 3],
 ) {
     let has_comments = f.has_comments_before(close);
     if has_comments {
         if is_empty {
-            f.first_line_before(close, first_line);
+            if f.first_line_of_comments(close, first_line, after_comments) {
+                last_line = after_comments;
+            }
         } else {
             f.line_break_before(close, EmptyLine::AsInFile);
         }
@@ -190,7 +193,7 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     if let Some(mut members) = members {
         members.finish(f);
     }
-    end_body(f, close, previous.is_none(), [EmptyLine::Never; 2]);
+    end_body(f, close, previous.is_none(), [EmptyLine::Never; 3]);
 }
 
 /// Lays out an enum constant.

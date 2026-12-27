@@ -23,7 +23,7 @@ pub(super) fn values<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let Some(first) = nodes.first() else {
         if f.has_comments_before(close) && items.is_empty() {
             f.indent(IndentKind::Block, |f| {
-                f.first_line_before(close, EmptyLine::Never);
+                f.first_line_of_comments(close, EmptyLine::Never, EmptyLine::Never);
                 f.comments_before(close);
             });
             f.hard_line();

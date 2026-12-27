@@ -1279,6 +1279,26 @@ impl<'t> Formatter<'t> {
         self.first_line_up_to(token.id().get(), empty);
     }
 
+    /// Starts the first line of a body that has nothing but comments, before its `}`.
+    ///
+    /// `after` is for the empty line after them when all of them follow the `{` on its line. Gives whether
+    /// they do.
+    pub(crate) fn first_line_of_comments(
+        &mut self,
+        close: SyntaxToken<'t>,
+        first: EmptyLine,
+        after: EmptyLine,
+    ) -> bool {
+        self.line_comment_after_opening(close.id().get());
+        let has_more = self.has_comments_before(close);
+        self.first_line_after_comment(close.id().get(), if has_more { first } else { after });
+        let is_all = !self.has_comments_before(close);
+        if is_all && after == EmptyLine::Never {
+            self.owed = self.owed.min(Breaks::Line);
+        }
+        is_all
+    }
+
     /// Adds a line comment that is after a `{` on its line, with the escapes after the comment, where it
     /// is before the token at `end`. After a `{` of the file, [`Self::token`] has added it.
     fn line_comment_after_opening(&mut self, end: u32) {
