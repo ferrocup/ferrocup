@@ -576,6 +576,13 @@ and 5 by default at the Open VSX Registry.
   permission to write to the repository.
 - **The commands** are `vsce publish --oidc`, which needs `@vscode/vsce` 4.0.0 or later and Node 22
   or later, and `ovsx publish --trusted-publishing`.
+- **The extension's first version is uploaded by hand,** by the maintainer, on each registry's own
+  site and before the first release. It is 0.0.0, a placeholder that contains no code and says so.
+  The Open VSX Registry registers a trusted publisher only for an extension that has a version there
+  already, and only for an owner of the namespace, which a person asks for in a public issue. The
+  Marketplace's documentation does not say whether its policy needs the extension to exist, and with
+  the placeholder there it does not matter. Both registries document that the number of a deleted
+  version is never free again, so the placeholder leaves 0.0.1 to the first release.
 
 **Why:** whoever can publish an extension can reach every user's editor, which installs a new
 version by itself. A credential that is never stored cannot be read from a store, and nothing has to
@@ -722,20 +729,22 @@ relies on it.
   list signing with P-384 and SHA-384 and do not say whether it is by RFC 6979. No source was read
   and nothing was built.
 - The VS Code documentation's page on publishing an extension, for Trusted Publishing, what its
-  policy holds and the retirement of global tokens. The wiki of the Open VSX Registry's project, for
-  its trusted publishing. Nothing was published.
+  policy holds, the retirement of global tokens and the reuse of a version number. The wiki of the
+  Open VSX Registry's project, for its trusted publishing, who owns a namespace and the reuse of a
+  version number.
+- The VS Code Marketplace, which took version 0.0.0 of the extension as an upload by hand. Nothing
+  was published there with Trusted Publishing.
 
 ## Open questions
 
-| Question                                                                                                                               | Decided in                                                                   | Recommendation                                                                                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How is the next key's private half kept offline?                                                                                       | Milestone 6, First release                                                   | None: this is the maintainer's to choose. The options are below                                                                                                                                                            |
-| Is every system where glibc is 2.28 or later sure to have `libgcc_s`?                                                                  | Milestone 6, First release                                                   | Find out which libraries a real build needs. If it needs `libgcc_s`, the user guide says so and names the musl build as the way out                                                                                        |
-| Can a rule of GitHub's keep every tag that starts with `v` to the release workflow while the Publish job holds no secret?              | Milestone 6, First release                                                   | Find out when the repository is set up. If GitHub has no such rule, drop the rule and keep the Publish job without a secret: an unchangeable release, the signature and the attestation already show which release is real |
-| Can the first version of the extension go to the VS Code Marketplace with Trusted Publishing, or must the extension exist there first? | Milestone 6, First release                                                   | Ask the Marketplace or find out when the policy is made: its documentation does not say. If the extension must exist first, the maintainer uploads the first version's package by hand on the publisher's page             |
-| Does the AlmaLinux 8 image hold a linker?                                                                                              | Milestone 6, First release                                                   | Find out by running the image. If it holds none, the job installs one as the builds' section says                                                                                                                          |
-| Do the bytes of a build hold paths of the runner, such as the places that the message of a panic names?                                | Milestone 6, First release                                                   | Find out from the first real builds. No promise depends on it, because a build is not promised to be the same twice. Whether such paths are taken out, and how, is chosen then                                             |
-| What does 1.0.0 promise, above all for the formatter's output?                                                                         | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it                                                                                                              |
+| Question                                                                                                                  | Decided in                                                                   | Recommendation                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How is the next key's private half kept offline?                                                                          | Milestone 6, First release                                                   | None: this is the maintainer's to choose. The options are below                                                                                                                                                            |
+| Is every system where glibc is 2.28 or later sure to have `libgcc_s`?                                                     | Milestone 6, First release                                                   | Find out which libraries a real build needs. If it needs `libgcc_s`, the user guide says so and names the musl build as the way out                                                                                        |
+| Can a rule of GitHub's keep every tag that starts with `v` to the release workflow while the Publish job holds no secret? | Milestone 6, First release                                                   | Find out when the repository is set up. If GitHub has no such rule, drop the rule and keep the Publish job without a secret: an unchangeable release, the signature and the attestation already show which release is real |
+| Does the AlmaLinux 8 image hold a linker?                                                                                 | Milestone 6, First release                                                   | Find out by running the image. If it holds none, the job installs one as the builds' section says                                                                                                                          |
+| Do the bytes of a build hold paths of the runner, such as the places that the message of a panic names?                   | Milestone 6, First release                                                   | Find out from the first real builds. No promise depends on it, because a build is not promised to be the same twice. Whether such paths are taken out, and how, is chosen then                                             |
+| What does 1.0.0 promise, above all for the formatter's output?                                                            | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it                                                                                                              |
 
 ### Options for keeping the next key offline
 
