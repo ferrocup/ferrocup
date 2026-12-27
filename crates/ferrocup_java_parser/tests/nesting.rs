@@ -1,4 +1,4 @@
-//! The limit on nesting, for each construct that nests, and long code that is not nested. All of it
+//! The limit on nesting, for each construct that nests, and long code that is not nested. What nests
 //! is parsed on a thread with exactly the stack that the crate asks for.
 #![expect(
     clippy::unwrap_used,
@@ -15,8 +15,12 @@ use ferrocup_text::SourceText;
 
 /// Runs a test of each case on a thread of its own, with the stack that the crate asks for.
 fn on_large_stacks<T: Sync>(cases: &'static [T], test: fn(&T)) {
+    on_stacks(STACK_SIZE, cases, test);
+}
+
+fn on_stacks<T: Sync>(size: usize, cases: &'static [T], test: fn(&T)) {
     let started = cases.iter().map(|case| {
-        let thread = thread::Builder::new().stack_size(STACK_SIZE);
+        let thread = thread::Builder::new().stack_size(size);
         thread.spawn(move || test(case)).unwrap()
     });
     for thread in started.collect::<Vec<_>>() {
@@ -199,11 +203,13 @@ fn code_is_read_to_the_limit_and_no_deeper() {
     });
 }
 
+/// The stack has 26 bytes for each time the code is repeated, so a function that called itself for each
+/// would overflow it.
 #[test]
 fn long_code_is_not_deep() {
-    on_large_stacks(LONG, |[before, repeated, after]| {
+    on_stacks(256 * 1024, LONG, |[before, repeated, after]| {
         let of = |count: usize| parsed(&format!("{before}{}{after}", repeated.repeat(count)));
-        let long = of(100_000);
+        let long = of(10_000);
         assert_eq!(long.errors, [], "{repeated}");
         assert_eq!(depth(&long), depth(&of(2)), "{repeated}");
     });
