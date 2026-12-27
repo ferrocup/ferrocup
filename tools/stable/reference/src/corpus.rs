@@ -121,6 +121,7 @@ fn differences(out: &Path, option: &str) -> Result<String, String> {
             "diff",
             "--no-index",
             "--no-ext-diff",
+            "--no-textconv",
             "--no-color",
             "--no-renames",
             "--inter-hunk-context=0",
