@@ -782,8 +782,8 @@ itself starts. That test belongs to the design document of each command that par
 `just parser-limits` measures both and fails where one of the first two rules does not hold. It
 measures the parsing of each construct that nests, and a walk by recursion over its tree, in steps
 of 16 KiB. A real reader that recurses may use more for each level than that walk, so the design
-document for it says how its own use is checked. The recipe also runs the test of the built
-`ferr fmt` at the limit, on a build with no optimization.
+document for it says how its own use is checked. The recipe also runs the tests of the built
+`ferr fmt` and the built `ferr lsp` at the limit, on a build with no optimization.
 
 The deepest tree of the corpus, which is one project so far, has 31 levels. The limit is 32 times
 that, so the first rule holds.

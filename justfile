@@ -617,6 +617,14 @@ parser-limits:
             -- --exact --nocapture nesting::code_is_formatted_at_the_limit_of_nesting_and_reported_past_it
     )
 
+    # The same of the workers that `ferr lsp` starts.
+    echo "The built ferr lsp, with no optimization:"
+    (
+        export CARGO_PROFILE_DEV_OPT_LEVEL=0
+        show cargo test --locked --package ferrocup_cli --test lsp \
+            -- --exact --nocapture nesting::a_document_is_formatted_at_the_limit_of_nesting_and_left_past_it
+    )
+
 # What a result of the benchmarks says of the machine. Name one whose numbers are written down.
 bench_machine := env("FERROCUP_BENCH_MACHINE", "unnamed")
 
