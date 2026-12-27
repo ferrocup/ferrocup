@@ -202,7 +202,7 @@ mod tests {
         assert_eq!(times.third_quartile, Tenths(90_000));
     }
 
-    /// Far more than the other tests allocate meanwhile.
+    /// Far more than a test of anything else allocates meanwhile.
     const BLOCK: usize = 10_000_000;
 
     /// Work that writes down what is done with it, and allocates three blocks in turn.
@@ -272,8 +272,9 @@ mod tests {
         let block = BLOCK as u64;
         assert_eq!(counts[0], 3);
         assert!((3..block).contains(&counts[1]), "{counts:?}");
-        assert!((3 * block..4 * block).contains(&counts[2]), "{counts:?}");
-        assert!((block..2 * block).contains(&counts[3]), "{counts:?}");
+        // The other test of this work may run meanwhile, with one block live at any moment.
+        assert!(counts[2] >= 3 * block, "{counts:?}");
+        assert!((block..3 * block).contains(&counts[3]), "{counts:?}");
         assert_eq!(record.times.median, Tenths(10_000));
     }
 
