@@ -46,12 +46,13 @@ grep " ferr-$version-$target.tar.gz" SHA256SUMS | sha256sum --check
 grep " ferr-$version-$target.tar.gz" SHA256SUMS | shasum --algorithm 256 --check
 ```
 
-Unpack it, and move `ferr` to a folder that your shell searches:
+Unpack it into a new folder, and move `ferr` to a folder that your shell searches:
 
 ```sh
-tar -xzf "ferr-$version-$target.tar.gz"
+mkdir "ferr-$version"
+tar -xzf "ferr-$version-$target.tar.gz" -C "ferr-$version"
 mkdir -p ~/.local/bin
-mv ferr ~/.local/bin/
+mv "ferr-$version/ferr" ~/.local/bin/
 ```
 
 If the shell does not find `ferr` afterwards, add `~/.local/bin` to `PATH` in your shell's
