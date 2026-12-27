@@ -290,7 +290,7 @@ fn a_panic_is_reported_with_its_place_and_message() {
             error: Ferrocup failed, and that is a bug in Ferrocup
               = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: the first line
                       the second line
-              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+              = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
         "#]],
     );
 }
@@ -301,7 +301,7 @@ fn a_panic_without_a_message_is_reported_with_its_place() {
         &expect![[r#"
         error: Ferrocup failed, and that is a bug in Ferrocup
           = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN
-          = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+          = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
     "#]],
     );
 }
@@ -331,7 +331,7 @@ fn an_error_that_should_not_be_possible_gets_the_same_report() {
         &expect![[r#"
         error: Ferrocup failed, and that is a bug in Ferrocup
           = note: two edits overlap
-          = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+          = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
     "#]],
     );
 }
@@ -344,7 +344,7 @@ fn a_panic_while_an_error_is_handed_over_is_reported() {
     expect![[r#"
         error: Ferrocup failed, and that is a bug in Ferrocup
           = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: while it was handed over
-          = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+          = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
     "#]]
     .assert_eq(&stderr);
 }
@@ -356,7 +356,7 @@ fn each_panic_that_other_threads_caught_is_reported_when_the_run_ends() {
             error: Ferrocup failed, and that is a bug in Ferrocup
               = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: on a thread
               = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: on a thread
-              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+              = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
         "#]],
     );
 }
@@ -421,7 +421,7 @@ fn output_that_could_not_be_written_when_the_run_ended_is_a_failure() {
         &expect![[r#"
             error: Ferrocup failed, and that is a bug in Ferrocup
               = note: the run ended with output that was not flushed, and it could not be written
-              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+              = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
         "#]],
     );
 }
@@ -445,7 +445,7 @@ fn a_flush_that_the_run_reported_is_not_tried_again_after_a_panic() {
               = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: assertion `left != right` failed: after the flush
                         left: "flushed by the run, then panics"
                        right: "flushed by the run, then panics"
-              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+              = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
         "#]],
     );
 }
@@ -463,7 +463,7 @@ fn a_stream_that_panics_when_it_is_flushed_is_reported() {
         &expect![[r#"
             error: Ferrocup failed, and that is a bug in Ferrocup
               = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: the flush
-              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+              = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
         "#]],
     );
 }
@@ -479,7 +479,7 @@ fn a_stream_that_panics_after_the_run_did_is_in_the_same_report() {
                         left: "panics, flush panics"
                        right: "panics, flush panics"
               = note: panicked at crates/ferrocup_cli/tests/failure.rs:LINE:COLUMN: the flush
-              = help: please report it at https://github.com/nrayburn-tech/ferrocup/issues, with the command you ran and this message
+              = help: please report it at https://github.com/ferrocup/ferrocup/issues, with the command you ran and this message
         "#]],
     );
 }

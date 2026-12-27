@@ -9,7 +9,7 @@ edition = "2024"
 # The version in rust-toolchain.toml. The two move together.
 rust-version = "1.101"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/nrayburn-tech/ferrocup"
+repository = "https://github.com/ferrocup/ferrocup"
 # The crates are not published (docs/architecture.md).
 publish = false
 
