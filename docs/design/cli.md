@@ -242,8 +242,7 @@ another file's.
   question below.
 
 Whether Ferrocup sees a reader go away depends on how much it still had to write when the reader
-left. So `ferr --help | head -1` can end with 0 on one run and 2 on another. That is said in the
-user guide when there is one.
+left. So `ferr --help | head -1` can end with 0 on one run and 2 on another. The user guide says so.
 
 **Why:** the result did not arrive, and a script that asked for it has to be told. Ending quietly
 with 0 when the reader has gone was considered. It loses because the same code would then mean both

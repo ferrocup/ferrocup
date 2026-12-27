@@ -6,6 +6,9 @@ prints and how it exits.
 - **Results go to standard output,** and everything else, such as errors, goes to standard error.
 - **Exit code 0 means success,** and 101 means that Ferrocup itself failed, which is a bug. Each
   command gives the codes between them its own meaning.
+- **A program that stops reading early can change the exit code.** In `ferr licenses | head -1`,
+  `ferr` can exit with 0 on one run and 2 on another. 2 is the code of `ferr licenses` for output
+  that could not be written.
 - **Errors are in color on a terminal.** Set the environment variable `NO_COLOR` to any text to turn
   color off.
 - **Paths are printed with `/`** on every system, Windows included.
