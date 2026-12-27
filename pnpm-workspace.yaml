@@ -12,13 +12,12 @@ minimumReleaseAge: 1440
 trustPolicy: no-downgrade
 # Only a package named in a package.json here may come from outside the registry.
 blockExoticSubdeps: true
-# A package's own build scripts never run, except for the packages allowed here. An install fails when
-# another package has one.
+# A package's own build scripts never run. An install fails when a package has one and is not named here.
 strictDepBuilds: true
 allowBuilds:
-  # It comes with `@vscode/vsce`, for the signatures of packages that are published to the Visual Studio
-  # Marketplace. Its script puts its program in place. Another version of it is not allowed.
-  "@vscode/vsce-sign@2.1.1": true
+  # It comes with `@vscode/vsce`, for the signatures of packages of the Visual Studio Marketplace. Its
+  # script puts its program in place, and the extension's package is made without that program.
+  "@vscode/vsce-sign": false
 # The version of `minimatch` that `@vscode/vsce` 4.1.1 asks for has two advisories. This is the one that
 # the client library has, with both fixed.
 overrides:

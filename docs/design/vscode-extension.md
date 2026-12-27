@@ -615,11 +615,11 @@ two:
 
 - **`@vscode/vsce-sign`, with its package for each platform, is under Microsoft's own terms.** They
   allow its use with Visual Studio products and let nobody pass it on. It is for the signatures of
-  what is published to that registry, and making the package file does not use it. It is the one
-  package whose install script may run, and `pnpm-workspace.yaml` names it and its version. The
-  script copies its program out of the package for the platform, and downloads it only where that
-  package was not installed. The maintainer approved both, because the package is used for nothing
-  else and is in neither the notices nor the package file.
+  packages of that registry, and making the package file does not use it. It has an install script,
+  which puts its program in place. `pnpm-workspace.yaml` keeps that script from running, as it does
+  every other, because the package file is made without the program. The maintainer decided this.
+  Whether publishing works without it has not been tried. The package is in neither the notices nor
+  the package file.
 - **Five small packages are under the Artistic License 2.0,** `istextorbinary` and four that it
   needs. They tell text from binary where the tool looks for secrets in the files, and are used as
   they are.
