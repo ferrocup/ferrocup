@@ -390,8 +390,8 @@ impl<'t> Formatter<'t> {
         self.regions.is_inside(token.id().get())
     }
 
-    /// Whether each comment before a token that is not added yet is a line comment. Any other can
-    /// break the lines of a fill, which would then not be the same the next time.
+    /// Whether each comment before a token that is not added yet is a line comment that documents
+    /// nothing. Any other can break the lines of a fill, which would then not be the same the next time.
     pub(crate) fn has_only_line_comments_before(&self, token: SyntaxToken<'t>) -> bool {
         let comments = self.comments.comments().get(self.next_comment..);
         let kind = |comment: &Comment| self.tree.token(comment.token).map(SyntaxToken::kind);
@@ -399,7 +399,7 @@ impl<'t> Formatter<'t> {
             .unwrap_or_default()
             .iter()
             .take_while(|comment| comment.token < token.id())
-            .all(|comment| is_line_comment(kind(comment)))
+            .all(|comment| kind(comment) == Some(SyntaxKind::LineComment))
     }
 
     /// Whether the next token starts a line because of a comment before it, when those comments are
