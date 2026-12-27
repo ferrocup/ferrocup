@@ -153,7 +153,7 @@ fn mistakes_with_the_lines() {
         &["--lines", "+1:3", "A.java"],
         &["--lines", "4:3", "A.java"],
         &["--lines", "99999999999:99999999998", "A.java"],
-        &["--lines", "1:99999999999999999999", "A.java"],
+        &["--lines", "99999999999999999999:1", "A.java"],
         &["--lines"],
         &["--lines", "1:1", "--lines", "2:2", "A.java"],
         &["--lines", "1:1"],
@@ -187,9 +187,9 @@ fn mistakes_with_the_lines() {
             ["--lines", "99999999999:99999999998", "A.java"]
             error: option `--lines` takes the first line and then the last, and this is `99999999999:99999999998`
               = help: write the smaller number first
-            ["--lines", "1:99999999999999999999", "A.java"]
-            error: option `--lines` takes two line numbers, and this is `1:99999999999999999999`
-              = help: write the first line and the last, such as `3:10`, counted from 1
+            ["--lines", "99999999999999999999:1", "A.java"]
+            error: option `--lines` takes the first line and then the last, and this is `99999999999999999999:1`
+              = help: write the smaller number first
             ["--lines"]
             error: option `--lines` needs a value
               = help: run `ferr fmt --help` to see the options

@@ -117,7 +117,7 @@ pub(crate) fn run(
     if options.stdin_filepath.is_some()
         && let Some(path) = paths.pop()
     {
-        let (mode, lines) = (options.mode, options.lines);
+        let (mode, lines) = (options.mode, options.lines.as_ref());
         return stdin::format(&workspace, path, mode, lines, input, output, failures);
     }
     if options.lines.is_some()
@@ -142,7 +142,7 @@ pub(crate) fn run(
         &workspace,
         workspace.walk(&paths),
         options.mode,
-        options.lines,
+        options.lines.as_ref(),
         threads,
         output,
         failures,
@@ -261,7 +261,7 @@ fn format_files<'a>(
     workspace: &'a Workspace,
     files: impl Iterator<Item = Result<Found<'a>, WalkError>> + Send,
     mode: Mode,
-    lines: Option<Lines>,
+    lines: Option<&Lines>,
     threads: NonZeroUsize,
     output: &mut Output<'_>,
     failures: &Failures,

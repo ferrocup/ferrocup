@@ -75,7 +75,7 @@ impl<'r, 'o> Reports<'r, 'o> {
 
     fn add_done(&mut self, Done { path, end }: Done) -> ControlFlow<()> {
         if let End::PastTheEnd(lines) = end {
-            self.past_the_end(&path, lines);
+            self.past_the_end(&path, &lines);
             self.totals.formatted += 1;
             return ControlFlow::Continue(());
         }
@@ -159,7 +159,7 @@ impl<'r, 'o> Reports<'r, 'o> {
     }
 
     /// Warns of a file that has none of the lines that were asked for.
-    pub(super) fn past_the_end(&mut self, path: &FilePath, lines: PastTheEnd) {
+    pub(super) fn past_the_end(&mut self, path: &FilePath, lines: &PastTheEnd) {
         let path = self.workspace.shown(path);
         let subject = Subject::File { path: &path };
         report(

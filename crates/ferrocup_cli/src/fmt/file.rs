@@ -47,7 +47,7 @@ pub(super) enum End {
 pub(super) fn format(
     workspace: &Workspace,
     mode: Mode,
-    lines: Option<Lines>,
+    lines: Option<&Lines>,
     found: Result<Found<'_>, WalkError>,
 ) -> Done {
     match found {
@@ -62,7 +62,7 @@ pub(super) fn format(
     }
 }
 
-fn end(workspace: &Workspace, mode: Mode, lines: Option<Lines>, found: &Found<'_>) -> End {
+fn end(workspace: &Workspace, mode: Mode, lines: Option<&Lines>, found: &Found<'_>) -> End {
     let settings = match admit(&found.facts) {
         Admission::Skip(_) => return End::Skipped,
         Admission::Report(reported) => return End::Reported(reported, None),
@@ -100,14 +100,16 @@ pub(super) enum New {
 pub(super) fn new_text(
     text: Result<Arc<SourceText>, TextError>,
     settings: &Settings,
-    lines: Option<Lines>,
+    lines: Option<&Lines>,
 ) -> Result<(Arc<SourceText>, New), End> {
     // A text that was refused has no lines, and is reported by the engine.
     let part = match (&text, lines) {
         (Ok(text), Some(lines)) => lines.part_of(text),
         _ => Ok(Part::WholeFile),
     };
-    let formatted = part.unwrap_or_else(|_| PastTheEnd::part());
+    let formatted = part
+        .as_ref()
+        .map_or_else(|_| PastTheEnd::part(), |part| *part);
     let edits = match ferrocup_engine::format(text.as_ref(), settings, formatted) {
         FileResult::Skipped(_) => return Err(End::Skipped),
         FileResult::Reported(reported) => return Err(End::Reported(reported, text.ok())),

@@ -135,6 +135,25 @@ fn lines_past_the_end_format_nothing_and_are_a_warning() {
         A.java = "\nclass A {}\n"
     "#]],
     );
+    // No number is too large for that.
+    project.check(
+        &[
+            "--lines",
+            "99999999999999999999:99999999999999999999",
+            "A.java",
+        ],
+        &expect![[r#"
+        exit code: 0
+        --- standard output
+        --- standard error
+        A.java: warning: line 99999999999999999999 is past the end of this file, so nothing was formatted
+          = note: its last line is 3
+
+        0 files written, 1 already formatted, 0 reported
+        --- files
+        A.java = "\nclass A {}\n"
+    "#]],
+    );
     // The empty line after the last line ending is one that a message can name.
     project.check(
         &["--lines", "3:3", "A.java"],

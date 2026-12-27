@@ -38,7 +38,7 @@ pub(super) fn format(
     workspace: &Workspace,
     path: FilePath,
     mode: Mode,
-    lines: Option<Lines>,
+    lines: Option<&Lines>,
     input: &mut dyn Read,
     output: &mut Output<'_>,
     failures: &Failures,
@@ -61,7 +61,7 @@ pub(super) fn format(
         |outcome| match outcome {
             Outcome::Done(Answer::Text(text)) => reports.text(&text),
             Outcome::Done(Answer::PastTheEnd(path, lines, text)) => {
-                reports.past_the_end(&path, lines);
+                reports.past_the_end(&path, &lines);
                 reports.text(&text)
             }
             Outcome::Done(Answer::LeftOut(text)) => reports.left_out(&text),
@@ -79,7 +79,7 @@ fn answer(
     workspace: &Workspace,
     path: FilePath,
     mode: Mode,
-    lines: Option<Lines>,
+    lines: Option<&Lines>,
     bytes: Vec<u8>,
 ) -> Answer {
     let end = match workspace.facts(&path, Kind::File) {
