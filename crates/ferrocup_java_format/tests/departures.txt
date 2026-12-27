@@ -83,4 +83,5 @@ comment-after-a-string         strings/comment-after
 string-join                    strings/joins
 region                         strings/regions
 text-block-after-return        text-blocks/return
+text-block-in-parentheses      text-blocks/margin-in-parentheses
 region                         text-blocks/region
