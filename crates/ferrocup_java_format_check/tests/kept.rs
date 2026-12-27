@@ -2002,9 +2002,48 @@ fn a_markdown_comment_with_another_line_end_by_html_in_a_tag_is_a_difference() {
         ),
         ("{@return a <hr>}\nb", "{@return a <hr>} b"),
         ("- a {@linkplain B <P>c}\n  d", "- a {@linkplain B <P>c} d"),
+        ("{@inheritDoc}\nb *c*", "{@inheritDoc} b *c*"),
+        ("{@inheritDoc} b *c* d", "{@inheritDoc} b *c*\nd"),
+        (
+            "a\n\n@param b {@inheritDoc}\n  c",
+            "a\n\n@param b {@inheritDoc} c",
+        ),
+        (
+            "a\n\n@return {@inheritDoc}\n  c",
+            "a\n\n@return {@inheritDoc} c",
+        ),
+        ("a {@custom b}\nc", "a {@custom b} c"),
+        ("a {@summary b\n\nc}\nd", "a {@summary b\n\nc} d"),
+        ("a {@return b\n- c}\nd", "a {@return b\n- c} d"),
+        ("a [b <div>c</div>][D]\ne", "a [b <div>c</div>][D] e"),
+        (
+            "a {@summary b {@inheritDoc}}\nc",
+            "a {@summary b {@inheritDoc}} c",
+        ),
+        ("> {@inheritDoc}\nb", "> {@inheritDoc}\n> b"),
+        // The line goes on through a later tag.
+        (
+            "a {@summary b <div>c</div>} {@linkplain D e\n  f} g\nh *i*",
+            "a {@summary b <div>c</div>} {@linkplain D e\n  f} g h *i*",
+        ),
+        // The next line is code.
+        (
+            "a {@summary b <div>c</div>}\n     d e\nf",
+            "a {@summary b <div>c</div>}\n     d e f",
+        ),
     ] {
         assert!(!takes_lines(before, after, &settings), "{before}\n{after}");
         assert!(takes_lines(before, before, &settings), "{before}");
+    }
+    // What is before it, and what is on later lines, is filled.
+    for (before, after) in [
+        ("a\n{@inheritDoc}\nb\nc", "a {@inheritDoc}\nb c"),
+        ("a {@custom b}\nc d", "a {@custom b}\nc\nd"),
+        ("a {@summary b}\nc", "a {@summary b} c"),
+        ("a [b][D]\ne", "a [b][D] e"),
+        ("a [b <div>c</div>](d)\ne", "a [b <div>c</div>](d) e"),
+    ] {
+        assert!(takes_lines(before, after, &settings), "{before}\n{after}");
     }
 }
 

@@ -193,15 +193,16 @@ fn is_unfollowed(node: DocNode<'_>, lines: &CommentLines<'_>, starts: &[usize]) 
             }) || is_in(NodeKind::ListItem) && has_text_outside(node, lines)
         }
         // After the line that it ends on, the JDK starts a new block, which the parser reads as text.
-        NodeKind::InlineTag if name(node) == "snippet" => {
+        NodeKind::InlineTag | NodeKind::Link if can_be_block(node) => {
             let after = lines.line_after(node.range().to_usize().end);
-            may_start_block(after.trim_start_matches('>'))
+            !is_alone_on_line(node)
+                // It ends the quote that it is in, so that a line after it with no mark is in none.
+                || is_in(NodeKind::BlockQuote)
+                || may_start_block(after.trim_start_matches('>'))
                 // It ends the item that it is in, so that what is four columns in after it is code.
                 || is_in(NodeKind::ListItem)
                     && lines.has_far_line_after(node.range().to_usize().end)
         }
-        // What is after it on the line that it ends on is no Markdown to the JDK.
-        NodeKind::InlineTag if has_block_html(node) => true,
         // An escape of the documentation tool.
         NodeKind::Escape => true,
         NodeKind::CodeBlock => {
@@ -278,15 +279,72 @@ fn is_item(text: &str) -> bool {
     (is_numbered || is_marked) && next.is_none_or(|next| next == ' ')
 }
 
-/// Whether an inline tag has HTML in it that can be a block, going by the names of its elements.
-fn has_block_html(tag: DocNode<'_>) -> bool {
-    let is_html =
-        |node: &DocNode<'_>| matches!(node.kind(), NodeKind::HtmlInline | NodeKind::HtmlBlock);
-    tag.descendants().filter(is_html).any(|node| {
-        let text = node.text();
-        let mut starts = text.match_indices('<').filter_map(|(at, _)| text.get(at..));
-        starts.any(|html| !html.starts_with("<!--") && starts_html(html))
+/// Whether the page can have a block where an inline tag or a link to a program element is. What is after it on its line is no
+/// Markdown to the JDK then, and the next line starts a new block.
+///
+/// It has none only when all that the page shows is sure to be text in a line.
+fn can_be_block(node: DocNode<'_>) -> bool {
+    let is_reference = |node: DocNode<'_>| node.kind() == NodeKind::Reference;
+    // The JDK reads any other link itself.
+    if node.kind() == NodeKind::Link && !node.children().any(is_reference) {
+        return false;
+    }
+    node.text().contains(['\n', '\r']) && has_empty_line(node)
+        || node.descendants().any(|inner| match inner.kind() {
+            NodeKind::InlineTag => is_alone_on_line(inner),
+            NodeKind::HtmlInline => is_block_html(inner.text()),
+            kind => !matches!(
+                kind,
+                NodeKind::Description
+                    | NodeKind::Paragraph
+                    | NodeKind::Reference
+                    | NodeKind::CodeSpan
+                    | NodeKind::Emphasis
+                    | NodeKind::Strong
+                    | NodeKind::Link
+                    | NodeKind::Image
+                    | NodeKind::Autolink
+                    | NodeKind::HardBreak
+                    | NodeKind::BackslashEscape
+                    | NodeKind::Entity
+            ),
+        })
+}
+
+/// Whether an inline tag shows what the comment does not say: a snippet, the comment that is inherited, or
+/// what a tag that the JDK does not have is made into. The layout keeps the end of the line after one.
+pub(super) fn is_alone_on_line(node: DocNode<'_>) -> bool {
+    const TEXT: [&str; 10] = [
+        "code",
+        "docRoot",
+        "index",
+        "link",
+        "linkplain",
+        "literal",
+        "return",
+        "summary",
+        "systemProperty",
+        "value",
+    ];
+    node.kind() == NodeKind::InlineTag && !TEXT.contains(&name(node))
+}
+
+/// Whether nothing is on one of the lines of a node.
+fn has_empty_line(node: DocNode<'_>) -> bool {
+    let mut is_empty = false;
+    node.pieces().any(|piece| {
+        let is_end = piece.kind() == PieceKind::LineBreak;
+        let is_layout = piece.kind().is_frame() || piece.kind() == PieceKind::Whitespace;
+        let ends_empty = is_end && is_empty;
+        is_empty = is_end || is_empty && is_layout;
+        ends_empty
     })
+}
+
+/// Whether HTML can be a block, going by the names of its elements.
+fn is_block_html(html: &str) -> bool {
+    let mut starts = html.match_indices('<').filter_map(|(at, _)| html.get(at..));
+    starts.any(|html| !html.starts_with("<!--") && starts_html(html))
 }
 
 /// Whether HTML starts text whose white space shows, and does not end it.
@@ -322,24 +380,25 @@ fn is_last(node: DocNode<'_>, starts: &[usize]) -> bool {
     })
 }
 
-/// Whether a paragraph in an item has a snippet, and that or a line after it is less far in than the
-/// paragraph. The snippet ends the item to the JDK, so the layout would move such a line into it.
+/// Whether a paragraph in an item has what can be a block, and that or a line after it is less far in than
+/// the paragraph. It ends the item to the JDK, so the layout would move such a line into it.
 fn has_text_outside(paragraph: DocNode<'_>, lines: &CommentLines<'_>) -> bool {
-    let is_snippet =
-        |node: &DocNode<'_>| node.kind() == NodeKind::InlineTag && name(*node) == "snippet";
-    let snippets = paragraph.descendants().filter(is_snippet);
-    let mut snippets = snippets.map(|node| node.range().to_usize()).peekable();
-    let Some(first) = snippets.peek().map(|first| lines.index_of(first.start)) else {
+    // Any other one that can be a block has the comment left alone.
+    let tags = paragraph
+        .descendants()
+        .filter(|node| is_alone_on_line(*node));
+    let mut tags = tags.map(|node| node.range().to_usize()).peekable();
+    let Some(first) = tags.peek().map(|first| lines.index_of(first.start)) else {
         return false;
     };
     let range = paragraph.range().to_usize();
     let column = lines.column_of(range.start, 0);
     let texts = lines.texts(&range, usize::MAX).into_iter().skip(1);
-    // The lines in a snippet are its own.
+    // The lines in a tag are its own.
     let mut end = 0;
     texts.into_iter().any(|(_, text)| {
-        while let Some(snippet) = snippets.next_if(|snippet| snippet.start < text.start) {
-            end = end.max(snippet.end);
+        while let Some(tag) = tags.next_if(|tag| tag.start < text.start) {
+            end = end.max(tag.end);
         }
         lines.index_of(text.start) >= first
             && text.start >= end

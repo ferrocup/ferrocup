@@ -179,7 +179,7 @@ const BETWEEN: [&str; 16] = [
 ];
 
 /// What is only in a comment whose lines start with `///`.
-const MARKDOWN_PIECES: [&str; 84] = [
+const MARKDOWN_PIECES: [&str; 89] = [
     "# a",
     "## b ##",
     "#",
@@ -260,6 +260,11 @@ const MARKDOWN_PIECES: [&str; 84] = [
     "{@snippet :\n///   a  b\n/// }",
     "{@snippet file=\"a\"}",
     "{@code a\n///   b}",
+    "{@inheritDoc}",
+    "{@summary a <div>b</div>}",
+    "{@summary a\n///\n/// b}",
+    "{@return a\n/// - b}",
+    "[a <p>b][C]",
     "{@link A b\n///   c}",
     "&amp;",
     "&#x20;",

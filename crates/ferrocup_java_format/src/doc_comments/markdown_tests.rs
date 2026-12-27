@@ -167,6 +167,26 @@ const LAID_OUT: &[(&str, &str)] = &[
         "a\n{@snippet :\n  b\n}\n@since 1",
         "a\n{@snippet :\n  b\n}\n\n@since 1",
     ),
+    // The page can have a block where one of these is, and the next line is another block then.
+    ("a\n{@inheritDoc}\nb *c*\nd", "a {@inheritDoc}\nb *c* d"),
+    ("a ({@custom b}\n*c*\nd", "a ({@custom b}\n*c* d"),
+    (
+        "a\n\n@param b {@inheritDoc}\n   c *d*\n e\n@return {@inheritDoc}\n c",
+        "a\n\n@param b {@inheritDoc}\n  c *d* e\n@return {@inheritDoc}\n  c",
+    ),
+    (
+        "one two three four five six seven eight nine {@inheritDoc}\nb",
+        "one two three four five six seven eight nine\n{@inheritDoc}\nb",
+    ),
+    (
+        "- a\n  {@inheritDoc}\n  b\n  c\n- d",
+        "- a {@inheritDoc}\n  b c\n- d",
+    ),
+    // One of these is text in the line.
+    (
+        "a {@summary b *c*}\nd [e `f`][A]\ng [h <div>i</div>](j)\nk",
+        "a {@summary b *c*} d [e `f`][A] g [h <div>i</div>](j) k",
+    ),
     // A reference stays on its line, and so does what is right inside of its brackets.
     (
         "one two three four five six seven eight nine ten [A#b(int, int)]",
@@ -321,6 +341,26 @@ const UNFOLLOWED: &[(&str, &str)] = &[
         "- w {@linkplain q.A <UL><li>v</UL>}\n  x *y*",
         "- w {@linkplain q.A <em>v</em>}\n  x *y*",
     ),
+    // Markdown and an empty line make one as well, and so does a reference with a block in its label.
+    ("w {@summary u\n\nv}\nx *y*", "w {@summary u\nv}\nx *y*"),
+    ("w {@return u\n- v}\nx *y*", "w {@return u\nv}\nx *y*"),
+    ("w {@summary # u}\nx *y*", "w {@summary u}\nx *y*"),
+    (
+        "w [u <div>v</div>][q.A]\nx *y*",
+        "w [u <b>v</b>][q.A]\nx *y*",
+    ),
+    (
+        "w {@summary u {@inheritDoc}}\nx *y*",
+        "w {@summary u {@docRoot}}\nx *y*",
+    ),
+    // Text on the line of what can be a block, or after it what could start another one.
+    ("w {@inheritDoc} x\n*y* z", "w {@docRoot} x\n*y* z"),
+    ("{@inheritDoc}.\nb", "{@docRoot}.\nb"),
+    ("w {@custom u} x\n*y* z", "w {@value} x\n*y* z"),
+    ("x\n\n> {@inheritDoc}\nz", "x\n\n> {@docRoot}\nz"),
+    ("x\n\n> a\n{@snippet :\n  b\n}", "x\n\n> a\n{@docRoot}\nb"),
+    ("w {@inheritDoc}\n     x\ny", "w {@docRoot}\n     x\ny"),
+    ("w {@inheritDoc}\n<b>x</b>\ny", "w {@docRoot}\n<b>x</b>\ny"),
     // An end of a line after another, before a line that ends in a mark or in an inline.
     ("a  \n*b*\nc", "a\n*b*\nc"),
     ("a  \nb*\nc", "a  \nb\nc"),

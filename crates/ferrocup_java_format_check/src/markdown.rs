@@ -86,12 +86,14 @@ pub(crate) fn content(
         last_far_line: last_far_line(&comment, &lines),
         lines,
         marks: marks_of(&comment),
+        tag_ends: BTreeMap::new(),
         parts: vec![Part::default()],
         open: Vec::new(),
         before: Before::Start,
         last_line: 0,
         is_preformatted: false,
     };
+    said.find_tag_ends();
     said.read();
     let mut parts = said.parts;
     if let Some(description) = parts.first_mut() {
@@ -302,6 +304,8 @@ struct Said<'t> {
     /// Where the marks of quotes start.
     marks: BTreeSet<usize>,
     parts: Vec<Part>,
+    /// For each line on which an inline tag of several lines starts, the last one that such a tag ends on.
+    tag_ends: BTreeMap<usize, usize>,
     /// The kinds of the nodes that are open.
     open: Vec<NodeKind>,
     before: Before,
@@ -324,6 +328,18 @@ impl<'t> Said<'t> {
 
     fn line_at(&self, at: usize) -> usize {
         self.lines.partition_point(|line| line.end < at)
+    }
+
+    fn find_tag_ends(&mut self) {
+        let is_tag = |node: &DocNode<'_>| node.kind() == NodeKind::InlineTag;
+        for tag in self.comment.nodes().filter(is_tag) {
+            let range = tag.range().to_usize();
+            let (first, last) = (self.line_at(range.start), self.line_at(range.end));
+            if first < last {
+                let end = self.tag_ends.entry(first).or_insert(last);
+                *end = last.max(*end);
+            }
+        }
     }
 
     fn read(&mut self) {
@@ -397,14 +413,33 @@ impl<'t> Said<'t> {
         }
     }
 
-    /// Writes what is after a place on its line. The JDK reads it as HTML after a tag with a block in it, and
-    /// the next line as Markdown.
-    fn write_rest_of_line(&mut self, at: usize) {
-        let line = self.lines.get(self.line_at(at));
-        let after = line.and_then(|line| self.comment.source().as_str().get(at..line.end));
-        let after = after.unwrap_or_default().trim_matches(BLANKS);
+    /// Writes what is after a tag or a link that the page can have a block for: the rest of its line,
+    /// which is no Markdown to the JDK, and whether the next line can start something else than text.
+    fn write_around_block(&mut self, at: usize) {
+        let mut last = self.line_at(at);
+        // The JDK takes all of a later tag for a part of the line.
+        while let Some(end) = self.tag_ends.get(&last) {
+            last = *end;
+        }
+        let end = self.lines.get(last).map_or(at, |line| line.end);
+        let after = self.comment.source().as_str().get(at..end);
+        let after: Vec<&str> = after
+            .unwrap_or_default()
+            .split(['\r', '\n'])
+            .map(|line| line.trim_matches(BLANKS))
+            .map(|line| {
+                line.strip_prefix("///")
+                    .unwrap_or(line)
+                    .trim_matches(BLANKS)
+            })
+            .filter(|line| !line.is_empty())
+            .collect();
         self.write("\nbeside ");
-        self.write(after);
+        self.write(&after.join("\n"));
+        let last_line = std::mem::replace(&mut self.last_line, last);
+        self.write_start_of_block();
+        self.write_far_line();
+        self.last_line = last_line;
         self.write("\n");
     }
 
@@ -422,17 +457,16 @@ impl<'t> Said<'t> {
         self.is_preformatted || node.descendants().any(is_preformatted)
     }
 
-    /// Writes whether a snippet of a paragraph in an item, or a line after that, starts further out than the
-    /// paragraph. For the JDK it is no part of the item then.
+    /// Writes whether what can be a block in a paragraph in an item, or a line after that, starts further out
+    /// than the paragraph. For the JDK it is no part of the item then.
     fn write_outside(&mut self, paragraph: DocNode<'t>) {
         let mut nodes = paragraph.descendants();
-        let is_snippet =
-            |node: &DocNode<'_>| node.kind() == NodeKind::InlineTag && name(*node) == "snippet";
-        let Some(snippet) = nodes.find(is_snippet) else {
+        let Some(block) = nodes.find(|node| ends_item(*node)) else {
             return;
         };
-        let mut snippets = vec![snippet.range().to_usize()];
-        snippets.extend(nodes.filter(is_snippet).map(|node| node.range().to_usize()));
+        let mut blocks = vec![block.range().to_usize()];
+        let others = nodes.filter(|node| ends_item(*node));
+        blocks.extend(others.map(|node| node.range().to_usize()));
         let source = self.comment.source().as_str();
         let range = paragraph.range().to_usize();
         let place = |line: &Range<usize>| {
@@ -446,18 +480,16 @@ impl<'t> Said<'t> {
             .get(first)
             .map_or(0, |line| range.start - line.start);
         let after = first.max(
-            self.line_at(snippet.range().to_usize().start)
+            self.line_at(block.range().to_usize().start)
                 .saturating_sub(1),
         ) + 1;
         let last = self.line_at(range.end);
         let mut lines = self.lines.iter().take(last + 1).skip(after);
         let is_outside = lines.any(|line| {
             let place = place(line);
-            let index = snippets.partition_point(|snippet| snippet.end <= place);
-            let is_in_snippet = snippets
-                .get(index)
-                .is_some_and(|snippet| snippet.start < place);
-            !is_in_snippet && place - line.start < column
+            let index = blocks.partition_point(|block| block.end <= place);
+            let is_in_block = blocks.get(index).is_some_and(|block| block.start < place);
+            !is_in_block && place - line.start < column
         });
         if is_outside {
             self.write("\noutside");
@@ -468,6 +500,16 @@ impl<'t> Said<'t> {
     /// text.
     fn write_start_of_block(&mut self) {
         let line = self.lines.get(self.last_line + 1).cloned();
+        if self.count(NodeKind::BlockQuote) > 0
+            && let Some(line) = line.clone()
+        {
+            // The JDK ends the quote before it.
+            let marks = self.marks.range(line).count();
+            let _ = self
+                .parts
+                .last_mut()
+                .map(|part| write!(part.content, " {marks}"));
+        }
         let line = line.and_then(|line| self.comment.source().as_str().get(line));
         let line = line.unwrap_or_default().trim_start_matches('>');
         let text = line.trim_matches(BLANKS);
@@ -569,8 +611,8 @@ impl<'t> Said<'t> {
             .last_mut()
             .map(|part| write!(part.content, "\n{kind:?}("));
         self.write_places(node, rest);
-        if kind == NodeKind::InlineTag && has_block(node) {
-            self.write_rest_of_line(range.end);
+        if may_show_block(node) {
+            self.write_around_block(range.end);
         }
         let keeps = match kind {
             // The white space of the text in it shows, but for what starts a line of a heading outside of
@@ -775,18 +817,85 @@ const PHRASES: [&str; 22] = [
     "s", "samp", "small", "span", "strong", "sub", "sup", "u",
 ];
 
-/// Whether a node has HTML in it with an element that may not be a part of a line. A comment is none.
-fn has_block(node: DocNode<'_>) -> bool {
-    let is_html =
-        |node: &DocNode<'_>| matches!(node.kind(), NodeKind::HtmlInline | NodeKind::HtmlBlock);
-    node.descendants().filter(is_html).any(|html| {
-        let text = html.text().to_ascii_lowercase();
-        text.split('<').skip(1).any(|tag| {
-            let tag = tag.trim_start_matches('/');
-            let end = tag.find(|character: char| !character.is_ascii_alphanumeric());
-            let name = tag.get(..end.unwrap_or(tag.len())).unwrap_or_default();
-            !name.is_empty() && !PHRASES.contains(&name)
-        })
+/// The inline tags for which the page has what is written in them, or a word or two.
+const KNOWN: [&str; 10] = [
+    "code",
+    "literal",
+    "link",
+    "linkplain",
+    "value",
+    "docRoot",
+    "index",
+    "summary",
+    "return",
+    "systemProperty",
+];
+
+/// Whether what the page shows for a node can have a block in it, so that the JDK reads the text after it in
+/// another way. This does not ask about a snippet, which is always one.
+fn may_show_block(node: DocNode<'_>) -> bool {
+    let is_shown = match node.kind() {
+        NodeKind::InlineTag => name(node) != "snippet",
+        // One to a program element. The JDK reads any other link itself.
+        NodeKind::Link => node
+            .children()
+            .any(|child| child.kind() == NodeKind::Reference),
+        _ => false,
+    };
+    is_shown && (has_empty_line(node.text()) || node.descendants().any(is_no_text))
+}
+
+/// Whether a node ends the item that it is in, for the JDK.
+fn ends_item(node: DocNode<'_>) -> bool {
+    node.kind() == NodeKind::InlineTag && name(node) == "snippet" || may_show_block(node)
+}
+
+/// Whether a part of a tag or a link is something else than text in a line, or may be. No one can say of
+/// the comment that is inherited, or of what a tag that the JDK does not know is made into.
+fn is_no_text(node: DocNode<'_>) -> bool {
+    match node.kind() {
+        NodeKind::InlineTag => !KNOWN.contains(&name(node)),
+        NodeKind::HtmlInline => has_block_element(node.text()),
+        kind => !matches!(
+            kind,
+            NodeKind::Description
+                | NodeKind::Paragraph
+                | NodeKind::Reference
+                | NodeKind::Link
+                | NodeKind::Image
+                | NodeKind::Autolink
+                | NodeKind::Emphasis
+                | NodeKind::Strong
+                | NodeKind::CodeSpan
+                | NodeKind::HardBreak
+                | NodeKind::BackslashEscape
+                | NodeKind::Entity
+        ),
+    }
+}
+
+/// Whether one of the lines of some text has nothing on it but what each line of a comment starts with.
+fn has_empty_line(text: &str) -> bool {
+    let text = text.replace("\r\n", "\n");
+    let mut lines = text.split(['\r', '\n']).skip(1);
+    lines.any(|line| {
+        let line = line.trim_matches(BLANKS);
+        line.strip_prefix("///")
+            .unwrap_or(line)
+            .trim_matches(BLANKS)
+            .is_empty()
+    })
+}
+
+/// Whether HTML has an element that may not be a part of a line. A comment has none.
+fn has_block_element(html: &str) -> bool {
+    let html = html.to_ascii_lowercase();
+    html.split('<').skip(1).any(|tag| {
+        let tag = tag.trim_start_matches('/');
+        let end =
+            tag.find(|character: char| !character.is_ascii_alphanumeric() && character != '-');
+        let name = tag.get(..end.unwrap_or(tag.len())).unwrap_or_default();
+        !name.is_empty() && !name.starts_with('-') && !PHRASES.contains(&name)
     })
 }
 

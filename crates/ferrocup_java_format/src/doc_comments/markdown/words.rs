@@ -8,6 +8,7 @@ use ferrocup_java_version::JavaVersion;
 use super::super::structure::{InlineKind, name};
 use super::super::{Glue, Word, WordText, slice};
 use super::lines::CommentLines;
+use super::readings::is_alone_on_line;
 use super::summary::{Summary, starts_with_mark};
 
 /// Words up to the end of a paragraph, or up to a place in it where the line has to end.
@@ -26,9 +27,18 @@ struct CopiedPart {
     /// The marks of a quote are text there.
     is_exact: bool,
     is_html: bool,
-    /// Whether it is a snippet. What is on other lines than that stays there: the JDK reads no Markdown on
-    /// the line that one ends on.
-    is_snippet: bool,
+    after: After,
+}
+
+/// What may be on the line on which something that is copied ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum After {
+    Words,
+    /// Nothing, because the page can have a block there. The JDK reads no Markdown on that line, so what is on
+    /// the next one stays there.
+    LineEnd,
+    /// The same for a snippet, which also goes on starting a line.
+    SnippetEnd,
 }
 
 /// The word that is read.
@@ -83,7 +93,7 @@ pub(super) fn of(
         }
         if let Some(part) = copied.next_if(|part| part.range.start <= at.start) {
             done = part.range.end;
-            if part.is_snippet {
+            if part.after == After::SnippetEnd {
                 reader.end_word();
                 if starts_line {
                     reader.next_line = NextLine::Always;
@@ -95,7 +105,7 @@ pub(super) fn of(
             }
             starts_line = false;
             reader.copied(&part)?;
-            if part.is_snippet {
+            if part.after != After::Words {
                 while pieces
                     .next_if(|next| {
                         let is_in = next.range().to_usize().start < done;
@@ -185,6 +195,7 @@ fn marks(
             // The JDK takes one that is on two lines for no reference, and ends a quote in the label.
             NodeKind::Reference if is_in_link(node) => false,
             NodeKind::Link if quotes > 0 && node.children().any(is_reference) => false,
+            NodeKind::InlineTag if is_alone_on_line(node) => true,
             NodeKind::InlineTag if !has_words(node, quotes, version) => true,
             NodeKind::Erroneous if node.text().starts_with("{@") => true,
             NodeKind::Link | NodeKind::Image => {
@@ -197,7 +208,7 @@ fn marks(
                     range: address.range().to_usize().start..at.end,
                     is_exact: false,
                     is_html: false,
-                    is_snippet: false,
+                    after: After::Words,
                 }));
                 continue;
             }
@@ -216,7 +227,11 @@ fn marks(
             range: at,
             is_exact,
             is_html: node.kind() == NodeKind::HtmlInline,
-            is_snippet: node.kind() == NodeKind::InlineTag && name(node) == "snippet",
+            after: match node.kind() {
+                NodeKind::InlineTag if name(node) == "snippet" => After::SnippetEnd,
+                _ if is_alone_on_line(node) => After::LineEnd,
+                _ => After::Words,
+            },
         });
     }
     copied.sort_by_key(|part| part.range.start);

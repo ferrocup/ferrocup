@@ -720,6 +720,10 @@ copied, and more comments are only re-indented:
   comment goes. Outside of it, the empty lines are as the layout says.
 - **A snippet has its own lines.** Text after one stays on another line than its end, because the
   JDK reads no Markdown on that line. A line in the text before it stays as well.
+- **So does the line after an `{@inheritDoc}`,** and after an inline tag that the JDK does not know.
+  The comment that is inherited, or what the tag is made into, can have a block in it. The JDK then
+  reads what is on the rest of that line as HTML, and the next line as Markdown again. What is
+  before the tag is filled with it.
 - **A line is not broken in a reference,** in a link to a program element that is in a quote, in an
   inline tag that is in a quote, or right inside of a bracket. The JDK reads each of those as
   something else, or stops with an error.
@@ -727,21 +731,22 @@ copied, and more comments are only re-indented:
   mark or of white space; one with the white space of Unicode or the control characters that keep a
   traditional comment as it is; one with a block tag that is wrong; one with a `<pre>` or another
   tag in a paragraph whose text shows its white space, or in a heading, a table or a block of HTML
-  that ends before it does; one with text on the line on which a snippet ends, or with a line after
-  it that could start a table, code, HTML or another block; one with an inline tag that has a block
-  of HTML in it, such as a `<div>` or a `<p>`, after which the rest of the line is no Markdown to
-  the JDK; one with a line that ends in a `[` or starts with a `]`; one with a line that ends in a
-  `\` before an empty one, or with a `\` right before the last character of the comment or of a tag;
-  one with a fence that nothing closes; one with the lines of a table in a paragraph, or with an
-  item there that is four or more columns in, which are text on the page; one with a snippet in an
-  item and a later line that is four or more columns in, or a line of the same paragraph that is
-  less far in than its first; one with code between fences right after the name of a tag, unless it
-  is two columns in; one where a line in what counts as the summary would start with another mark or
-  with none, or a mark there that is four or more columns in would be less far in, as in a list in a
-  list; one with an item that starts with nothing, with code or with another item; one with a list
-  on the line of a tag that is more than one item of one paragraph; one with a line in a tag that
-  starts as an item does and is text, with more after its paragraph; and one with a white space that
-  is a Unicode escape next to its lines.
+  that ends before it does; one with an inline tag or a link to a program element that has anything
+  in it but text in a line, such as a `<div>`, an item or an empty line; one with a snippet, an
+  `{@inheritDoc}` or a tag that the JDK does not know in a quote, with text after it on its line, or
+  with a line after it that could start a table, code, HTML or another block; one with a line that
+  ends in a `[` or starts with a `]`; one with a line that ends in a `\` before an empty one, or
+  with a `\` right before the last character of the comment or of a tag; one with a fence that
+  nothing closes; one with the lines of a table in a paragraph, or with an item there that is four
+  or more columns in, which are text on the page; one with a snippet in an item and a later line
+  that is four or more columns in, or a line of the same paragraph that is less far in than its
+  first; one with code between fences right after the name of a tag, unless it is two columns in;
+  one where a line in what counts as the summary would start with another mark or with none, or a
+  mark there that is four or more columns in would be less far in, as in a list in a list; one with
+  an item that starts with nothing, with code or with another item; one with a list on the line of a
+  tag that is more than one item of one paragraph; one with a line in a tag that starts as an item
+  does and is text, with more after its paragraph; and one with a white space that is a Unicode
+  escape next to its lines.
 - **So is one that the JDK may read in another way than Ferrocup,** as the maintainer decided. The
   design document for the documentation comment parser lists those readings, such as that of a
   backtick that starts no code or of a pair of brackets in another one. Each is found by what it
@@ -765,9 +770,9 @@ whose list has less space between its items with one; a line of text that starts
 does, such as `1986. And`, before indented code with an inline tag in it, which is text on the page
 once the line is joined; a line that ends in a `\` before a line that starts with a backtick; white
 space alone on the line after one that ends in a `\`, which goes in every comment, and with which a
-tag after it was one; a quote with a fence and an inline tag in it, with no space after the `>`; a
-snippet in a quote with fewer `>` on its first line or on the next one than the quote has; and white
-space alone on the first line, which goes in every comment, and with which there was no summary.
+tag after it was one; a quote with a fence and an inline tag in it, with no space after the `>`; and
+white space alone on the first line, which goes in every comment, and with which there was no
+summary.
 
 What a Markdown comment says is the tree of its blocks, the words in it, the lines of what is
 copied, and, in what counts as the summary, where its empty lines and its lines with a mark are. In
