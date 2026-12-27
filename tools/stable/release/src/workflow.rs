@@ -1,6 +1,7 @@
 //! What the workflow that makes a release has to agree on with this tool.
 
 use crate::files::{self, TARGETS};
+use crate::runs;
 
 const WORKFLOW: &str = include_str!("../../../../.github/workflows/release.yml");
 
@@ -36,6 +37,56 @@ fn every_target_is_built() {
     for (output, _) in files::of_builds() {
         let output = format!("{output}: ${{{{ steps.build.outputs.{output} }}}}");
         assert!(words.contains(&output), "{output}");
+    }
+}
+
+/// The Run stage has the twelve runs, each on the runner that built, and those in a container have no
+/// network. The archives wait for it, and what signs waits for them.
+#[test]
+fn every_run_is_made() {
+    let build = words(&job("build"));
+    let job = words(&job("run"));
+    let (_, matrix) = job.split_once(" include: ").unwrap();
+    let (matrix, _) = matrix.split_once(" runs-on: ").unwrap();
+    let mut made = Vec::new();
+    for entry in matrix.split("- ").skip(1) {
+        let entry = entry.trim().trim_start_matches("{ ").trim_end_matches(" }");
+        let value = |key: &str| {
+            let (_, rest) = entry.split_once(&format!("{key}: "))?;
+            rest.split([',', ' ']).next()
+        };
+        let target = value("target").unwrap();
+        let on = format!(
+            "- {{ target: {target}, runner: {} }}",
+            value("runner").unwrap()
+        );
+        assert!(build.contains(&on), "{on}");
+        let run = format!("{target}{}", value("system").unwrap_or_default());
+        assert_eq!(value("system").is_some(), value("image").is_some(), "{run}");
+        if let Some(image) = value("image") {
+            let (name, digest) = image.split_once("@sha256:").unwrap();
+            assert_eq!(run, format!("{target}-{name}"));
+            assert_eq!(digest.len(), 64, "{image}");
+            // A glibc build is made and run in the same image.
+            assert_eq!(
+                build.contains(&format!(" IMAGE: {image} ")),
+                name == "almalinux"
+            );
+        }
+        let output = format!("run-{run}: ${{{{ steps.run.outputs.run-{run} }}}}");
+        assert!(job.contains(&output), "{output}");
+        made.push(run);
+    }
+    made.sort_unstable();
+    let mut runs: Vec<String> = runs::names().collect();
+    runs.sort_unstable();
+    assert_eq!(made, runs);
+    assert!(job.contains(" run=(docker run --rm --network none "));
+    assert!(job.contains(" include-hidden-files: true "));
+    assert!(words(&self::job("pack")).contains(" needs: [build, run] "));
+    for name in ["sign", "sign-dry-run"] {
+        let needs = " needs: [ready, build, signing-tool, pack, pack-extension] ";
+        assert!(words(&self::job(name)).contains(needs), "{name}");
     }
 }
 

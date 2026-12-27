@@ -4,7 +4,7 @@
 //! and the notices of that very build, and no folder. The system's own `tar`, `gzip` and `zip` make it,
 //! and the same input always gives the same bytes.
 
-use std::fs::{self, File, FileTimes, Permissions};
+use std::fs::{self, File, FileTimes};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
@@ -91,7 +91,7 @@ fn archive(path: &Path, contents: &[(String, Vec<u8>)], time: SystemTime) -> Res
     for (index, (name, bytes)) in contents.iter().enumerate() {
         let file = staged.join(name);
         fs::write(&file, bytes)
-            .and_then(|()| permit(&file, index == 0))
+            .and_then(|()| files::permit(&file, index == 0))
             .and_then(|()| File::open(&file))
             .and_then(|file| file.set_times(FileTimes::new().set_accessed(time).set_modified(time)))
             .map_err(|error| format!("cannot write {}: {error}", file.display()))?;
@@ -139,21 +139,6 @@ fn archive(path: &Path, contents: &[(String, Vec<u8>)], time: SystemTime) -> Res
             String::from_utf8_lossy(&said).trim()
         ))
     }
-}
-
-/// Lets everyone read a file and its owner write it, and everyone run it when it is a program.
-#[cfg(unix)]
-fn permit(file: &Path, program: bool) -> std::io::Result<()> {
-    let mode = if program { 0o755 } else { 0o644 };
-    let permissions = <Permissions as std::os::unix::fs::PermissionsExt>::from_mode(mode);
-    fs::set_permissions(file, permissions)
-}
-
-/// Only Linux makes an archive.
-#[cfg(not(unix))]
-fn permit(file: &Path, _program: bool) -> std::io::Result<()> {
-    let permissions: Permissions = fs::metadata(file)?.permissions();
-    fs::set_permissions(file, permissions)
 }
 
 #[cfg(test)]

@@ -6,9 +6,13 @@
 //! - `build <target> <folder>` builds `ferr` for a target, puts it into the folder under the name that a
 //!   release gives it, with what it prints for `ferr licenses`, and prints the hash of each file as an
 //!   output of a job.
+//! - `runnable <target> <folder>` checks that the folder holds the build for the target as its job made
+//!   it, lets it be run, and prints its path. The variable `BUILDS` holds the outputs of the jobs that
+//!   built, as JSON.
+//! - `ran <run> <folder>` prints the hash of what a run of a build kept, as an output of a job.
 //! - `pack <version> <seconds> <builds> <folder>` makes the archives from the folder of the builds, each
-//!   file with the time given, and prints their hashes as `sha256sum` does. The variable `BUILDS` holds
-//!   the outputs of the jobs that built, as JSON.
+//!   file with the time given, and prints their hashes as `sha256sum` does. The variable `BUILDS` is
+//!   as above.
 //! - `package <dry-run or release> <version> <package>` checks the package of the VS Code extension:
 //!   that it holds the files that ship and no other, each as the repository has it once the extension
 //!   is built, and that its version and its keys are right. It needs `unzip`.
@@ -37,6 +41,7 @@ mod package;
 mod project;
 mod ready;
 mod release;
+mod runs;
 #[cfg(test)]
 mod testing;
 mod version;
@@ -50,6 +55,8 @@ use std::{env, fs};
 
 const USAGE: &str = "usage: ferrocup_tool_release ready <dry-run or release> <version> <answers>
        ferrocup_tool_release build <target> <folder>
+       ferrocup_tool_release runnable <target> <folder>
+       ferrocup_tool_release ran <run> <folder>
        ferrocup_tool_release pack <version> <seconds> <builds> <folder>
        ferrocup_tool_release package <dry-run or release> <version> <package>
        ferrocup_tool_release release <version> <made> <folder>
@@ -117,6 +124,10 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
             let names = env::vars_os().map(|(name, _)| name);
             Ok(build::build(target, &root()?, Path::new(folder), names)?)
         }
+        ["runnable", target, folder] => {
+            Ok(vec![runs::runnable(target, folder, &variable("BUILDS")?)?])
+        }
+        ["ran", run, folder] => Ok(vec![runs::output(run, Path::new(folder))?]),
         ["pack", version, seconds, builds, folder] => {
             let seconds = seconds
                 .parse()

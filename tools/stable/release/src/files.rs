@@ -110,6 +110,20 @@ pub(crate) fn read(path: &Path) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
 }
 
+/// Lets everyone read a file and its owner write it, and everyone run it when it is a program.
+#[cfg(unix)]
+pub(crate) fn permit(file: &Path, program: bool) -> std::io::Result<()> {
+    let mode = if program { 0o755 } else { 0o644 };
+    let permissions = <fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(mode);
+    fs::set_permissions(file, permissions)
+}
+
+/// Windows runs every program that a person may read.
+#[cfg(not(unix))]
+pub(crate) fn permit(file: &Path, _program: bool) -> std::io::Result<()> {
+    fs::metadata(file).map(|_| ())
+}
+
 /// The SHA-256 of `bytes`, in small hexadecimal digits.
 pub(crate) fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)

@@ -4,34 +4,18 @@
 //! The tests hold the set to what the design document asks of it, because a
 //! set that lost a kind of file would show less, and nothing else would say so.
 
-use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use crate::runs::{self, Kept};
 use crate::version;
 
 /// The repository.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
 
-/// Every file of the set by its path in it, with `/` between the names.
-fn files() -> BTreeMap<String, Vec<u8>> {
-    let mut files = BTreeMap::new();
-    let mut folders = vec![(
-        String::new(),
-        Path::new(ROOT).join("tools/release-run/project"),
-    )];
-    while let Some((shown, folder)) = folders.pop() {
-        for entry in fs::read_dir(folder).unwrap() {
-            let path: PathBuf = entry.unwrap().path();
-            let name = path.file_name().unwrap().to_str().unwrap();
-            if path.is_dir() {
-                folders.push((format!("{shown}{name}/"), path));
-            } else {
-                files.insert(format!("{shown}{name}"), fs::read(&path).unwrap());
-            }
-        }
-    }
-    files
+/// Every file of the set by its path in it.
+fn files() -> Kept {
+    runs::kept(&Path::new(ROOT).join("tools/release-run/project")).unwrap()
 }
 
 fn count(bytes: &[u8], part: &[u8]) -> usize {

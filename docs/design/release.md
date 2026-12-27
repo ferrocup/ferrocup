@@ -369,7 +369,9 @@ lists it.
 
 The twelve runs are the eight builds, each on the runner that built it; the two musl builds again in
 an Alpine container; and the two glibc builds again in an AlmaLinux 8 container. Both containers run
-with the network turned off.
+with the network turned off. A run is named for its target, with `-alpine` or `-almalinux` after it
+for one in a container. Its job checks the hash of the build before it runs it, and hands on what
+the run kept with one hash over every file of it and its path.
 
 **Why:** the commands that take one file have one right output, so they can be compared exactly. The
 commands that take the whole set show that many files at once, on real threads, still give each file
@@ -478,9 +480,9 @@ should get a file that keeps its permission to run and has the licenses beside i
 
 - An archive holds four files and no folder: `ferr` (or `ferr.exe`), `LICENSE-MIT`, `LICENSE-APACHE`
   and `NOTICES.txt`. `NOTICES.txt` is what the build in the archive printed for `ferr licenses` in
-  the compared runs, so each archive holds its own build's notices. Until the runs are part of the
-  job, the job that builds a target records what the build prints for it, and Pack refuses a text
-  that does not hold the two license files and end with the target's committed list.
+  the compared runs, so each archive holds its own build's notices. Until the job compares the runs,
+  the job that builds a target records what the build prints for it, and Pack refuses a text that
+  does not hold the two license files and end with the target's committed list.
 - The files are added in that order, each with the commit's time, and `ferr` may be run by everyone
   and written by its owner. The same input always gives the same archive. `tar` writes the `ustar`
   form with no owner's name, through `gzip`, and `zip` leaves out its extra fields.

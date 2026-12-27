@@ -177,6 +177,105 @@ jobs:
           if-no-files-found: error
           retention-days: 35
 
+  # Each build on its own system, and each one for Linux again in a container of another. A run is made
+  # by `tools/release-run/run.sh`, on the project beside it.
+  run:
+    name: Run (${{ matrix.target }}${{ matrix.system }})
+    needs: build
+    strategy:
+      matrix:
+        # The runners are the ones that built. The images are AlmaLinux 8.10, which the glibc builds are
+        # made in, and Alpine 3.25.0, whose C library is musl. Each digest is the one that Docker Hub
+        # gives for the tag, and covers both CPUs. To raise one, pull the tag and take the new digest.
+        include:
+          - { target: aarch64-apple-darwin, runner: macos-26 }
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
+          - { target: x86_64-apple-darwin, runner: macos-26-intel }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2025 }
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04 }
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04 }
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+            system: -almalinux
+            image: almalinux@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+            system: -alpine
+            image: alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            system: -almalinux
+            image: almalinux@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+            system: -alpine
+            image: alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    # Each job of the matrix sets the hash of its own run alone.
+    outputs:
+      run-aarch64-apple-darwin: ${{ steps.run.outputs.run-aarch64-apple-darwin }}
+      run-aarch64-pc-windows-msvc: ${{ steps.run.outputs.run-aarch64-pc-windows-msvc }}
+      run-aarch64-unknown-linux-gnu: ${{ steps.run.outputs.run-aarch64-unknown-linux-gnu }}
+      run-aarch64-unknown-linux-gnu-almalinux:
+        ${{ steps.run.outputs.run-aarch64-unknown-linux-gnu-almalinux }}
+      run-aarch64-unknown-linux-musl: ${{ steps.run.outputs.run-aarch64-unknown-linux-musl }}
+      run-aarch64-unknown-linux-musl-alpine:
+        ${{ steps.run.outputs.run-aarch64-unknown-linux-musl-alpine }}
+      run-x86_64-apple-darwin: ${{ steps.run.outputs.run-x86_64-apple-darwin }}
+      run-x86_64-pc-windows-msvc: ${{ steps.run.outputs.run-x86_64-pc-windows-msvc }}
+      run-x86_64-unknown-linux-gnu: ${{ steps.run.outputs.run-x86_64-unknown-linux-gnu }}
+      run-x86_64-unknown-linux-gnu-almalinux:
+        ${{ steps.run.outputs.run-x86_64-unknown-linux-gnu-almalinux }}
+      run-x86_64-unknown-linux-musl: ${{ steps.run.outputs.run-x86_64-unknown-linux-musl }}
+      run-x86_64-unknown-linux-musl-alpine:
+        ${{ steps.run.outputs.run-x86_64-unknown-linux-musl-alpine }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMAGE: ${{ matrix.image }}
+      RUN: ${{ matrix.target }}${{ matrix.system }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain is the one rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-${{ matrix.target }}
+          path: builds/
+      - name: Run
+        id: run
+        env:
+          BUILDS: ${{ toJSON(needs.build.outputs) }}
+        run: |
+          release=(cargo run --quiet --locked --manifest-path tools/stable/Cargo.toml
+            --package ferrocup_tool_release --)
+          ferr="$("${release[@]}" runnable "$TARGET" builds)"
+          mkdir runs
+          run=(sh tools/release-run/run.sh "$ferr" "runs/$RUN")
+          if [ -n "$IMAGE" ]; then
+            # `ferr` never uses the network, and here it could not.
+            run=(docker run --rm --network none --volume "$PWD:/work" --workdir /work "$IMAGE" "${run[@]}")
+          fi
+          "${run[@]}"
+          "${release[@]}" ran "$RUN" "runs/$RUN" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-${{ matrix.target }}${{ matrix.system }}
+          path: runs/
+          if-no-files-found: error
+          # The project has a `.gitignore` file.
+          include-hidden-files: true
+          retention-days: 35
+
   # It is built here so that the job with the key builds nothing.
   signing-tool:
     name: Build (signing tool)
@@ -209,7 +308,7 @@ jobs:
 
   pack:
     name: Pack
-    needs: build
+    needs: [build, run]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
