@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ferrocup_java_doc.workspace = true
 ferrocup_java_lexer.workspace = true
 ferrocup_java_parser.workspace = true
 ferrocup_java_syntax.workspace = true

@@ -15,6 +15,7 @@ publish = false
 
 [workspace.dependencies]
 # Ferrocup's own crates, which the benchmarks measure.
+ferrocup_java_doc = { path = "../../crates/ferrocup_java_doc" }
 ferrocup_java_lexer = { path = "../../crates/ferrocup_java_lexer" }
 ferrocup_java_parser = { path = "../../crates/ferrocup_java_parser" }
 ferrocup_java_syntax = { path = "../../crates/ferrocup_java_syntax" }

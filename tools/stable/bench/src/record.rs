@@ -66,6 +66,9 @@ fn hash(start: u64, bytes: &[u8]) -> u64 {
     })
 }
 
+/// The count of the bytes that a benchmark reads, where they are not all the bytes of its input.
+pub const COMMENT_BYTES: &str = "comment-bytes";
+
 /// The result of one benchmark.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
@@ -221,6 +224,13 @@ pub const TABLE_HEAD: &str = "\
 | --- | ---: | ---: | ---: | ---: | ---: | --- |";
 
 impl Record {
+    /// How many bytes an iteration reads.
+    fn read_bytes(&self) -> u64 {
+        let mut counts = self.counts.iter();
+        let comments = counts.find(|(name, _)| name == COMMENT_BYTES);
+        comments.map_or(self.input.bytes, |(_, bytes)| *bytes)
+    }
+
     /// The line of the table for this record.
     pub fn table_line(&self) -> String {
         let times = self.times;
@@ -237,7 +247,7 @@ impl Record {
             shown_time(times.median),
             shown_time(times.first_quartile),
             shown_time(times.third_quartile),
-            shown_speed(self.input.bytes, times.median),
+            shown_speed(self.read_bytes(), times.median),
         )
     }
 }
@@ -402,6 +412,14 @@ T 30 123456.7 100000.0 110000.0 130000.5
             "| stage/one | 2 | 10 | 123.456 µs | 110.000 µs to 130.000 µs | 0.0 MB/s | 6 tokens, 0 errors |"
         );
         assert!(two.table_line().ends_with(" |  |"));
+    }
+
+    #[test]
+    fn the_speed_of_reading_comments_is_that_of_their_bytes() {
+        let mut record = results().records.remove(0);
+        assert_eq!(record.read_bytes(), 10);
+        record.counts.push((COMMENT_BYTES.into(), 4));
+        assert_eq!(record.read_bytes(), 4);
     }
 
     #[test]

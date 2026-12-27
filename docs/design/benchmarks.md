@@ -105,7 +105,8 @@ server is measured through a running server" describes.
   `parse/corpus-commons-lang`. This document leaves the size out where it means both.
 - **`lex` and `parse` read every shape. `lines` reads `members`, `comments` and `non-ascii`,**
   because an index of lines depends on how long the lines are and on whether they are ASCII, and on
-  nothing else in them. Proposed; not yet approved by the maintainer.
+  nothing else in them. `doc` reads `comments` and `markdown`, as the other shapes have few
+  documentation comments. Proposed; not yet approved by the maintainer.
 - **`parse/empty` parses one empty file** on the thread that is already running, so that
   `thread/empty` has something to be read against. Proposed; not yet approved by the maintainer.
 - **A benchmark calls what a caller calls.** It uses the public functions that the design documents
@@ -119,8 +120,9 @@ server is measured through a running server" describes.
 - **`doc` times the two documentation comment parsers alone.** Before the clock, each file is parsed
   and its documentation comments are found: each `/** */` comment, and each run of `///` lines. One
   iteration calls the parser for a traditional comment or the one for a Markdown comment on each of
-  them. Its speed is given for each byte of comment, and not of file. Its counts are the comments of
-  each form, their bytes, their pieces and nodes, and the problems the parsers list.
+  them. Its speed is given for each byte of comment, and not of file. The count `comment-bytes` is
+  what `run` works that out from. Its counts are the comments of each form, their bytes, their
+  pieces and nodes, and the problems the parsers list.
 - **The parser's own share is worked out, not measured:** the time of `parse` less the time of `lex`
   on the same input. `parse` takes text and not tokens, so there is nothing else to time.
 - **Every benchmark of a stage runs on one thread.** A benchmark of code that recurses over nested

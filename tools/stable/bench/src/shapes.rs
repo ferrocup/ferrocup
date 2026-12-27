@@ -31,6 +31,8 @@ pub enum Shape {
     Modern,
     /// Comments of each kind, and little else.
     Comments,
+    /// Documentation comments in Markdown.
+    Markdown,
     /// Strings, text blocks, characters and numbers.
     Literals,
     /// [`Shape::Members`] with each letter of its names as a Unicode escape.
@@ -70,10 +72,11 @@ impl Size {
 
 impl Shape {
     /// Every shape.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Members,
         Self::Modern,
         Self::Comments,
+        Self::Markdown,
         Self::Literals,
         Self::Escapes,
         Self::NonAscii,
@@ -89,6 +92,7 @@ impl Shape {
             Self::Members => "members",
             Self::Modern => "modern",
             Self::Comments => "comments",
+            Self::Markdown => "markdown",
             Self::Literals => "literals",
             Self::Escapes => "escapes",
             Self::NonAscii => "non-ascii",
@@ -134,6 +138,7 @@ impl Shape {
             Self::Members | Self::Escapes | Self::Broken => include_str!("units/members.java"),
             Self::Modern => include_str!("units/modern.java"),
             Self::Comments => include_str!("units/comments.java"),
+            Self::Markdown => include_str!("units/markdown.java"),
             Self::Literals => include_str!("units/literals.java"),
             Self::NonAscii => include_str!("units/non_ascii.java"),
             Self::Lookahead => include_str!("units/lookahead.java"),
@@ -290,6 +295,8 @@ mod tests {
             modern-1m 1049522 b6d08f1297635a54
             comments-256k 263284 e0d8a381b299e7e8
             comments-1m 1048744 ec6401693444a70a
+            markdown-256k 263562 33653b0bf39e6ee0
+            markdown-1m 1049704 9a86b097fdfc15f7
             literals-256k 262551 3b63c7a9c2447576
             literals-1m 1049435 d7d166098ae9b589
             escapes-256k 262792 4bbe6cde839366f5

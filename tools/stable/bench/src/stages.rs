@@ -13,11 +13,13 @@ use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{LineIndex, SourceText};
 
 use crate::corpus::Project;
+use crate::doc_comments;
 use crate::harness::{Benchmark, Prepared, Work};
 use crate::record::Fingerprint;
 use crate::shapes::{Shape, Size, source};
 
-const VERSION: JavaVersion = JavaVersion::NEWEST;
+/// The version that every input is read at.
+pub(crate) const VERSION: JavaVersion = JavaVersion::NEWEST;
 
 /// What the text of a file goes through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +27,7 @@ enum Stage {
     Lex,
     Parse,
     Lines,
+    Doc,
 }
 
 /// What a benchmark reads.
@@ -54,7 +57,7 @@ struct Files {
 /// Every benchmark of a stage: on each shape at these sizes, and on each project.
 pub fn benchmarks(sizes: &[Size], projects: &[Project]) -> Vec<Benchmark> {
     let mut benchmarks = Vec::new();
-    for stage in [Stage::Lex, Stage::Parse, Stage::Lines] {
+    for stage in [Stage::Lex, Stage::Parse, Stage::Lines, Stage::Doc] {
         for shape in Shape::ALL {
             for size in sizes {
                 if stage.reads(shape) {
@@ -71,8 +74,7 @@ pub fn benchmarks(sizes: &[Size], projects: &[Project]) -> Vec<Benchmark> {
         name: "thread/empty".into(),
         prepare: Box::new(|| {
             let files = Input::Empty.files()?;
-            let counts = check(Stage::Parse, &files)?;
-            Ok(prepared(&files, counts, parse_on_a_new_thread))
+            each_file(&files, check_parser, parse_on_a_new_thread)
         }),
     });
     benchmarks
@@ -83,12 +85,18 @@ fn benchmark(stage: Stage, input: Input) -> Benchmark {
         name: format!("{}/{}", stage.name(), input.name()),
         prepare: Box::new(move || {
             let files = input.files()?;
-            let counts = check(stage, &files)?;
-            Ok(match stage {
-                Stage::Lex => prepared(&files, counts, |text| lex(text, VERSION)),
-                Stage::Parse => prepared(&files, counts, |text| parse(text, VERSION)),
-                Stage::Lines => prepared(&files, counts, |text| LineIndex::new(text.as_str())),
-            })
+            let mut prepared = match stage {
+                Stage::Lex => each_file(&files, check_lexer, |text| lex(text, VERSION)),
+                Stage::Parse => each_file(&files, check_parser, |text| parse(text, VERSION)),
+                Stage::Lines => {
+                    each_file(&files, check_lines, |text| LineIndex::new(text.as_str()))
+                }
+                Stage::Doc => doc_comments::prepare(&files.texts),
+            }?;
+            if files.refused > 0 {
+                prepared.counts.push(("refused-files", files.refused));
+            }
+            Ok(prepared)
         }),
     }
 }
@@ -120,19 +128,23 @@ impl<T, F: Fn(&Arc<SourceText>) -> T> Work for EachFile<F> {
     }
 }
 
-fn prepared<T>(
+/// What is counted in an input, by name.
+type Counts = Vec<(&'static str, u64)>;
+
+/// Checks that one iteration does the work, and makes ready a call for each file.
+fn each_file<T>(
     files: &Files,
-    counts: Vec<(&'static str, u64)>,
+    check: impl Fn(&Files) -> Result<Counts, String>,
     call: impl Fn(&Arc<SourceText>) -> T + 'static,
-) -> Prepared {
-    Prepared {
+) -> Result<Prepared, String> {
+    Ok(Prepared {
         input: Fingerprint::of(files.texts.iter().map(|text| text.as_str())),
-        counts,
+        counts: check(files)?,
         work: Box::new(EachFile {
             texts: files.texts.clone(),
             call,
         }),
-    }
+    })
 }
 
 impl Stage {
@@ -141,13 +153,19 @@ impl Stage {
             Self::Lex => "lex",
             Self::Parse => "parse",
             Self::Lines => "lines",
+            Self::Doc => "doc",
         }
     }
 
     /// Whether the shape tells something about the stage. An index of lines depends on how long the
-    /// lines are and on whether they are ASCII, and on nothing else in them.
+    /// lines are and on whether they are ASCII, and on nothing else in them. The other shapes have few
+    /// documentation comments.
     fn reads(self, shape: Shape) -> bool {
-        self != Self::Lines || matches!(shape, Shape::Members | Shape::Comments | Shape::NonAscii)
+        match self {
+            Self::Lex | Self::Parse => true,
+            Self::Lines => matches!(shape, Shape::Members | Shape::Comments | Shape::NonAscii),
+            Self::Doc => matches!(shape, Shape::Comments | Shape::Markdown),
+        }
     }
 }
 
@@ -187,20 +205,7 @@ impl Input {
     }
 }
 
-/// Checks that one iteration does the work, and counts what it gives.
-fn check(stage: Stage, files: &Files) -> Result<Vec<(&'static str, u64)>, String> {
-    let mut counts = match stage {
-        Stage::Lex => check_lexer(files)?,
-        Stage::Parse => check_parser(files)?,
-        Stage::Lines => check_lines(files)?,
-    };
-    if files.refused > 0 {
-        counts.push(("refused-files", files.refused));
-    }
-    Ok(counts)
-}
-
-fn check_lexer(files: &Files) -> Result<Vec<(&'static str, u64)>, String> {
+fn check_lexer(files: &Files) -> Result<Counts, String> {
     let (mut tokens, mut errors) = (0, 0);
     for text in &files.texts {
         let lexed = lex(text, VERSION);
@@ -215,7 +220,7 @@ fn check_lexer(files: &Files) -> Result<Vec<(&'static str, u64)>, String> {
     Ok(vec![("tokens", tokens), ("errors", errors)])
 }
 
-fn check_parser(files: &Files) -> Result<Vec<(&'static str, u64)>, String> {
+fn check_parser(files: &Files) -> Result<Counts, String> {
     let (mut tokens, mut nodes, mut errors, mut wrong_files, mut looks) = (0, 0, 0, 0, 0);
     for text in &files.texts {
         let parsed = parse(text, VERSION).map_err(|error| error.to_string())?;
@@ -246,7 +251,7 @@ fn check_parser(files: &Files) -> Result<Vec<(&'static str, u64)>, String> {
     ])
 }
 
-fn check_lines(files: &Files) -> Result<Vec<(&'static str, u64)>, String> {
+fn check_lines(files: &Files) -> Result<Counts, String> {
     let mut lines = 0;
     for text in &files.texts {
         let text = text.as_str();
@@ -290,6 +295,9 @@ mod tests {
             "parse/lookahead-1m",
             "parse/corpus-one",
             "parse/empty",
+            "doc/comments-256k",
+            "doc/markdown-1m",
+            "doc/corpus-one",
             "lines/corpus-one",
             "thread/empty",
         ] {
