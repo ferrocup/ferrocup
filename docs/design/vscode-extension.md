@@ -625,7 +625,8 @@ two:
   they are.
 
 The tool asks for a version of `minimatch` that has two security advisories, so
-`pnpm-workspace.yaml` gives it the fixed one that the client library has.
+`pnpm-workspace.yaml` gives it the fixed one that the client library has. (Proposed; not yet
+approved by the maintainer.)
 
 The client library is `vscode-languageclient` 12.0.0, under the MIT license. It brings nine
 packages. `minimatch` and `@isaacs/nonrecursive-glob-match` are under the Blue Oak Model License
