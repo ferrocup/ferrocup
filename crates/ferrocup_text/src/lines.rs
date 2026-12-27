@@ -119,6 +119,14 @@ impl fmt::Display for PositionError {
 
 impl std::error::Error for PositionError {}
 
+/// The highest bit of each byte of `word` that is `byte`, and no other bit.
+const fn equal_bytes(word: u64, byte: u8) -> u64 {
+    const LOW: u64 = u64::from_le_bytes([0x7F; 8]);
+    let differs = word ^ u64::from_le_bytes([byte; 8]);
+    // Adding to the low seven bits of a byte carries into its highest bit, and never past it.
+    !(((differs & LOW) + LOW) | differs | LOW)
+}
+
 /// Where each line of a text starts.
 ///
 /// A line feed, a carriage return, and a carriage return followed by a line feed each end a line,
@@ -143,16 +151,27 @@ impl LineIndex {
         // With the length checked, every offset below fits.
         Offset::from_usize(text.len())?;
         let mut starts = vec![Offset::new(0)];
-        let mut bytes = text.bytes().enumerate().peekable();
-        while let Some((index, byte)) = bytes.next() {
-            let ends_a_line = match byte {
-                b'\n' => true,
-                // Before a line feed, the pair ends the line, and the line feed is still to come.
-                b'\r' => bytes.peek().is_none_or(|&(_, next)| next != b'\n'),
-                _ => false,
-            };
-            if ends_a_line {
+        let bytes = text.as_bytes();
+        // Most bytes end no line, and eight at a time are passed over faster than one.
+        let (words, rest) = bytes.as_chunks::<8>();
+        let mut ends = |index: usize| {
+            // Before a line feed, the pair ends the line, and the line feed is still to come.
+            if bytes.get(index) == Some(&b'\n') || bytes.get(index + 1) != Some(&b'\n') {
                 starts.push(Offset::from_usize(index + 1)?);
+            }
+            Some(())
+        };
+        for (number, word) in words.iter().enumerate() {
+            let word = u64::from_le_bytes(*word);
+            let mut found = equal_bytes(word, b'\n') | equal_bytes(word, b'\r');
+            while found != 0 {
+                ends(number * 8 + found.trailing_zeros() as usize / 8)?;
+                found &= found - 1;
+            }
+        }
+        for (index, byte) in rest.iter().enumerate() {
+            if matches!(byte, b'\n' | b'\r') {
+                ends(words.len() * 8 + index)?;
             }
         }
         Some(Self { starts })
@@ -334,6 +353,45 @@ mod tests {
         assert_eq!(starts("a\nb\r\nc\rd"), [0, 2, 5, 7]);
         assert_eq!(starts("\n\r"), [0, 1, 2]);
         assert_eq!(starts("\r\r\n\n"), [0, 1, 3, 4]);
+    }
+
+    /// The same as `starts`, one byte at a time.
+    fn plain_starts(text: &str) -> Vec<u32> {
+        let mut starts = vec![0];
+        let mut bytes = (1..).zip(text.bytes()).peekable();
+        while let Some((next, byte)) = bytes.next() {
+            let is_pair = byte == b'\r' && bytes.peek().is_some_and(|&(_, next)| next == b'\n');
+            if matches!(byte, b'\n' | b'\r') && !is_pair {
+                starts.push(next);
+            }
+        }
+        starts
+    }
+
+    /// Eight bytes are read at once, so a line ending is tried at each place among them and across two
+    /// such reads, with every other line ending around it.
+    #[test]
+    fn a_line_ending_is_found_wherever_it_is_among_the_bytes() {
+        let characters = ['a', '\n', '\r'];
+        for number in 0..3_usize.pow(10) {
+            let digits = std::iter::successors(Some(number), |number| Some(number / 3));
+            let text: String = digits.take(10).map(|digit| characters[digit % 3]).collect();
+            assert_eq!(starts(&text), plain_starts(&text), "{text:?}");
+        }
+    }
+
+    /// Each has a byte that differs from a line ending in one bit, or is next to one.
+    #[test]
+    fn a_byte_that_is_much_like_a_line_ending_ends_no_line() {
+        for like in [
+            "\t", "\u{B}", "\u{C}", "\u{E}", "\u{8}", "\u{F}", "*", "\u{40A}", "\u{40D}",
+        ] {
+            for before in 0..8 {
+                let text = format!("{}{like}\n{like}\r{like}aaaaaaa", "a".repeat(before));
+                assert_eq!(starts(&text), plain_starts(&text), "{text:?}");
+                assert_eq!(starts(&text).len(), 3, "{text:?}");
+            }
+        }
     }
 
     #[test]

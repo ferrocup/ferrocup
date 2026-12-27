@@ -116,6 +116,10 @@ So a text always has at least one line, and a text that ends with a line ending 
 line. Each line ending is taken on its own, so a file may mix all three. The line of an offset is
 found by a binary search of the list.
 
+The pass looks at eight bytes at a time for the two that end a line, with plain arithmetic on a
+`u64`. [The first benchmarks](../benchmarks.md) saw it take less than a third of the time of a loop
+over single bytes on the corpus.
+
 The index is a type of its own, `LineIndex`, and it can be made from any string of at most
 `u32::MAX` bytes, not only from source text. `SourceText` holds one, made by the same code.
 
