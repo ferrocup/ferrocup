@@ -14,6 +14,13 @@ repository = "https://github.com/nrayburn-tech/ferrocup"
 publish = false
 
 [workspace.dependencies]
+# Ferrocup's own crates, which the benchmarks measure.
+ferrocup_java_lexer = { path = "../../crates/ferrocup_java_lexer" }
+ferrocup_java_parser = { path = "../../crates/ferrocup_java_parser" }
+ferrocup_java_syntax = { path = "../../crates/ferrocup_java_syntax" }
+ferrocup_java_version = { path = "../../crates/ferrocup_java_version" }
+ferrocup_text = { path = "../../crates/ferrocup_text" }
+
 # Snapshot tests, whose expected text is in the test itself.
 expect-test = "1.5.1"
 

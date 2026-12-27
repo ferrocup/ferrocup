@@ -6,19 +6,24 @@
     reason = "a tool that writes a file and prints what it measured"
 )]
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
-use std::{env, fs};
+use std::{env, fs, thread};
 
-use ferrocup_tool_bench::benchmarks;
+use ferrocup_java_parser::STACK_SIZE;
 use ferrocup_tool_bench::compare::compare;
-use ferrocup_tool_bench::harness::{Plan, check_build, measure};
+use ferrocup_tool_bench::corpus::projects;
+use ferrocup_tool_bench::harness::{Benchmark, Plan, check_build, measure};
 use ferrocup_tool_bench::record::{Header, Results, TABLE_HEAD};
+use ferrocup_tool_bench::shapes::Size;
+use ferrocup_tool_bench::stages::benchmarks;
 
 const USAGE: &str = "\
-usage: ferrocup_tool_bench list
+usage: ferrocup_tool_bench list [--corpus <folder>]
        ferrocup_tool_bench run --commit <hash> --tree <clean|dirty> --rustc <version>
-           --target <triple> --machine <label> [--output <file>] [<part of a name>]
+           --target <triple> --machine <label> [--output <file>]
+           [--corpus <folder> [--require-corpus]] [<part of a name>]
        ferrocup_tool_bench compare --earlier <file>... --later <file>...";
 
 /// What went wrong: the words were not understood, or the work failed.
@@ -31,15 +36,11 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let result = match arguments.as_slice() {
-        ["list"] => {
-            for benchmark in benchmarks() {
-                println!("{}", benchmark.name);
-            }
-            Ok(())
-        }
+        ["list"] => list(None),
+        ["list", "--corpus", folder] => list(Some(folder)),
         ["run", arguments @ ..] => read_options(arguments)
             .map_err(Failure::Usage)
-            .and_then(|options| run(options).map_err(Failure::Work)),
+            .and_then(|options| on_a_large_stack(|| run(options)).map_err(Failure::Work)),
         ["compare", "--earlier", files @ ..] => sides(files)
             .ok_or_else(|| Failure::Usage("`compare` needs files on both sides".into()))
             .and_then(|(earlier, later)| print_comparison(earlier, later).map_err(Failure::Work)),
@@ -56,6 +57,31 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn list(corpus: Option<&str>) -> Result<(), Failure> {
+    for benchmark in all(corpus, false).map_err(Failure::Work)? {
+        println!("{}", benchmark.name);
+    }
+    Ok(())
+}
+
+/// Every benchmark. Those on the corpus are left out where it was not fetched, which a line says, or
+/// which is an error where it is required.
+fn all(corpus: Option<&str>, is_required: bool) -> Result<Vec<Benchmark>, String> {
+    let corpus = match corpus {
+        Some(folder) => projects(Path::new(folder))?,
+        None => None,
+    };
+    if corpus.is_none() {
+        let message = "the corpus is not there, and `just corpus` fetches it";
+        if is_required {
+            return Err(message.into());
+        }
+        eprintln!("The benchmarks on the corpus are left out: {message}");
+    }
+    let sizes = [Size::Small, Size::Large];
+    Ok(benchmarks(&sizes, &corpus.unwrap_or_default()))
 }
 
 /// The files before `--later` and those after it, when there are some of each.
@@ -89,6 +115,8 @@ fn print_comparison(earlier: &[&str], later: &[&str]) -> Result<(), String> {
 struct Options<'a> {
     header: Header,
     output: Option<&'a str>,
+    corpus: Option<&'a str>,
+    requires_corpus: bool,
     filter: &'a str,
 }
 
@@ -96,9 +124,15 @@ fn read_options<'a>(arguments: &[&'a str]) -> Result<Options<'a>, String> {
     const REQUIRED: [&str; 5] = ["--commit", "--tree", "--rustc", "--target", "--machine"];
     let mut values = [None; REQUIRED.len()];
     let mut output = None;
+    let mut corpus = None;
+    let mut requires_corpus = false;
     let mut filter = None;
     let mut arguments = arguments.iter().copied();
     while let Some(argument) = arguments.next() {
+        if argument == "--require-corpus" {
+            requires_corpus = true;
+            continue;
+        }
         let required = REQUIRED.iter().zip(&mut values);
         let mut required =
             required.filter_map(|(name, place)| (*name == argument).then_some(place));
@@ -106,6 +140,8 @@ fn read_options<'a>(arguments: &[&'a str]) -> Result<Options<'a>, String> {
             (place, arguments.next())
         } else if argument == "--output" {
             (&mut output, arguments.next())
+        } else if argument == "--corpus" {
+            (&mut corpus, arguments.next())
         } else if argument.starts_with('-') {
             return Err(format!("`{argument}` is no option of `run`"));
         } else {
@@ -143,13 +179,28 @@ fn read_options<'a>(arguments: &[&'a str]) -> Result<Options<'a>, String> {
             machine: machine.into(),
         },
         output,
+        corpus,
+        requires_corpus,
         filter: filter.unwrap_or_default(),
+    })
+}
+
+/// Runs on one thread with the stack that the parser needs, which is started before any clock.
+fn on_a_large_stack(run: impl FnOnce() -> Result<(), String> + Send) -> Result<(), String> {
+    thread::scope(|scope| {
+        let thread = thread::Builder::new().stack_size(STACK_SIZE);
+        let thread = thread
+            .spawn_scoped(scope, run)
+            .map_err(|error| format!("cannot start a thread: {error}"))?;
+        thread
+            .join()
+            .unwrap_or_else(|_| Err("a benchmark stopped with a panic".into()))
     })
 }
 
 fn run(options: Options<'_>) -> Result<(), String> {
     check_build(cfg!(debug_assertions))?;
-    let mut benchmarks = benchmarks();
+    let mut benchmarks = all(options.corpus, options.requires_corpus)?;
     benchmarks.retain(|benchmark| benchmark.name.contains(options.filter));
     if benchmarks.is_empty() {
         return Err(format!("no benchmark has `{}` in its name", options.filter));
@@ -198,10 +249,14 @@ mod tests {
         assert_eq!((options.output, options.filter), (None, ""));
 
         let mut more = ALL.to_vec();
+        assert_eq!((options.corpus, options.requires_corpus), (None, false));
         more.extend(["--output", "result.txt", "stage/"]);
+        more.extend(["--require-corpus", "--corpus", "a folder"]);
         let options = read_options(&more).ok().unwrap();
         assert_eq!(options.output, Some("result.txt"));
         assert_eq!(options.filter, "stage/");
+        assert_eq!(options.corpus, Some("a folder"));
+        assert!(options.requires_corpus);
     }
 
     #[test]

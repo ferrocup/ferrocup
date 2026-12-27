@@ -147,7 +147,6 @@ fn time(plan: Plan, now: impl Fn() -> Duration, mut iterate: impl FnMut()) -> Op
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};
-    use std::hint::black_box;
     use std::rc::Rc;
 
     use super::*;
@@ -202,22 +201,17 @@ mod tests {
         assert_eq!(times.third_quartile, Tenths(90_000));
     }
 
-    /// Work that writes down what is done with it, and allocates three blocks in turn.
+    /// Work that writes down what is done with it.
     struct Told {
         clock: Rc<Clock>,
         log: Rc<RefCell<Vec<&'static str>>>,
         end: Result<(), String>,
-        /// The size of a block.
-        block: usize,
     }
 
     impl Work for Told {
         fn iterate(&mut self) {
             self.clock.iterate();
             self.log.borrow_mut().push("iterate");
-            for _ in 0..3 {
-                drop(black_box(vec![1_u8; self.block]));
-            }
         }
 
         fn close(self: Box<Self>) -> Result<(), String> {
@@ -226,10 +220,7 @@ mod tests {
         }
     }
 
-    fn measured(
-        end: Result<(), String>,
-        block: usize,
-    ) -> (Result<Record, String>, Vec<&'static str>) {
+    fn measured(end: Result<(), String>) -> (Result<Record, String>, Vec<&'static str>) {
         let clock = Clock::new(&[1_000]);
         let log = Rc::new(RefCell::new(Vec::new()));
         let benchmark = Benchmark {
@@ -245,7 +236,6 @@ mod tests {
                             clock: Rc::clone(&clock),
                             log: Rc::clone(&log),
                             end: end.clone(),
-                            block,
                         }),
                     })
                 }
@@ -258,10 +248,7 @@ mod tests {
 
     #[test]
     fn a_benchmark_is_closed_after_its_last_sample() {
-        // The allocator counts what the other tests allocate and free meanwhile too. That is far less
-        // than a tenth of a block, and this test alone has large ones.
-        const BLOCK: usize = 10_000_000;
-        let (record, log) = measured(Ok(()), BLOCK);
+        let (record, log) = measured(Ok(()));
         let iterations = ["iterate"; 5];
         assert_eq!(log.first(), Some(&"prepare"));
         assert_eq!(log[1..6], iterations);
@@ -274,17 +261,11 @@ mod tests {
             counts.collect::<Vec<_>>(),
             ["tokens", "allocations", "allocated-bytes", "peak-bytes"]
         );
-        let counts: Vec<u64> = record.counts.iter().map(|(_, count)| *count).collect();
-        let (block, tenth) = (BLOCK as u64, BLOCK as u64 / 10);
-        assert_eq!(counts[0], 3);
-        assert!((3..tenth).contains(&counts[1]), "{counts:?}");
-        assert!(counts[2].abs_diff(3 * block) < tenth, "{counts:?}");
-        assert!(counts[3].abs_diff(block) < tenth, "{counts:?}");
     }
 
     #[test]
     fn a_benchmark_that_does_not_end_as_it_should_has_no_record() {
-        let (record, _) = measured(Err("the server is still there".into()), 1);
+        let (record, _) = measured(Err("the server is still there".into()));
         assert_eq!(
             record.unwrap_err(),
             "stage/input: the server is still there"

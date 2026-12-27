@@ -359,7 +359,9 @@ corpus:
 # What a result of the benchmarks says of the machine. Name one whose numbers are written down.
 bench_machine := env("FERROCUP_BENCH_MACHINE", "unnamed")
 
-# A time from a busy machine says nothing, so nothing else heavy may run beside it.
+# A time from a busy machine says nothing, so nothing else heavy may run beside it. The benchmarks on the
+# corpus need `just corpus` first. Without it they are left out, or are an error where the environment
+# variable FERROCUP_BENCH_REQUIRE_CORPUS is set.
 
 # Run the benchmarks with this text in their names, or all, which needs a quiet machine
 bench filter="":
@@ -458,7 +460,8 @@ run-bench checkout commit tree output filter:
     set -- --commit {{ quote(commit) }} --tree {{ quote(tree) }} \
         --rustc "$(echo "$rustc" | sed -n 's/^rustc //p')" \
         --target "$(echo "$rustc" | sed -n 's/^host: //p')" \
-        --machine {{ quote(bench_machine) }} --output {{ quote(output) }}
+        --machine {{ quote(bench_machine) }} --output {{ quote(output) }} \
+        --corpus target/corpus ${FERROCUP_BENCH_REQUIRE_CORPUS:+--require-corpus}
     filter={{ quote(filter) }}
     [ -z "$filter" ] || set -- "$@" "$filter"
     {{ quote(checkout) }}/tools/stable/target/release/ferrocup_tool_bench run "$@"

@@ -101,6 +101,13 @@ server is measured through a running server" describes.
 
 - **A benchmark is named by its stage and its input,** such as `parse/corpus-commons-lang` or
   `lex/comments`. The name does not change when the input's content does.
+- **An input's name says its size,** as in `lex/comments-256k`, `lex/comments-1m` and
+  `parse/corpus-commons-lang`. This document leaves the size out where it means both.
+- **`lex` and `parse` read every shape. `lines` reads `members`, `comments` and `non-ascii`,**
+  because an index of lines depends on how long the lines are and on whether they are ASCII, and on
+  nothing else in them. Proposed; not yet approved by the maintainer.
+- **`parse/empty` parses one empty file** on the thread that is already running, so that
+  `thread/empty` has something to be read against. Proposed; not yet approved by the maintainer.
 - **A benchmark calls what a caller calls.** It uses the public functions that the design documents
   for the lexer, the parser, the formatter, the linter and the language server name, and nothing
   inside a crate.
@@ -178,7 +185,8 @@ shapes:
 
 - **Each shape is built at two sizes,** 256 KiB and 1 MiB, by repeating. `nested` and `chain` repeat
   a whole nest or a whole chain. A time that grows by much more than four between the two sizes is a
-  sign of work that is not linear.
+  sign of work that is not linear. The repeats stop at the first that reaches the size, so a chain,
+  whose unit is long, goes past it.
 - **Each shape is read at the newest Java version Ferrocup reads.**
 - **Every shape but `broken` must have no syntax error.** The benchmark checks that before the clock
   starts and stops if it does not hold. A slip in a unit would otherwise turn a benchmark of parsing
@@ -548,11 +556,12 @@ It is not part of the one command that runs every default check, and it does not
 request.
 
 **What the default checks do cover is the program itself.** The package is in the workspace for
-stable Rust under `tools/`, so the one command builds it and runs its tests. One of them runs each
-benchmark's iteration once, on a small shape, with no clock, but for the two that start `ferr` as a
-process, and checks what comes back. So a change that breaks a benchmark fails at once, and not
-weeks later when someone asks for a number. That is a test of the program. It measures nothing, and
-it reads no fetched file.
+stable Rust under `tools/`, so the one command builds it and runs its tests, and no benchmark. One
+more test runs each benchmark's iteration once, on one unit of a shape, with no clock, but for the
+two that start `ferr` as a process, and checks what comes back. It measures nothing, and it reads no
+fetched file. It starts every benchmark, so it is asked for too:
+`cargo test --locked --package ferrocup_tool_bench -- --ignored`, in `tools/stable`. Proposed; not
+yet approved by the maintainer: whether it joins the default tests once the benchmarks have run.
 
 **The CI job** is the job of its own that a check which is asked for has. It is started by hand,
 with a commit to compare against. It runs on Linux, fetches the corpus, runs the comparison of the
@@ -660,7 +669,7 @@ program that measures, because a mistake in it gives a number that looks right.
 | Each shape built twice gives the same bytes, and its fingerprint is the one the test holds                                                                                             | A fingerprint kept in the test             | Default test |
 | Each shape but `broken` has no syntax error, and `broken` has some                                                                                                                     | The parser                                 | Default test |
 | The `escapes` shape holds the number of Unicode escapes its rule says                                                                                                                  | A count                                    | Default test |
-| Each benchmark's iteration, run once on a small shape with no clock: the tokens cover the text, and the tree gives it back                                                             | The shape's text                           | Default test |
+| Each benchmark's iteration, run once on a small shape with no clock: the tokens cover the text, and the tree gives it back                                                             | The shape's text                           | Asked for    |
 | Each of the language server's benchmarks, run once on `unit` with no clock: every answer is a result, the edits are as many as the engine gives, and the server stops after a shutdown | The engine                                 | Default test |
 | A language server benchmark stops when an answer is an error, or when the server sends `window/showMessage`                                                                            | Answers written for the test               | Default test |
 | The folder that the language server's benchmarks make is gone after a run, and after a run that stopped early                                                                          | The temporary folder                       | Default test |

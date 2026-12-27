@@ -1,20 +1,16 @@
-//! Benchmarks Ferrocup: the harness that times a benchmark and counts its memory, the file a
+//! Benchmarks Ferrocup: the benchmarks and their inputs, the harness that times a benchmark and counts its memory, the file a
 //! result is written to, and the comparison of two builds.
 //!
 //! The design document is `docs/design/benchmarks.md`.
 
 pub mod allocator;
 pub mod compare;
+pub mod corpus;
 pub mod harness;
 pub mod record;
+pub mod shapes;
+pub mod stages;
 pub mod statistics;
-
-use harness::Benchmark;
-
-/// Every benchmark, in the order in which they run.
-pub fn benchmarks() -> Vec<Benchmark> {
-    Vec::new()
-}
 
 #[cfg(test)]
 mod tests {
