@@ -52,8 +52,9 @@ Each has three parts:
   version starts at 0.0.1.
 - One command that runs every default check, run with `just`. `cargo-deny` checks dependencies and
   their licenses.
-- CI on GitHub Actions that runs that command on Linux, macOS and Windows, and a custom action that
-  checks a pull request's title.
+- CI on GitHub Actions that runs that command on Linux and Windows for every pull request and every
+  push to `main`, and on macOS by hand, and every night when the newest commit on `main` has not
+  passed there yet. A custom action checks a pull request's title.
 - `oxfmt` for the files that aren't Rust, with its settings in a JSON file at the root of the
   repository. It is pinned in a `package.json` file and installed with `pnpm`.
 - `ferrocup_text`, `ferrocup_java_version` and `ferrocup_diagnostics`. Snapshot tests use

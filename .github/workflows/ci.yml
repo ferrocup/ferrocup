@@ -1,4 +1,6 @@
-# Runs the one command that runs every default check, on each platform Ferrocup supports.
+# Runs the one command that runs every default check, on Linux and Windows. macos.yml runs it on
+# macOS, whose runners can take too long to start for every change to wait for one. The steps of the
+# two are the same: change them together.
 name: CI
 
 on:
@@ -23,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:

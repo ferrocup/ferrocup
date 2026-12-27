@@ -179,13 +179,14 @@ Rules that hold for every stage:
 
 Ready checks, for any run: the version typed is three numbers and equals the root `Cargo.toml`'s.
 For a real run it also checks that the run is on `main`, at its newest commit; that the default
-checks passed on that commit; that the checks that are asked for passed on it too, as the job learns
-from the runs of their CI jobs on that commit, which it asks GitHub for; that the extension's
-manifest has the version and `CHANGELOG.md` has its heading, with the link to the user guide at the
-tag under it; that no tag `v<version>` exists; that no earlier real run for that version reached the
-Sign stage, which it asks GitHub for; that the extension carries two different public keys; and that
-the protected environments exist, require the maintainer's approval and take only `main`. A dry run
-lists what a real run would still need and goes on.
+checks passed on that commit, on macOS too, where they run every night or by hand and not on each
+push; that the checks that are asked for passed on it too, as the job learns from the runs of their
+CI jobs on that commit, which it asks GitHub for; that the extension's manifest has the version and
+`CHANGELOG.md` has its heading, with the link to the user guide at the tag under it; that no tag
+`v<version>` exists; that no earlier real run for that version reached the Sign stage, which it asks
+GitHub for; that the extension carries two different public keys; and that the protected
+environments exist, require the maintainer's approval and take only `main`. A dry run lists what a
+real run would still need and goes on.
 
 The maintainer named three kinds of check that is asked for: the comparisons with javac and with the
 reference formatter, and each fuzz target for 3 minutes. Other design documents list more checks of
