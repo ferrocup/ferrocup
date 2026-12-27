@@ -341,6 +341,19 @@ const CASES: &[(&str, &str)] = &[
         "package  «p»;\n;\nimport  a.B;\nclass  A { B b; }\n",
         "package p;\n;\nimport  a.B;\nclass  A { B b; }\n",
     ),
+    // Those beside another import stay.
+    (
+        "«imp»ort q.A;;\nimport q.B;;\nclass Z { A a; B b; }\n",
+        "import q.A;\nimport q.B;;\nclass Z { A a; B b; }\n",
+    ),
+    (
+        "import q.A;«;»\nimport q.B;;\nclass Z { A a; B b; }\n",
+        "import q.A;\nimport q.B;;\nclass Z { A a; B b; }\n",
+    ),
+    (
+        "import q.A;;\n«imp»ort q.B;;\nclass Z { A a; B b; }\n",
+        "import q.A;;\nimport q.B;\n\nclass Z { A a; B b; }\n",
+    ),
     // Semicolons that go do so together.
     (
         "class  A  { }\n;/* a */\n/* b */«;»\nclass  B  { }",

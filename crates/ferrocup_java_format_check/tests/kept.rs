@@ -795,6 +795,32 @@ fn modifiers_may_be_in_the_order_of_the_guide_while_the_option_is_on() {
     }
 }
 
+/// A range of the file can have been formatted.
+#[test]
+fn the_semicolons_beside_one_import_may_be_gone() {
+    let settings = FormatterSettings::default();
+    let version = JavaVersion::JAVA_20;
+    let text =
+        |a: &str, b: &str| format!("{a} import q.A;{b} import q.B;; class C {{ A a; B b; }}");
+    let before = text(";;", ";;");
+    for (a, b, is_kept) in [
+        ("", ";;", true),
+        (";;", "", true),
+        ("", "", true),
+        (";", ";;", false),
+        (";;", ";", false),
+        (";;", ";;;", false),
+        ("", ";;;;", false),
+    ] {
+        let after = text(a, b);
+        assert_eq!(
+            check_at(version, &before, &after, &settings),
+            is_kept,
+            "{after}"
+        );
+    }
+}
+
 #[test]
 fn semicolons_that_add_nothing_may_be_gone_while_the_option_is_on() {
     let default = FormatterSettings::default();

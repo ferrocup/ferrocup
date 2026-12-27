@@ -165,11 +165,14 @@ fn semicolons(
     ) {
         return Vec::new();
     }
-    // The runs of semicolons, one before each other item. The imports can have changed places.
+    // The runs of semicolons, one before each other item. The imports can have changed places. While they are
+    // as they were, a range can have been formatted, and the semicolons beside each import go on their own.
+    let are_imports_same = imports(before, items).eq(imports(after, others));
     let runs = |entries: &[Entry<'_>], items: &[Range<usize>]| {
         let mut runs = vec![Vec::new()];
         for item in items {
-            if is_kind(entries, item.start, SyntaxKind::ImportDecl) {
+            let is_import = is_kind(entries, item.start, SyntaxKind::ImportDecl);
+            if is_import && !are_imports_same {
                 continue;
             }
             match runs.last_mut() {
@@ -193,12 +196,19 @@ fn semicolons(
     };
     let first = items.iter().find(|item| is_semicolon(before, item));
     let first = first.filter(|_| needed);
-    // What comes after each run, which a documentation comment before it could come to be of.
-    let mut next = kinds.iter().filter(|kind| **kind != SyntaxKind::ImportDecl);
+    // What comes after each run and is no import, which a documentation comment before it could come to be of.
+    let is_import = |kind: &SyntaxKind| *kind == SyntaxKind::ImportDecl;
+    let mut rest = kinds.as_slice();
     let mut gone = Vec::new();
     let others = runs(after, others);
     for (index, run) in runs(before, items).into_iter().enumerate() {
-        let next = next.next();
+        if !are_imports_same {
+            while let Some((_, after)) = rest.split_first().filter(|(kind, _)| is_import(kind)) {
+                rest = after;
+            }
+        }
+        let next = rest.iter().find(|kind| !is_import(kind));
+        rest = rest.get(1..).unwrap_or_default();
         if run.is_empty() {
             continue;
         }
@@ -219,6 +229,20 @@ fn semicolons(
         }
     }
     gone
+}
+
+/// What each import among some items says, in order.
+fn imports<'e>(
+    entries: &'e [Entry<'_>],
+    items: &'e [Range<usize>],
+) -> impl Iterator<Item = Vec<&'e str>> {
+    let imports = items
+        .iter()
+        .filter(|item| is_kind(entries, item.start, SyntaxKind::ImportDecl));
+    imports.map(|item| {
+        let entries = entries.get(item.clone()).unwrap_or_default().iter();
+        entries.map(|entry| &*entry.text).collect()
+    })
 }
 
 /// Whether a kind of statement declares something.
