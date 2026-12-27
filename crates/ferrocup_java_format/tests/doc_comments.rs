@@ -358,6 +358,8 @@ fn a_line_that_ends_in_half_an_escape_is_laid_out_as_any_other() {
         "/** {@code|} */",
         "/** {@code||a} */",
         "/** a|b */",
+        "/**\n * a\n *\n * @see A| * {@code|x}\n */",
+        "/**\n * a\n *\n * @see A| * {@literal x}\n */",
     ] {
         for version in VERSIONS {
             let file = |line_end: &str| {

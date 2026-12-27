@@ -2204,6 +2204,7 @@ fn text_may_come_up_to_the_name_of_its_tag_where_the_page_stays_the_same() {
     for (before, after) in [
         ("a\n\n@see B {@code\nb} c", "a\n\n@see B {@code b} c"),
         ("a\n\n@see B {@literal\nb} c", "a\n\n@see B {@literal b} c"),
+        ("a\n\n@see B\n{@code\nb} c", "a\n\n@see B {@code b} c"),
     ] {
         assert!(!takes(before, after), "{before:?}");
     }
@@ -2211,6 +2212,11 @@ fn text_may_come_up_to_the_name_of_its_tag_where_the_page_stays_the_same() {
         "a\n\n@see B b {@code\nb} c",
         "a\n\n@see B b {@code b} c"
     ));
+    // The tag itself may come up to the reference.
+    for tag in ["code", "literal"] {
+        let [before, after] = ["\n", " "].map(|space| format!("a\n\n@see B{space}{{@{tag}\nb}} c"));
+        assert!(takes(&before, &after), "{before:?}");
+    }
     // The parts of a `{@return}` that start on a line of the page.
     for start in ["<p>", "<br>", "<ul><li>", "</ul>", "<h1>", "<blockquote>"] {
         for tag in ["code", "literal"] {

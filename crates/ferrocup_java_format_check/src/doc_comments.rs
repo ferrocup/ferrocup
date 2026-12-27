@@ -533,7 +533,9 @@ fn ends_line_of_page(node: DocNode<'_>) -> bool {
 /// find what that names, the page has no space there.
 fn is_after_reference(node: DocNode<'_>) -> bool {
     let is_blank = |piece: DocPiece<'_>| {
-        piece.kind().is_frame() || piece.text().trim_matches(BLANKS).is_empty()
+        piece.kind().is_frame()
+            || piece.kind() == PieceKind::LineBreak
+            || piece.text().trim_matches(BLANKS).is_empty()
     };
     let start = node.range().start();
     let mut before = None;
