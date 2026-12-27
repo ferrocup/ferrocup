@@ -111,14 +111,14 @@ test("no package is made without a file that ships, or without a time", async (t
   await assert.rejects(makePackage(root, SECONDS, root), /LICENSE-APACHE/);
 });
 
-test("neither the tool that makes the package nor the one that signs is in the notices", () => {
+test("the tools that make, sign and publish a package are not in the notices", () => {
   const root = path.join(import.meta.dirname, "..", "..", "..");
   const lists = path.join(root, "crates", "ferrocup_cli", "notices");
   const files = readdirSync(lists).map((name) => path.join(lists, name));
   assert.ok(files.length > 0);
   for (const file of [...files, path.join(root, "editors", "vscode", "NOTICES.txt")]) {
     // `@vscode/vsce`, `@vscode/vsce-sign` and the packages for each platform. The last two are under
-    // terms that let nobody pass them on.
-    assert.doesNotMatch(readFileSync(file, "utf8"), /vsce/i, file);
+    // terms that let nobody pass them on. `ovsx` only publishes.
+    assert.doesNotMatch(readFileSync(file, "utf8"), /vsce|ovsx/i, file);
   }
 });

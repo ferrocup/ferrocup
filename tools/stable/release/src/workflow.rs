@@ -220,7 +220,8 @@ fn the_package_is_checked_before_a_version_is_signed() {
     for name in ["verify", "release-files"] {
         assert!(words(&job(name)).contains("${{ needs.pack-extension.outputs.sums }}"));
     }
-    assert_eq!(WORKFLOW.matches("pnpm install").count(), 1);
+    // Beside this job, each one that publishes to a registry installs its tool.
+    assert_eq!(WORKFLOW.matches("pnpm install").count(), 3);
 }
 
 /// Only the job that publishes may write to the repository, and it waits for the maintainer.
@@ -232,10 +233,85 @@ fn one_job_publishes() {
     assert!(publish.contains(" environment: release-publish "));
     let writes = |text: &str| text.matches(": write").count();
     assert_eq!(writes(&publish), 3);
-    assert_eq!(writes(&code(WORKFLOW.lines()).join("\n")), 3);
+    // The two jobs that publish the extension ask for `id-token` alone.
+    assert_eq!(writes(&code(WORKFLOW.lines()).join("\n")), 5);
     for part in ["checkout", "cargo", "cache"] {
         assert!(!publish.contains(part), "{part}");
     }
+}
+
+/// Each registry has one job, which waits until the release is public and for the maintainer. It can get a
+/// credential for its registry, so it builds nothing, and runs nothing of npm's but the tool that
+/// publishes, which gets the package that was checked.
+#[test]
+fn the_extension_goes_to_each_registry_last() {
+    let package = files::package("$VERSION");
+    let mut jobs = Vec::new();
+    for (name, publishes) in [
+        ("extension-marketplace", "vsce publish --oidc"),
+        ("extension-open-vsx", "ovsx publish --trusted-publishing"),
+    ] {
+        let job = words(&job(name));
+        let (before, steps) = job.split_once(" steps: ").unwrap();
+        // All of it, so that nothing is added that both jobs would share.
+        let (_, before) = before.split_once(" needs: ").unwrap();
+        assert_eq!(
+            before,
+            "[pack-extension, publish] if: ${{ !cancelled() && !inputs.dry-run && \
+             needs.publish.result == 'success' }} environment: release-registries \
+             runs-on: ubuntu-24.04 timeout-minutes: 15 permissions: contents: read id-token: write \
+             defaults: run: shell: bash",
+            "{name}"
+        );
+        let publish = format!(
+            "pnpm exec {publishes} \\ --packagePath \"$GITHUB_WORKSPACE/package/{package}\""
+        );
+        let in_order = [
+            "persist-credentials: false",
+            "pnpm install --frozen-lockfile",
+            "name: extension-package path: package/",
+            "SUMS: ${{ needs.pack-extension.outputs.sums }}",
+            // `words` leaves one of the two spaces.
+            &format!("echo \"${{SUMS%% *}} {package}\" | sha256sum --check --strict "),
+            &publish,
+        ];
+        let places = in_order.map(|step| {
+            assert_eq!(steps.matches(step).count(), 1, "{name}: {step}");
+            steps.find(step)
+        });
+        assert!(places.is_sorted(), "{name}");
+        assert!(steps.ends_with(&publish), "{name}");
+        for (part, count) in [("pnpm ", 2), ("run: ", 3), ("uses: ", 4), ("env: ", 1)] {
+            assert_eq!(steps.matches(part).count(), count, "{name}: {part}");
+        }
+        for part in [
+            "secrets",
+            "cargo",
+            " node ",
+            "continue-on-error",
+            "||",
+            " if: ",
+            "GH_TOKEN",
+        ] {
+            assert!(!steps.contains(part), "{name}: {part}");
+        }
+        assert_eq!(WORKFLOW.matches(publishes).count(), 1, "{publishes}");
+        // What the two do is the same but for the tool.
+        jobs.push(steps.replace(publishes, ""));
+    }
+    jobs.dedup();
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    // Both tools take the address of a registry from a variable, and nothing sets one.
+    let all = code(WORKFLOW.lines()).join("\n");
+    assert!(!all.contains("VSCE_") && !all.contains("OVSX_"));
+    // No other job names the environment. Ready asks GitHub about it.
+    assert_eq!(
+        code(WORKFLOW.lines())
+            .join("\n")
+            .matches("release-registries")
+            .count(),
+        3
+    );
 }
 
 /// Every file and the attestations are there before anything is public.

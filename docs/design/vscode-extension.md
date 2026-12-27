@@ -618,11 +618,16 @@ two:
   packages of that registry, and making the package file does not use it. It has an install script,
   which puts its program in place. `pnpm-workspace.yaml` keeps that script from running, as it does
   every other, because the package file is made without the program. The maintainer decided this.
-  Whether publishing works without it has not been tried. The package is in neither the notices nor
-  the package file.
+  Publishing does not start it either, as long as no signature of our own is asked for. The package
+  is in neither the notices nor the package file.
 - **Five small packages are under the Artistic License 2.0,** `istextorbinary` and four that it
   needs. They tell text from binary where the tool looks for secrets in the files, and are used as
   they are.
+
+`ovsx` 1.5.0 publishes the package file to the Open VSX Registry, and does nothing else for the
+extension. It is under the Eclipse Public License 2.0. That license asks something of whoever passes
+the program on, and Ferrocup only runs it. It brings 45 packages beside those of `@vscode/vsce`, 43
+under the MIT license and two under the ISC license. None has an install script, and none ships.
 
 The client library is `vscode-languageclient` 12.0.0, under the MIT license. It brings nine
 packages. `minimatch` and `@isaacs/nonrecursive-glob-match` are under the Blue Oak Model License
@@ -644,3 +649,4 @@ dependency it would bring the whole build tool into that check. The maintainer d
 | One file for VS Code to load                     | Rolldown, which the maintainer chose. The other choice was no bundler: the compiler's output shipped with the client library's files beside it                    | One more development dependency, which gives one file and a small package. Without a bundler, the package would have to carry the installed files of the client library, and whether the packaging tool can do that from a `pnpm` install is to be confirmed |
 | Running the test in a real VS Code               | `@vscode/test-electron` 4.0.0, which VS Code's makers publish, fetches VS Code. A script of the test's own starts it                                              | One development dependency, under the MIT license. It brings 31 packages, all under licenses that fit both of Ferrocup's. None ships                                                                                                                         |
 | Making the package file                          | `@vscode/vsce` 4.1.1, the packaging tool that VS Code's makers publish, which the maintainer chose. The other choice was to write the file with a tool of our own | One development dependency, which the publishing stage needs too. It brings 116 packages with it. None ships                                                                                                                                                 |
+| Publishing to the Open VSX Registry              | `ovsx` 1.5.0, the registry's own tool, which the maintainer chose                                                                                                 | One development dependency, which brings 45 more packages. None ships                                                                                                                                                                                        |

@@ -35,9 +35,9 @@ const SIGN_JOB: &str = "Sign";
 /// The workflow that makes a release.
 const RELEASE: &str = "release.yml";
 /// The stages of a release, as the design document has them. A job of the workflow has the name of its
-/// stage, and more may follow in brackets. The parts of Check are asked for one by one, because each is
-/// written in a change of its own.
-const STAGES: [&str; 11] = [
+/// stage, and more may follow in brackets. The parts of Check and of Extension are asked for one by one,
+/// because each does something else.
+const STAGES: [&str; 12] = [
     "Ready",
     "Build",
     "Run",
@@ -48,7 +48,8 @@ const STAGES: [&str; 11] = [
     SIGN_JOB,
     "Verify",
     "Publish",
-    "Extension",
+    "Extension (VS Code Marketplace)",
+    "Extension (Open VSX Registry)",
 ];
 /// The folder of the workflows.
 const WORKFLOWS: &str = ".github/workflows";

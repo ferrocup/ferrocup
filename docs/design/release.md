@@ -224,8 +224,8 @@ How Ready checks these, and what else holds for a real run:
   "Re-run failed jobs" does, since that skips the checks above. Starting all of the jobs again
   checks again.
 - **A real run needs a job for every stage in the table above,** and for each of the three parts of
-  Check: the runs, the builds and the traced runs. A workflow that lacks one can be tried in a dry
-  run, and can't make a release.
+  Check, which are the runs, the builds and the traced runs, and for each of the two registries. A
+  workflow that lacks one can be tried in a dry run, and can't make a release.
 - **A real run asks for musl's own `COPYRIGHT` in the notices of the two musl builds,** which the
   design document for the license notices asks for before such a build is published.
 - **While a real run is not over, no change to a file in `.github/workflows` lands on `main`.**
@@ -539,8 +539,7 @@ should get a file that keeps its permission to run and has the licenses beside i
 The packaging tool and the tools that publish to the two registries are dependencies of the
 extension's package. The maintainer chose each registry's own tool to publish, `@vscode/vsce` and
 `ovsx`, each pinned to one version, and `@vscode/vsce` to make the package too. The design document
-for the VS Code extension has its version and its licenses. Those of `ovsx` are confirmed when the
-stage is written.
+for the VS Code extension has the versions and the licenses of both.
 
 ### The signing tool
 
@@ -663,8 +662,15 @@ public, each binary has been run on its platform and each signature has been che
 extension's own checker. What is left is that the extension asks for the files by the names the job
 gave them, and a default test holds the two lists of names equal.
 
-If one registry fails, its job is run again with the same package. Whether each registry refuses a
-version it already has is to be confirmed when the stage is written.
+If one registry fails, its job is run again with the same package. A version that a registry already
+has is an error: `vsce` asks the Marketplace for the versions it has before it sends a package, and
+`ovsx` reports what the Open VSX Registry answers. Neither is told to pass over such a version, so
+that a job which published nothing never looks like one that did.
+
+If the Publish job makes the release public and fails after that, the Extension jobs never run: that
+job can't be started again, and Ready refuses the version. The maintainer then uploads the
+extension's package from the GitHub release, whose attestation can be checked first, on each
+registry's own site.
 
 ### Signing in to the two registries
 
@@ -683,7 +689,12 @@ and 5 by default at the Open VSX Registry.
 - **Each job asks for `id-token: write`,** which lets it ask GitHub for the statement, and for no
   permission to write to the repository.
 - **The commands** are `vsce publish --oidc`, which needs `@vscode/vsce` 4.0.0 or later and Node 22
-  or later, and `ovsx publish --trusted-publishing`.
+  or later, and `ovsx publish --trusted-publishing`. Each gets the package that Pack made, with
+  `--packagePath`, and sends it as it is.
+- **Each job installs the npm packages of the lock file,** because both tools come from there. No
+  package runs a script of its own while it is installed, and nothing of them runs but the tool and
+  the packages it loads. Those, `pnpm` and the actions of the job could ask GitHub for the statement
+  too. Pinned versions, the lock file and the approval limit that risk, and do not remove it.
 - **The extension's first version is uploaded by hand,** by the maintainer, on each registry's own
   site and before the first release. It is 0.0.0, a placeholder that contains no code and says so.
   The Open VSX Registry registers a trusted publisher only for an extension that has a version there
@@ -698,13 +709,16 @@ be renewed. The alternative is a stored token for each registry. For the Marketp
 Azure DevOps token, which its documentation advises against, and Azure DevOps retires its global
 tokens on January 27, 2027.
 
-To be confirmed when the stage is written:
+Both commands were run against a made-up registry on one machine, with made-up credentials. Each
+sent the package byte for byte, and ended with an error when the registry refused the credential or
+had the version already. The public Open VSX Registry names an audience for trusted publishing in
+what it says of itself, which it would not need if it had left that off.
 
-- that each command publishes a package that is already made;
+To be confirmed by the first release, because no dry run reaches these jobs:
+
+- that each registry takes the package from the job;
 - that each registry refuses a job outside the environment that is registered, because the Publish
-  job asks for `id-token: write` too, for the attestation;
-- that the public Open VSX Registry offers trusted publishing, which its project's wiki describes
-  and a registry can leave off.
+  job asks for `id-token: write` too, for the attestation.
 
 ### What macOS and Windows do with a downloaded build
 
@@ -857,7 +871,9 @@ relies on it.
 - The VS Code documentation's page on publishing an extension, for Trusted Publishing, what its
   policy holds, the retirement of global tokens and the reuse of a version number. The wiki of the
   Open VSX Registry's project, for its trusted publishing, who owns a namespace and the reuse of a
-  version number.
+  version number. What the public registry answers for its version.
+- The code of `@vscode/vsce` 4.1.1, under the MIT license, and of `ovsx` 1.5.0, under the Eclipse
+  Public License 2.0, read for what each does when it publishes. Nothing of either was copied.
 - The VS Code Marketplace, which took version 0.0.0 of the extension as an upload by hand. Nothing
   was published there with Trusted Publishing.
 
