@@ -382,7 +382,10 @@ fn every_document_is_let_go_with_one_notice_when_nothing_says_which_changed() {
         "[]",
         r#"{"method":"textDocument/didChange"}"#,
         r#"{"method":"textDocument/didOpen","params":{"textDocument":{"uri":1}}}"#,
+        // Each of the three as a request is refused, so what it told of is lost.
+        r#"{"id":3,"method":"textDocument/didOpen","params":{}}"#,
         r#"{"id":3,"method":"textDocument/didChange","params":{}}"#,
+        r#"{"id":3,"method":"textDocument/didClose","params":{}}"#,
     ] {
         let story = run(Cursor::new(frames(&[
             INITIALIZE, OPEN, &second, lost, EXIT,
@@ -393,6 +396,8 @@ fn every_document_is_let_go_with_one_notice_when_nothing_says_which_changed() {
             1,
             "{story}"
         );
+        let is_refused = story.contains(r#"<- {"error":{"code":-32601,"#);
+        assert_eq!(is_refused, lost.contains(r#""id":3"#), "{story}");
     }
 }
 
