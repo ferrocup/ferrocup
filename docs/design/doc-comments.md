@@ -707,6 +707,27 @@ the parts of Markdown, of which fewer than 1 in 200 parted. The list may not be 
 - A tag may be in what is after a `##`, as in `[A##{@code b}]`. Ferrocup departs from the JDK on
   purpose: it has no tag in a reference.
 
+**These readings of `javadoc` 27 are not followed either.** The JDK's parser alone knows nothing of
+program elements, and it reads the first three as Ferrocup does, so the comparison does not see
+them. They were found by comparing Ferrocup's links with the HTML that `javadoc` writes. In each,
+`[x]` has a definition, and `A`, `B` and `C` are program elements. Ferrocup follows the
+specification in these three, and the maintainer accepted each:
+
+- `[x][1[A]]`: `[x]` is text to `javadoc`, and a link to Ferrocup, as no label is after it.
+- `[[B]][x][A]`: `javadoc` has the outer brackets of `[[B]]` as text, and then `[x][A]` as a link to
+  `A`. Ferrocup has `[[B]][x]` as a link with one to `B` in it, and then the link `[A]`.
+- `[![1][x]][A]`: `javadoc` prints `![1][x]` as it is written in the link to `A`. Ferrocup has an
+  image there.
+
+These differ too. Proposed; not yet approved by the maintainer:
+
+- `[![t][A](d)][C]`: `javadoc` has the link `[A](d)` in a link to `C`. Ferrocup has `[A](d)`, and
+  then `[C]` as a link of its own.
+- `[![t][A][x][q q]][C]`, where `[q q]` is no label of a link: `javadoc` has one link to `C`, with
+  the rest as text in it. Ferrocup has the link `[A][x]`, and then the link `[C]`.
+- `![t][A][x][x][B]`, with two defined labels and then a reference: `javadoc` has the links
+  `[A][x]`, `[x]` and `[B]`. Ferrocup has `[A][x]`, and then `[x][B]`.
+
 | Alternative                                 | What it costs                                                                                                                                         |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Compare with the HTML that `javadoc` writes | Public, and the whole of `javadoc`. Needs a renderer to HTML in Ferrocup's tests, rules for what `javadoc` changes on the way, and gives no positions |
