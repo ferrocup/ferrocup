@@ -115,6 +115,8 @@ same checks on it.
   systems a build is for have it, and write in the guide what a system can lack. `outputs/` beside
   the tool holds what was printed for real builds: take it from a build and never write it by hand.
 - **The tests of the archives run on Linux alone,** and need `zip` and `unzip` there.
+- **A test of the command `check` starts the system's own programs:** `readelf` on Linux, and
+  `otool`, `nm` and `codesign` on macOS. On Windows it does not run.
 - **`.github/workflows/release.yml` runs it.** The tool finds a stage and an earlier run by the
   names that the workflow gives them, so change such a name in both.
 

@@ -19,16 +19,19 @@ use crate::version;
 const NOTICES: &str = "NOTICES.txt";
 
 /// Makes the archive of every target in `folder`, which must not be there, from the `builds` and from
-/// what the `runs` of them kept. Each file in it has the time of `seconds` after the start of 1970. It
-/// gives a line for each archive, as `sha256sum` prints it.
+/// what the `runs` of them kept. Each build has to be the one that its job made: `outputs` is the
+/// outputs of those jobs, as a JSON object. Each file in an archive has the time of `seconds` after the
+/// start of 1970. It gives a line for each archive, as `sha256sum` prints it.
 pub(crate) fn pack(
     version: &str,
     seconds: u64,
     root: &Path,
     builds: &Path,
+    outputs: &str,
     runs: &BTreeMap<String, Kept>,
     folder: &Path,
 ) -> Result<Vec<String>, String> {
+    files::check_builds(builds, outputs)?;
     if !cfg!(target_os = "linux") {
         return Err(
             "the archives are made on Linux, whose `tar` has the options for it".to_owned(),
@@ -137,31 +140,45 @@ fn archive(path: &Path, contents: &[(String, Vec<u8>)], time: SystemTime) -> Res
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
     use crate::testing::Folder;
+
+    /// 2026-12-25 12:34:56 UTC.
+    const SECONDS: u64 = 1_798_202_096;
 
     /// A repository, and the builds of a release with their runs.
     struct Made {
         root: Folder,
         builds: Folder,
+        /// What the jobs that built say of the builds.
+        outputs: String,
         runs: BTreeMap<String, Kept>,
     }
 
     impl Made {
         fn new() -> Self {
             let (root, builds) = (Folder::new(), Folder::new());
-            let mut runs = BTreeMap::new();
+            let (mut outputs, mut runs) = (serde_json::Map::new(), BTreeMap::new());
             root.file("LICENSE-MIT", "the MIT license\n");
             root.file("LICENSE-APACHE", "the Apache license\n");
             for target in TARGETS {
                 let list = format!("notices for {target}\n");
                 root.file(&format!("crates/ferrocup_cli/notices/{target}.txt"), &list);
                 builds.file(&files::binary(target), binary(target));
+                let hash = files::sha256(binary(target).as_bytes());
+                outputs.insert(format!("sha256-{target}"), json!(hash));
                 let printed = format!("Ferrocup\nthe MIT license\n\nthe Apache license\n\n{list}");
                 let kept = [(PRINTED_LICENSES.to_owned(), printed.into_bytes())];
                 runs.insert(target.to_owned(), kept.into());
             }
-            Self { root, builds, runs }
+            Self {
+                root,
+                builds,
+                outputs: serde_json::Value::Object(outputs).to_string(),
+                runs,
+            }
         }
 
         fn contents(&self, target: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
@@ -171,6 +188,36 @@ mod tests {
 
     fn binary(target: &str) -> String {
         format!("\0binary of {target}\r\n")
+    }
+
+    fn pack(made: &Made, folder: &Path) -> Result<Vec<String>, String> {
+        let (root, builds) = (made.root.path(), made.builds.path());
+        super::pack(
+            "1.2.0",
+            SECONDS,
+            root,
+            builds,
+            &made.outputs,
+            &made.runs,
+            folder,
+        )
+    }
+
+    /// The builds are checked before anything else, so this holds on every system.
+    #[test]
+    fn a_build_that_its_job_did_not_make_is_not_packed() {
+        let (made, out) = (Made::new(), Folder::new());
+        let folder = out.path().join("out");
+        for target in TARGETS {
+            let name = files::binary(target);
+            made.builds.file(&name, "another");
+            assert_eq!(
+                pack(&made, &folder),
+                Err(format!("{name} is not the file that its job made"))
+            );
+            made.builds.file(&name, binary(target));
+        }
+        assert!(!folder.exists());
     }
 
     #[test]
@@ -217,14 +264,6 @@ mod tests {
     #[cfg(target_os = "linux")]
     mod on_linux {
         use super::*;
-
-        /// 2026-12-25 12:34:56 UTC.
-        const SECONDS: u64 = 1_798_202_096;
-
-        fn pack(made: &Made, folder: &Path) -> Result<Vec<String>, String> {
-            let (root, builds) = (made.root.path(), made.builds.path());
-            super::pack("1.2.0", SECONDS, root, builds, &made.runs, folder)
-        }
 
         fn run(program: &str, option: &str, archive: &Path, more: &[&str]) -> Vec<u8> {
             let mut command = Command::new(program);

@@ -107,7 +107,7 @@ fn main() -> ExitCode {
         .collect();
     let arguments = arguments.unwrap_or_default();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    match run(&arguments) {
+    match run(&arguments, variable) {
         Ok(lines) => {
             for line in lines {
                 println!("{line}");
@@ -127,12 +127,22 @@ fn main() -> ExitCode {
     }
 }
 
-/// Runs one command, and gives the lines to print.
-fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
+/// Runs one command, and gives the lines to print. `variable` gives the value of a variable of the
+/// environment.
+fn run(
+    arguments: &[&str],
+    variable: impl Fn(&str) -> Result<String, String>,
+) -> Result<Vec<String>, Failure> {
     match *arguments {
         ["ready", kind, version, answers] => {
             let kind = kind_of(kind)?;
-            ready::ready(kind, version, &root()?, Path::new(answers), &this_run()?)
+            ready::ready(
+                kind,
+                version,
+                &root()?,
+                Path::new(answers),
+                &this_run(variable)?,
+            )
         }
         ["build", target, folder] => {
             let names = env::vars_os().map(|(name, _)| name);
@@ -185,10 +195,16 @@ fn run(arguments: &[&str]) -> Result<Vec<String>, Failure> {
             let seconds = seconds
                 .parse()
                 .map_err(|_| "the time is not a number of seconds".to_owned())?;
-            files::check_builds(Path::new(builds), &variable("BUILDS")?)?;
             let runs = runs::taken(Path::new(runs), &variable("RUNS")?)?;
-            let (root, builds, folder) = (root()?, Path::new(builds), Path::new(folder));
-            Ok(pack::pack(version, seconds, &root, builds, &runs, folder)?)
+            Ok(pack::pack(
+                version,
+                seconds,
+                &root()?,
+                Path::new(builds),
+                &variable("BUILDS")?,
+                &runs,
+                Path::new(folder),
+            )?)
         }
         ["package", kind, version, package] => {
             package::check(kind_of(kind)?, version, &root()?, Path::new(package))
@@ -232,7 +248,7 @@ fn variable(name: &str) -> Result<String, String> {
 }
 
 /// The run that the tool is part of, from the variables that GitHub sets.
-fn this_run() -> Result<ready::Run, String> {
+fn this_run(variable: impl Fn(&str) -> Result<String, String>) -> Result<ready::Run, String> {
     let number = |name: &str| {
         variable(name)?
             .parse()
@@ -248,7 +264,99 @@ fn this_run() -> Result<ready::Run, String> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Map, Value, json};
+
     use super::*;
+    use crate::testing::Folder;
+
+    /// Why a command is refused when each variable that it reads holds these outputs of jobs.
+    #[track_caller]
+    fn refused(arguments: &[&str], outputs: Map<String, Value>) -> Vec<String> {
+        let outputs = Value::Object(outputs).to_string();
+        match run(arguments, |_| Ok(outputs.clone())) {
+            Err(Failure::Refused(problems)) => problems,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn add(outputs: &mut Map<String, Value>, line: &str) {
+        let (name, hash) = line.split_once('=').unwrap();
+        outputs.insert(name.to_owned(), json!(hash));
+    }
+
+    /// Twelve runs that kept one file each, in the folder `runs`, and the outputs of their jobs.
+    fn runs_with_one_file(folder: &Folder) -> Map<String, Value> {
+        let mut outputs = Map::new();
+        for run in runs::names() {
+            folder.file(&format!("runs/{run}/version.out"), "ferr 1.2.0\n");
+            let kept = folder.path().join("runs").join(&run);
+            add(&mut outputs, &runs::output(&run, &kept).unwrap());
+        }
+        outputs
+    }
+
+    #[test]
+    fn runs_with_a_problem_are_refused() {
+        let folder = Folder::new();
+        let outputs = runs_with_one_file(&folder);
+        let runs = folder.path().join("runs");
+        let problems = refused(&["compare", "1.2.0", runs.to_str().unwrap()], outputs);
+        let missing = format!("{}: help.out is missing", files::TARGETS[0]);
+        assert!(problems.contains(&missing), "{problems:?}");
+    }
+
+    #[test]
+    fn traces_with_a_problem_are_refused() {
+        let folder = Folder::new();
+        let mut outputs = runs_with_one_file(&folder);
+        let traces = folder.path().join("traces");
+        for target in traces::targets() {
+            folder.file(&format!("traces/{target}"), "1 socket(AF_INET) = 3\n");
+            add(&mut outputs, &traces::output(target, &traces).unwrap());
+        }
+        let runs = folder.path().join("runs");
+        let arguments = ["traces", runs.to_str().unwrap(), traces.to_str().unwrap()];
+        let problems = refused(&arguments, outputs);
+        for target in traces::targets() {
+            let call = format!("{target}: it made the call socket: socket(AF_INET) = 3");
+            assert!(problems.contains(&call), "{problems:?}");
+        }
+    }
+
+    /// The shell of the system is no build of `ferr`. The programs that the check starts are there
+    /// wherever Rust can link a program for these two systems.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn builds_with_a_problem_are_refused() {
+        let folder = Folder::new();
+        let shell = files::read(Path::new("/bin/sh")).unwrap();
+        let mut outputs = Map::new();
+        for (output, name) in files::of_builds() {
+            folder.file(&name, &shell);
+            outputs.insert(output, json!(files::sha256(&shell)));
+        }
+        let builds = folder.path().to_str().unwrap();
+        // It is for one CPU on Linux, so for one of the two its loader is another. On macOS it holds
+        // a program for each CPU.
+        let (one, other, why) = if cfg!(target_os = "macos") {
+            (
+                "aarch64-apple-darwin",
+                "x86_64-apple-darwin",
+                "which names no library",
+            )
+        } else {
+            (
+                "aarch64-unknown-linux-gnu",
+                "x86_64-unknown-linux-gnu",
+                "it asks to be started by",
+            )
+        };
+        let problems = refused(&["check", builds, one, other], outputs);
+        assert!(
+            problems.iter().any(|problem| problem.contains(why)),
+            "{problems:?}"
+        );
+    }
 
     #[test]
     fn a_kind_that_is_not_spelled_out_is_refused() {
@@ -263,7 +371,8 @@ mod tests {
             &["ready", "dry-run", "0.0.1"],
             &["check", "builds"],
         ] {
-            assert_eq!(run(arguments), Err(Failure::Usage), "{arguments:?}");
+            let result = run(arguments, |_| Ok(String::new()));
+            assert_eq!(result, Err(Failure::Usage), "{arguments:?}");
         }
     }
 }
