@@ -259,9 +259,9 @@ outputs are produced, and how they are compared with the reference tool, is answ
   [the product document](product.md#where-a-release-is-published) says. It publishes with each
   registry's own tool, `@vscode/vsce` and `ovsx`, each pinned to one version.
 - The checks that refuse a build that needs too much. They read a glibc build with the runner's own
-  `readelf`, a macOS build with the runner's own `nm` and `codesign`, and a Windows build with
-  `llvm-readobj`, from the `llvm-tools` component of the pinned toolchain. Archives are made and
-  opened with the runner's own `tar`, `zip` and `unzip`.
+  `readelf`, a macOS build with the runner's own `otool`, `nm` and `codesign`, and a Windows build
+  with `llvm-readobj`, from the `llvm-tools` component of the pinned toolchain. Archives are made
+  and opened with the runner's own `tar`, `zip` and `unzip`.
 - The release notes, and the checks that `ferr` never uses the network. One of them runs `ferr`
   under `strace` on Linux.
 - A dry run of the release job, which goes through every stage that publishes nothing.

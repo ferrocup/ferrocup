@@ -30,6 +30,9 @@ const LOADERS: [(&str, &str); 2] = [
     ("x86_64-unknown-linux-gnu", "/lib64/ld-linux-x86-64.so.2"),
 ];
 
+/// The libraries that a macOS build may need, by their whole paths: a library of the same name in another
+/// folder is another one. This one is part of every macOS.
+const MACOS_LIBRARIES: [&str; 1] = ["/usr/lib/libSystem.B.dylib"];
 /// The DLLs that a Windows build may import, which every Windows it is for has. Rust's standard library
 /// takes functions from each of them, and `ferr` has no use for the others that it names. The list has
 /// still to be compared with a build of `ferr`.
@@ -158,7 +161,8 @@ fn found(
         found.extend(network(&imports_of_glibc(&printed)));
         found
     } else if target.ends_with("-apple-darwin") {
-        let mut found = network(&imports_of_macos(&ask("nm", &["-u"])?));
+        let mut found = of_macos(&ask("otool", &["-arch", "all", "-L"])?);
+        found.extend(network(&imports_of_macos(&ask("nm", &["-u"])?)));
         // An x86-64 system runs a program that has no signature.
         if target.starts_with("aarch64-") {
             let options = ["--display", "--verbose=4"];
@@ -247,6 +251,31 @@ fn of_glibc(loader: &str, printed: &str) -> Vec<String> {
         }
     }
     problems
+}
+
+/// What is wrong with the libraries that a macOS build needs, by what `otool -L` printed: the path of the
+/// build, and then a line for each library, which starts with a tab. After the path of a library are its
+/// versions in brackets. A file with builds for more than one CPU has a line without a tab for each, and
+/// no build of a release is one.
+fn of_macos(printed: &str) -> Vec<String> {
+    let libraries: Vec<&str> = printed.lines().skip(1).collect();
+    if libraries.is_empty() {
+        return vec!["otool named no library that it needs".to_owned()];
+    }
+    libraries
+        .into_iter()
+        .filter_map(|line| {
+            let Some(library) = line.strip_prefix('\t') else {
+                return Some(format!("otool printed {line:?}, which names no library"));
+            };
+            let library = library
+                .split_once(" (compatibility version ")
+                .map_or(library, |(library, _)| library);
+            (!MACOS_LIBRARIES.contains(&library)).then(|| {
+                format!("it needs {library}, which is not on the list of what a build may need")
+            })
+        })
+        .collect()
 }
 
 /// What is wrong with the DLLs that a Windows build imports, by what `llvm-readobj` printed. It names
@@ -381,6 +410,11 @@ mod tests {
     const MACOS: [&str; 2] = [
         include_str!("../outputs/aarch64-apple-darwin.txt"),
         include_str!("../outputs/x86_64-apple-darwin.txt"),
+    ];
+    /// What `otool` printed for a real build of each target, but for the folder that the build was in.
+    const NEEDED: [&str; 2] = [
+        include_str!("../outputs/aarch64-apple-darwin.otool.txt"),
+        include_str!("../outputs/x86_64-apple-darwin.otool.txt"),
     ];
     /// What `codesign` printed for a real build, but for the folder that the build was in.
     const SIGNATURE: &str = include_str!("../outputs/aarch64-apple-darwin.codesign.txt");
@@ -562,6 +596,43 @@ Import {
     }
 
     #[test]
+    fn a_macos_library_outside_the_list_is_refused() {
+        const LIBRARY: &str = MACOS_LIBRARIES[0];
+        for printed in NEEDED {
+            assert_eq!(of_macos(printed), [""; 0]);
+            for library in [
+                "/opt/homebrew/opt/zstd/lib/libzstd.1.dylib",
+                "/usr/local/lib/libSystem.B.dylib",
+                "@rpath/libSystem.B.dylib",
+                "libSystem.B.dylib",
+                "/usr/lib/libSystem.B.dylib.old",
+                "/System/Library/Frameworks/Network.framework/Versions/A/Network",
+                "",
+            ] {
+                let problems = [format!(
+                    "it needs {library}, which is not on the list of what a build may need"
+                )];
+                assert_eq!(of_macos(&printed.replace(LIBRARY, library)), problems);
+                // One more, after the one that is allowed.
+                let more = format!(
+                    "{printed}\t{library} (compatibility version 1.0.0, current version 1.0.0, weak)\n"
+                );
+                assert_eq!(of_macos(&more), problems);
+            }
+            // Without the versions, or in another form.
+            let changed = printed.replace(" (compatibility version", " (version");
+            assert_eq!(of_macos(&changed).len(), 1);
+            let without_tab = of_macos(&printed.replace('\t', ""));
+            assert_eq!(without_tab.len(), 1);
+            assert!(without_tab[0].contains("which names no library"));
+            // The path of the build alone.
+            let path = printed.lines().next().unwrap();
+            assert_eq!(of_macos(path), ["otool named no library that it needs"]);
+        }
+        assert_eq!(of_macos("").len(), 1);
+    }
+
+    #[test]
     fn a_dll_outside_the_list_is_refused() {
         assert_eq!(dlls(WINDOWS), [""; 0]);
         for name in DLLS {
@@ -653,13 +724,21 @@ Import {
             ),
             (
                 "aarch64-apple-darwin",
-                &[("nm", MACOS[0]), ("codesign", SIGNATURE)],
-                &[("_read\n", "_send\n"), (",linker-signed", "")],
+                &[
+                    ("otool", NEEDED[0]),
+                    ("nm", MACOS[0]),
+                    ("codesign", SIGNATURE),
+                ],
+                &[
+                    ("_read\n", "_send\n"),
+                    (",linker-signed", ""),
+                    ("libSystem", "libcurl"),
+                ],
             ),
             (
                 "x86_64-apple-darwin",
-                &[("nm", MACOS[1])],
-                &[("_getenv\n", "_send\n")],
+                &[("otool", NEEDED[1]), ("nm", MACOS[1])],
+                &[("_getenv\n", "_send\n"), ("libSystem", "libcurl")],
             ),
             (
                 "aarch64-pc-windows-msvc",

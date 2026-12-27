@@ -48,7 +48,7 @@ guide.
 | The publishing tools              | The Extension stage publishes with each registry's own tool: `@vscode/vsce` for the VS Code Marketplace and `ovsx` for the Open VSX Registry, each pinned to one version                                                                                                                                                                                                                                                                                | Decided by the maintainer; recorded here, and named in [the roadmap](../roadmap.md#6-first-release)                        |
 | Signing in to the registries      | The extension goes to the VS Code Marketplace and to the Open VSX Registry with each registry's own trusted publishing, so no token for either is stored                                                                                                                                                                                                                                                                                                | Decided by the maintainer; recorded here                                                                                   |
 | What `tools/` holds for a release | Besides the tools: the fixed set of Java files that the twelve runs format, which is a small project, and one POSIX `sh` script, which drives a run                                                                                                                                                                                                                                                                                                     | [The architecture document](../architecture.md#rules-that-hold-everywhere), and decided by the maintainer; recorded here   |
-| Programs the job runs             | The runner's own `readelf`, to read what a glibc build needs and imports; the macOS runner's own `nm` and `codesign`, to read what a macOS build imports and the ad hoc signature it carries; `llvm-readobj`, from the `llvm-tools` component of the pinned toolchain, to read what a Windows build imports; and the runner's own `tar`, `zip` and `unzip`, to make and open archives. No dependency is added for any of them                           | [The roadmap](../roadmap.md#6-first-release), and decided by the maintainer; recorded here                                 |
+| Programs the job runs             | The runner's own `readelf`, to read what a glibc build needs and imports; the macOS runner's own `otool`, `nm` and `codesign`, to read a macOS build's libraries, imports and signature; `llvm-readobj`, from the `llvm-tools` component of the pinned toolchain, to read what a Windows build imports; and the runner's own `tar`, `zip` and `unzip`, to make and open archives. No dependency is added for any of them                                | [The roadmap](../roadmap.md#6-first-release), and decided by the maintainer; recorded here                                 |
 | The first versions                | The version starts at 0.0.1. Releases may be made before 0.1.0, which is the first official release, meant for early public use                                                                                                                                                                                                                                                                                                                         | Decided by the maintainer; recorded here                                                                                   |
 | A linker for the glibc builds     | If the AlmaLinux 8 image holds none, the job installs one from AlmaLinux's own repositories, with each package pinned to an exact version. No image of Ferrocup's own is made                                                                                                                                                                                                                                                                           | Decided by the maintainer; recorded here                                                                                   |
 | A pair with no runner             | A pair of system and CPU that GitHub offers no runner for is dropped: its builds are not made                                                                                                                                                                                                                                                                                                                                                           | [The product document](../product.md#releases), and decided by the maintainer; recorded here                               |
@@ -255,10 +255,10 @@ be, and runs whole for the first time in a real release. A change to one of them
 
 The logic of the stages that decides pass or fail is a Rust tool, `ferrocup_tool_release`, in the
 folder `tools/stable/release` of the `tools/` workspace for stable Rust: the comparison of runs, the
-two checks of what a build needs, the packing and the Ready checks. Making a `.tar.gz` and a `.zip`,
-and opening the extension's package, needs code for those formats. The maintainer decided that the
-tool runs the runner's own `tar`, `zip` and `unzip` as programs for it, and no dependency is added.
-The maintainer approved the new crate, and
+three checks of what a build needs, the packing and the Ready checks. Making a `.tar.gz` and a
+`.zip`, and opening the extension's package, needs code for those formats. The maintainer decided
+that the tool runs the runner's own `tar`, `zip` and `unzip` as programs for it, and no dependency
+is added. The maintainer approved the new crate, and
 [the architecture document](../architecture.md#rules-that-hold-everywhere) lists it among the tools.
 The alternative, shell in the workflow file, can't be tested by the one command that runs every
 default check.
@@ -448,6 +448,20 @@ were made in the image that the job builds in, the one for x86-64 under emulatio
 the one of LLVM, which prints the form of GNU's. GNU's own, which the runner has, is still to be
 confirmed by running. An alternative is to read the ELF file in the tool itself. It needs either a
 dependency or a hand-written reader of a format the job's own `readelf` already reads, so it loses.
+
+### A macOS build that needs a library outside the list is refused
+
+The tool runs `otool -arch all -L` on each macOS build and reads its output. `otool` is the macOS
+runner's own. The build is refused when it needs a library whose whole path is not on a list, and
+when the output names no library. The list holds `/usr/lib/libSystem.B.dylib`, which is part of
+every macOS and the one library that a build of `ferr` needs on each CPU. What `otool` printed for a
+build of each CPU is kept as an input of the tool's tests. Both were read on macOS 27, and the one
+for x86-64 was cross-built. The runner's `otool` is still to be confirmed by running.
+
+**Why:** a build that links a library which only the runner has, such as one of Homebrew's, starts
+there and passes every other check, and then does not start for a person. The path is compared
+whole, because a library of the same name in another folder is another library. The list fails
+closed, as the one for glibc does.
 
 ### A Windows build that imports a DLL outside the list is refused
 
@@ -768,7 +782,7 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 | The fixed set holds a file of each kind, and its `ferrocup.toml` files have the version of the root `Cargo.toml`    | The list above, and each other                                                                                                             | Default test                                                                                                                        |
 | The script of a run keeps what each command of the built `ferr` says, and the copy that the commands leave          | The commands above, and the formatted files of commands 3 and 5 against each other                                                         | Default test                                                                                                                        |
 | The comparison finds a missing run, an extra run and a run that differs in one byte                                 | Made-up runs in a temporary folder                                                                                                         | Default test                                                                                                                        |
-| The two checks of what a build needs refuse a newer glibc, an unknown library and a C runtime DLL                   | Output kept from real builds, and changed copies of it. For Windows, a text written by hand until there is a real build                    | Default test                                                                                                                        |
+| The three checks of what a build needs refuse a newer glibc, an unknown library and a C runtime DLL                 | Output kept from real builds, and changed copies of it. For Windows, a text written by hand until there is a real build                    | Default test                                                                                                                        |
 | The same input gives the same archive, and the package check refuses a missing or extra file                        | Made-up files                                                                                                                              | Default test. The archives are made and compared on Linux alone, where the Pack stage runs, because macOS's `tar` lacks the options |
 | The whole job up to Verify                                                                                          | A dry run on GitHub, started by the maintainer                                                                                             | Asked for                                                                                                                           |
 | The file names the extension asks for are the names the release job gives its files                                 | Each other                                                                                                                                 | Default test                                                                                                                        |
@@ -825,6 +839,7 @@ relies on it.
 - The folder of the `llvm-tools` component as installed with Rust 1.100.1 on macOS for ARM64,
   listed: it holds `llvm-readobj`. The program was run on the glibc builds, in the form of GNU's
   `readelf`, and with `--coff-imports` on a launcher of another project for Windows.
+- `otool`, `nm` and `codesign` of macOS 27.2, run on builds of `ferr` with the pinned toolchain.
 - What Rust 1.100.1's standard library for Windows on x86-64 imports, read with `llvm-nm`, and
   Microsoft's documentation of the C runtime's libraries, of what is redistributed with Visual C++
   and of `WaitOnAddress`, for the names of DLLs.
