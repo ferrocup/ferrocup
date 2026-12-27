@@ -442,7 +442,8 @@ Four kinds of import declaration are removed:
 
   In a file for Java 8, an import also stays when a reference has its full name, as
   `{@link q.Store}` has that of `import q.Store;`, because the documentation tool of JDK 8 finds the
-  type only with an import. Any import of the package is enough for it, but only that one counts. A
+  type only with an import. A static import stays as well, as `import static q.Store.open;` does for
+  `{@link q.Store#open}`. Any import of the package is enough for it, but only that one counts. A
   reference in an HTML comment keeps no import, though JDK 8 warns when it cannot find its type. The
   page is the same.
 
@@ -461,10 +462,6 @@ Four kinds of import declaration are removed:
   before Java 21 an `{@index}` whose text has a brace or a quote that is not closed on its line.
   `{@code}` and `{@literal}` have no references at any version. A Markdown comment is not read for
   its references yet, so each of its words is a use.
-
-  Two things here are proposed, and not yet approved by the maintainer: which comments and tags
-  count with each word, and that a static import stays at Java 8 as well when a reference has its
-  full name, as `{@link q.Store#open}` has that of `import static q.Store.open;`.
 
 - **A repeated one.** An import declaration that is the same as an earlier one, of any kind, a
   module import included.
