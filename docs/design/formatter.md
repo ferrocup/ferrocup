@@ -495,11 +495,21 @@ Some of these need more said.
   layout. The class files must be the same, but for a case that the style writes down. This checks
   the allowance itself, which `kept` takes on trust. Each program is compiled as written, with the
   layout alone, with the one rewrite, and with every rewrite of the check's list, and each time with
-  the files in both orders, because what javac 8 makes of imports can depend on it. A program that
-  Ferrocup refuses at a version must be refused by that javac too. The change that builds a rewrite
-  adds its option to the check's list. A default test fails when an option of the list has no
-  program, and when a rewrite leaves a program of its own as it is at every version. The compiling
-  needs JDKs, so it is asked for, with `just compile-rewrites`.
+  the files in both orders when there are several, because what javac 8 makes of imports can depend
+  on it. A program that Ferrocup refuses at a version must be refused by that javac too. The change
+  that builds a rewrite adds its option to the check's list. A default test fails when an option of
+  the list has no program, and when a rewrite leaves a program of its own as it is at every version.
+  The compiling needs JDKs, so it is asked for, with `just compile-rewrites`. The programs and the
+  JDKs run side by side, on half of the machine's threads, and a second run waits for the first.
+
+  What javac gave is kept in `target/tmp/compile-kept` and used by the next run, because most
+  programs and what the formatter makes of them stay the same. A refusal is kept only when all that
+  javac says is about the files, and not when javac could not start or write. A result is used only
+  when everything it depends on is the same: the build of the JDK and its folder, the arguments, and
+  the path and the text of each file, in their order. All of that is stored beside the result and
+  compared, so two inputs with the same hash are not mixed up. The class files are compared on each
+  run, whether they are kept or new. `just compile-rewrites afresh` compiles everything again, and
+  so does a clean build folder, as in the workflow.
 
 ### Edits are made from the printer's record
 

@@ -371,9 +371,10 @@ answers run inputs out input versions:
         echo "Java $version: $(wc -l < "$list" | tr -d ' ') inputs"
     done < tools/jdks.txt
 
-# Compile programs before and after each rewrite of the formatter, and compare, which needs JDKs
-compile-rewrites:
-    FERROCUP_COMPARED_VERSIONS="{{ compared_versions }}" cargo test --locked \
+# Compile programs before and after each rewrite of the formatter, and compare, which needs JDKs. With
+# `afresh`, what javac gave before is not used
+compile-rewrites afresh="":
+    FERROCUP_COMPILE_AFRESH="{{ afresh }}" FERROCUP_COMPARED_VERSIONS="{{ compared_versions }}" cargo test --locked \
         --package ferrocup_java_format --test compile -- --include-ignored --nocapture
 
 # The recorded answers beside the inputs are what the JDKs gave just now.
