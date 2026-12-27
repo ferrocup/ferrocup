@@ -1,9 +1,10 @@
 //! Patterns (JLS 14.30), and whether one starts at a token.
 
 use ferrocup_java_syntax::{SyntaxKind, TokenSet, token_sets};
+use ferrocup_java_version::JavaVersion;
 
 use super::annotations::annotations_end;
-use super::declarations::{MODIFIERS, modifiers, modifiers_end};
+use super::declarations::{MODIFIERS, is_sealed_a_type, modifiers, modifiers_end};
 use super::members::unnamed_variable;
 use super::types::{
     at_type, restricted_type_name, scan_type, scan_type_or_name, type_, unchecked_type,
@@ -22,8 +23,15 @@ const AFTER_TYPE: TokenSet = TokenSet::new(&[
 
 /// The type or the pattern after an `instanceof` (JLS 15.20.2).
 pub(crate) fn type_test(parser: &mut Parser) {
-    let start = modifiers_end(parser, 0);
-    let is_pattern = has_modifier(parser, 0, start)
+    let first = annotations_end(parser, 0);
+    // Up to Java 15 javac's parser takes neither for a modifier here.
+    let start = if parser.version() < JavaVersion::JAVA_16 && may_be_no_modifier(parser, first) {
+        first
+    } else {
+        modifiers_end(parser, 0)
+    };
+    // Annotations alone may be those of a type.
+    let is_pattern = start > first
         || scan_type_or_name(parser, start).is_some_and(|end| parser.nth_at_set(end, AFTER_TYPE));
     if !is_pattern {
         if at_primitive_type(parser, 0) {
@@ -179,17 +187,10 @@ fn is_record(parser: &Parser) -> bool {
         .is_some_and(|end| parser.nth_at(end, SyntaxKind::LParen))
 }
 
-/// Whether a modifier that is no annotation is among some tokens, which are modifiers.
-fn has_modifier(parser: &Parser, first: usize, end: usize) -> bool {
-    // Arguments of an annotation may hold a class with modifiers, and are jumped over.
-    let mut ahead = first;
-    while ahead < end {
-        if parser.nth_at_set(ahead, MODIFIERS) {
-            return true;
-        }
-        ahead = annotations_end(parser, ahead).max(ahead + 1);
-    }
-    false
+/// Whether what starts at a token may be no modifier though it looks like one: the type `sealed @A []`, or the
+/// name `non` with a `-` and that type after it, as in `non-sealed @A []::new`.
+fn may_be_no_modifier(parser: &Parser, first: usize) -> bool {
+    parser.nth_at(first, SyntaxKind::NonSealedKw) || is_sealed_a_type(parser, first)
 }
 
 /// Whether the type that starts at a token has an annotation anywhere, in its type arguments too.
@@ -206,15 +207,16 @@ pub(crate) fn at_pattern(parser: &Parser) -> bool {
         return parser.nth_at(1, SyntaxKind::Comma)
             || parser.nth_keyword(1) == Some(SyntaxKind::WhenKw);
     }
-    let first = modifiers_end(parser, 0);
-    if first > 0 {
+    // Up to Java 16 javac's parser takes neither for a modifier here.
+    let is_none = parser.version() < JavaVersion::JAVA_17 && may_be_no_modifier(parser, 0);
+    if !is_none && modifiers_end(parser, 0) > 0 {
         return true;
     }
-    let Some(end) = scan_type_or_name(parser, first) else {
+    let Some(end) = scan_type_or_name(parser, 0) else {
         return false;
     };
     if !parser.nth_at(end, SyntaxKind::LParen) {
-        return parser.nth_at_set(end, AFTER_TYPE) && !are_comparisons(parser, first, end);
+        return parser.nth_at_set(end, AFTER_TYPE) && !are_comparisons(parser, 0, end);
     }
     let mut opener = end;
     loop {
@@ -229,7 +231,11 @@ pub(crate) fn at_pattern(parser: &Parser) -> bool {
             };
             return ends(end) && (opener == end || ends(opener));
         }
-        if parser.nth_at(inside, SyntaxKind::Underscore) || modifiers_end(parser, inside) > inside {
+        // In parentheses these tell nothing, because javac's parser accepts `a(sealed @B []::new)` and
+        // `a(non-sealed @B []::new)` at every version.
+        let has_modifiers =
+            modifiers_end(parser, inside) > inside && !may_be_no_modifier(parser, inside);
+        if parser.nth_at(inside, SyntaxKind::Underscore) || has_modifiers {
             return true;
         }
         let Some(after) = scan_type_or_name(parser, inside) else {

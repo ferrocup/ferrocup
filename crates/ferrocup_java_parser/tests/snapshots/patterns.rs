@@ -235,6 +235,123 @@ fn a_type_ends_after_void() {
 }
 
 #[test]
+fn sealed_is_a_modifier_before_a_pattern() {
+    have_shapes(
+        &[
+            "b instanceof final sealed @C [](D d)",
+            "b instanceof default sealed @C [](D d)",
+            "b instanceof @C sealed @D [](E e)",
+            "b instanceof C(final sealed @D [](E e))",
+            "b instanceof final sealed @C D(E e)",
+            "b instanceof final non-sealed @C D(E e)",
+            "b instanceof final sealed @C D d",
+            "b instanceof sealed @C D d",
+            "b instanceof sealed @C []",
+            "b instanceof final sealed c",
+        ],
+        &expect![[r#"
+            b instanceof final sealed @C [](D d)
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(final SealedKw:sealed Annotation(@ Name(C)))))
+              31..36: a pattern has no modifier but `final`
+            b instanceof default sealed @C [](D d)
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(default SealedKw:sealed Annotation(@ Name(C)))))
+              31..38: a pattern has no modifier but `final`
+            b instanceof @C sealed @D [](E e)
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(Annotation(@ Name(C)) SealedKw:sealed Annotation(@ Name(D)))))
+              31..32: a pattern has no modifier but `final`
+            b instanceof C(final sealed @D [](E e))
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(Modifiers(final SealedKw:sealed Annotation(@ Name(D)))) Error([ ] ( E e )) ))))
+              33..38: a pattern has no modifier but `final`
+            b instanceof final sealed @C D(E e)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(Error(Modifiers(final SealedKw:sealed Annotation(@ Name(C)))) ClassType(ClassTypePart(D)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(E)) e) ))))
+              31..36: a record pattern has no modifiers and no annotations
+            b instanceof final non-sealed @C D(E e)
+              InstanceofExpr(NameExpr(b) instanceof RecordPattern(Error(Modifiers(final NonSealedKw:non NonSealedKw:- NonSealedKw:sealed Annotation(@ Name(C)))) ClassType(ClassTypePart(D)) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(E)) e) ))))
+              31..36: a record pattern has no modifiers and no annotations
+            b instanceof final sealed @C D d
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(final SealedKw:sealed Annotation(@ Name(C))) ClassType(ClassTypePart(D)) d))
+              31..36: a pattern has no modifier but `final`
+            b instanceof sealed @C D d
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(SealedKw:sealed Annotation(@ Name(C))) ClassType(ClassTypePart(D)) d))
+              31..37: a pattern has no modifier but `final`
+            b instanceof sealed @C []
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(SealedKw:sealed Annotation(@ Name(C)))))
+              31..37: a pattern has no modifier but `final`
+            b instanceof final sealed c
+              InstanceofExpr(NameExpr(b) instanceof TypePattern(Modifiers(final) ClassType(ClassTypePart(sealed)) c))
+              37..43: `sealed` cannot be the name of a type
+        "#]],
+    );
+    labels_have_shapes(
+        &[
+            "case final sealed @B [](C c)",
+            "case sealed @B C c",
+            "case sealed @B []::new",
+            "case C(sealed @B [] d)",
+            "case c(sealed @B []::new)",
+        ],
+        &expect![[r#"
+            case final sealed @B [](C c)
+              SwitchLabel(case TypePattern(Modifiers(final SealedKw:sealed Annotation(@ Name(B)))))
+              30..35: a pattern has no modifier but `final`
+            case sealed @B C c
+              SwitchLabel(case TypePattern(Modifiers(SealedKw:sealed Annotation(@ Name(B))) ClassType(ClassTypePart(C)) c))
+              30..36: a pattern has no modifier but `final`
+            case sealed @B []::new
+              SwitchLabel(case TypePattern(Modifiers(SealedKw:sealed Annotation(@ Name(B)))))
+              30..36: a pattern has no modifier but `final`
+            case C(sealed @B [] d)
+              SwitchLabel(case RecordPattern(ClassType(ClassTypePart(C)) ComponentPatterns(( TypePattern(Modifiers(SealedKw:sealed Annotation(@ Name(B)))) Error([ ] d) ))))
+              32..38: a pattern has no modifier but `final`
+            case c(sealed @B []::new)
+              SwitchLabel(case CallExpr(c Arguments(( ChainExpr(ArrayType(ClassType(ClassTypePart(sealed)) Dimension(Annotation(@ Name(B)) [ ])) MethodRefStep(:: new)) ))))
+        "#]],
+    );
+}
+
+/// With an annotation and brackets after it, `sealed` is a type where the javac of the version reads one, and
+/// `non-` before it is a name and an operator.
+#[test]
+fn sealed_is_a_type_before_annotated_brackets_up_to_a_version() {
+    for (text, versions) in [
+        (
+            "class A { boolean a = b instanceof sealed @C []; }",
+            JavaVersion::OLDEST..=JavaVersion::JAVA_15,
+        ),
+        (
+            // Before Java 14 an operator cannot come after the type.
+            "class A { boolean a = b instanceof non-sealed @C []::new; }",
+            JavaVersion::JAVA_14..=JavaVersion::JAVA_15,
+        ),
+        (
+            "class A { { switch (a) { case sealed @B []::new: } } }",
+            JavaVersion::OLDEST..=JavaVersion::JAVA_16,
+        ),
+        (
+            "class A { { switch (a) { case non-sealed @B []::new: } } }",
+            JavaVersion::OLDEST..=JavaVersion::JAVA_16,
+        ),
+        (
+            "class A { { switch (a) { case b(sealed @C []::new): } } }",
+            JavaVersion::OLDEST..=JavaVersion::NEWEST,
+        ),
+        (
+            "class A { { switch (a) { case b(non-sealed @C []::new): } } }",
+            JavaVersion::OLDEST..=JavaVersion::NEWEST,
+        ),
+    ] {
+        for version in JavaVersion::all() {
+            let is_accepted = parsed(text, version).errors.is_empty();
+            assert_eq!(
+                is_accepted,
+                versions.contains(&version),
+                "{text} at {version}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_label_with_patterns() {
     labels_have_shapes(
         &[

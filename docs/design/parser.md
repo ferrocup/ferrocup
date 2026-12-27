@@ -450,6 +450,12 @@ modifier that a class may have, an annotation, `class`, `interface` or `enum`, a
 `non-sealed` also `@interface`. So `sealed record A() {}` is an error at each version, and
 `sealed @B record A() {}` is none from Java 17.
 
+They are modifiers before a pattern and before `module` too, where each is an error, and what looks
+ahead there ends them where the reading of modifiers does. But `sealed @B []` may be a type instead,
+and `non-sealed @B []::new` a name, a `-` and that type. javac's parser takes neither for a modifier
+after an `instanceof` up to Java 15, at the start of a label up to Java 16, and in the parentheses
+of a label at every version, as in `case a(sealed @B []::new)`.
+
 The parser does not look at the file's name. A module declaration (section 7.7) is read in any file,
 as javac's parser reads it. As the first declaration of a file, anything that starts with `module`
 or `open`, after any annotations and modifiers, is one to javac's parser, at every version from 9,

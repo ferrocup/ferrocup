@@ -59,10 +59,10 @@ pub(crate) struct Modifiers {
 
 /// Whether a declaration of a type starts at the next token, or a modifier.
 pub(crate) fn at_declaration(parser: &Parser) -> bool {
-    parser.at_set(DECLARATION_START) || at_sealed(parser) || at_record(parser, Place::File)
+    parser.at_set(DECLARATION_START) || at_sealed(parser, 0) || at_record(parser, Place::File)
 }
 
-/// Which token comes after the modifiers that start at one.
+/// Which token comes after the modifiers that start at one. They are those that [`modifiers`] reads.
 pub(crate) fn modifiers_end(parser: &Parser, first: usize) -> usize {
     let mut end = first;
     loop {
@@ -71,6 +71,13 @@ pub(crate) fn modifiers_end(parser: &Parser, first: usize) -> usize {
             end = after;
         } else if parser.nth_at_set(end, MODIFIERS) {
             end += 1;
+        } else if at_sealed(parser, end) {
+            // `non-sealed` is three tokens.
+            end += if parser.nth_at(end, SyntaxKind::SealedKw) {
+                1
+            } else {
+                3
+            };
         } else {
             return end;
         }
@@ -94,8 +101,8 @@ pub(crate) fn at_local_declaration(parser: &Parser) -> bool {
     let is_variable = parser.version() < JavaVersion::JAVA_17
         && parser.at(SyntaxKind::SealedKw)
         && parser.nth_at(1, SyntaxKind::SealedKw)
-        && is_sealed_a_type(parser);
-    at_record(parser, Place::Local) || (at_sealed(parser) && !is_variable)
+        && is_sealed_a_type(parser, 0);
+    at_record(parser, Place::Local) || (at_sealed(parser, 0) && !is_variable)
 }
 
 /// Whether `record` starts a declaration here. It is a name unless a name and then a `(` or a `<` come
@@ -140,32 +147,38 @@ const AFTER_SEALED: TokenSet = TokenSet::new(&[
     SyntaxKind::NonSealedKw,
 ]);
 
-/// Whether `sealed` or `non-sealed` is a modifier here. Each is one only before what may come between
+/// Whether `sealed` or `non-sealed` is a modifier at a token. Each is one only before what may come between
 /// it and the keyword of a declaration, as javac's parser has it: no `record`, and no `@interface`
 /// after `sealed`.
-fn at_sealed(parser: &Parser) -> bool {
-    if parser.at(SyntaxKind::SealedKw) {
-        let is_type = parser.version() < JavaVersion::JAVA_15 && is_sealed_a_type(parser);
-        !is_type && (parser.nth_at_set(1, AFTER_SEALED) || at_annotation(parser, 1))
+fn at_sealed(parser: &Parser, first: usize) -> bool {
+    if parser.nth_at(first, SyntaxKind::SealedKw) {
+        let is_type = parser.version() < JavaVersion::JAVA_15 && is_sealed_a_type(parser, first);
+        !is_type && (parser.nth_at_set(first + 1, AFTER_SEALED) || at_annotation(parser, first + 1))
     } else {
-        parser.at(SyntaxKind::NonSealedKw)
-            && (parser.nth_at_set(3, AFTER_SEALED) || parser.nth_at(3, SyntaxKind::At))
+        parser.nth_at(first, SyntaxKind::NonSealedKw)
+            && (parser.nth_at_set(first + 3, AFTER_SEALED)
+                || parser.nth_at(first + 3, SyntaxKind::At))
     }
 }
 
-/// Whether a `sealed` that a modifier or an annotation follows is a type all the same, as in `sealed @A
-/// [] a;` and `sealed sealed;`. Up to Java 14 it can be, before javac tried sealed classes out.
-fn is_sealed_a_type(parser: &Parser) -> bool {
+/// Whether a `sealed` at a token, with a modifier or an annotation after it, may be a type all the same, as
+/// in `sealed @A [] a;` and `sealed sealed;`. In a declaration it can be one up to Java 14, before javac
+/// tried sealed classes out.
+pub(crate) fn is_sealed_a_type(parser: &Parser, first: usize) -> bool {
     const BRACKET: TokenSet = TokenSet::new(&[SyntaxKind::LBracket, SyntaxKind::Ellipsis]);
-    if parser.nth_at(1, SyntaxKind::SealedKw) {
+    if !parser.nth_at(first, SyntaxKind::SealedKw) {
+        return false;
+    }
+    if parser.nth_at(first + 1, SyntaxKind::SealedKw) {
         // The second is the name, and only brackets can have an annotation after it.
-        return if at_annotation(parser, 2) {
-            parser.nth_at(annotations_end(parser, 2), SyntaxKind::LBracket)
+        return if at_annotation(parser, first + 2) {
+            parser.nth_at(annotations_end(parser, first + 2), SyntaxKind::LBracket)
         } else {
-            !parser.nth_at_set(2, AFTER_SEALED)
+            !parser.nth_at_set(first + 2, AFTER_SEALED)
         };
     }
-    at_annotation(parser, 1) && parser.nth_at_set(annotations_end(parser, 1), BRACKET)
+    at_annotation(parser, first + 1)
+        && parser.nth_at_set(annotations_end(parser, first + 1), BRACKET)
 }
 
 /// The modifiers of a declaration, in any order (JLS 8.1.1, 8.3.1 and 8.4.3). There may be none.
@@ -188,7 +201,7 @@ pub(crate) fn modifiers_node(parser: &mut Parser) -> (Modifiers, Option<Finished
             found.annotations += 1;
             continue;
         }
-        let kind = if at_sealed(parser) {
+        let kind = if at_sealed(parser, 0) {
             parser.needs_version(Construct::SealedClass);
             if parser.at(SyntaxKind::SealedKw) {
                 SyntaxKind::SealedKw
