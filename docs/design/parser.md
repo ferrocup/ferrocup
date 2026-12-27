@@ -39,7 +39,7 @@ interface, and it does not replace javac's errors, which
 | The size of that stack is one constant, and every thread that such code runs on is started with it. A test of the built binary on deeply nested input shows that it is                                                                                                                                                                        | The architecture document                                                         |
 | The constant lives in `ferrocup_java_syntax`, so that a reader of the tree, which may not depend on the parser, can name it                                                                                                                                                                                                                   | Decided by the maintainer; recorded in the design document for the syntax tree    |
 | A run of operators of one precedence, a chain of `else if`, and a chain of calls and selections are each one node of the tree, so a long chain is not deep                                                                                                                                                                                    | The architecture document                                                         |
-| The limit on nesting depth is 1,000 nodes, and the stack is 64 MiB. Both were set after measuring what they cost, on macOS and Linux                                                                                                                                                                                                          | The architecture document                                                         |
+| The limit on nesting depth is 1,000 nodes, and the stack is 64 MiB. Both were set after measuring what they cost, on macOS, Linux and Windows                                                                                                                                                                                                 | The architecture document                                                         |
 | Ferrocup reads Java 8 through the newest release that is generally available. A file is read as one Java version. Something newer than that version is an error that names the version it needs. Preview features are not supported                                                                                                           | [The product document](../product.md#java)                                        |
 | A file with a syntax error is reported and left as it is, and no rule runs on it. In an editor, the syntax errors of a Java file are not marked on its text                                                                                                                                                                                   | The product document                                                              |
 | A position is a `u32` byte offset. A file that isn't UTF-8, starts with a byte-order mark or is too large is refused before it is read as Java                                                                                                                                                                                                | The architecture document                                                         |
@@ -795,31 +795,27 @@ a parenthesized expression or a lambda, or one of them around a method reference
 | macOS 27.2 on ARM64           |       6,608 KiB |                 1,760 KiB |         1,456 KiB |
 | Linux, Debian 12 on ARM64     |       6,624 KiB |                 1,776 KiB |         1,408 KiB |
 | Linux, Ubuntu 26.04 on x86-64 |       6,128 KiB |                 1,584 KiB |         1,456 KiB |
-| Windows                       |    Not measured |              Not measured |      Not measured |
+| Windows Server 2025 on x86-64 |       6,480 KiB |                 2,000 KiB |         1,808 KiB |
 
-The walk used 448 KiB at most with no optimization, and no more than 128 KiB, the least that was
-tried, in the two other builds. So the stack is 9.9 times the most that was used, and the second
-rule holds on macOS and Linux.
+The walk used 592 KiB at most with no optimization, on Windows, and no more than 128 KiB, the least
+that was tried, in the two other builds. So the stack is 9.9 times the most that was used, and the
+second rule holds on all three.
 
 With no optimization, the code for x86-64 on macOS used 6,032 KiB. It ran on a Mac with ARM64,
 through Rosetta, which stopped with an error of its own in the two other builds. They are not
 measured for macOS on x86-64.
 
-**The release build does not show the difference on macOS and Linux.** It parses code at the limit
+**The release build does not show the difference on any of the three.** It parses code at the limit
 on a thread of the default size, which is 2 MiB for a thread that Rust starts. So does the build for
 development, which is optimized a little. With no optimization the same code overflows such a
-thread. So the test of the built binary is run there on a build with
-`CARGO_PROFILE_DEV_OPT_LEVEL=0`. It can show the difference only for a thread that `ferr` starts:
-the main thread has 8 MiB on both, which is enough for that build too.
-
-**Windows is not measured.** Until it is, the maintainer decided, both numbers are the same there as
-elsewhere. The second rule and the last one are not shown for it. The architecture document has the
-open question.
+thread. So the test of the built binary is run on a build with `CARGO_PROFILE_DEV_OPT_LEVEL=0`. It
+can show the difference only for a thread that `ferr` starts: the main thread has 8 MiB on macOS and
+Linux, which is enough for that build too.
 
 **In CI, `.github/workflows/parser-limits.yml` runs it** on Linux, macOS and Windows: by hand on any
 branch, and every night when the newest commit on `main` has not passed it yet. It is not run for
 each change, because it builds the parser three times and starts more than a thousand processes for
-each build. Its run on Windows is what answers the open question.
+each build. The numbers for Windows and for Linux on x86-64 come from it.
 
 ### The fuzz target
 

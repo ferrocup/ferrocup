@@ -52,6 +52,5 @@ pub use tree::{NodeId, SyntaxTree, TokenId};
 /// the parser, and a reader of a tree that recurses.
 ///
 /// The parser uses about a tenth of it on code at the limit on nesting, in a build with no
-/// optimization on macOS and Linux. `docs/design/parser.md` has the rules that set the two together.
-/// Windows is not measured yet.
+/// optimization on every platform. `docs/design/parser.md` has the rules that set the two together.
 pub const STACK_SIZE: usize = 64 * 1024 * 1024;
