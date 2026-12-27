@@ -150,3 +150,74 @@ What each input holds:
 | `doc/corpus-commons-lang`   | 7,030 traditional, 0 markdown, 2,654,097 comment-bytes, 821,124 pieces, 78,496 nodes, 12 problems  |
 | `parse/empty`               | 1 tokens, 1 nodes, 0 errors, 0 files-with-errors, 5 looks                                          |
 | `thread/empty`              | 1 tokens, 1 nodes, 0 errors, 0 files-with-errors, 5 looks                                          |
+
+## 2026-12-27: what the first numbers decide
+
+On the same machine, with the same compiler and at the same sitting. Each question was measured as a
+comparison of the commit `234b0d8b` with a copy of it that differs in one thing, five runs a side,
+once in each order. No copy was merged. Each cell has the time of the commit, the time of the copy,
+the ratio of the two and the verdict.
+
+### The count of looks costs about 5 % of parsing
+
+The copy does not count how often the parser looks at a token.
+
+| Benchmark                   | The copy second in each turn                    | The copy first                        |
+| --------------------------- | ----------------------------------------------- | ------------------------------------- |
+| `parse/members-1m`          | 25.42 ms to 23.86 ms, 0.939, no difference seen | 25.18 ms to 24.16 ms, 0.959, faster   |
+| `parse/lookahead-1m`        | 49.03 ms to 46.38 ms, 0.946, faster             | 49.64 ms to 45.60 ms, 0.919, faster   |
+| `parse/corpus-commons-lang` | 126.58 ms to 119.82 ms, 0.947, faster           | 126.91 ms to 121.21 ms, 0.955, faster |
+
+With the count, `parse` on the corpus took 5.6 % and 4.7 % longer. That is more than one part in a
+hundred, twice, so by [the design document for the parser](design/parser.md) the count moves behind
+a feature.
+
+### The lexer needs no crate for fast byte search
+
+The copy uses the crate `memchr` to find the ends of comments, strings and text blocks.
+
+| Benchmark                 | The copy second in each turn                    | The copy first                                  |
+| ------------------------- | ----------------------------------------------- | ----------------------------------------------- |
+| `lex/comments-1m`         | 2.04 ms to 1.50 ms, 0.737, faster               | 2.01 ms to 1.51 ms, 0.750, faster               |
+| `lex/markdown-1m`         | 2.89 ms to 2.53 ms, 0.877, faster               | 2.86 ms to 2.57 ms, 0.899, faster               |
+| `lex/non-ascii-1m`        | 12.85 ms to 11.05 ms, 0.860, faster             | 12.98 ms to 11.12 ms, 0.857, faster             |
+| `lex/literals-1m`         | 9.61 ms to 9.52 ms, 0.990, no difference seen   | 9.48 ms to 9.61 ms, 1.014, no difference seen   |
+| `lex/members-1m`          | 10.15 ms to 10.15 ms, 1.000, no difference seen | 10.25 ms to 10.20 ms, 0.996, no difference seen |
+| `lex/corpus-commons-lang` | 49.00 ms to 47.57 ms, 0.971, faster             | 49.37 ms to 47.98 ms, 0.972, faster             |
+
+Long comments gain much. The corpus gains 3 % of lexing, which is about 1 % of parsing, since
+`parse` runs the lexer. That is too little for a dependency.
+
+### The index of lines can be faster, and needs no crate for it
+
+One copy uses `memchr` to find the ends of lines:
+
+| Benchmark                   | The copy second in each turn       | The copy first                     |
+| --------------------------- | ---------------------------------- | ---------------------------------- |
+| `lines/members-1m`          | 1.16 ms to 240.1 µs, 0.207, faster | 1.16 ms to 242.7 µs, 0.209, faster |
+| `lines/comments-1m`         | 1.16 ms to 238.4 µs, 0.205, faster | 1.16 ms to 242.1 µs, 0.208, faster |
+| `lines/non-ascii-1m`        | 1.12 ms to 182.9 µs, 0.164, faster | 1.12 ms to 182.8 µs, 0.163, faster |
+| `lines/corpus-commons-lang` | 10.00 ms to 3.23 ms, 0.323, faster | 10.11 ms to 3.30 ms, 0.326, faster |
+
+Another copy looks at eight bytes at a time, with the standard library alone and no `unsafe` code:
+
+| Benchmark                   | The copy second in each turn       | The copy first                     |
+| --------------------------- | ---------------------------------- | ---------------------------------- |
+| `lines/members-1m`          | 1.16 ms to 152.1 µs, 0.131, faster | 1.17 ms to 151.4 µs, 0.129, faster |
+| `lines/comments-1m`         | 1.15 ms to 152.0 µs, 0.132, faster | 1.16 ms to 149.7 µs, 0.129, faster |
+| `lines/non-ascii-1m`        | 1.13 ms to 141.2 µs, 0.125, faster | 1.12 ms to 140.8 µs, 0.125, faster |
+| `lines/corpus-commons-lang` | 10.08 ms to 2.76 ms, 0.274, faster | 10.00 ms to 2.76 ms, 0.276, faster |
+
+The copy without the crate is the faster of the two, so the index needs no dependency either.
+
+### Counting memory costs no time that can be seen
+
+The copy leaves the system's allocator in place, and counts nothing. It was run in one order only.
+It was faster in no benchmark, so no slowdown from counting could have been seen twice.
+
+| Benchmark                   | The copy second in each turn                      |
+| --------------------------- | ------------------------------------------------- |
+| `lex/corpus-commons-lang`   | 49.17 ms to 49.37 ms, 1.004, no difference seen   |
+| `parse/corpus-commons-lang` | 127.36 ms to 129.02 ms, 1.013, no difference seen |
+| `lines/corpus-commons-lang` | 10.00 ms to 10.01 ms, 1.001, no difference seen   |
+| `doc/corpus-commons-lang`   | 50.98 ms to 51.66 ms, 1.013, no difference seen   |

@@ -425,8 +425,9 @@ not in another.
 - **The counters are atomic,** so the allocations of every thread are counted, which the benchmarks
   of the language server need.
 - **The counted iteration is one of its own,** after the last sample, so nothing is read or reset
-  inside the clock. The allocator still adds to its counters in every sample, which costs a little
-  for each allocation. How much is an open question below.
+  inside the clock. The allocator still adds to its counters in every sample. A build that uses the
+  system's allocator directly was faster in no benchmark, so samples are timed in the program that
+  counts.
 - **A block that changes its size counts as one more allocation, with all of its new size.** For the
   most bytes live at once it takes the place of the old block, though the system may hold both for a
   moment while it copies.
@@ -601,8 +602,10 @@ itself there, and is written beside the numbers.
     that the tokens cover the text, that the tree gives the text back, that the errors are the ones
     expected, that a server's answer is a result and holds the edits expected.
 
-The numbers in this list are first values, marked as not final. The change that adds the benchmarks
-sets them, from what the lexer and the parser show.
+The numbers in this list were first values, and [the first numbers](../benchmarks.md) kept them. The
+slowest of ten runs was mostly 2 to 6 parts in a hundred above the fastest, on a laptop with a
+desktop's usual programs open. So a difference of 1 or 2 parts in a hundred can go unseen there, and
+one that is seen once can be wrong.
 
 What is never acted on: one run, a number from another machine, a difference inside the noise, and a
 shape's number read as Ferrocup's speed on real code.
@@ -628,15 +631,14 @@ time, and it stays the parser's. The benchmarks give the other half of "what the
 
 **Whether the count of looks is kept in every build.** The maintainer decided that it is kept,
 unless `parse` on the corpus is seen to be slower with it, twice, by more than one part in a
-hundred. It is measured as two commits are compared: the parser as it is, against a copy with the
-counter's additions taken out, on `parse/corpus-commons-lang`, `parse/members` and
-`parse/lookahead`. The copy is not merged. If the counter is to go behind a feature, that is a
-change of its own.
+hundred. It was measured as two commits are compared: the parser as it was, against a copy with the
+counter's additions taken out, which was not merged. `parse` on the corpus was slower with the count
+by about 5 parts in a hundred, in both orders. So the count goes behind a feature.
 
-**Whether a crate that searches bytes quickly is worth a dependency.** The design documents for the
-lexer and for `ferrocup_text` each leave that to the benchmarks. `lex/comments`, `lex/literals` and
-`lex` on the corpus answer for the lexer, and `lines` for the index of lines, in the same way: two
-builds, compared.
+**Whether a crate that searches bytes quickly is worth a dependency.** It is not. With `memchr`, the
+lexer was faster by a quarter on long comments and by 3 parts in a hundred on the corpus, which is
+about 1 in a hundred of parsing. The index of lines took a third of its time with it, and less than
+that with a loop over eight bytes at a time that needs no crate.
 
 A question that waits for a later benchmark, such as whether the tree stores the node that holds
 each token, is answered the same way when that benchmark exists.
@@ -713,6 +715,4 @@ program that measures, because a mistake in it gives a number that looks right.
 
 ## Open questions
 
-| Question                                                                                                                                                                                                                      | Decided in                          |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| How much time does counting memory add to a sample? It is measured by comparing a build with one that uses the system's allocator directly. If it is more than the noise, samples are timed in a program that does not count. | Milestone 2, with the first numbers |
+None.
