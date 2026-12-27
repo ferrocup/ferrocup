@@ -200,6 +200,11 @@ Looking ahead takes three forms, and no other:
    which is no type (4.1), so `void[]` and `void.A` start no record pattern. javac's parser refuses
    both.
 
+What reads brackets or type arguments ends where the table says that they end, and puts what is left
+before that into an error node. So the grammar comes to the token it saw behind them, whatever is
+wrong in them, as in `A<B, <C>>::d`. A record pattern, and a field after type arguments, report that
+token as missing where the reading has not come to it, and so there is a tree all the same.
+
 **Why:** with the tables, asking "is this `<` the start of type arguments?" or "what follows the
 matching `)`?" costs the same however far away the answer is, and however often it is asked. The
 alternative is a scan that gives up after a fixed number of tokens. It keeps the work linear, but

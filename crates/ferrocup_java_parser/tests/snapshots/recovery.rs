@@ -66,6 +66,82 @@ fn a_list_ends_at_what_is_waited_for_around_it() {
     ]));
 }
 
+/// What comes after type arguments is looked at before they are read, so they are read up to the `>` that
+/// the look found, whatever is wrong in them.
+#[test]
+fn type_arguments_with_a_mistake_end_at_their_own_closer() {
+    expect![[r#"
+        class A { Object a = Map<K, <V>>::new; }
+          CompilationUnit(ClassDecl(class A ClassBody({ FieldDecl(ClassType(ClassTypePart(Object)) VariableDeclarator(a = ChainExpr(ClassType(ClassTypePart(Map TypeArguments(< ClassType(ClassTypePart(K)) , Error(< V) Error(>) >))) MethodRefStep(:: new))) ;) })))
+          28..29: expected a type, found `<`
+        class A { Object a = Map<K, <V>, W>::new; }
+          CompilationUnit(ClassDecl(class A ClassBody({ FieldDecl(ClassType(ClassTypePart(Object)) VariableDeclarator(a = ChainExpr(ClassType(ClassTypePart(Map TypeArguments(< ClassType(ClassTypePart(K)) , Error(< V) Error(> , W) >))) MethodRefStep(:: new))) ;) })))
+          28..29: expected a type, found `<`
+        class A { Object a = A<B & C<D>>::e; }
+          CompilationUnit(ClassDecl(class A ClassBody({ FieldDecl(ClassType(ClassTypePart(Object)) VariableDeclarator(a = ChainExpr(ClassType(ClassTypePart(A TypeArguments(< ClassType(ClassTypePart(B)) Error(& C < D) Error(>) >))) MethodRefStep(:: e))) ;) })))
+          25..26: expected `>`, found `&`
+        class A { Object a = A<T extends C<D>>::e; }
+          CompilationUnit(ClassDecl(class A ClassBody({ FieldDecl(ClassType(ClassTypePart(Object)) VariableDeclarator(a = ChainExpr(ClassType(ClassTypePart(A TypeArguments(< ClassType(ClassTypePart(T)) Error(extends C < D) Error(>) >))) MethodRefStep(:: e))) ;) })))
+          25..32: expected `>`, found `extends`
+        class A { Object a = B<int<A>>::c; }
+          CompilationUnit(ClassDecl(class A ClassBody({ FieldDecl(ClassType(ClassTypePart(Object)) VariableDeclarator(a = ChainExpr(ClassType(ClassTypePart(B TypeArguments(< PrimitiveType(int) Error(< A) Error(>) >))) MethodRefStep(:: c))) ;) })))
+          26..27: expected `>`, found `<`
+        class A { Object a = B< <>D>::c; }
+          CompilationUnit(ClassDecl(class A ClassBody({ FieldDecl(ClassType(ClassTypePart(Object)) VariableDeclarator(a = ChainExpr(ClassType(ClassTypePart(B TypeArguments(< Error(<) Error(> D) >))) MethodRefStep(:: c))) ;) })))
+          24..25: expected a type, found `<`
+        class A { { a.<T extends B<C>>d; } }
+          CompilationUnit(ClassDecl(class A ClassBody({ Initializer(Block({ ExprStmt(ChainExpr(NameExpr(a) FieldStep(. Error(TypeArguments(< ClassType(ClassTypePart(T)) Error(extends B < C) Error(>) >)) d)) ;) })) })))
+          12..13: this expression cannot be a statement
+          14..15: type arguments here need the call of a method
+          17..24: expected `>`, found `extends`
+        class A { { a.<int<A>>b(); } }
+          CompilationUnit(ClassDecl(class A ClassBody({ Initializer(Block({ ExprStmt(ChainExpr(NameExpr(a) CallStep(. TypeArguments(< PrimitiveType(int) Error(< A) Error(>) >) b Arguments(( )))) ;) })) })))
+          18..19: expected `>`, found `<`
+        class A { { B.< <> >c d; } }
+          CompilationUnit(ClassDecl(class A ClassBody({ Initializer(Block({ ExprStmt(ChainExpr(NameExpr(B) FieldStep(. Error(TypeArguments(< Error(<) Error(>) >)) c))) ExprStmt(NameExpr(d) ;) })) })))
+          12..13: this expression cannot be a statement
+          14..15: type arguments here need the call of a method
+          16..17: expected a type, found `<`
+          22..23: this expression cannot be a statement
+        class A { boolean a = b instanceof C<D, <E>>(F f); }
+          CompilationUnit(ClassDecl(class A ClassBody({ FieldDecl(PrimitiveType(boolean) VariableDeclarator(a = InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C TypeArguments(< ClassType(ClassTypePart(D)) , Error(< E) Error(>) >))) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(F)) f) ))))) ;) })))
+          40..41: expected a type, found `<`
+        class A { boolean a = b instanceof C< <> >(F f); }
+          CompilationUnit(ClassDecl(class A ClassBody({ FieldDecl(PrimitiveType(boolean) VariableDeclarator(a = InstanceofExpr(NameExpr(b) instanceof RecordPattern(ClassType(ClassTypePart(C TypeArguments(< Error(<) Error(>) >))) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(F)) f) ))))) ;) })))
+          38..39: expected a type, found `<`
+        class A { { switch (a) { case C<D, <E>>(F f) -> {} } } }
+          CompilationUnit(ClassDecl(class A ClassBody({ Initializer(Block({ SwitchStmt(switch ( NameExpr(a) ) SwitchBlock({ SwitchRule(SwitchLabel(case RecordPattern(ClassType(ClassTypePart(C TypeArguments(< ClassType(ClassTypePart(D)) , Error(< E) Error(>) >))) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(F)) f) )))) -> Block({ })) })) })) })))
+          35..36: expected a type, found `<`
+        class A { { switch (a) { case A<T extends C<D>>(B b): } } }
+          CompilationUnit(ClassDecl(class A ClassBody({ Initializer(Block({ SwitchStmt(switch ( NameExpr(a) ) SwitchBlock({ SwitchGroup(SwitchLabel(case RecordPattern(ClassType(ClassTypePart(A TypeArguments(< ClassType(ClassTypePart(T)) Error(extends C < D) Error(>) >))) ComponentPatterns(( TypePattern(ClassType(ClassTypePart(B)) b) )))) :) })) })) })))
+          34..41: expected `>`, found `extends`
+        class A { { Map<K, <V>> a; int b; } }
+          CompilationUnit(ClassDecl(class A ClassBody({ Initializer(Block({ LocalVariableStmt(LocalVariableDecl(ClassType(ClassTypePart(Map TypeArguments(< ClassType(ClassTypePart(K)) , Error(< V) Error(>) >))) VariableDeclarator(a)) ;) LocalVariableStmt(LocalVariableDecl(PrimitiveType(int) VariableDeclarator(b)) ;) })) })))
+          19..20: expected a type, found `<`
+        class A { { A . < < > > A
+          CompilationUnit(ClassDecl(class A ClassBody({ Initializer(Block({ ExprStmt(ChainExpr(NameExpr(A) FieldStep(. Error(TypeArguments(< Error(<) Error(>) >)) A))))))))
+          12..13: this expression cannot be a statement
+          16..17: type arguments here need the call of a method
+          18..19: expected a type, found `<`
+    "#]].assert_eq(&shapes(&[
+        "class A { Object a = Map<K, <V>>::new; }",
+        "class A { Object a = Map<K, <V>, W>::new; }",
+        "class A { Object a = A<B & C<D>>::e; }",
+        "class A { Object a = A<T extends C<D>>::e; }",
+        "class A { Object a = B<int<A>>::c; }",
+        "class A { Object a = B< <>D>::c; }",
+        "class A { { a.<T extends B<C>>d; } }",
+        "class A { { a.<int<A>>b(); } }",
+        "class A { { B.< <> >c d; } }",
+        "class A { boolean a = b instanceof C<D, <E>>(F f); }",
+        "class A { boolean a = b instanceof C< <> >(F f); }",
+        "class A { { switch (a) { case C<D, <E>>(F f) -> {} } } }",
+        "class A { { switch (a) { case A<T extends C<D>>(B b): } } }",
+        "class A { { Map<K, <V>> a; int b; } }",
+        "class A { { A . < < > > A",
+    ]));
+}
+
 #[test]
 fn a_block_ends_at_what_closes_a_bracket_around_it() {
     expect![[r#"

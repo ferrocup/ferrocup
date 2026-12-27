@@ -449,9 +449,13 @@ pub(crate) fn created_primitive(parser: &mut Parser) {
 }
 
 /// `<A, B>` (JLS 4.5.1). A `<` is next.
+///
+/// They end at the `>` that the table of closers has, whatever is before that, because the grammar looks
+/// past type arguments through that table.
 pub(crate) fn type_arguments(parser: &mut Parser) {
     let node = parser.start();
     let stop = list_end(parser);
+    let end = parser.closer(0).map(|tokens| parser.position() + tokens);
     parser.bump(SyntaxKind::Lt);
     if parser.at(SyntaxKind::Gt) {
         parser.missing(Expected::Type);
@@ -467,6 +471,9 @@ pub(crate) fn type_arguments(parser: &mut Parser) {
             may_end_in_comma: false,
         },
     );
+    if let Some(end) = end {
+        parser.skip_to(end, Expected::Token(SyntaxKind::Gt));
+    }
     if parser.at(SyntaxKind::GtEq) {
         // javac's parser takes it for a `>` and a `=`, which no production has after a type.
         parser.invalid(parser.range(), Rule::TypeArgumentsBeforeEquals);

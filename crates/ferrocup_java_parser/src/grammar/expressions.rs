@@ -560,7 +560,11 @@ fn selection(parser: &mut Parser, before: Before) -> (Expression, Before) {
             if is_field {
                 parser.invalid(parser.range(), Rule::TypeArgumentsWithoutCall);
                 parser.error_node(type_arguments);
-                name_part(parser);
+                if parser.at(SyntaxKind::Identifier) {
+                    name_part(parser);
+                } else {
+                    parser.missing(Expected::Name);
+                }
                 if at_class(parser, 0) {
                     // It has the error above already.
                     parser.error_node(|parser| {

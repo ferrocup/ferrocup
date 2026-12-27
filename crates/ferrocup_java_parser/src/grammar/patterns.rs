@@ -145,6 +145,16 @@ fn record_pattern(parser: &mut Parser, place: Place) {
     } else {
         type_(parser);
     }
+    if parser.at(SyntaxKind::LParen) {
+        component_patterns(parser);
+    } else {
+        parser.missing(Expected::Token(SyntaxKind::LParen));
+    }
+    node.finish(parser, SyntaxKind::RecordPattern);
+}
+
+/// `(B b, _)` in a record pattern (JLS 14.30.1). A `(` is next.
+fn component_patterns(parser: &mut Parser) {
     let components = parser.start();
     bracketed(
         parser,
@@ -161,7 +171,6 @@ fn record_pattern(parser: &mut Parser, place: Place) {
         },
     );
     components.finish(parser, SyntaxKind::ComponentPatterns);
-    node.finish(parser, SyntaxKind::RecordPattern);
 }
 
 /// Whether a type and then a `(` start at the next token, after any modifiers.
