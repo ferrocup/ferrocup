@@ -407,6 +407,9 @@ When the globs of a list are too large together for one set, they are built into
 last set that has an answer gives it. A glob that is too large by itself can never match. `globset`
 0.4.22 takes a pattern of 100,000 sets in brackets and refuses one of 150,000.
 
+On Windows, `globset` reads a backslash in a path as a `/`. No name there can hold one, and Ferrocup
+makes its paths from the names, so this changes no answer. The tests leave such names out there.
+
 All of this was found by running Git 2.54.0, and the answers are kept as tests. The matcher and Git
 also gave the same answer, and named the same line, for more than 700,000 paths under `.gitignore`
 files that were both made at random.
@@ -584,7 +587,7 @@ settings that the design document for the workspace gives.
   with `check-ignore --no-index -v` and `ls-files` on the recorded cases, and with `check-ignore` on
   cases made at random.
 - The `globset` crate, version 0.4.22 (Unlicense or MIT): its documentation, and the part of its
-  source that turns a glob into a regular expression and that limits its size.
+  source that turns a glob into a regular expression, that limits its size and that reads a path.
 - The TOML specification, version 1.0.0, for what a key and an integer are.
 - The `toml` crate, version 1.2.3 (MIT or Apache-2.0): its documentation, the source of its parser's
   public types and of its limits on nesting, and what it answers in the tests of this crate.

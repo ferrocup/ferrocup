@@ -60,6 +60,10 @@ fn the_matcher_gives_the_answers_of_git() {
         for line in answers.lines().filter(|line| !line.is_empty()) {
             let (path, expected) = answer(line);
             let path = without_signs(path);
+            // On Windows no name holds a backslash, and `globset` reads one as a slash.
+            if cfg!(windows) && path.contains('\\') {
+                continue;
+            }
             let (path, kind) = match path.strip_suffix('/') {
                 Some(folder) => (folder, Kind::Folder),
                 None => (path.as_str(), Kind::File),

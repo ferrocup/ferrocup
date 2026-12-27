@@ -304,6 +304,10 @@ mod tests {
     fn a_name_may_hold_any_character_but_a_slash() {
         let any = list(&["a*c", "x/**", "y?z", "u[!a]v"]);
         for text in ["a\nc", "x/\n", "y\nz", "u\nv", "a\\c", "y\u{7F}z"] {
+            // On Windows no name holds a backslash, and `globset` reads one as a slash.
+            if cfg!(windows) && text.contains('\\') {
+                continue;
+            }
             let found = find_match(&[(&path(""), &any)], &path(text), Kind::File);
             assert!(found.is_some(), "{text:?}");
         }
