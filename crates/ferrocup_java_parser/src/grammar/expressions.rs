@@ -430,13 +430,18 @@ fn postfix(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
             start.finish(parser, SyntaxKind::SuperExpr);
             need_step(parser);
             (chain, Expression::default(), Before::Super)
+        } else if is_annotated || at_type_of_reference(parser, 0, false) {
+            // No other node holds a type alone. The chain is opened first, so that the type is in it, or
+            // is not read, where the code is nested too deeply.
+            let chain = parser.start();
+            unchecked_type(parser);
+            if !parser.at(SyntaxKind::ColonColon) {
+                parser.missing(Expected::Token(SyntaxKind::ColonColon));
+            }
+            (chain, Expression::default(), Before::Other)
         } else {
             let is_name = parser.at(SyntaxKind::Identifier) && !at_lambda(parser);
-            let start = if is_annotated {
-                Operand::new(unchecked_type(parser))
-            } else {
-                primary(parser, is_after_minus)?
-            };
+            let start = primary(parser, is_after_minus)?;
             if !parser.at_set(STEP) && !at_annotated_index(parser) {
                 return Some(start);
             }
@@ -636,13 +641,11 @@ fn constructor_call(parser: &mut Parser, before: Before) -> Expression {
     Expression::call_of_constructor(keyword)
 }
 
-/// What a chain starts with, but for `super` (JLS 15.8). Reads nothing when it does not start here.
+/// What a chain starts with, but for `super` and the type of a method reference (JLS 15.8). Reads nothing
+/// when it does not start here.
 fn primary(parser: &mut Parser, is_after_minus: bool) -> Option<Operand> {
     if at_lambda(parser) {
         return Some(Operand::new(lambda(parser)));
-    }
-    if at_type_of_reference(parser, 0, false) {
-        return Some(Operand::new(unchecked_type(parser)));
     }
     match parser.kind() {
         SyntaxKind::Identifier => return Some(name_or_call(parser)),

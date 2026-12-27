@@ -696,6 +696,10 @@ reported at the token that would have started the node, the rest of the file's t
 end-of-file token go into one error node inside the innermost open node, and the open nodes are
 finished. The root takes the end-of-file token, as it always does. No tree is deeper than the limit.
 
+A wrapper that is refused leaves what it would have wrapped in the node around it. That is right for
+an expression, which stands there without the wrapper too. The type of a method reference (section
+15.13) stands in no node but its chain, so the chain is opened before the type is read.
+
 **Why bound the tree:** the stack is not grown, so every piece of code that recurses over a tree
 needs the bound, not only the parser. A bound on the parser's calls would not give it: a loop reads
 a run of prefix operators or casts with no call for each, and each of them is a level of the tree.

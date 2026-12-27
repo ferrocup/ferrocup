@@ -103,6 +103,15 @@ const NESTED: &[[&str; 5]] = &[
     ["class A { int a = ", "(b) -> ", "c", "", "; }"],
     ["class A { int a = ", "b -> { a = ", "c", "; }", "; }"],
     ["class A { int a = ", "b(c -> ", "d", ")", "; }"],
+    // The type of a method reference, which nests itself or is the innermost operand.
+    ["class A { int a = ", "B<", "C", ">", "::d; }"],
+    ["class A { int a = @B ", "C<", "D", ">", "::e; }"],
+    ["class A { int a = ", "@B((", "c", ")) int[]::new", "; }"],
+    ["class A { int a = ", "- ", "B<C>::d", "", "; }"],
+    ["class A { int a = ", "- ", "int[]::new", "", "; }"],
+    ["class A { int a = ", "- ", "@B C::d", "", "; }"],
+    ["class A { int a = ", "(", "B<C>::d", ")", "; }"],
+    ["class A { int a = ", "b -> ", "C<D>::e", "", "; }"],
     ["class A { int a = b instanceof ", "C(", "D d", ")", "; }"],
     [
         "class A { { switch (a) { case ",
