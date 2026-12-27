@@ -227,13 +227,13 @@ How Ready checks these, and what else holds for a real run:
   that was built.
 - **The extension's package is made in a job of its own.** Code from npm makes it, so that job holds
   nothing else of the release. Sign waits for it, so a package that the check refuses stops a run
-  before the version is used up. (Proposed; not yet approved by the maintainer.)
+  before the version is used up.
 - **Verify reads the keys from the packed extension** and asks that they are, to the letter, the
   ones of the extension's source, which it then checks the signatures with. It has a reader of its
   own for a `.zip` file, because it runs on every platform. Each runner checks all eight signatures.
   A dry run compares the keys too, and then checks with its own. It stops when the extension's
   manifest has another version than the root `Cargo.toml`, because there is then no package of the
-  version. (Proposed; not yet approved by the maintainer.)
+  version.
 - **An answer of GitHub's that is missing, not whole or of another form is a problem,** and never
   read as a yes.
 
