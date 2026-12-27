@@ -14,7 +14,7 @@
 mod git;
 mod list;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs};
 
@@ -40,17 +40,13 @@ fn run() -> Result<(), String> {
     // be another checkout, with a target folder that two share.
     let package = env::var_os("CARGO_MANIFEST_DIR")
         .ok_or("run this tool with `cargo run`, which says where the repository is")?;
-    let root = Path::new(&package).join("../../..");
+    let root = repository(Path::new(&package))?;
     let text = fs::read_to_string(root.join(LIST))
         .map_err(|error| format!("cannot read {LIST}: {error}"))?;
     let projects = list::read(&text).map_err(|error| format!("{LIST}: {error}"))?;
 
     let corpus = root.join(CORPUS);
     fs::create_dir_all(&corpus).map_err(|error| format!("cannot make {CORPUS}: {error}"))?;
-    // git is given full paths, whatever folder it is run in.
-    let corpus = corpus
-        .canonicalize()
-        .map_err(|error| format!("cannot find {CORPUS}: {error}"))?;
     let mut files = String::new();
     for project in &projects {
         let folder = corpus.join(project.name);
@@ -70,4 +66,29 @@ fn run() -> Result<(), String> {
     }
     fs::write(corpus.join("files.txt"), files)
         .map_err(|error| format!("cannot write {CORPUS}/files.txt: {error}"))
+}
+
+/// The full path of the repository that holds this package. git is given full paths, whatever folder
+/// it is run in.
+///
+/// The path is not canonical on purpose. On Windows that form starts with `\\?\`, and git finds no
+/// repository at such a path.
+fn repository(package: &Path) -> Result<PathBuf, String> {
+    match package.ancestors().nth(3) {
+        Some(root) if package.is_absolute() => Ok(root.to_owned()),
+        _ => Err(format!("{} is not in the repository", package.display())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn git_gets_a_full_path_in_the_usual_form() {
+        let root = repository(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        assert!(root.is_absolute() && root.join(LIST).is_file());
+        assert!(!root.to_str().unwrap().starts_with(r"\\?\"), "{root:?}");
+        assert!(repository(Path::new("tools/stable/corpus")).is_err());
+    }
 }

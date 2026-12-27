@@ -150,7 +150,8 @@ mod tests {
         fn new(name: &str) -> Self {
             let path = env::temp_dir().join(format!("ferrocup-corpus-{}-{name}", process::id()));
             fs::create_dir(&path).unwrap();
-            Self(path.canonicalize().unwrap())
+            // Not in its canonical form, which git does not take on Windows.
+            Self(path)
         }
     }
 
