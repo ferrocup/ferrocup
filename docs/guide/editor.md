@@ -39,6 +39,17 @@ and the extension has none of its own.
 - **The file gets the line ending that `ferrocup.toml` sets.** The one exception is
   `line-ending = "cr"`, which VS Code can't write: the file then keeps the line ending it has.
 
+## Format a selection
+
+**Format Selection** formats each statement and declaration that the selection touches, and changes
+nothing outside them. It gives the same result as
+[`ferr fmt --lines`](command-line.md#format-some-lines-of-a-file) does for those lines.
+
+- **Format the whole project once first.** What you select gets the indentation that `ferrocup.toml`
+  sets, so it looks out of place in a file that is indented in another way.
+- **The file must have no syntax error,** also outside the selection.
+- **The file keeps the line ending it has.** Only Format Document changes it.
+
 ## How the extension gets ferr
 
 The extension does not contain `ferr`, and does not look for one that you installed. It reads the
