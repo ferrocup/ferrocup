@@ -38,7 +38,8 @@ tools/nightly/        the workspace for nightly Rust, which holds what the fuzz 
 tools/javac/          the Java program that prints what a JDK's javac reads from a file
 tools/doc-comments/   the Java programs that print how a JDK reads documentation comments, and the
                       hand-written comments with the JDKs' recorded answers
-tools/release-run/    the fixed set of Java files that a release is tried on
+tools/release-run/    the fixed set of Java files that a release is tried on, and the
+                      script that does it
 tools/jdks.txt        the build of the JDK that answers for each Java version in a check
 docs/product.md       what Ferrocup promises, and to whom
 docs/architecture.md  the planned crates and the rules between them

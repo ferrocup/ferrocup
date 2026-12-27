@@ -359,10 +359,13 @@ the exit code:
 6. The formatted copy, checked without writing.
 
 The options that ask `ferr fmt` for each of these are the ones the design document for the engine
-gives. The run is driven by one small POSIX `sh` script in `tools/`, because it must also run inside
-a bare Alpine container, which has a shell and nothing of Rust. The script decides nothing: it runs
-the commands and keeps what they printed. A shell script is an addition to what `tools/` holds too.
-The maintainer approved it, and the architecture document lists it.
+gives. The run is driven by one small POSIX `sh` script, `tools/release-run/run.sh`, because it must
+also run inside a bare Alpine container, which has a shell and nothing of Rust. The script decides
+nothing: it runs the commands and keeps what they printed. Every command runs in the one copy of the
+set, with paths from there, so nothing it prints depends on where the run was made. An empty folder
+`.git` makes the copy a root of its own, so no `.gitignore` file above it is read. A shell script is
+an addition to what `tools/` holds too. The maintainer approved it, and the architecture document
+lists it.
 
 The twelve runs are the eight builds, each on the runner that built it; the two musl builds again in
 an Alpine container; and the two glibc builds again in an AlmaLinux 8 container. Both containers run
@@ -740,6 +743,7 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 | The tool's list of targets is the extension's and the job's                                                         | Each other                                                                                                                                 | Default test                                                                                                                        |
 | The manifest's version is the root `Cargo.toml`'s                                                                   | Each other                                                                                                                                 | Default test                                                                                                                        |
 | The fixed set holds a file of each kind, and its `ferrocup.toml` files have the version of the root `Cargo.toml`    | The list above, and each other                                                                                                             | Default test                                                                                                                        |
+| The script of a run keeps what each command of the built `ferr` says, and the copy that the commands leave          | The commands above, and the formatted files of commands 3 and 5 against each other                                                         | Default test                                                                                                                        |
 | The comparison finds a missing run, an extra run and a run that differs in one byte                                 | Made-up runs in a temporary folder                                                                                                         | Default test                                                                                                                        |
 | The two checks of what a build needs refuse a newer glibc, an unknown library and a C runtime DLL                   | Output kept from real builds, and changed copies of it                                                                                     | Default test                                                                                                                        |
 | The same input gives the same archive, and the package check refuses a missing or extra file                        | Made-up files                                                                                                                              | Default test. The archives are made and compared on Linux alone, where the Pack stage runs, because macOS's `tar` lacks the options |

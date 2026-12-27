@@ -104,6 +104,9 @@ same checks on it.
   release describes. Its `ferrocup.toml` files hold a copy of the version, and a test fails when one
   is not the root `Cargo.toml`'s. Git never converts its line endings, and the tests say which kinds
   of file it must hold.
+- **`tools/release-run/run.sh` runs a built `ferr` on that set** and keeps what it says. It judges
+  nothing, and stays within POSIX `sh`, because it must also run in the shell of a bare Alpine. Its
+  test is in `ferrocup_cli`, which has the built `ferr`.
 - **The tests of the archives run on Linux alone,** and need `zip` and `unzip` there.
 - **`.github/workflows/release.yml` runs it.** The tool finds a stage and an earlier run by the
   names that the workflow gives them, so change such a name in both.
