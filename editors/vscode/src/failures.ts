@@ -7,15 +7,19 @@ import {
   copyNotRunMessage,
   copyProtocolMessage,
   noAnswerMessage,
+  noVersionMessage,
   pathMessage,
   protocolMessage,
 } from "./messages.ts";
 import { type Problem, reasonOf } from "./server.ts";
 import { NoCopy, type Starter } from "./starter.ts";
+import type { NoVersion } from "./version.ts";
 
 export interface Failure {
   readonly cause: string;
   readonly message: Message;
+  /** What the log says, when it is not the text of the message. */
+  readonly logged?: string;
 }
 
 /** For the `ferr` at the path that is set. */
@@ -36,6 +40,28 @@ export function pathFailure(path: string, problem: Problem, platform: NodeJS.Pla
       };
     }
   }
+}
+
+/**
+ * For the files of a folder that have no version. A project of Java has a folder for each package, so
+ * a person is told of the open folder once, and the log has the files' own. `openFolder` gives the
+ * open folder that a folder is in, or the folder itself, and `example` is a version that exists.
+ */
+export function noVersionFailure(
+  problem: NoVersion,
+  example: string,
+  openFolder: (folder: string) => string,
+): Failure {
+  if (problem.kind !== "noFile") {
+    const message = noVersionMessage(problem, example);
+    return { cause: `${problem.kind} ${problem.file}`, message };
+  }
+  const folder = openFolder(problem.folder);
+  return {
+    cause: `${problem.kind} ${folder}`,
+    message: noVersionMessage({ ...problem, folder }, example),
+    logged: noVersionMessage(problem, example).text,
+  };
 }
 
 /** What the cause of each failure of one version starts with. */

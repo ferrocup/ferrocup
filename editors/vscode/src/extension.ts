@@ -12,19 +12,25 @@ import { ownPath } from "./binary.ts";
 import { cacheDirectory } from "./cache.ts";
 import { type Connection, connect } from "./client.ts";
 import { ANSWERS, Downloads, ownAsking } from "./downloads.ts";
-import { type Failure, pathFailure, versionCause, versionFailure } from "./failures.ts";
+import {
+  type Failure,
+  noVersionFailure,
+  pathFailure,
+  versionCause,
+  versionFailure,
+} from "./failures.ts";
 import { Finder, type Program } from "./finder.ts";
 import { Installer } from "./install.ts";
 import { RELEASE_KEYS } from "./keys.ts";
 import { launch } from "./launch.ts";
-import { isHandled, noVersionMessage, stoppedMessage } from "./messages.ts";
+import { isHandled, stoppedMessage } from "./messages.ts";
 import { Notices } from "./notices.ts";
 import { Projects, type Runner } from "./projects.ts";
 import { type Problem, Server, type ServerOptions } from "./server.ts";
 import { Service } from "./service.ts";
 import { type Copies, Starter } from "./starter.ts";
 import { SessionTarget, readReport } from "./target.ts";
-import { type NoVersion, versionFor } from "./version.ts";
+import { versionFor } from "./version.ts";
 
 /** Stops every server. Set while the extension is active. */
 let stop: (() => Promise<void>) | undefined;
@@ -59,8 +65,8 @@ export function activate(context: vscode.ExtensionContext): void {
     },
   });
   /** Shows what is wrong, once for each cause, and writes it to the log each time. */
-  const tell = ({ cause, message }: Failure): void => {
-    error(message.text);
+  const tell = ({ cause, message, logged = message.text }: Failure): void => {
+    error(logged);
     run(notices.show(cause, message));
   };
   const gaveUp = (which: string): void => {
@@ -221,12 +227,7 @@ export function activate(context: vscode.ExtensionContext): void {
     folders: documentFolders,
     find: versionFor,
     run: runVersion,
-    noVersion: (problem: NoVersion) => {
-      const told =
-        problem.kind === "noFile" ? { ...problem, folder: openFolder(problem.folder) } : problem;
-      const place = told.kind === "noFile" ? told.folder : told.file;
-      tell({ cause: `${told.kind} ${place}`, message: noVersionMessage(told, example) });
-    },
+    noVersion: (problem) => tell(noVersionFailure(problem, example, openFolder)),
     info,
   });
 
