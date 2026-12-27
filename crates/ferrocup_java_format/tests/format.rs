@@ -277,6 +277,10 @@ fn braces_are_added_beside_escapes() {
             "if (b) // d\n§0009  c();",
             "if (b) { // d\n    §0009c();\n    }",
         ),
+        (
+            "if (b) /// d\n§0009  c();",
+            "if (b) { /// d\n      §0009c();\n    }",
+        ),
         ("while (b) // d\n§0020;", "while (b) { // d\n      §0020}"),
         (
             "if (b) // d §000d// e\n\n    c();",

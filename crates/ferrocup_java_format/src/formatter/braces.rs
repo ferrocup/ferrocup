@@ -38,13 +38,22 @@ impl<'t> Formatter<'t> {
         let first = statement.first_token();
         let is_empty = self.is_left_out(first.id().get());
         let has_text = !is_empty || self.has_comments_up_to(tokens.end);
-        if !is_empty {
-            // An escape after the comment can start a line, which is not in the block then.
+        let is_documentation = self
+            .peek_comment()
+            .is_some_and(|comment| self.is_documentation(comment.token));
+        // An escape after the comment can start a line, which is not in the block then. A `///` comment
+        // is in it.
+        let is_outside = !is_empty && !is_documentation;
+        if is_outside {
             self.line_comment_after_opening(first.id().get());
         }
         self.start_indent(IndentKind::Block);
         if !is_empty {
-            self.first_line_after_comment(first.id().get(), EmptyLine::Never);
+            if is_outside {
+                self.first_line_after_comment(first.id().get(), EmptyLine::Never);
+            } else {
+                self.first_line_before(first, EmptyLine::Never);
+            }
             self.node(statement);
         } else if has_text {
             self.first_line_up_to(tokens.end, EmptyLine::Never);
