@@ -6,7 +6,7 @@ import * as path from "node:path";
 import { after, test } from "node:test";
 
 import { type Process, launch } from "../src/launch.ts";
-import { ENDING_LIMIT, OPENING_LIMIT, Server, type Steps } from "../src/server.ts";
+import { ENDING_LIMIT, Server, type Steps } from "../src/server.ts";
 
 const answer = (protocolVersion: number) => ({
   capabilities: { experimental: { protocolVersion } },
@@ -94,25 +94,42 @@ test("a server that reports another version is never used, and is shut down", as
   steps.opened(answer(9));
   assert.ok(!server.isUsed);
   await settle();
-  await server.stop();
+  // Nobody else has to stop it.
   assert.equal(story.length, 2);
   assert.match(story[0] ?? "", /^told: protocol \/ferr 9 1\.2\.3: .* speaks version 9 /);
   assert.equal(story[1], "shutdown");
+  await server.stop();
+  assert.equal(story.length, 2);
   assert.deepEqual(child.kills, []);
 });
 
-test("a program that does not answer in time is ended", async (t) => {
+test("a program that answered in time is left alone when the limit has passed", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { server, steps, child, story } = session();
+  server.start();
+  await settle();
+  t.mock.timers.tick(9_999);
+  steps.opened(answer(1));
+  t.mock.timers.tick(60_000);
+  assert.ok(server.isUsed);
+  assert.deepEqual(story, []);
+  assert.deepEqual(child.kills, []);
+});
+
+test("a program that does not answer in ten seconds is ended, and killed two seconds later", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { server, steps, child, story } = session();
   child.ignores = true;
   server.start();
   await settle();
-  t.mock.timers.tick(OPENING_LIMIT - 1);
+  t.mock.timers.tick(9_999);
   assert.deepEqual(story, []);
   t.mock.timers.tick(1);
   assert.deepEqual(story, [noAnswer]);
   assert.deepEqual(child.kills, ["SIGTERM"]);
-  t.mock.timers.tick(ENDING_LIMIT);
+  t.mock.timers.tick(1_999);
+  assert.deepEqual(child.kills, ["SIGTERM"]);
+  t.mock.timers.tick(1);
   assert.deepEqual(child.kills, ["SIGTERM", "SIGKILL"]);
   // A late answer, and the streams that close, change nothing.
   steps.opened(answer(1));
