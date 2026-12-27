@@ -1928,6 +1928,9 @@ fn a_markdown_comment_that_says_something_else_is_a_difference() {
         ("a <pre>b\nc</pre>\n---", "a <pre>b c</pre>\n---"),
         ("| <pre> |\n|---|\n\nb\nc", "| <pre> |\n|---|\n\nb c"),
         ("a  \nb", "a b"),
+        // After such an end of a line, one that ends in a mark is one as well.
+        ("a  \n*b*\nc", "a  \n*b* c"),
+        ("a\\\nb\n*c* d", "a\\\nb *c*\nd"),
         ("a\\\nb", "a\\ b"),
         ("- a\n- b", "- a\n\n- b"),
         ("- a\n  - b", "- a\n- b"),

@@ -443,6 +443,27 @@ impl<'t> Said<'t> {
         self.write("\n");
     }
 
+    /// Writes where the lines end that come after a line break in a paragraph and end in a mark. The JDK
+    /// can break the line on the page there too.
+    fn write_ends_after_break(&mut self, paragraph: DocNode<'t>) {
+        let mut breaks = paragraph.descendants();
+        let Some(first) = breaks.find(|node| node.kind() == NodeKind::HardBreak) else {
+            return;
+        };
+        let range = first.range().to_usize().end..paragraph.range().to_usize().end;
+        let mut before = 0;
+        let mut ends = String::from("\nends");
+        let mut lines = self.kept_lines(&range, Keeps::Text).into_iter().peekable();
+        while let Some(line) = lines.next() {
+            before += line.split(BLANKS).map(str::len).sum::<usize>();
+            let is_letter = |last: char| last.is_alphanumeric() || matches!(last, '.' | ',');
+            if lines.peek().is_some() && !line.is_empty() && !line.ends_with(is_letter) {
+                let _ = write!(ends, " {before}");
+            }
+        }
+        self.write(&ends);
+    }
+
     /// Whether a place is in an inline tag, with text before it on its line. How far in it is says where the
     /// tag is on that line.
     fn is_after_text_of_a_tag(&self, at: usize) -> bool {
@@ -567,6 +588,9 @@ impl<'t> Said<'t> {
                 .parts
                 .last_mut()
                 .map(|part| write!(part.content, "\nfrom {column}"));
+        }
+        if kind == NodeKind::Paragraph {
+            self.write_ends_after_break(node);
         }
         let is_node = |next| matches!(next, DocElement::Node(_));
         if kind == NodeKind::Paragraph
