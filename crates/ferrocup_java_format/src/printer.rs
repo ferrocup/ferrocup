@@ -83,6 +83,7 @@ fn print_up_to(
         line_indent: 0,
         line_breaks: 0,
         space: false,
+        is_at_end: false,
         place: Place::FileStart,
         last: None,
         rewrites: Vec::new(),
@@ -157,6 +158,8 @@ struct Printer<'t, T: ?Sized> {
     line_breaks: u8,
     /// Whether a space is to be written before the next text. With a line break it is not.
     space: bool,
+    /// Whether the end of the file was copied, so that the result ends as the file does.
+    is_at_end: bool,
     place: Place,
     /// The last text or escape, or `None` when nothing is written.
     last: Option<Last>,
@@ -279,7 +282,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             }
         }
         // A file with no text in it is one line ending, unless it is empty.
-        if !self.tokens.text().as_str().is_empty() {
+        if !self.is_at_end && !self.tokens.text().as_str().is_empty() {
             self.write(self.options.line_ending)?;
         }
         Ok(())
@@ -543,14 +546,18 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         let mut lines = lines.iter().map(|line| text_of(*line));
         let first = lines.next().unwrap_or_default();
         match kind {
-            CopyKind::AsWritten => {
+            CopyKind::AsWritten | CopyKind::Region | CopyKind::ToEnd => {
                 self.write_piece(first)?;
                 self.column += text_width(first) as u64;
+                let on_one_line = self.column + self.ahead;
                 for line in lines {
                     self.write(self.options.line_ending)?;
                     self.write(line)?;
                     self.column = text_width(line) as u64;
                     self.ahead = 0;
+                }
+                if kind != CopyKind::AsWritten {
+                    self.ahead = on_one_line.saturating_sub(self.column);
                 }
             }
             CopyKind::Comment => {
@@ -574,6 +581,7 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
             }
         }
         self.end_piece(Some(range));
+        self.is_at_end = kind == CopyKind::ToEnd;
         let ends_in_comment = is_line_comment(self.tokens.kind(last));
         self.end_text(
             token_text(self.tokens, last),

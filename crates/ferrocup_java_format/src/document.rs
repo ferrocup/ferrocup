@@ -38,11 +38,20 @@ pub struct GroupId(u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EmptyLineId(usize);
 
+impl EmptyLineId {
+    /// The one that is in no document.
+    pub(crate) const NONE: Self = Self(usize::MAX);
+}
+
 /// How the later lines of text that is copied are written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CopyKind {
     /// As they stand in the file.
     AsWritten,
+    /// The same, for a region in which formatting is turned off.
+    Region,
+    /// The same, for a region up to the end of the file, where the result ends too.
+    ToEnd,
     /// Moved with the first line, as those of a block comment are.
     Comment,
 }
@@ -232,6 +241,8 @@ pub struct DocumentBuilder<'t, T: ?Sized> {
     after_space: bool,
     /// Whether the line has to break before the next text, because it ends in a line comment.
     owes_break: bool,
+    /// Whether the containers that start now start in a region that is copied, before its end.
+    is_in_region: bool,
     /// The line comment that ends the line so far, until what ends it is added.
     line_comment: Option<u32>,
     end_notes: Vec<EndNote>,
@@ -251,6 +262,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             text_end: 0,
             after_space: true,
             owes_break: false,
+            is_in_region: false,
             line_comment: None,
             end_notes: Vec::new(),
             rows: Vec::new(),
@@ -348,6 +360,29 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         }
     }
 
+    /// Adds a region in which formatting is turned off, as [`copy`](Self::copy) adds text, but that its
+    /// lines break no group. When it goes to the end of the file, it holds the whitespace there as well,
+    /// and nothing is written after it.
+    pub fn copy_region(&mut self, tokens: Range<u32>) {
+        if tokens.end < self.tokens.count() {
+            if self.count.add_range(tokens.clone()) {
+                self.copied(tokens, CopyKind::Region);
+            }
+            return;
+        }
+        let is_text = |token: &u32| role(self.tokens, *token) == Role::Text;
+        let last = tokens.clone().rfind(is_text).unwrap_or(tokens.start);
+        let end = last.saturating_add(1);
+        if self.count.add_range(tokens.start..end) {
+            for token in end..tokens.end {
+                if role(self.tokens, token) == Role::Escaped {
+                    self.count.add_token(token);
+                }
+            }
+            self.copied(tokens, CopyKind::ToEnd);
+        }
+    }
+
     /// Adds tokens that are counted already, as text that is copied.
     fn copied(&mut self, tokens: Range<u32>, kind: CopyKind) {
         let last = tokens.end.saturating_sub(1);
@@ -358,7 +393,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         let text = self.tokens.text();
         let lines = lines(text, range);
         // A comment is laid out as if it were on one line, so that nothing around it changes when its
-        // lines move.
+        // lines move. So is a region, of which only the marker is known to be where its groups are.
         let breaks = lines.len() > 1 && kind == CopyKind::AsWritten;
         let first = lines
             .first()
@@ -430,6 +465,12 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         if self.owes_break {
             self.hard_line();
         }
+    }
+
+    /// Says whether the containers that start from here on start in a region that was copied. A break that
+    /// the region owes is not made in front of those.
+    pub fn set_in_region(&mut self, is_in_region: bool) {
+        self.is_in_region = is_in_region;
     }
 
     /// Adds one space.
@@ -679,7 +720,9 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     /// flat when this goes on over more lines after [`end_first_line`](Self::end_first_line). With
     /// `from_line`, those are indented from the line that this starts on.
     pub fn start_hanging(&mut self, from_line: bool) {
-        self.pay_break();
+        if !self.is_in_region {
+            self.pay_break();
+        }
         let index = narrow(self.elements.len() as u64);
         if let Some((group, _)) = self.group_around(self.open.len())
             && let Some(Element::Group { hanging, .. }) = self.elements.get_mut(group)
@@ -776,7 +819,9 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         element: Element,
         fill: fn(Option<usize>, usize) -> Option<usize>,
     ) -> usize {
-        self.pay_break();
+        if !self.is_in_region {
+            self.pay_break();
+        }
         let index = self.elements.len();
         let around = self.open.last().and_then(|open| open.fill);
         self.open.push(Open {

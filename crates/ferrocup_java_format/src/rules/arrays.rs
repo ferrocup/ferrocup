@@ -51,14 +51,16 @@ pub(super) fn values<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             let is_short = nodes.len() > 1
                 && are_short(f, nodes.iter().copied())
                 && f.has_only_line_comments_before(close);
-            let rows = rows_of(node);
+            // What a region hides of a list says nothing of its rows.
+            let has_region = f.has_region(node);
+            let rows = if has_region { None } else { rows_of(node) };
             if rows.is_none() {
                 f.comments_before(first.first_token());
             }
             let items = items.iter().copied();
             if let Some(rows) = rows {
                 add_rows(f, node, items, rows);
-            } else if is_split(node) {
+            } else if !has_region && is_split(node) {
                 let add_split = |f: &mut Formatter<'t>| {
                     separated(f, items);
                     if has_long_comment(node) {

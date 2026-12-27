@@ -193,7 +193,11 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>, hanging
             return f.end();
         }
     }
-    let rows = rows_of(list);
+    let rows = if f.has_region(list) {
+        None
+    } else {
+        rows_of(list)
+    };
     let add_list = |f: &mut Formatter<'t>, items: &[SyntaxElement<'t>], can_fill: bool| {
         let nodes = items.iter().filter_map(|item| item.node());
         let is_filled = can_fill && items.len() > 1 && are_short(f, nodes);
@@ -262,7 +266,8 @@ fn follows_own_line<'t>(f: &Formatter<'t>, token: SyntaxToken<'t>) -> bool {
             }
             ends_line = true;
         } else if token.kind().is_comment() {
-            is_comment = ends_line;
+            // The one that ends a region is no comment of the list.
+            is_comment = ends_line && (is_comment || !f.is_inside_region(token));
         }
     }
     false

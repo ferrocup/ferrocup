@@ -104,10 +104,11 @@ impl<'t> Formatter<'t> {
     /// `removal_end`, and adds the comments among them.
     pub(super) fn remove_up_to(&mut self, end: u32, removal_end: u32) {
         while self.next < end.min(removal_end) {
-            if self.is_comment(self.next) {
+            let index = self.next;
+            self.next = index.saturating_add(1);
+            if self.is_comment(index) {
                 self.comment();
             }
-            self.next = self.next.saturating_add(1);
         }
         if self.next == removal_end {
             self.document.end();
@@ -138,6 +139,9 @@ impl<'t> Formatter<'t> {
     /// comment, there is an empty line only before another comment.
     pub(crate) fn comments_up_to(&mut self, index: u32, has_comment: bool) {
         self.pass_to(index);
+        if self.is_skipping() {
+            return;
+        }
         let mut before = self.comments.comments().iter().take(self.next_comment);
         let last = before.next_back();
         let is_documentation = last
@@ -173,6 +177,7 @@ impl<'t> Formatter<'t> {
         is_added: impl Fn(&Self, SyntaxToken<'t>) -> bool,
     ) {
         while self.owed == Breaks::None
+            && !self.is_skipping()
             && let Some(comment) = self.peek_comment()
             && comment.token < token.id()
             && !self.is_documentation(comment.token)

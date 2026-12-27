@@ -84,6 +84,8 @@ impl std::error::Error for Difference {}
 /// The statement that an `if`, an `else` or a loop is for may be in braces, with the comments before it
 /// and those after it on its line. Everything else has to be the same too, in the same order.
 ///
+/// In a region in which formatting is turned off, only the line endings may differ.
+///
 /// A tree does not show every error of its file. The caller has the list that the parser gives with
 /// each tree. It never formats a file with an error, and takes a result with one for a difference
 /// without asking here.
@@ -126,11 +128,11 @@ pub fn kept(
     let changed = pairs()
         .find(|(before, after)| !before.is_like(after))
         .or_else(|| pairs().find(|(before, after)| before.beneath != after.beneath));
+    let changed = changed
+        .map(|(before, after)| (before.range, after.range))
+        .or_else(|| regions::changed(before_tree, after_tree, settings));
     match changed {
-        Some((before, after)) => Err(Difference::Changed {
-            before: before.range,
-            after: after.range,
-        }),
+        Some((before, after)) => Err(Difference::Changed { before, after }),
         None => Ok(()),
     }
 }

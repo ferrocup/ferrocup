@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use ferrocup_config::FormatterSettings;
+use ferrocup_config::{FormatterSettings, LineEnding};
 use ferrocup_java_format_check::{Difference, kept};
 use ferrocup_java_lexer::lex;
 use ferrocup_java_parser::{STACK_SIZE, parse};
@@ -1599,5 +1599,73 @@ fn a_word_of_a_documentation_comment_that_changed_is_never_taken() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn a_region_is_the_same_but_for_its_line_endings() {
+    let region =
+        |text: &str| format!("class A {{ /*@formatter:off*/{text}/*@formatter:on*/ int  z; }}");
+    for (before, after) in [
+        ("int  a;\n\n int b;", "int  a;\r\n\r\n int b;"),
+        ("int  a;\r int b; // c \n", "int  a;\n int b; // c \n"),
+        ("int  a;§000d\r\n", "int  a;§000d \n"),
+        (
+            "Object a = \"\"\"\n  b \n\"\"\";",
+            "Object a = \"\"\"\r  b \r\"\"\";",
+        ),
+    ] {
+        let after = region(after).replace("int  z", "int z");
+        assert_eq!(check(&region(before), &after), Ok(()), "{before:?}");
+    }
+    for (before, after) in [
+        ("int  a;", "int a;"),
+        ("int a;\n", "int a;"),
+        ("int a;\n\n", "int a;\n"),
+        ("int a; \n", "int a;\n"),
+        ("int a;\n b();", "int a;\n  b();"),
+        ("int a; // b \n", "int a; // b\n"),
+        ("/* a\n b */", "/* a\n  b */"),
+        (
+            "Object a = \"\"\"\n  b \n\"\"\";",
+            "Object a = \"\"\"\n  b\n\"\"\";",
+        ),
+        ("int a;", " int a;"),
+        ("int a;§000a§000a", "int a;§000a §000a"),
+        ("int a;\n\n", "int a;\n \n"),
+    ] {
+        // One whose code the parser does not read there says nothing.
+        let [before, after] = [before, after].map(|text| region(&text.replace("b();", "int b;")));
+        assert!(check(&before, &after).is_err(), "{before:?}");
+    }
+    // A space parts a carriage return from an escaped line feed, where the first is written.
+    let [before, after, other] = ["\n§000a", "\r §000a", "\n §000a"]
+        .map(|end| tree(&region(&format!("int a;{end}"))).unwrap());
+    let is_cr = FormatterSettings {
+        line_ending: LineEnding::Cr,
+        ..FormatterSettings::default()
+    };
+    assert_eq!(kept(&before, &after, &is_cr), Ok(()));
+    assert!(kept(&before, &other, &FormatterSettings::default()).is_err());
+    // One that no comment ends has the whitespace at the end of the file.
+    for (before, after, is_taken) in [
+        (
+            "//@formatter:off\nclass A { }\n\n",
+            "//@formatter:off\r\nclass A { }\r\n\r\n",
+            true,
+        ),
+        (
+            "//@formatter:off\nclass A { }\n\n",
+            "//@formatter:off\nclass A { }\n",
+            false,
+        ),
+        (
+            "//@formatter:off\nclass A { }",
+            "//@formatter:off\nclass A { }\n",
+            false,
+        ),
+        ("class A { }\n\n", "class A { }\n", true),
+    ] {
+        assert_eq!(check(before, after).is_ok(), is_taken, "{before:?}");
     }
 }

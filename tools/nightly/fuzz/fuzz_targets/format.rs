@@ -2,7 +2,8 @@
 //! formatting it again changes nothing.
 //!
 //! The first bytes pick the Java version, the options as [`options`] says, and how the rest is read,
-//! as [`source`] says.
+//! as [`source`] says. The highest bit of the first puts a region in which formatting is turned off
+//! into the file, as [`with_region`] says.
 #![no_main]
 #![expect(
     clippy::disallowed_types,
@@ -33,13 +34,22 @@ fuzz_target!(|data: &[u8]| {
     };
     if let Some(text) = source(more >> 4, endings / 12, rest) {
         let text = Arc::new(text);
-        let settings = options(widths, endings, switches, more);
+        let mut settings = options(widths, endings, switches, more);
         // As in the target `parse`.
         thread::scope(|scope| {
             thread::Builder::new()
                 .stack_size(4 * STACK_SIZE)
                 .spawn_scoped(scope, || {
-                    check_formatter(&text, java_version(first), &settings);
+                    let version = java_version(first);
+                    let marked = match rest.last_chunk() {
+                        Some(bytes) if first & 0x80 != 0 => with_region(&text, version, *bytes),
+                        _ => None,
+                    };
+                    if marked.is_some() {
+                        (settings.off_marker, settings.on_marker) =
+                            ("a".to_owned(), "b".to_owned());
+                    }
+                    check_formatter(marked.as_ref().unwrap_or(&text), version, &settings);
                 })
                 .expect("the system starts a thread");
         });
@@ -142,6 +152,38 @@ fn source(how: u8, more: u8, rest: &[u8]) -> Option<SourceText> {
         }
     };
     SourceText::from_string(text).ok()
+}
+
+/// The file with a comment that turns formatting off before a token, and one that turns it on before a
+/// later one. The bytes pick the tokens, how each comment is written, and whether the second is there.
+/// It is `None` when the file has an error.
+fn with_region(
+    text: &Arc<SourceText>,
+    version: JavaVersion,
+    [off, length, how]: [u8; 3],
+) -> Option<Arc<SourceText>> {
+    let tree = tree(text, version)?;
+    let comment = |how: u8, marker: &str| match how % 6 {
+        0 => format!("/*{marker}*/"),
+        1 => format!("\n/* {marker} */"),
+        2 => format!("//{marker}\n"),
+        3 => format!("\n// {marker}\n"),
+        4 => format!("\n\n/*{marker}*/\n"),
+        _ => format!("/*{marker}*/\n\n"),
+    };
+    let start = usize::from(off) % tree.tokens().count();
+    let end = start + usize::from(length);
+    let mut marked = String::new();
+    for (index, token) in tree.tokens().enumerate() {
+        if index == start {
+            marked.push_str(&comment(how, "a"));
+        }
+        if index == end && how < 0xF0 {
+            marked.push_str(&comment(how / 6, "b"));
+        }
+        marked.push_str(token.text());
+    }
+    Some(Arc::new(SourceText::from_string(marked).ok()?))
 }
 
 /// The options that four bytes pick. Some are values that a configuration file may not hold, which

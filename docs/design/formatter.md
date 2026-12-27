@@ -370,8 +370,9 @@ is written once, and its order among the tokens is the file's.
 Some text is placed and not laid out: a block comment that spans lines, a text block, a region where
 formatting is off, and a kind of node with no rule. Its first line counts toward the line it starts
 on, and its last line sets the column after it. The line breaks in it break the groups around it,
-but for those in a comment, which is laid out as if it were on one line. What follows such a comment
-on its line fits only if it would also fit there, because the widths of the groups are counted so.
+but for those in a comment or a region, which is laid out as if it were on one line. What follows
+such text on its line fits only if it would also fit there, because the widths of the groups are
+counted so.
 
 - **Line terminators inside copied text become the line ending the options name.** This cannot
   change a program. In a text block, section 3.10.6 of the Java Language Specification turns every
@@ -412,14 +413,24 @@ region ends, tokens and comments append nothing.
 - **The whitespace before the region is the formatter's.** The comment that opens it is placed like
   any other comment, so that a region is indented as its surroundings are.
 - **Its line terminators become the line ending the options name,** as those of all copied text do.
-  The maintainer decided this, as the style records, and every other byte of the region is kept.
+  The maintainer decided this, as the style records, and every other byte of the region is kept. As
+  in other copied text, a space is written where a carriage return and a line feed of two
+  terminators would otherwise be one, which needs a Unicode escape for one of them.
 - **No rewrite reaches into a region.** A list of modifiers, a chain of strings or a documentation
   comment that a region touches is not rewritten, and the import section is not rewritten when a
-  region or one of its comments lies inside it. A sort could otherwise carry the comment that closes
-  a region above the one that opens it.
+  region or one of its comments lies inside it, or between it and the package declaration. A sort
+  could otherwise carry the comment that closes a region above the one that opens it.
+- **A region counts as text on one line that is as wide as its first,** as a comment of several
+  lines does. Its other lines break no group around it. That first line holds the comment that opens
+  the region, and is the same in a second run, wherever the groups around it start.
+- **What comes after a region is laid out as after the comment that closes it.** The line breaks
+  after that comment stay as they do after any other. A region that goes to the end of the file
+  holds the whitespace there too, and the printer adds no line ending after it.
+- **A list that a region touches is not read for its rows.** The columns of what is in the region
+  are those of the file, and those of what is outside it are new.
 
 **Why copy and not skip:** the rules around a region still run, so the code after it is laid out as
-if the region were one tall token.
+if the region were one token.
 
 ### Each rewrite beyond layout is one module and one allowance, and most have an option
 
@@ -791,7 +802,8 @@ the architecture document says.
 ### The fuzz target
 
 One target, added with the checks and before any layout rule. It reads its input as a few bytes that
-choose the Java version and the options, then a file. If the file parses with no error, the target:
+choose the Java version and the options, then a file. One bit puts a region where formatting is off
+into the file, between any two of its tokens. If the file parses with no error, the target:
 
 1. formats it, applies the edits, and parses the result;
 2. checks property 5 with `kept`;

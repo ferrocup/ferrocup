@@ -853,18 +853,25 @@ int[][] grid = {
   is a comment that has any other text.
 - **A region runs from the start of an `off` marker to the end of the next `on` marker,** or to the
   end of the file when there is none. An `on` marker outside a region and an `off` marker inside one
-  do nothing. An `off` marker before the package declaration turns formatting off for the whole
-  file.
+  do nothing. An `off` marker before the package declaration, with no `on` marker after it, turns
+  formatting off for the whole file.
 - **A region is copied as written,** byte for byte, with one exception that the maintainer decided:
   its line endings become the configured one, like every other line ending in the file, so that a
-  file has one line ending. A region that runs to the end of the file ends the file as written.
+  file has one line ending. Where that would make one line terminator of two, of which one is
+  written as a Unicode escape, a space parts them. A region that runs to the end of the file ends
+  the file as written.
 - **A region need not follow the structure of the code.** It may start in one method and end in the
   next. Tokens outside the region are laid out by the usual rules, and the `off` marker itself is
   placed as any comment is.
 - **No rewrite reaches into a region.** A declaration's modifiers are not reordered, a chain of
   strings is not reflowed and a documentation comment is not formatted unless all of it is outside
   every region. A region or a marker inside the import section leaves the whole section as written:
-  nothing is sorted and nothing is removed.
+  nothing is sorted and nothing is removed. So does a region between the package declaration and the
+  first import, or one that holds the end of that declaration.
+- **The code around a region is laid out as if the region were one line,** as wide as its first
+  line. The line breaks in it do not break the lists and expressions that it is in. What follows it
+  is laid out as after the marker that ends it: a line break after that marker stays.
+- **Rows of values stay only in a list that no region touches.**
 - **A use of an import inside a region still counts as a use.**
 - **A marker is never changed.** No space is added after its `//`.
 - **The text of each marker can be set.** The maintainer decided that a project can name its own

@@ -8,6 +8,7 @@ mod braces;
 mod modifiers;
 mod parts;
 
+use std::iter::successors;
 use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
@@ -57,6 +58,20 @@ pub(crate) enum EmptyLine {
     AsInFile,
     /// Only after a comment on a line of its own that has one there.
     Never,
+}
+
+/// Where the rules are with a region in which formatting is turned off, and that holds code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RegionState {
+    /// In no region, or in none that has code.
+    Outside,
+    /// At the start of a region that is copied, before its first token with code. The last such token is
+    /// kept. Up to that, the rules add nothing.
+    Before(u32),
+    /// After one of those tokens, and before the last.
+    In(u32),
+    /// After the last, with no code since.
+    After,
 }
 
 /// What stands on the line so far.
@@ -112,6 +127,7 @@ pub(crate) struct Formatter<'t> {
     part: Option<Range<u32>>,
     /// What counts of the line breaks at a place, which is less where an empty line goes.
     most_breaks: Breaks,
+    region: RegionState,
     /// The end of what is left out, while only a part of it is passed.
     removal_end: Option<u32>,
     /// The end of what is in the braces that are open, of those that are not in the file.
@@ -122,7 +138,11 @@ impl<'t> Formatter<'t> {
     pub(crate) fn new(tree: &'t SyntaxTree, settings: &'t FormatterSettings) -> Self {
         let regions = Regions::of(tree, settings);
         let removals = Removals::plan(tree, settings, &regions);
-        let imports = Imports::plan(tree, settings, &regions, &removals);
+        let imports = if regions.are_before_imports(tree) {
+            Imports::default()
+        } else {
+            Imports::plan(tree, settings, &regions, &removals)
+        };
         // The comments of an import that is left out go where the plan of the imports says.
         let braces = Braces::plan(tree, settings, &regions, &removals);
         let comments = CommentMap::without(tree, removals.tokens());
@@ -147,6 +167,7 @@ impl<'t> Formatter<'t> {
             field_group: None,
             part: None,
             most_breaks: Breaks::Blank,
+            region: RegionState::Outside,
             removal_end: None,
             braces_end: u32::MAX,
         }
@@ -185,6 +206,9 @@ impl<'t> Formatter<'t> {
     pub(crate) fn token(&mut self, token: SyntaxToken<'t>) {
         let index = token.id().get();
         self.pass_to(index);
+        if self.skip(index) {
+            return;
+        }
         if token.kind() != SyntaxKind::Eof {
             self.document();
             match self.uppercase_long(token) {
@@ -196,8 +220,30 @@ impl<'t> Formatter<'t> {
         self.trailing_comments(token.id());
     }
 
+    /// Whether the code up to the token at `last` is in a region that was copied. The last code of the region
+    /// ends that.
+    fn skip(&mut self, last: u32) -> bool {
+        let (RegionState::Before(end) | RegionState::In(end)) = self.region else {
+            return false;
+        };
+        self.region = RegionState::In(end);
+        if last >= end {
+            self.region = RegionState::After;
+            self.document.set_in_region(false);
+            self.pass_escapes();
+            self.trailing_comments(TokenId::new(last));
+        }
+        true
+    }
+
+    /// Whether the rules go through a region that is copied already, so that nothing is added.
+    const fn is_skipping(&self) -> bool {
+        matches!(self.region, RegionState::Before(_) | RegionState::In(_))
+    }
+
     /// Goes on after the code before the token at `next`, which was added.
     fn after_text(&mut self, next: u32) {
+        self.region = RegionState::Outside;
         self.line = Line::Code;
         self.is_spaced = false;
         self.has_long_comment = false;
@@ -209,6 +255,9 @@ impl<'t> Formatter<'t> {
     /// Adds some tokens as they stand in the file, with everything between them.
     pub(crate) fn copy(&mut self, tokens: Range<u32>) {
         self.pass_to(tokens.start);
+        if self.skip(tokens.end.saturating_sub(1)) {
+            return;
+        }
         self.document().copy(tokens.clone());
         self.line = Line::Code;
         self.is_spaced = false;
@@ -237,6 +286,18 @@ impl<'t> Formatter<'t> {
             .is_some_and(|comment| comment.token < token.id())
     }
 
+    /// Whether a region in which formatting is turned off has something of a node.
+    pub(crate) fn has_region(&self, node: SyntaxNode<'t>) -> bool {
+        let (first, last) = (node.first_token().id(), node.last_token().id());
+        self.regions
+            .touch(&(first.get()..last.get().saturating_add(1)))
+    }
+
+    /// Whether a token is in such a region, but is not the first of it.
+    pub(crate) fn is_inside_region(&self, token: SyntaxToken<'t>) -> bool {
+        self.regions.is_inside(token.id().get())
+    }
+
     /// Whether each comment before a token that is not added yet is a line comment. Any other can
     /// break the lines of a fill, which would then not be the same the next time.
     pub(crate) fn has_only_line_comments_before(&self, token: SyntaxToken<'t>) -> bool {
@@ -257,6 +318,9 @@ impl<'t> Formatter<'t> {
 
     /// Adds the comments and the escapes from the next token up to the token at `end`.
     fn pass_to(&mut self, end: u32) {
+        if self.is_skipping() {
+            return;
+        }
         while self.next < end {
             let index = self.next;
             if let Some((tokens, kind)) = self.removals.starting_at(index) {
@@ -271,14 +335,18 @@ impl<'t> Formatter<'t> {
                 continue;
             }
             // What the grammar reads is left out here, which the count of the document then finds.
+            self.next = index.saturating_add(1);
             match role(self.tree, index) {
                 Role::Escaped => self.document.token(index),
+                // This goes to the end of a region.
                 Role::Text if self.is_comment(index) => self.comment(),
                 Role::Text | Role::Layout => {}
             }
-            self.next = index.saturating_add(1);
         }
-        self.pass_escapes();
+        // Those after a region are after the containers that end in it.
+        if !self.is_skipping() {
+            self.pass_escapes();
+        }
     }
 
     /// Adds the escapes between the last text and the next. They are right after the text before
@@ -324,6 +392,7 @@ impl<'t> Formatter<'t> {
     /// a line in the result, so it is left as well.
     fn trailing_comments(&mut self, token: TokenId) {
         while self.owed == Breaks::None
+            && !self.is_skipping()
             && let Some(comment) = self.peek_comment()
             && !self.starts_a_list(comment)
             && comment.token.get() < self.braces_end
@@ -336,8 +405,14 @@ impl<'t> Formatter<'t> {
                 .as_ref()
                 .is_none_or(|part| comment.token.get() < part.end)
         {
-            let is_trailing = comment.placement == Placement::Trailing
-                && self.ends_with(comment.element, token)
+            // Those beside the comment that ends a region stay there, whatever they belong to.
+            let is_beside_region = self
+                .regions
+                .touch(&(token.get()..token.get().saturating_add(1)))
+                && self.has_only_layout_to(comment.token);
+            let is_trailing = (is_beside_region
+                || comment.placement == Placement::Trailing
+                    && self.ends_with(comment.element, token))
                 && self.breaks_at(comment.token.get()) == Breaks::None
                 && !self.is_documentation(comment.token);
             let last = if is_trailing {
@@ -356,7 +431,8 @@ impl<'t> Formatter<'t> {
     /// comment. It goes where the first item goes.
     fn starts_a_list(&self, comment: Comment) -> bool {
         self.tree.token(comment.token).is_some_and(|token| {
-            !is_line_comment(Some(token.kind())) && self.is_after_bracket(token)
+            !is_line_comment(Some(token.kind()))
+                && (self.is_after_bracket(token) || self.is_after_region_with_bracket(token))
         })
     }
 
@@ -385,7 +461,8 @@ impl<'t> Formatter<'t> {
             let is_on_line = self.breaks_at(index) == Breaks::None
                 || (!ends_something && !self.has_long_comment && self.goes_with_what_follows(text));
             let is_next = (start..index).all(|index| role(self.tree, index) == Role::Layout);
-            if !is_block || !is_on_line || !is_next {
+            let is_region = self.regions.starting_at(index).is_some();
+            if !is_block || !is_on_line || !is_next || is_region {
                 return None;
             }
             if text.text().contains(['\n', '\r']) {
@@ -399,7 +476,7 @@ impl<'t> Formatter<'t> {
     /// Whether a token ends a constant of an enum, or an annotation of a package. Each is on a line of
     /// its own, and no sign ends it.
     fn ends_line(&self, token: SyntaxToken<'t>) -> bool {
-        std::iter::successors(Some(token.parent()), |node| node.parent())
+        successors(Some(token.parent()), |node| node.parent())
             .take_while(|node| self.is_last_of(token.id(), *node))
             .any(|node| match node.kind() {
                 SyntaxKind::EnumConstant => true,
@@ -438,7 +515,11 @@ impl<'t> Formatter<'t> {
             && (self.is_after_opening(token)
                 || (self.follows_opening && self.is_after_comment(token)));
         self.follows_opening = is_opening;
-        let after = self.breaks_at(comment.token.get().saturating_add(1));
+        let region = self.regions.starting_at(comment.token.get());
+        let end = region
+            .as_ref()
+            .map_or(comment.token.get().saturating_add(1), |region| region.end);
+        let after = self.breaks_at(end);
         let is_inside =
             self.owed == Breaks::None && !matches!(self.line, Line::Empty | Line::Comments);
         let before = match self.breaks_at(comment.token.get()) {
@@ -467,6 +548,9 @@ impl<'t> Formatter<'t> {
                 self.start_line();
             }
         }
+        if let Some(region) = region {
+            return self.region(region, after);
+        }
         self.comment_text(token);
         self.has_long_comment |= is_inside && is_block && token.text().contains(['\n', '\r']);
         let starts_line = matches!(self.line, Line::Empty | Line::Comments);
@@ -491,6 +575,76 @@ impl<'t> Formatter<'t> {
         };
         let is_spaced = self.is_spaced || is_opening || starts_line;
         if self.owed == Breaks::None && is_spaced && !self.is_before_end(token) {
+            self.document().space();
+        }
+    }
+
+    /// Copies a region in which formatting is turned off, once the whitespace before it is added. The rules go
+    /// on through its code and add nothing of it. `after` is the line breaks after it in the file.
+    ///
+    /// What comes after it is laid out as after the comment that ends it.
+    fn region(&mut self, region: Range<u32>, after: Breaks) {
+        let is_code = |index: &u32| {
+            let token = self.tree.token(TokenId::new(*index));
+            token.is_some_and(|token| !token.is_skipped())
+        };
+        let last_code = region.clone().rfind(is_code);
+        let last = region.end.saturating_sub(1);
+        self.next = region.end;
+        let comments = self.comments.comments();
+        self.next_comment = comments.partition_point(|comment| comment.token.get() < region.end);
+        self.document().copy_region(region.clone());
+        if let Some(last_code) = last_code {
+            self.region = RegionState::Before(last_code);
+        }
+        self.document.set_in_region(last_code.is_some());
+        self.has_long_comment = false;
+        let Some(last) = self.tree.token(TokenId::new(last)) else {
+            return;
+        };
+        // Whether only comments are before it on its line, which the file says up to the start of the region.
+        let mut before = successors(Some(last), |token| token.previous());
+        let before = before.find(|token| {
+            token.id().get() <= region.start
+                || !token.is_skipped()
+                || token.kind() == SyntaxKind::LineTerminator
+        });
+        let starts_line = match before {
+            Some(before) if before.id().get() > region.start => before.is_skipped(),
+            _ => matches!(self.line, Line::Empty | Line::Comments),
+        };
+        self.line = match self.line {
+            _ if starts_line => Line::Comments,
+            Line::Open | Line::OpenComments if last_code.is_none() => Line::OpenComments,
+            _ => Line::Code,
+        };
+        let is_block = !is_line_comment(Some(last.kind()));
+        self.owed = match after {
+            Breaks::None if !is_block => Breaks::Line,
+            // The second of two comments that start a line is on one of its own. The line is broken after
+            // the containers that end in the region.
+            Breaks::None if starts_line && self.is_before_comment(last) => Breaks::Line,
+            _ if is_block && !starts_line && !self.is_after_bracket(last) => Breaks::None,
+            Breaks::Blank if !is_block && !starts_line && !self.is_before_comment(last) => {
+                Breaks::Line
+            }
+            breaks => breaks,
+        };
+        // Of several comments after an opening, each is as the first is.
+        let first = successors(Some(last), |comment| {
+            let before = self.text_before(*comment);
+            before.filter(|before| is_comment(before.kind()))
+        });
+        let is_opening = is_block
+            && first
+                .last()
+                .is_some_and(|first| self.is_after_opening(first));
+        self.follows_opening = is_opening;
+        self.is_spaced &= last_code.is_none();
+        if self.owed == Breaks::None
+            && (self.is_spaced || is_opening || starts_line)
+            && !self.is_before_end(last)
+        {
             self.document().space();
         }
     }
@@ -550,15 +704,14 @@ impl<'t> Formatter<'t> {
     /// The token before a comment that is text, another comment included.
     fn text_before(&self, comment: SyntaxToken<'t>) -> Option<SyntaxToken<'t>> {
         let previous = SyntaxToken::previous;
-        std::iter::successors(previous(comment), |token| previous(*token))
+        successors(previous(comment), |token| previous(*token))
             .find(|token| self.is_text(token.id().get()))
     }
 
     /// The token after a comment that is text, another comment included.
     fn text_after(&self, comment: SyntaxToken<'t>) -> Option<SyntaxToken<'t>> {
         let next = SyntaxToken::next;
-        std::iter::successors(next(comment), |token| next(*token))
-            .find(|token| self.is_text(token.id().get()))
+        successors(next(comment), |token| next(*token)).find(|token| self.is_text(token.id().get()))
     }
 
     /// Whether the token at `index` is text of the result.
@@ -583,10 +736,18 @@ impl<'t> Formatter<'t> {
         if self.braces.open_between(previous, comment.id().get()) {
             return true;
         }
-        before.is_some_and(|before| match before.kind() {
-            SyntaxKind::LParen | SyntaxKind::LBracket | SyntaxKind::LBrace => true,
-            _ => starts_type_list(before),
-        })
+        before.is_some_and(is_bracket)
+    }
+
+    /// Whether a comment is right after a region whose last code is such a bracket.
+    fn is_after_region_with_bracket(&self, comment: SyntaxToken<'t>) -> bool {
+        let Some(end) = self.text_before(comment) else {
+            return false;
+        };
+        self.is_inside_region(end)
+            && successors(Some(end), |token| token.previous())
+                .find(|token| !token.is_skipped())
+                .is_some_and(is_bracket)
     }
 
     fn is_after_comment(&self, comment: SyntaxToken<'t>) -> bool {
@@ -617,7 +778,7 @@ impl<'t> Formatter<'t> {
             | SyntaxKind::EmptyStmt => false,
             // The parts between those of a `for` can be left out.
             SyntaxKind::ForStmt => {
-                let mut before = std::iter::successors(token.previous(), |token| token.previous());
+                let mut before = successors(token.previous(), |token| token.previous());
                 let before = before.find(|token| !token.is_skipped());
                 before.is_none_or(|before| before.parent() != token.parent())
             }
@@ -629,6 +790,10 @@ impl<'t> Formatter<'t> {
 
     /// The document, once the line breaks after the last comment are in it.
     fn document(&mut self) -> &mut DocumentBuilder<'t, SyntaxTree> {
+        if self.is_skipping() {
+            // It is made after the region.
+            return &mut self.document;
+        }
         match std::mem::take(&mut self.owed) {
             Breaks::None => {}
             Breaks::Line => self.break_line(),
@@ -648,12 +813,18 @@ impl<'t> Formatter<'t> {
 
     /// Adds a line break that no rule asked for.
     fn break_line(&mut self) {
+        if self.is_skipping() {
+            return;
+        }
         self.document().hard_line();
         self.start_line();
     }
 
     /// Adds one space.
     pub(crate) fn space(&mut self) {
+        if self.is_skipping() {
+            return;
+        }
         // One before a line break is nothing, and the break is made where the next text is.
         if self.owed == Breaks::None {
             self.document.space();
@@ -663,12 +834,18 @@ impl<'t> Formatter<'t> {
 
     /// Adds a line break.
     pub(crate) fn hard_line(&mut self) {
+        if self.is_skipping() {
+            return;
+        }
         self.break_line();
         self.is_spaced = true;
     }
 
     /// Adds a line break and an empty line.
     pub(crate) fn blank_line(&mut self) {
+        if self.is_skipping() {
+            return;
+        }
         self.document().blank_line();
         self.start_line();
         self.is_spaced = true;
@@ -679,6 +856,9 @@ impl<'t> Formatter<'t> {
     /// A comment after the code before it stays on that line, unless it belongs to what follows.
     pub(crate) fn line(&mut self) {
         self.comments_beside();
+        if self.is_skipping() {
+            return;
+        }
         if self.owed == Breaks::None {
             self.document.line();
             self.line = Line::Open;
@@ -689,11 +869,21 @@ impl<'t> Formatter<'t> {
 
     /// Adds the comments that stay on the line of the code before them, with a space before each.
     fn comments_beside(&mut self) {
+        self.comments_beside_if(|_, _| true);
+    }
+
+    /// Adds those of them up to the first for which `is_added` does not say so.
+    fn comments_beside_if(&mut self, is_added: impl Fn(&Self, Comment) -> bool) {
+        if self.is_skipping() {
+            return;
+        }
         self.is_spaced = true;
         while self.owed == Breaks::None
+            && !self.is_skipping()
             && let Some(comment) = self.peek_comment()
             && self.breaks_at(comment.token.get()) == Breaks::None
             && self.stays_on_line(comment)
+            && is_added(self, comment)
         {
             self.pass_to(comment.token.get().saturating_add(1));
         }
@@ -786,10 +976,19 @@ impl<'t> Formatter<'t> {
     /// hangs, the group around that stays flat also when it fits neither on its line nor on a line of its
     /// own.
     pub(crate) fn end_first_line(&mut self) {
-        self.comments_beside();
+        if self.is_skipping() {
+            // The region can start before this, beside what ends the line.
+            if matches!(self.region, RegionState::Before(_)) {
+                self.document.end_first_line();
+            }
+            return;
+        }
+        self.comments_beside_if(|f, comment| f.regions.starting_at(comment.token.get()).is_none());
         if self.owed == Breaks::None {
             self.document.end_first_line();
         }
+        // A region has breaks of its own.
+        self.comments_beside();
     }
 
     /// Adds an indent around what `contents` adds. Gives what `contents` gives.
@@ -813,9 +1012,17 @@ impl<'t> Formatter<'t> {
 
     /// Adds a place that becomes a line break when the innermost group is broken.
     pub(crate) fn soft_line(&mut self) {
+        if self.is_skipping() {
+            return;
+        }
         if self.owed == Breaks::None {
             self.document.soft_line();
-            self.line = Line::Open;
+            // What ends a region that holds the opening is a comment after it.
+            self.line = if self.region == RegionState::After {
+                Line::OpenComments
+            } else {
+                Line::Open
+            };
         } else {
             self.document();
         }
@@ -851,8 +1058,12 @@ impl<'t> Formatter<'t> {
     ///
     /// A comment after the code before it stays on that line, but for a documentation comment.
     pub(crate) fn line_break_before(&mut self, token: SyntaxToken<'t>, empty: EmptyLine) {
+        if self.is_skipping() {
+            return;
+        }
         let mut breaks = self.owed.max(self.breaks_at(self.next));
         while breaks == Breaks::None
+            && !self.is_skipping()
             && let Some(comment) = self.peek_comment()
             && comment.token < token.id()
             && self.has_only_layout_to(comment.token)
@@ -881,12 +1092,18 @@ impl<'t> Formatter<'t> {
 
     /// Leaves a line empty at the line break before this when `group` is broken.
     pub(crate) fn empty_line_if_broken(&mut self, group: GroupId) {
+        if self.is_skipping() {
+            return;
+        }
         self.document.empty_line_if_broken(group);
     }
 
     /// Leaves a line empty at the line break before this when a later group is broken, which
     /// [`set_group`](Self::set_group) gives.
     pub(crate) fn empty_line_if_next_broken(&mut self) -> EmptyLineId {
+        if self.is_skipping() {
+            return EmptyLineId::NONE;
+        }
         self.document.empty_line_if_next_broken()
     }
 
@@ -897,7 +1114,7 @@ impl<'t> Formatter<'t> {
 
     /// Whether a line comment, or another comment that ends its line, is the last thing added.
     pub(crate) fn ends_in_comment(&self) -> bool {
-        self.owed != Breaks::None
+        !self.is_skipping() && self.owed != Breaks::None
     }
 
     /// Keeps the group that decides about the empty lines around the field that ends here.
@@ -920,6 +1137,9 @@ impl<'t> Formatter<'t> {
     /// Adds a line comment that is after a `{` on its line, with the escapes after the comment, where it
     /// is before the token at `end`. After a `{` of the file, [`Self::token`] has added it.
     fn line_comment_after_opening(&mut self, end: u32) {
+        if self.is_skipping() {
+            return;
+        }
         let next = self
             .peek_comment()
             .filter(|comment| comment.token.get() < end);
@@ -943,6 +1163,9 @@ impl<'t> Formatter<'t> {
 
     /// The same once that line comment is added.
     fn first_line_after_comment(&mut self, end: u32, empty: EmptyLine) {
+        if self.is_skipping() {
+            return;
+        }
         let breaks = self.owed.max(self.breaks_at(self.next));
         if empty == EmptyLine::AsInFile && breaks == Breaks::Blank {
             self.blank_line();
@@ -950,12 +1173,15 @@ impl<'t> Formatter<'t> {
             self.owed = self.owed.min(Breaks::Line);
             self.hard_line();
         }
-        while let Some(comment) = self.peek_comment()
+        while !self.is_skipping()
+            && let Some(comment) = self.peek_comment()
             && comment.token.get() < end
             && self.breaks_at(comment.token.get()) == Breaks::None
         {
             self.pass_to(comment.token.get().saturating_add(1));
-            self.owed = self.owed.max(Breaks::Line);
+            if !self.is_skipping() {
+                self.owed = self.owed.max(Breaks::Line);
+            }
         }
     }
 
@@ -991,6 +1217,14 @@ impl<'t> Formatter<'t> {
             self.most_breaks
         };
         Breaks::of(most).min(most_breaks)
+    }
+}
+
+/// Whether a token is the bracket that starts a list or a block.
+fn is_bracket(token: SyntaxToken<'_>) -> bool {
+    match token.kind() {
+        SyntaxKind::LParen | SyntaxKind::LBracket | SyntaxKind::LBrace => true,
+        _ => starts_type_list(token),
     }
 }
 

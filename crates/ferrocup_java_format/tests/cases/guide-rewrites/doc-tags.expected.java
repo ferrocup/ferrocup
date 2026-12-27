@@ -57,14 +57,14 @@ class DocTags<T> {
   }
 
   // @formatter:off
-  /**
-   * In a region.
-   *
-   * @return the count
-   * @param first the first
-   */
-  int region(int first) {
-    return first;
-  }
-  // @formatter:on
+    /**
+     * In a region.
+     *
+     * @return the count
+     * @param first the first
+     */
+    int region(int first) {
+        return first;
+    }
+    // @formatter:on
 }

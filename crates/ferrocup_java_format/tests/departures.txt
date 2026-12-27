@@ -7,7 +7,10 @@
 line-ending             file/carriage-returns
 line-ending             file/crlf
 line-ending             file/mixed-line-endings
-region                  not-built
+region                  regions/regions
+region                  regions/imports
+region                  regions/after-package
+region                  regions/to-the-end
 line-unit               calls-and-chains/wide-characters
 line-unit               documentation/line-unit
 long-line-comment       comments/long-line

@@ -1,8 +1,9 @@
-//! The regions of a file in which formatting is turned off, for the rewrites, which leave them alone.
+//! The regions of a file in which formatting is turned off. They are copied, and no rewrite touches one.
 //!
 //! `docs/design/format-style.md` says what a region is, under "The comments that turn formatting
 //! off".
 
+use std::iter::successors;
 use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
@@ -30,6 +31,31 @@ impl Regions {
         }
         regions.extend(start.map(|first| first..tree.token_count()));
         Self(regions)
+    }
+
+    /// The region that starts with the token at `index`.
+    pub(crate) fn starting_at(&self, index: u32) -> Option<Range<u32>> {
+        let place = self.0.binary_search_by_key(&index, |region| region.start);
+        place.ok().and_then(|place| self.0.get(place)).cloned()
+    }
+
+    /// Whether the token at `index` is in a region, but is not the first of it.
+    pub(crate) fn is_inside(&self, index: u32) -> bool {
+        self.touch(&(index..index.saturating_add(1))) && self.starting_at(index).is_none()
+    }
+
+    /// Whether something between the end of the package declaration and the first import is in a region, that
+    /// end included. The layout has an empty line there, which can only be after the region, and it says
+    /// which comments go with the import.
+    pub(crate) fn are_before_imports(&self, tree: &SyntaxTree) -> bool {
+        let mut nodes = tree.root().children();
+        let import = nodes.find(|node| node.kind() == SyntaxKind::ImportDecl);
+        import.is_some_and(|import| {
+            let first = import.first_token();
+            let before = successors(first.previous(), |token| token.previous())
+                .find(|token| !token.is_skipped());
+            before.is_some_and(|before| self.touch(&(before.id().get()..first.id().get())))
+        })
     }
 
     /// Whether one of the tokens of a range is in a region.
