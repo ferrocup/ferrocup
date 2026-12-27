@@ -153,6 +153,7 @@ dependencies = [
 name = "ferrocup_java_format"
 version = "0.0.1"
 dependencies = [
+ "expect-test",
  "ferrocup_config",
  "ferrocup_java_doc",
  "ferrocup_java_format_check",

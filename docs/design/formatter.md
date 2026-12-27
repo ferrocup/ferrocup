@@ -810,6 +810,15 @@ tests free of a JVM, and running the comparison keeps the committed files from d
 reference and the expected file apart means that an expected output is written by hand only for a
 departure, which the maintainer has approved or which the style marks as proposed.
 
+### The properties on the corpus
+
+`just format-corpus` formats every file of the corpus at Java 8, at Java 17 and at the newest
+version, and at each with four sets of options: the defaults, every rewrite off, a narrow line, and
+a wide line with an indent of four. It checks what a case is checked for: the edits give what the
+printer wrote, the result has no syntax error, `kept` finds the same program, and formatting the
+result gives no edits. A file with a syntax error at a version is left out there and counted. The
+counts are held in a snapshot, so that a file that is left out by a mistake is seen.
+
 ### The comparison on the corpus
 
 A second mode of the comparison runs both formatters on every file of the corpus and counts the

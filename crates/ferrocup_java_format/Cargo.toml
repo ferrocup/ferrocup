@@ -17,6 +17,7 @@ ferrocup_java_version.workspace = true
 ferrocup_text.workspace = true
 
 [dev-dependencies]
+expect-test.workspace = true
 ferrocup_java_format_check.workspace = true
 ferrocup_java_parser.workspace = true
 proptest.workspace = true
