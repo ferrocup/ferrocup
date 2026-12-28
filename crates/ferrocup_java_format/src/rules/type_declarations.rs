@@ -98,7 +98,15 @@ pub(super) fn clause<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         f.group(|f| {
             f.indent(IndentKind::Continuation, |f| {
                 f.line();
-                f.fill(|f| separated(f, children));
+                if let Some(first) = node.children().next() {
+                    f.comments_before(first.first_token());
+                }
+                // The lines of a fill with a block comment in it could be others the next time.
+                if f.has_only_line_comments_before(node.last_token()) {
+                    f.fill(|f| separated(f, children));
+                } else {
+                    f.group(|f| separated(f, children));
+                }
             });
         });
     } else {
