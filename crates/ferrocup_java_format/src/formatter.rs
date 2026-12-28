@@ -500,7 +500,6 @@ impl<'t> Formatter<'t> {
         while self.owed == Breaks::None
             && !self.is_skipping()
             && let Some(comment) = self.peek_comment()
-            && !self.starts_a_list(comment)
             && comment.token.get() < self.braces_end
             // One before a statement that is put in braces is in them.
             && !self
@@ -526,7 +525,9 @@ impl<'t> Formatter<'t> {
             } else {
                 self.long_comment_after(token)
             };
-            let Some(last) = last else {
+            // The comment can be far away. What is right before it is looked at only when it is near, and
+            // not after each token up to there.
+            let Some(last) = last.filter(|_| !self.starts_a_list(comment)) else {
                 break;
             };
             self.pass_to(last.get().saturating_add(1));
@@ -564,11 +565,14 @@ impl<'t> Formatter<'t> {
             let text = self.tree.token(comment.token)?;
             let is_block =
                 text.kind() == SyntaxKind::BlockComment && !is_doc_block(text.kind(), text.text());
-            let is_on_line = self.breaks_at(index) == Breaks::None
-                || (!ends_something && !self.has_long_comment && self.goes_with_what_follows(text));
             let is_next = (start..index).all(|index| role(self.tree, index) == Role::Layout);
             let is_region = self.regions.starting_at(index).is_some();
-            if !is_block || !is_on_line || !is_next || is_region {
+            if !is_block || !is_next || is_region {
+                return None;
+            }
+            let is_on_line = self.breaks_at(index) == Breaks::None
+                || (!ends_something && !self.has_long_comment && self.goes_with_what_follows(text));
+            if !is_on_line {
                 return None;
             }
             if text.text().contains(['\n', '\r']) {
@@ -845,6 +849,8 @@ impl<'t> Formatter<'t> {
 
     /// Whether the token at `index` is text of the result.
     fn is_text(&self, index: u32) -> bool {
+        #[cfg(test)]
+        crate::work::add(1);
         role(self.tree, index) == Role::Text && !self.is_left_out(index)
     }
 
@@ -1025,8 +1031,8 @@ impl<'t> Formatter<'t> {
         while self.owed == Breaks::None
             && !self.is_skipping()
             && let Some(comment) = self.peek_comment()
-            && self.breaks_at(comment.token.get()) == Breaks::None
             && self.stays_on_line(comment)
+            && self.breaks_at(comment.token.get()) == Breaks::None
             && is_added(self, comment)
         {
             self.pass_to(comment.token.get().saturating_add(1));
@@ -1367,7 +1373,11 @@ impl<'t> Formatter<'t> {
     /// line before. Nor do those on the two sides of what is left out.
     fn breaks_at(&self, index: u32) -> Breaks {
         // The `;` of a body that becomes `{}` parts them as the `}` does.
-        let is_space = |index: &u32| self.is_space(*index) || self.removals.has(self.tree, *index);
+        let is_space = |index: &u32| {
+            #[cfg(test)]
+            crate::work::add(1);
+            self.is_space(*index) || self.removals.has(self.tree, *index)
+        };
         let before = (0..index).rev().take_while(is_space).count();
         let start = index.saturating_sub(u32::try_from(before).unwrap_or(index));
         let mut most: u32 = 0;
@@ -1432,15 +1442,19 @@ mod tests {
 
     use super::*;
 
-    /// Adds some of the tokens that the grammar reads, by their place among them.
-    fn added(text: &str, tokens: &[usize]) -> Result<Document, InternalError> {
+    fn tree(text: &str) -> SyntaxTree {
         let text = Arc::new(SourceText::from_string(text.to_owned()).unwrap());
         let parsed = parse(&text, JavaVersion::NEWEST).unwrap();
         assert_eq!(parsed.errors, []);
-        let read = parsed.tree.tokens().filter(|token| !token.is_skipped());
-        let read: Vec<_> = read.collect();
+        parsed.tree
+    }
+
+    /// Adds some of the tokens that the grammar reads, by their place among them.
+    fn added(text: &str, tokens: &[usize]) -> Result<Document, InternalError> {
+        let tree = tree(text);
+        let read: Vec<_> = tree.tokens().filter(|token| !token.is_skipped()).collect();
         let settings = FormatterSettings::default();
-        let mut formatter = Formatter::new(&parsed.tree, &settings);
+        let mut formatter = Formatter::new(&tree, &settings);
         for &token in tokens {
             formatter.token(read[token]);
         }
@@ -1461,6 +1475,35 @@ mod tests {
             &[0, 2, 1, 3],
         ] {
             assert!(added(text, tokens).is_err(), "{tokens:?}");
+        }
+    }
+
+    /// The steps for a file with ten times as much of what `text` repeats are no more than about ten
+    /// times as many.
+    fn assert_linear(text: impl Fn(usize) -> String) {
+        let steps = |size| {
+            let tree = tree(&text(size));
+            let settings = FormatterSettings::default();
+            crate::work::of(|| drop(crate::format(&tree, &settings).unwrap()))
+        };
+        let (few, many) = (steps(100), steps(1_000));
+        assert!(many < 11 * few, "{}: {few} and {many}", text(1));
+    }
+
+    /// What is right before the next comment is not gone through again after each token up to there.
+    #[test]
+    fn the_work_grows_no_faster_with_a_comment_after_many_empty_lines() {
+        for comment in ["// c\n", "/* c */", "/** c */"] {
+            for (start, item, space, end) in [
+                ("", "int a;\n", "\n", "int b;"),
+                ("", "int a;\n", ";\n", "int b;"),
+                ("int a = f(", "a,\n", "\n", "b);"),
+            ] {
+                assert_linear(|size| {
+                    let (items, space) = (item.repeat(size), space.repeat(size));
+                    format!("class A {{\n{start}{items}{space}{comment} {end}\n}}")
+                });
+            }
         }
     }
 }
