@@ -4,7 +4,7 @@
 //! "Removing unused imports". All of the plan is decided before the layout, from what the file with
 //! its imports rewritten has as well, so that rewriting it again changes nothing.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
@@ -385,8 +385,8 @@ fn split_removed<'t>(
     for (import, adds_nothing) in imports.into_iter().zip(adds_nothing).rev() {
         let mut is_unused = || {
             import.single_name().is_some_and(|name| {
-                let uses: &HashSet<String> = uses.get_or_insert_with(|| used_names(tree));
-                !uses.contains(name) && !uses.contains(&import.name)
+                let uses: &Uses = uses.get_or_insert_with(|| used_names(tree));
+                !uses.names.contains(name) && !uses.has_full_name(&import.name)
             })
         };
         let is_needed = members.is_some_and(|members| members.has(&import));
@@ -411,10 +411,29 @@ fn has_documentation(tree: &SyntaxTree, mut tokens: Range<u32>) -> bool {
     })
 }
 
+/// The names that a file may look up in its imports.
+#[derive(Debug, Default)]
+struct Uses {
+    names: HashSet<String>,
+    /// Each name with a `.` in it that a reference of a documentation comment has, at Java 8. The starts
+    /// of a name are not here, because together they are as long as the square of it.
+    full_names: BTreeSet<String>,
+}
+
+impl Uses {
+    /// Whether a reference has a full name, alone or as the start of a longer one.
+    fn has_full_name(&self, name: &str) -> bool {
+        let start = format!("{name}.");
+        // The first name that is not before `start` has it, if any does.
+        let mut longer = self.full_names.range(start.clone()..);
+        self.full_names.contains(name) || longer.next().is_some_and(|next| next.starts_with(&start))
+    }
+}
+
 /// The names that a file may look up in its imports: each identifier outside them that
 /// [`is_looked_up`], and those of the documentation comments, of which some are full names.
-fn used_names(tree: &SyntaxTree) -> HashSet<String> {
-    let mut names = HashSet::new();
+fn used_names(tree: &SyntaxTree) -> Uses {
+    let mut uses = Uses::default();
     let mut imports = tree
         .root()
         .children()
@@ -426,22 +445,22 @@ fn used_names(tree: &SyntaxTree) -> HashSet<String> {
         while imports.next_if(|import| import.end <= index).is_some() {}
         let is_in_import = imports.peek().is_some_and(|import| import.contains(&index));
         match token.kind() {
-            SyntaxKind::DocComment => add_references(token, &mut names),
+            SyntaxKind::DocComment => add_references(token, &mut uses),
             // Nothing reads the references of a Markdown comment yet, so any word of it counts.
-            SyntaxKind::DocLineComment => add_words(token, token.range(), &mut names),
+            SyntaxKind::DocLineComment => add_words(token, token.range(), &mut uses.names),
             _ if !is_in_import && is_name(token) && is_looked_up(token) => {
-                names.insert(text_of_name(token));
+                uses.names.insert(text_of_name(token));
             }
             _ => {}
         }
     }
-    names
+    uses
 }
 
 /// Adds the names that the references of a traditional documentation comment look up.
 ///
 /// Any word counts where the comment, or a tag in it, is not understood, which only keeps an import.
-fn add_references(comment: SyntaxToken<'_>, names: &mut HashSet<String>) {
+fn add_references(comment: SyntaxToken<'_>, uses: &mut Uses) {
     let tree = comment.tree();
     let read = parse_traditional(tree.text(), comment.range(), tree.version());
     let is_understood = |comment: &DocComment| {
@@ -456,13 +475,13 @@ fn add_references(comment: SyntaxToken<'_>, names: &mut HashSet<String>) {
     };
     let read = read.ok().filter(is_understood);
     let Some(read) = read.filter(|read| !is_read_in_another_way(comment, read)) else {
-        return add_words(comment, comment.range(), names);
+        return add_words(comment, comment.range(), &mut uses.names);
     };
     for node in read.nodes() {
         match node.kind() {
-            NodeKind::Reference => add_looked_up(comment, node.range(), names),
+            NodeKind::Reference => add_looked_up(comment, node.range(), uses),
             NodeKind::BlockTag | NodeKind::InlineTag if !is_known_tag(node, comment) => {
-                add_words(comment, node.range(), names);
+                add_words(comment, node.range(), &mut uses.names);
             }
             _ => {}
         }
@@ -518,11 +537,15 @@ fn is_known_tag(tag: DocNode<'_>, comment: SyntaxToken<'_>) -> bool {
 
 /// Adds the words of a reference, but for those after a `.` or a `#`, which are found in what is
 /// before them. The first of the type is looked up, and so is that of each parameter's type.
-fn add_looked_up(comment: SyntaxToken<'_>, range: TextRange, names: &mut HashSet<String>) {
+fn add_looked_up(comment: SyntaxToken<'_>, range: TextRange, uses: &mut Uses) {
     let text = characters(comment, range);
     let mut start = 0;
     for (at, sign) in text.match_indices(['.', '#', ',', '(', ')', '/']) {
-        add_words_of(comment, text.get(start..at).unwrap_or_default(), names);
+        add_words_of(
+            comment,
+            text.get(start..at).unwrap_or_default(),
+            &mut uses.names,
+        );
         start = at + sign.len();
         if matches!(sign, "." | "#") {
             let rest = text.get(start..).unwrap_or_default();
@@ -530,19 +553,24 @@ fn add_looked_up(comment: SyntaxToken<'_>, range: TextRange, names: &mut HashSet
             start += rest.len() - rest.trim_start_matches(is_part).len();
         }
     }
-    add_words_of(comment, text.get(start..).unwrap_or_default(), names);
+    add_words_of(
+        comment,
+        text.get(start..).unwrap_or_default(),
+        &mut uses.names,
+    );
     if comment.tree().version() < JavaVersion::JAVA_9 {
-        add_full_names(comment, &text, names);
+        add_full_names(comment, &text, &mut uses.full_names);
     }
 }
 
-/// Adds each name with a `.` in it of a reference, and each start of it that is one. A `#` counts as a
-/// `.`, as in the name of a static import. The documentation tool of JDK 8 finds a type by its full name
-/// only where the file has an import of it.
-fn add_full_names(comment: SyntaxToken<'_>, reference: &str, names: &mut HashSet<String>) {
+/// Adds each name with a `.` in it of a reference. A `#` counts as a `.`, as in the name of a static
+/// import. The documentation tool of JDK 8 finds a type by its full name only where the file has an
+/// import of it.
+fn add_full_names(comment: SyntaxToken<'_>, reference: &str, names: &mut BTreeSet<String>) {
     let is_end = |character: char| character.is_ascii() && !is_plain(character) && character != '.';
     for name in reference.replace('#', ".").split(is_end) {
         let mut full = String::new();
+        let mut has_dot = false;
         for word in name.split('.') {
             let word = name_text(word, comment.tree().version());
             if full.is_empty() {
@@ -550,8 +578,11 @@ fn add_full_names(comment: SyntaxToken<'_>, reference: &str, names: &mut HashSet
             } else {
                 full.push('.');
                 full.push_str(&word);
-                names.insert(full.clone());
+                has_dot = true;
             }
+        }
+        if has_dot {
+            names.insert(full);
         }
     }
 }
@@ -768,4 +799,27 @@ pub(crate) fn comments_on_line(
 
 const fn is_documentation(kind: SyntaxKind) -> bool {
     matches!(kind, SyntaxKind::DocComment | SyntaxKind::DocLineComment)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use ferrocup_java_parser::parse;
+    use ferrocup_text::SourceText;
+
+    use super::*;
+
+    /// At Java 8, the full names of a reference are looked for among the imports. What is held for them
+    /// has to grow with the reference, and not with its square.
+    #[test]
+    fn a_reference_of_many_words_takes_room_of_its_own_size() {
+        let text = format!("/** {{@link {}b}} */ class A {{ }}", "a.".repeat(2_000));
+        let text = Arc::new(SourceText::from_string(text).unwrap());
+        let tree = parse(&text, JavaVersion::JAVA_8).unwrap().tree;
+        let uses = used_names(&tree);
+        let names = uses.names.iter().chain(&uses.full_names);
+        let held: usize = names.map(String::len).sum();
+        assert!(held < 2 * text.as_str().len(), "{held}");
+    }
 }

@@ -2,8 +2,8 @@
 //!
 //! `docs/design/format-style.md` says when, under "Sorting imports" and "Removing unused imports".
 
-use std::collections::{HashMap, HashSet, VecDeque};
-use std::ops::Range;
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::ops::{Bound, Range};
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_doc::{
@@ -492,13 +492,17 @@ struct Removal {
     package: Option<Vec<String>>,
     /// The names that may stand for an import.
     names: HashSet<String>,
+    /// The words of each longer name of a reference that may, at Java 8, or that starts with one that may.
+    paths: BTreeSet<Vec<String>>,
 }
 
 impl Removal {
     fn of(tree: &SyntaxTree) -> Self {
+        let (names, paths) = names(tree);
         Self {
             package: package(tree),
-            names: names(tree),
+            names,
+            paths,
         }
     }
 
@@ -523,7 +527,15 @@ impl Removal {
                 .parts
                 .last()
                 .is_some_and(|name| !self.names.contains(name))
-            && !self.names.contains(&import.parts.join("."))
+            && !self.is_in_a_path(&import.parts)
+    }
+
+    /// Whether a longer name of a reference is these words, or starts with them.
+    fn is_in_a_path(&self, words: &[String]) -> bool {
+        // Those that start with them come first of all that are not before them.
+        let from = (Bound::Included(words), Bound::Unbounded);
+        let mut paths = self.paths.range::<[String], _>(from);
+        paths.next().is_some_and(|path| path.starts_with(words))
     }
 }
 
@@ -558,9 +570,10 @@ fn word(token: SyntaxToken<'_>) -> Option<String> {
 }
 
 /// The names that may stand for an import somewhere outside the imports: in the code, or in a
-/// documentation comment.
-fn names(tree: &SyntaxTree) -> HashSet<String> {
+/// documentation comment. The words of the longer names of its references are given apart.
+fn names(tree: &SyntaxTree) -> (HashSet<String>, BTreeSet<Vec<String>>) {
     let mut names = HashSet::new();
+    let mut paths = BTreeSet::new();
     // The last token that the grammar reads.
     let mut previous = None;
     let mut is_import = false;
@@ -568,7 +581,7 @@ fn names(tree: &SyntaxTree) -> HashSet<String> {
         match token.kind() {
             SyntaxKind::DocComment | SyntaxKind::DocLineComment => {
                 for (range, is_reference) in naming(token) {
-                    add_words(token, range, is_reference, &mut names);
+                    add_words(token, range, is_reference, (&mut names, &mut paths));
                 }
             }
             _ if token.is_skipped() => {}
@@ -583,7 +596,7 @@ fn names(tree: &SyntaxTree) -> HashSet<String> {
             }
         }
     }
-    names
+    (names, paths)
 }
 
 /// Whether a name is what its construct declares, a label, or a member of what is before it, so that
@@ -740,18 +753,26 @@ fn translated(comment: SyntaxToken<'_>, range: TextRange) -> String {
 ///
 /// A word ends at a character of ASCII that can be in no name. It may end at any other character that
 /// is no letter and no digit, so what is between two of those is added too. In a reference, a word right
-/// after a `.` or a `#` is a member of what is before it.
+/// after a `.` or a `#` is a member of what is before it, and the words of such a name are kept together
+/// too, at Java 8.
 fn add_words(
     comment: SyntaxToken<'_>,
     range: TextRange,
     is_reference: bool,
-    names: &mut HashSet<String>,
+    (names, paths): (&mut HashSet<String>, &mut BTreeSet<Vec<String>>),
 ) {
     let version = comment.tree().version();
     let text = translated(comment, range);
     let is_letter = |part: char| part.is_alphanumeric() || part == '_' || part == '$';
     let mut before = None;
     let mut path = Vec::new();
+    let mut end = |path: &mut Vec<String>| {
+        let path = std::mem::take(path);
+        // The JDK of version 8 finds a type by its full name only with an import of it.
+        if is_reference && version == JavaVersion::JAVA_8 && path.len() > 1 {
+            paths.insert(path);
+        }
+    };
     for word in text.split_inclusive(|part: char| part.is_ascii() && !is_letter(part)) {
         let sign = word
             .chars()
@@ -759,19 +780,42 @@ fn add_words(
             .filter(|part| part.is_ascii() && !is_letter(*part));
         let word = sign.map_or(word, |sign| word.trim_end_matches(sign));
         let is_member = is_reference && matches!(before, Some('.' | '#'));
-        // The JDK of version 8 finds a type by its full name only with an import of it.
         if !matches!(before, Some('.' | '#')) {
-            path.clear();
+            end(&mut path);
         }
         path.push(name_text(word, version).into_owned());
-        if is_reference && version == JavaVersion::JAVA_8 && path.len() > 1 {
-            names.insert(path.join("."));
-        }
         before = sign;
         if is_member {
             continue;
         }
         names.insert(name_text(word, version).into_owned());
         names.extend(word.split(|part| !is_letter(part)).map(str::to_owned));
+    }
+    end(&mut path);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use ferrocup_java_parser::parse;
+    use ferrocup_text::SourceText;
+
+    use super::*;
+
+    /// At Java 8, the full names of a reference are looked for among the imports. What is held for them
+    /// has to grow with the reference, and not with its square.
+    #[test]
+    fn a_reference_of_many_words_takes_room_of_its_own_size() {
+        let text = format!("/** {{@link {}b}} */ class A {{ }}", "a.".repeat(2_000));
+        let text = Arc::new(SourceText::from_string(text).unwrap());
+        let tree = parse(&text, JavaVersion::JAVA_8).unwrap().tree;
+        let (names, paths) = names(&tree);
+        let held: usize = names
+            .iter()
+            .chain(paths.iter().flatten())
+            .map(String::len)
+            .sum();
+        assert!(held < 2 * text.as_str().len(), "{held}");
     }
 }
