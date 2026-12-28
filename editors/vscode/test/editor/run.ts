@@ -425,7 +425,11 @@ try {
   const other = path.join(root, "other");
   await buildOther(other);
   const withPath = { "ferrocup.path": ferr };
-  await runSession(code, tests, { name: "main", extension, settings: {} });
+  // It starts with no path, and tests what a person is told then. With the real keys that is an offer to
+  // download a release from GitHub, which the session "downloads" tests with a host of its own.
+  const keyless = path.join(root, "keyless");
+  await buildWith(keyless, { "keys.ts": "export const RELEASE_KEYS = [];" });
+  await runSession(code, tests, { name: "main", extension: keyless, settings: {} });
   await runSession(code, tests, { name: "other", extension: other, settings: withPath });
   const installed = await installCopies();
   // Nothing here may use the network, also not when a copy is gone.

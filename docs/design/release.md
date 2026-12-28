@@ -172,8 +172,8 @@ Rules that hold for every stage:
 - **The workflow's own permissions are none,** and each job asks for only what it needs.
 - **A dry run does every stage up to Verify and stops.** It signs with a key pair made inside the
   run, names no protected environment and reads no secret. Its Verify stage checks against that
-  run's public key. Its Pack stage does not fail for a package that holds no public keys yet: it
-  lists that, as Ready lists what a real run would still need. It may run on any branch, once the
+  run's public key. Its Pack stage does not fail for a package that holds no public keys: it lists
+  that, as Ready lists what a real run would still need. It may run on any branch, once the
   workflow's file is on `main`: GitHub's documentation says that it offers a start by hand only for
   a workflow on the default branch.
 - **A version that the real key has signed is published or never used again.** If a real run stops

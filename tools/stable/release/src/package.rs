@@ -192,7 +192,7 @@ fn check_contents(
         return Err(Failure::Refused(problems));
     }
 
-    // Until the maintainer has made the keys there are none, and a dry run goes on without them.
+    // A dry run goes on without two keys, and lists that.
     let mut lines = Vec::new();
     match (ready::not_two(CODE, &keys), kind) {
         (Some(problem), Kind::Release) => return Err(problem.into()),

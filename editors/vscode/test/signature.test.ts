@@ -155,8 +155,9 @@ test("the targets are the signing tool's", () => {
   );
 });
 
-test("no release key is here yet, so nothing passes", () => {
-  assert.deepEqual(RELEASE_KEYS, []);
+test("there are two release keys, and they differ", () => {
+  assert.equal(RELEASE_KEYS.length, 2);
+  assert.equal(new Set(RELEASE_KEYS).size, 2);
 });
 
 test("a release key is a whole public key on P-384", () => {

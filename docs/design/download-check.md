@@ -217,8 +217,8 @@ The keys are two constants in one module of the extension, each an X.509 `Subjec
 PEM: the key in use and the next one. The maintainer supplies them, and a change to that module is
 high-risk.
 
-- **Until they are committed the list is empty,** and an extension with no keys downloads nothing,
-  runs no installed copy, and says why.
+- **An extension with no keys downloads nothing,** runs no installed copy, and says why. The package
+  that ships has both keys, so only a build for a test has none.
 - **Tests never use them.** The check takes its keys as an argument, and a test makes its own pair.
 - **The package that ships can't be told to use other keys or another address.** The tests inside a
   real editor use a separate build of the extension, in which the module of keys, the module that

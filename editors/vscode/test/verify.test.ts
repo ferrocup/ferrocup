@@ -130,7 +130,7 @@ test("the command takes a release that the extension would take, and no other", 
   const run = (shipped: readonly string[], ...options: string[]): number =>
     main([version, folder, ...options], variables(), shipped);
 
-  // A dry run may come before the extension has keys.
+  // A dry run goes on with an extension that has no keys.
   await pack([]);
   assert.equal(run([], key), 0);
   assert.equal(run([]), 1);
