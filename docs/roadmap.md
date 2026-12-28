@@ -334,6 +334,29 @@ files.
 - Where Ferrocup gives a name or a type, it agrees with javac on the corpus.
 - A rule stays silent where the answer is unknown.
 
+## Beside the milestones: the playground
+
+The playground is a page on Ferrocup's site that formats Java in the browser, as
+[its design document](design/playground.md) describes. It is built now, before the site exists, so
+that a change that would keep the formatter from running in a browser is seen when it is made. It
+needs milestone 4.
+
+**Builds**
+
+- `ferrocup_wasm`, with the `wasm-bindgen` crate, and its tool of the same version.
+- The page, in `playground/`, with links that hold the code and the configuration.
+- The checks that the engine builds for the browser, and that the module gives the bytes of
+  `ferr fmt`. They are default checks.
+- The tests of the page with Playwright, in Chromium, Firefox and WebKit, which CI runs for each
+  change.
+- The list of the module's license notices.
+
+**Done when**
+
+- The tests with Playwright pass in all three browsers, on a page built from the checkout.
+
+The site is published after milestone 6, because the published page is built from a release.
+
 ## Later, not ordered
 
 - Integrations with build tools. Each writes a project's model file, so the rules that need names

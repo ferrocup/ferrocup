@@ -11,27 +11,28 @@ needs none, and that document holds the detail. A design document is `docs/desig
 
 Each crate depends only on crates above it in this table.
 
-| Crate                        | What it is for                                                                                                        | Milestone |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------- |
-| `ferrocup_text`              | Offsets and ranges, source text, the index of lines, text edits                                                       | 1         |
-| `ferrocup_java_version`      | The Java versions Ferrocup knows                                                                                      | 1         |
-| `ferrocup_diagnostics`       | One form for every error and finding, and how it is shown                                                             | 1         |
-| `ferrocup_java_lexer`        | Java source text to tokens                                                                                            | 2         |
-| `ferrocup_java_syntax`       | The syntax tree, how it is read, and where each comment belongs                                                       | 2         |
-| `ferrocup_java_parser`       | Tokens to a tree, with error recovery                                                                                 | 2         |
-| `ferrocup_java_doc`          | The inside of documentation comments                                                                                  | 2         |
-| `ferrocup_config`            | Reads the text of `ferrocup.toml` and works out the settings for a path                                               | 3         |
-| `ferrocup_workspace`         | Finds, reads and writes files, and runs work in parallel                                                              | 3         |
-| `ferrocup_java_format_check` | Checks that formatting kept the program and its comments. The formatter does not depend on it                         | 4         |
-| `ferrocup_java_format`       | The formatter                                                                                                         | 4         |
-| `ferrocup_java_classfile`    | Reads declarations from compiled classes                                                                              | 8         |
-| `ferrocup_java_project`      | What a project is made of: its sources, its dependencies and its JDK, read from a model file that a build tool writes | 8         |
-| `ferrocup_java_semantic`     | Names and types                                                                                                       | 8         |
-| `ferrocup_java_lint`         | Runs rules, and handles suppressions and fixes                                                                        | 7         |
-| `ferrocup_java_rules`        | The rules                                                                                                             | 7         |
-| `ferrocup_engine`            | Every decision about one file's result                                                                                | 4         |
-| `ferrocup_lsp`               | The language server                                                                                                   | 5         |
-| `ferrocup_cli`               | The `ferr` binary                                                                                                     | 1         |
+| Crate                        | What it is for                                                                                                        | Milestone             |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `ferrocup_text`              | Offsets and ranges, source text, the index of lines, text edits                                                       | 1                     |
+| `ferrocup_java_version`      | The Java versions Ferrocup knows                                                                                      | 1                     |
+| `ferrocup_diagnostics`       | One form for every error and finding, and how it is shown                                                             | 1                     |
+| `ferrocup_java_lexer`        | Java source text to tokens                                                                                            | 2                     |
+| `ferrocup_java_syntax`       | The syntax tree, how it is read, and where each comment belongs                                                       | 2                     |
+| `ferrocup_java_parser`       | Tokens to a tree, with error recovery                                                                                 | 2                     |
+| `ferrocup_java_doc`          | The inside of documentation comments                                                                                  | 2                     |
+| `ferrocup_config`            | Reads the text of `ferrocup.toml` and works out the settings for a path                                               | 3                     |
+| `ferrocup_workspace`         | Finds, reads and writes files, and runs work in parallel                                                              | 3                     |
+| `ferrocup_java_format_check` | Checks that formatting kept the program and its comments. The formatter does not depend on it                         | 4                     |
+| `ferrocup_java_format`       | The formatter                                                                                                         | 4                     |
+| `ferrocup_java_classfile`    | Reads declarations from compiled classes                                                                              | 8                     |
+| `ferrocup_java_project`      | What a project is made of: its sources, its dependencies and its JDK, read from a model file that a build tool writes | 8                     |
+| `ferrocup_java_semantic`     | Names and types                                                                                                       | 8                     |
+| `ferrocup_java_lint`         | Runs rules, and handles suppressions and fixes                                                                        | 7                     |
+| `ferrocup_java_rules`        | The rules                                                                                                             | 7                     |
+| `ferrocup_engine`            | Every decision about one file's result                                                                                | 4                     |
+| `ferrocup_lsp`               | The language server                                                                                                   | 5                     |
+| `ferrocup_wasm`              | The formatter for the playground, compiled to WebAssembly                                                             | Beside the milestones |
+| `ferrocup_cli`               | The `ferr` binary                                                                                                     | 1                     |
 
 The crates are not published. Their names are internal and may change.
 
@@ -49,8 +50,10 @@ Three boundaries in this table carry most of the design:
 - **`ferrocup_workspace` is the only crate that touches the file system.** Every other crate takes
   text and returns values, so it gives the same answer in a test, on the command line and in an
   editor that holds unsaved text.
-- **`ferrocup_engine` is shared by `ferrocup_cli` and `ferrocup_lsp`.** Whether a file is formatted,
-  skipped or reported is decided once, so the two cannot drift apart.
+- **`ferrocup_engine` is shared by `ferrocup_cli`, `ferrocup_lsp` and `ferrocup_wasm`.** Whether a
+  file is formatted, skipped or reported is decided once, so they cannot drift apart. The engine and
+  every crate it depends on build for `wasm32-unknown-unknown`, which has no files and no threads,
+  and a default check holds that.
 
 ## Rules that hold everywhere
 
@@ -121,6 +124,8 @@ Three boundaries in this table carry most of the design:
 - **The VS Code extension is not a crate.** It is a TypeScript package outside the Cargo workspaces.
   It starts `ferr lsp` and talks to it. It holds no logic about Java, and none about formatting
   beyond setting a document's line ending to the one the server's edits carry.
+- **The page of the playground is not a crate.** It is a TypeScript package outside the Cargo
+  workspaces, in `playground/`. It runs `ferrocup_wasm` and holds no logic about Java or formatting.
 - **The parser is written by hand.** It is recursive descent with error recovery. It does not
   backtrack, and its work grows linearly with the size of the file.
 - **Deep nesting has a limit.** Code that recurses over nested Java, such as the parser, runs on a
@@ -128,12 +133,15 @@ Three boundaries in this table carry most of the design:
   constant, 64 MiB, and every thread of `ferr` that such code runs on is started with it. A test of
   the built binary on deeply nested input shows that it is. A check that does not ship, such as a
   fuzz target or a measurement of the stack, may use another size that it works out from the
-  constant. Nesting deeper than a fixed limit, 1,000 nodes of the tree, is reported as an error and
-  not followed. The deepest tree of the corpus has 31. Code at the limit uses at most 6.5 MiB of
-  stack in a build with no optimization, and 1.8 MiB in the release build, measured on macOS, Linux
-  and Windows. [The design document for the parser](design/parser.md) has the measurements and the
-  rules. A run of operators of one precedence, a chain of `else if`, and a chain of calls and
-  selections are each one node of the tree, so a long chain is not deep.
+  constant. The playground is the one exception that ships: a browser sets the size of its stack, so
+  an overflow there is caught and reported, as
+  [the design document for the playground](design/playground.md) says. Nesting deeper than a fixed
+  limit, 1,000 nodes of the tree, is reported as an error and not followed. The deepest tree of the
+  corpus has 31. Code at the limit uses at most 6.5 MiB of stack in a build with no optimization,
+  and 1.8 MiB in the release build, measured on macOS, Linux and Windows.
+  [The design document for the parser](design/parser.md) has the measurements and the rules. A run
+  of operators of one precedence, a chain of `else if`, and a chain of calls and selections are each
+  one node of the tree, so a long chain is not deep.
 - **No `unsafe` code in what ships, but for one module.** It is the private module of `ferrocup_cli`
   that catches an interrupt, which the standard library can't do. It calls three functions of the
   system and does nothing else in `unsafe` code. Two more exceptions don't ship. One is the
@@ -169,7 +177,7 @@ formatting keeps the program is checked.
 | 3   | The parser accepts what javac's parser accepts and rejects what it rejects. Where both accept, their tokens agree, and so do the shapes of their trees, once each chain that is one node in Ferrocup's tree is written as javac's nested trees. The documentation comment parsers are compared with the JDK's on the same comments, and each difference is written down | Running javac, and the JDK's reading of documentation comments, on the same inputs and comparing                                             |
 | 4   | Formatting a formatted file changes nothing. A result nested deeper than the limit is reported and left as it is, so it does not change either                                                                                                                                                                                                                          | Formatting the result again and comparing, and fuzzing                                                                                       |
 | 5   | Formatting keeps the program and its comments, apart from the safe rewrites the style lists                                                                                                                                                                                                                                                                             | Parsing the result and comparing the two trees, comments included, in `ferrocup_java_format_check`, a crate the formatter does not depend on |
-| 6   | Each file's result is the same from the command line and an editor, on every platform, at any number of threads                                                                                                                                                                                                                                                         | Tests that run both and compare, whatever order the files are reported in                                                                    |
+| 6   | Each file's result is the same from the command line and an editor, on every platform, at any number of threads. The playground gives it too, or says that the browser lacks the stack for the file                                                                                                                                                                     | Tests that run both and compare, whatever order the files are reported in                                                                    |
 
 Later milestones add properties for rules, names and types. A property keeps its number once code
 cites it.

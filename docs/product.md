@@ -11,6 +11,9 @@ changes.
 Ferrocup formats and lints Java code. It is one native binary, `ferr`, used from the command line,
 in CI, and from an editor through a language server.
 
+A playground, a page on Ferrocup's site, runs the same formatter in the browser, for trying it and
+for sharing a small example. It sends nothing that a person types.
+
 `ferr` runs without a JVM, and it never uses the network.
 
 ## Who it is for
@@ -95,6 +98,8 @@ They are strictly ordered. When two conflict, the earlier one wins.
   from the command line and from an editor, on every platform, at any number of threads. From an
   editor, the file is the text the editor hands over. What an editor does to a file before it hands
   the text over, or to an edit as it applies it, is the editor's, and Ferrocup does not check it.
+  The playground gives the same result too, with one exception: a browser may lack the stack for
+  code nested deeper than any ordinary code is, and the page then says so and formats nothing.
 - **The first interrupt never cuts a write short.** When a run of `ferr fmt` that writes files is
   interrupted, it finishes the file it is writing, starts no other, and stops with exit code 5. A
   second interrupt ends it at once, with the same code, and the file it is writing may then be left
@@ -263,6 +268,8 @@ Before a release, every build is run and the runs are compared:
 - **The builds of `ferr` are published to GitHub releases.**
 - **The VS Code extension is published to GitHub releases, the VS Code Marketplace and the Open VSX
   Registry.**
+- **The playground is published to Ferrocup's site,** built from the commit of a release. It is not
+  one of the eight builds. No package of the formatter for other sites or programs is published.
 
 ### How a download is checked
 

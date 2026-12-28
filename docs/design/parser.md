@@ -755,12 +755,14 @@ its own stack at 3,000 blocks and at 2,000 lambdas.
 `ferrocup_java_syntax`, as the design document for the syntax tree says. `parse` starts no thread,
 takes no value that stands for one, and checks nothing about the thread it is on.
 
-A caller that breaks the rule is a bug in Ferrocup. On a thread with a smaller stack, `parse` still
-works on every ordinary file, and the nesting limit still bounds how deep it goes. A file nested
-close to the limit may then overflow the stack, which ends the process. Nothing in this crate
-catches that. What holds the rule is the test of the built binary on deeply nested input that the
-architecture document asks for: it runs `ferr` on input at the limit, on the threads that `ferr`
-itself starts. That test belongs to the design document of each command that parses.
+A caller that breaks the rule is a bug in Ferrocup. The playground is the one exception, because a
+browser sets the size of its stack: [its design document](playground.md) says how it handles an
+overflow. On a thread with a smaller stack, `parse` still works on every ordinary file, and the
+nesting limit still bounds how deep it goes. A file nested close to the limit may then overflow the
+stack, which ends the process. Nothing in this crate catches that. What holds the rule is the test
+of the built binary on deeply nested input that the architecture document asks for: it runs `ferr`
+on input at the limit, on the threads that `ferr` itself starts. That test belongs to the design
+document of each command that parses.
 
 ### The limit and the stack are set by measuring
 
