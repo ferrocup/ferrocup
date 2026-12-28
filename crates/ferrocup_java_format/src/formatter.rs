@@ -157,7 +157,7 @@ impl<'t> Formatter<'t> {
     pub(crate) fn new(tree: &'t SyntaxTree, settings: &'t FormatterSettings) -> Self {
         let regions = Regions::of(tree, settings);
         let removals = Removals::plan(tree, settings, &regions);
-        let imports = if regions.are_before_imports(tree) {
+        let imports = if regions.are_before_imports(tree, &removals) {
             Imports::default()
         } else {
             Imports::plan(tree, settings, &regions, &removals)

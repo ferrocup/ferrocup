@@ -9,6 +9,8 @@ use std::ops::Range;
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 
+use crate::removals::Removals;
+
 /// The regions of a file, each as the indexes of its tokens. They are in order and apart.
 #[derive(Debug, Default)]
 pub(crate) struct Regions(Vec<Range<u32>>);
@@ -46,14 +48,15 @@ impl Regions {
 
     /// Whether something between the end of the package declaration and the first import is in a region, that
     /// end included. The layout has an empty line there, which can only be after the region, and it says
-    /// which comments go with the import.
-    pub(crate) fn are_before_imports(&self, tree: &SyntaxTree) -> bool {
+    /// which comments go with the import. A `;` that stays there counts as the declaration does, and one of
+    /// `removals` is as good as gone.
+    pub(crate) fn are_before_imports(&self, tree: &SyntaxTree, removals: &Removals) -> bool {
         let mut nodes = tree.root().children();
         let import = nodes.find(|node| node.kind() == SyntaxKind::ImportDecl);
         import.is_some_and(|import| {
             let first = import.first_token();
             let before = successors(first.previous(), |token| token.previous())
-                .find(|token| !token.is_skipped());
+                .find(|token| !token.is_skipped() && !removals.has(tree, token.id().get()));
             before.is_some_and(|before| self.touch(&(before.id().get()..first.id().get())))
         })
     }

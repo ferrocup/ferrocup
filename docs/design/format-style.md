@@ -1060,7 +1060,8 @@ int[][] grid = {
   strings is not reflowed and a documentation comment is not formatted unless all of it is outside
   every region. A region or a marker inside the import section leaves the whole section as written:
   nothing is sorted and nothing is removed. So does a region between the package declaration and the
-  first import, or one that holds the end of that declaration.
+  first import, or one that holds the end of that declaration. A `;` before the region that stays
+  counts as the package declaration does. One that is removed does not.
 - **The code around a region is laid out as if the region were one line,** as wide as its first
   line. The line breaks in it do not break the lists and expressions that it is in. What follows it
   is laid out as after the marker that ends it: a line break after that marker stays.

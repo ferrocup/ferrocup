@@ -175,6 +175,44 @@ fn a_semicolon_before_the_first_import_parts_no_comment_from_it() {
     }
 }
 
+/// Whether a region is between the package declaration and the first import is asked as if the `;` were
+/// gone too. From Java 21 a `;` before an import is an error.
+#[test]
+fn a_semicolon_that_goes_does_not_stand_for_the_package_declaration_before_a_region() {
+    let region = "// @formatter:off\n/* @formatter:on */\n";
+    let class = "class X extends A<B> {}\n";
+    for (text, result) in [
+        // No package declaration is before the region, so the imports are not in its reach.
+        (format!(";{region}\nimport q.A;"), region.to_owned()),
+        (
+            format!(";{region}\nimport q.B;\nimport q.A;\n{class}"),
+            format!("{region}\nimport q.A;\nimport q.B;\n\n{class}"),
+        ),
+        // One is, and the `;` after the region goes.
+        (
+            "package p; // @formatter:off\n; // @formatter:on\n;import q.A;".to_owned(),
+            "package p; // @formatter:off\n; // @formatter:on\n\nimport q.A;\n".to_owned(),
+        ),
+    ] {
+        let settings = FormatterSettings::default();
+        for version in [JavaVersion::JAVA_8, JavaVersion::JAVA_17] {
+            let before = tree(text.clone(), version).unwrap();
+            assert_eq!(formatted(&before, &settings), result, "{text}");
+            let after = tree(result.clone(), version).unwrap();
+            assert_eq!(kept(&before, &after, &settings), Ok(()), "{text}");
+            assert_eq!(formatted(&after, &settings), result, "{text}");
+        }
+    }
+    // One that stays is code before the region, as the package declaration is.
+    let settings = FormatterSettings {
+        remove_redundant_semicolons: false,
+        ..FormatterSettings::default()
+    };
+    let text = format!(";\n\n{region}\nimport q.B;\nimport q.A;\n\n{class}");
+    let tree = tree(text.clone(), JavaVersion::JAVA_17).unwrap();
+    assert_eq!(formatted(&tree, &settings), text);
+}
+
 /// Documentation comments, each with those of the imports `A`, `B` and `C` that it uses.
 const USES: &[(JavaVersion, &str, &str)] = &[
     (JavaVersion::JAVA_8, "/** A {@code B} <b>C</b> */", ""),
