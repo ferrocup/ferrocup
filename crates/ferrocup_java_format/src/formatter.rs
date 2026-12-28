@@ -15,8 +15,8 @@ use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::{
-    Comment, CommentMap, Element, Placement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree,
-    TokenId,
+    Comment, CommentMap, Element, Placement, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
+    SyntaxTree, TokenId,
 };
 use ferrocup_text::{TextRange, text_width};
 
@@ -534,6 +534,7 @@ impl<'t> Formatter<'t> {
                 && self.has_only_layout_to(comment.token);
             let is_trailing = (is_beside_region
                 || comment.placement == Placement::Trailing
+                    && !self.names_what_follows(comment)
                     && self.ends_with(comment.element, token))
                 && self.breaks_at(comment.token.get()) == Breaks::None
                 && !self.is_documentation(comment.token);
@@ -549,6 +550,34 @@ impl<'t> Formatter<'t> {
             };
             self.pass_to(last.get().saturating_add(1));
         }
+    }
+
+    /// Whether a comment is `/* name= */` between a type and the name that is declared with it, and trails
+    /// the type only because a line ends before the name. The layout takes that line end out, and the next
+    /// time the comment leads the name.
+    fn names_what_follows(&self, comment: Comment) -> bool {
+        let is_type = |element: SyntaxElement<'_>| {
+            matches!(
+                element.kind(),
+                SyntaxKind::PrimitiveType
+                    | SyntaxKind::VoidType
+                    | SyntaxKind::VarType
+                    | SyntaxKind::ClassType
+                    | SyntaxKind::ArrayType
+            )
+        };
+        let Some(token) = self.tree.token(comment.token) else {
+            return false;
+        };
+        if !names_argument(token.text()) || !comment.element.of(self.tree).is_some_and(is_type) {
+            return false;
+        }
+        // The line end after any other comment stays.
+        successors(token.next(), |token| token.next())
+            .find(|token| {
+                !token.is_skipped() || is_comment(token.kind()) && !is_block_comment(*token)
+            })
+            .is_some_and(|after| after.kind() == SyntaxKind::Identifier)
     }
 
     /// Whether a comment is right after the bracket that starts a list or a block, and is no line
