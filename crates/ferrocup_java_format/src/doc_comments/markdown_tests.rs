@@ -332,6 +332,28 @@ const UNFOLLOWED: &[(&str, &str)] = &[
         "@param b\n```\n}\n  c\n```",
         "@param b\n\n  ```\n  }\n    c\n  ```",
     ),
+    // The same where a line of it is less far in than its fence.
+    (
+        "@param b\n  ```\n}\n    c\n  ```",
+        "@param b\n  ```\n  }\n    c\n  ```",
+    ),
+    (
+        "a\nb\n\n@param b\n  ```\n  c\n```",
+        "a\nb\n\n@param b\n  ```\n  c\n  ```",
+    ),
+    // The same for code that an item there starts with.
+    (
+        "@param b\n- ```\n  c\n  ```",
+        "@param b\n  - ```\n    c\n    ```",
+    ),
+    (
+        "@param b\n1. ```\n   c\n   ```\n\n   d",
+        "@param b\n1. c\n\n   ```\n   d\n   ```",
+    ),
+    (
+        "@param b\n  10.   ```\n      ```\n\n  c",
+        "@param b\n  10.   ```\n        ```\n\n  c",
+    ),
     // What is four columns in after a snippet in an item.
     (
         "1.  a\n    {@snippet :\n     b\n    }\n\n    c\n    d",

@@ -378,17 +378,31 @@ fn has_open_text(html: &str) -> bool {
     PREFORMATTED.iter().any(is_open)
 }
 
-/// Whether code between fences comes first in a tag, on a line of its own that the layout moves. The JDK
-/// leaves out the white space before its first line only, so its text would move on the page.
+/// Whether code between fences starts on the first line of the text of a tag, also as the first of an item
+/// there, and the layout moves that line. The JDK leaves out the white space before that line only, so the
+/// text of the code would move on the page. A line that is less far in than the first would move alone.
 fn is_moved_in_tag(code: DocNode<'_>, lines: &CommentLines<'_>) -> bool {
-    let start = code.range().to_usize().start;
-    let description = code.parent().filter(|parent| {
-        let is_first = parent.range().to_usize().start == start;
-        is_first && parent.kind() == NodeKind::Description
+    let range = code.range().to_usize();
+    let mut around = successors(code.parent(), |node| node.parent());
+    let description = around.find(|around| around.kind() == NodeKind::Description);
+    let is_in_quote = successors(code.parent(), |node| node.parent())
+        .any(|around| around.kind() == NodeKind::BlockQuote);
+    let of_tag = description.filter(|description| {
+        let is_of_tag = description.parent().map(DocNode::kind) == Some(NodeKind::BlockTag);
+        is_of_tag && !is_in_quote
     });
-    let tag = description.and_then(DocNode::parent);
-    tag.is_some_and(|tag| tag.kind() == NodeKind::BlockTag)
-        && lines.column_of(start, 0) != TAG_INDENT
+    let Some(description) = of_tag else {
+        return false;
+    };
+    let start = description.range().to_usize().start;
+    let column = lines.column_of(range.start, 0);
+    lines.index_of(start) == lines.index_of(range.start)
+        && (lines.column_of(start, 0) != TAG_INDENT
+            || lines
+                .texts(&range, 0)
+                .iter()
+                .skip(1)
+                .any(|(columns, text)| *columns < column && !text.is_empty()))
 }
 
 /// Whether nothing is after a node in what it is in. All nodes start at `starts`.

@@ -779,12 +779,13 @@ copied, and more comments are only re-indented:
   nothing closes; one with the lines of a table in a paragraph, or with an item there that is four
   or more columns in, which are text on the page; one with a snippet in an item and a later line
   that is four or more columns in, or a line of the same paragraph that is less far in than its
-  first; one with code between fences right after the name of a tag, unless it is two columns in;
-  one where a line in what counts as the summary would start with another mark or with none, or a
-  mark there that is four or more columns in would be less far in, as in a list in a list; one with
-  an item that starts with nothing, with code or with another item; one with a list on the line of a
-  tag that is more than one item of one paragraph; one with a line in a tag that starts as an item
-  does and is text, with more after its paragraph; and one with a white space that is a Unicode
+  first; one with code between fences right after the name of a tag, or that an item there starts
+  with, unless the text of the tag is two columns in and no line of the code is less far in than its
+  fence; one where a line in what counts as the summary would start with another mark or with none,
+  or a mark there that is four or more columns in would be less far in, as in a list in a list; one
+  with an item that starts with nothing, with code or with another item; one with a list on the line
+  of a tag that is more than one item of one paragraph; one with a line in a tag that starts as an
+  item does and is text, with more after its paragraph; and one with a white space that is a Unicode
   escape next to its lines.
 - **So is one that the JDK may read in another way than Ferrocup,** as the maintainer decided. The
   design document for the documentation comment parser lists those readings, such as that of a
