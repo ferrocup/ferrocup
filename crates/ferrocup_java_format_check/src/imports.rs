@@ -75,7 +75,11 @@ fn allowed<'t>(
     let section = Section::of(before_tree, code_before.copied(), items.get(start..end)?)?;
     let is_escape_next =
         section.rest.is_empty() && items.get(end).is_some_and(|item| is_space(item));
-    if is_escape_next || touches_region(before_tree, section.range()?, settings) {
+    // What is after the imports could come to stand beside this one.
+    let before = items.iter().take(start).next_back();
+    let is_escape_before = section.head.is_empty() && before.is_some_and(|item| is_space(item));
+    if is_escape_next || is_escape_before || touches_region(before_tree, section.range()?, settings)
+    {
         return None;
     }
 

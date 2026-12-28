@@ -418,10 +418,12 @@ What those leave open is decided so:
   layout removes the empty line after such a comment, so nothing else would keep one at the head of
   the file from being carried down once another import is added;
 - a `;` that is a declaration of its own among the imports, and that stays, goes with none of them.
-  Neither does whitespace that is written as a Unicode escape, among the imports or right after
-  them. The imports are then left as written: nothing is sorted and nothing is removed. Such a `;`
-  stays while `remove-redundant-semicolons` is off, and where "Further rewrites the tool makes" says
-  so. One that is removed is not in the way, and the imports are sorted in the same run.
+  Neither does whitespace that is written as a Unicode escape, among the imports, right before them
+  or right after them. The imports are then left as written: nothing is sorted and nothing is
+  removed. What is after the imports would otherwise come to stand beside an escape before them, and
+  a run of `///` lines is only re-indented there. Such a `;` stays while
+  `remove-redundant-semicolons` is off, and where "Further rewrites the tool makes" says so. One
+  that is removed is not in the way, and the imports are sorted in the same run.
 
 No comment stops the imports from being sorted, but for a documentation comment that would then
 document something else, as above. When that comment would come to do so because no import that

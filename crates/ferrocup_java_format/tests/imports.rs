@@ -213,6 +213,44 @@ fn a_semicolon_that_goes_does_not_stand_for_the_package_declaration_before_a_reg
     assert_eq!(formatted(&tree, &settings), text);
 }
 
+/// White space that is an escape goes with no import. Right before the first import, it would come to
+/// stand beside what is after the imports, such as a documentation comment that is laid out.
+#[test]
+fn imports_with_an_escape_of_white_space_beside_them_stay_as_written() {
+    let docs = "/// d\n/// e\nclass X {}\n";
+    for (text, result) in [
+        (
+            format!("§0020import a.A;{docs}"),
+            "§0020import a.A;\n\n/// d e\nclass X {}\n",
+        ),
+        (
+            format!("package p;§000aimport b.B; import a.A;{docs}"),
+            "package p;§000a\n\nimport b.B;\nimport a.A;\n\n/// d e\nclass X {}\n",
+        ),
+        (
+            "§0020// c\nimport b.B;\nimport a.A;\nclass X { A a; B b; }".to_owned(),
+            "§0020// c\nimport b.B;\nimport a.A;\n\nclass X {\n  A a;\n  B b;\n}\n",
+        ),
+        // Something of the file is between the two here.
+        (
+            format!("§0020// c\n\nimport b.B; import a.A;{docs}"),
+            "§0020// c\n\n/// d e\nclass X {}\n",
+        ),
+        (
+            "§0020package p;\nimport b.B;\nimport a.A;\nclass X { A a; B b; }".to_owned(),
+            "§0020package p;\n\nimport a.A;\nimport b.B;\n\nclass X {\n  A a;\n  B b;\n}\n",
+        ),
+    ] {
+        let [text, result] = [text.as_str(), result].map(|text| text.replace('§', "\\u"));
+        let settings = FormatterSettings::default();
+        let before = tree(text.clone(), JavaVersion::JAVA_26).unwrap();
+        assert_eq!(formatted(&before, &settings), result, "{text}");
+        let after = tree(result.clone(), JavaVersion::JAVA_26).unwrap();
+        assert_eq!(kept(&before, &after, &settings), Ok(()), "{text}");
+        assert_eq!(formatted(&after, &settings), result, "{text}");
+    }
+}
+
 /// Documentation comments, each with those of the imports `A`, `B` and `C` that it uses.
 const USES: &[(JavaVersion, &str, &str)] = &[
     (JavaVersion::JAVA_8, "/** A {@code B} <b>C</b> */", ""),

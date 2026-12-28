@@ -229,8 +229,8 @@ impl<'t> ImportSection<'t> {
 ///
 /// They are left as written when a region with formatting turned off, or a marker of one, is among
 /// them. They are as well when a `;` that is a declaration of its own stays among them, or whitespace
-/// that is written as a Unicode escape is there or after them, because each is kept and goes with no
-/// import.
+/// that is written as a Unicode escape is there or right before or after them, because each is kept and
+/// goes with no import. What is after the imports would come to stand beside one before them.
 fn can_change(
     tree: &SyntaxTree,
     settings: &FormatterSettings,
@@ -251,9 +251,11 @@ fn can_change(
     if regions.touch(&section) {
         return false;
     }
-    let after =
-        (section.end..tree.token_count()).take_while(|&index| role(tree, index) != Role::Text);
-    !section
+    let is_space = |index: &u32| role(tree, *index) != Role::Text;
+    let before = (0..section.start).rev().take_while(is_space);
+    let after = (section.end..tree.token_count()).take_while(is_space);
+    !before
+        .chain(section)
         .chain(after)
         .any(|index| role(tree, index) == Role::Escaped)
 }

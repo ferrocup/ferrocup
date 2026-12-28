@@ -1302,6 +1302,10 @@ fn imports_in_an_order_that_may_change_something_are_a_difference() {
             "import b.*;§0020 import a.*;",
             "import a.*;§0020 import b.*;",
         ),
+        (
+            "§0020 import b.*; import a.*;",
+            "§0020 import a.*; import b.*;",
+        ),
         ("import§0020b.*; import a.*;", "import a.*; import§0020b.*;"),
     ] {
         assert!(
@@ -1463,6 +1467,9 @@ fn an_import_that_is_gone_is_taken_only_when_it_adds_nothing() {
         ("import a.b\u{AD}c;", "/** {@link bc} */ class C { }"),
         // An escape in the import, which goes too.
         ("import§0020a.A;", "class C { }"),
+        // One right before it, which would come to stand beside what is after it.
+        ("§0020import a.A;", "class C { }"),
+        ("/** @deprecated */§0020import a.A;", "class C { }"),
         // A comment that is gone too, and one that would document the class.
         ("import a./*b*/A;", "class C { }"),
         ("/** @deprecated */ import a.A;", "class C { }"),
