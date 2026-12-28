@@ -157,6 +157,8 @@ fn add_rows_of_arrays<'t>(
 ) {
     let mut items = items.peekable();
     let is_comma = |part: &SyntaxElement<'t>| part.kind() == SyntaxKind::Comma;
+    // The line always breaks here, which the comments before the first item have to know.
+    f.hard_line();
     f.rows(|f, rows| {
         let mut is_first = true;
         while let Some(first) = items.next() {

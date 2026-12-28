@@ -64,6 +64,7 @@ comment-before-a-dot           calls-and-chains/comment-before-a-dot
 array-brackets                 arrays/brackets-after-a-name
 index-after-an-expression      arrays/index-after-an-array
 comment-beside-a-brace         arrays/comment-beside-a-brace
+comment-beside-a-brace         arrays/comments-before-rows
 rows-of-arrays                 arrays/rows-of-arrays
 rows-of-arrays                 arrays/split-arrays
 rows-of-strings                arrays/rows-of-strings
