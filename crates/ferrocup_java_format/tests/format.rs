@@ -463,6 +463,22 @@ fn a_form_feed_before_a_line_of_a_markdown_comment_is_layout() {
     }
 }
 
+/// A `///` in the text of a line starts no line, so what is before it is not at the end of one.
+#[test]
+fn a_tab_before_slashes_in_a_line_leaves_a_markdown_comment_as_it_is() {
+    for text in [
+        "/// Text\t/// more  text.",
+        "/// Text.\n///\n///\t/// b();\n/// c",
+        "/// a  b\n/// c \t///",
+    ] {
+        let text = format!("{text}\nclass A {{}}\n");
+        assert_eq!(formatted(&text, LineEnding::Lf), text);
+    }
+    // One at the end of a line goes.
+    let result = formatted("/// a\t\n/// b\nclass A {}\n", LineEnding::Lf);
+    assert_eq!(result, "/// a b\nclass A {}\n");
+}
+
 #[test]
 fn a_fence_in_a_markdown_comment_has_its_end_with_any_line_ending() {
     for end in ["\n", "\r\n", "\r"] {

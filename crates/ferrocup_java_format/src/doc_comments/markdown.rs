@@ -111,10 +111,13 @@ pub(super) fn lay_out(
     sorts_tags: bool,
 ) -> Option<MarkdownLayout> {
     let source = comment.source();
-    // White space before the marker is layout, and white space right after it is at the start of the line.
+    // White space before the marker of a line is layout. All that is after it is at the start of a line.
     let text = translated(source, comment.range())?;
-    let text: Vec<&str> = text.split(['\r', '\n']).map(trim_start).collect();
-    let text = text.join("\n").replace("///", "\n");
+    let text = text.split(['\r', '\n']).flat_map(|line| {
+        let line = trim_start(line);
+        ["\n", line.strip_prefix("///").unwrap_or(line)]
+    });
+    let text: String = text.collect();
     let lines = CommentLines::of(comment);
     if has_columns_unlike_bytes(&text)
         || has_unusual_space(&text, version)
