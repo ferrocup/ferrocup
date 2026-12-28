@@ -2,7 +2,8 @@
 //!
 //! There is one list for each target of a release, in `crates/ferrocup_cli/notices/`. It holds the
 //! crates that are built into `ferr` for that target, what the Rust toolchain adds, and Unicode's
-//! data. The texts are copied, and never written from a license's name. The design document is
+//! data. One more list, `playground/NOTICES.txt`, holds the same for the module of the playground.
+//! The texts are copied, and never written from a license's name. The design document is
 //! `docs/design/license-notices.md`.
 //!
 //! - With no option it writes the lists.
@@ -44,6 +45,10 @@ const TARGETS: [&str; 8] = [
 
 /// The folder of the lists, from the root of the repository.
 const LISTS: &str = "crates/ferrocup_cli/notices";
+/// The target of the playground's module.
+const MODULE_TARGET: &str = "wasm32-unknown-unknown";
+/// The list of the playground's module.
+const MODULE_LIST: &str = "playground/NOTICES.txt";
 /// The file that pins the toolchain.
 const PINNED: &str = "rust-toolchain.toml";
 /// The part about the toolchain.
@@ -86,15 +91,32 @@ fn write(root: &Path) -> Result<(), String> {
     let lists = lists(root)?;
     let folder = root.join(LISTS);
     fs::create_dir_all(&folder).map_err(|error| format!("cannot make {LISTS}: {error}"))?;
-    for (name, text) in lists {
+    for (name, text) in lists.of_targets {
         fs::write(folder.join(&name), text)
             .map_err(|error| format!("cannot write {LISTS}/{name}: {error}"))?;
     }
+    fs::write(root.join(MODULE_LIST), lists.of_module)
+        .map_err(|error| format!("cannot write {MODULE_LIST}: {error}"))?;
     no_others(&folder)
 }
 
 fn check(root: &Path) -> Result<(), String> {
-    check_lists(&root.join(LISTS), lists(root)?)
+    let lists = lists(root)?;
+    check_lists(&root.join(LISTS), lists.of_targets)?;
+    check_module(&root.join(MODULE_LIST), &lists.of_module)
+}
+
+/// Fails when `file` is not this list of the playground's module.
+fn check_module(file: &Path, list: &str) -> Result<(), String> {
+    match fs::read(file) {
+        Ok(committed) if committed == list.as_bytes() => Ok(()),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            Err(format!("cannot read {MODULE_LIST}: {error}"))
+        }
+        _ => Err(format!(
+            "out of date: {MODULE_LIST}. Run `just notices`, and read what it changes."
+        )),
+    }
 }
 
 /// Fails when what is in `folder` is not these lists, each a name and its text.
@@ -140,23 +162,43 @@ fn file_name(target: &str) -> String {
     format!("{target}.txt")
 }
 
-/// The name of each list and its text.
-fn lists(root: &Path) -> Result<Vec<(String, String)>, String> {
-    let toolchain = toolchain::read(&read(root, TOOLCHAIN)?, &read(root, PINNED)?, &TARGETS)
+struct Lists {
+    /// The name of the list of each target of a release, and its text.
+    of_targets: Vec<(String, String)>,
+    /// The text of the list of the playground's module.
+    of_module: String,
+}
+
+fn lists(root: &Path) -> Result<Lists, String> {
+    let known: Vec<_> = TARGETS.into_iter().chain([MODULE_TARGET]).collect();
+    let toolchain = toolchain::read(&read(root, TOOLCHAIN)?, &read(root, PINNED)?, &known)
         .map_err(|error| format!("{TOOLCHAIN}: {error}"))?;
     let unicode = unicode::entry(&root.join(UNICODE))?;
-    TARGETS
+    let list = |head: &str, package, target| {
+        Ok::<_, String>(list::list(
+            head,
+            &crates::built_in(root, package, target, &root.join(SUPPLIED))?,
+            &toolchain::of_target(&toolchain, target),
+            &unicode,
+        ))
+    };
+    let of_targets = TARGETS
         .iter()
         .map(|target| {
-            let list = list::list(
-                target,
-                &crates::built_in(root, target, &root.join(SUPPLIED))?,
-                &toolchain::of_target(&toolchain, target),
-                &unicode,
+            let head = format!(
+                "Notices for ferr on {target}\n\n\
+                 Code or data of each project below is built into this ferr.\n"
             );
-            Ok((file_name(target), list))
+            Ok((file_name(target), list(&head, "ferrocup_cli", target)?))
         })
-        .collect()
+        .collect::<Result<_, String>>()?;
+    let head = "Notices for the Ferrocup playground\n\n\
+                Code or data of each project below is built into the module that formats Java in the\n\
+                browser, or into the JavaScript that calls it.\n";
+    Ok(Lists {
+        of_targets,
+        of_module: list(head, "ferrocup_wasm", MODULE_TARGET)?,
+    })
 }
 
 fn read(root: &Path, path: &str) -> Result<String, String> {
@@ -166,6 +208,25 @@ fn read(root: &Path, path: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_of_the_module_that_is_stale_or_missing_fails_the_check() {
+        let file = env::temp_dir().join(format!("ferrocup-notices-{}-module", std::process::id()));
+        fs::write(&file, "text\n").unwrap();
+        assert_eq!(check_module(&file, "text\n"), Ok(()));
+        let stale = format!("out of date: {MODULE_LIST}.");
+        assert!(
+            check_module(&file, "other\n")
+                .unwrap_err()
+                .starts_with(&stale)
+        );
+        fs::remove_file(&file).unwrap();
+        assert!(
+            check_module(&file, "text\n")
+                .unwrap_err()
+                .starts_with(&stale)
+        );
+    }
 
     #[test]
     fn a_list_that_is_stale_or_missing_or_of_no_target_fails_the_check() {

@@ -246,6 +246,19 @@ packed.
 **Why the printed output:** there is then one way the notices are put together, and the file can't
 differ from the command.
 
+### The playground has a list of its own
+
+The page of [the playground](playground.md) passes on a module of WebAssembly, which holds other
+projects' code as `ferr` does. The tool that writes the eight lists writes a ninth,
+`playground/NOTICES.txt`, for the crate `ferrocup_wasm` and the target `wasm32-unknown-unknown`.
+
+- **It is no list of a release target.** `ferr` is not built for that target, and `ferr licenses`
+  does not know the list. The page shows it beside the module.
+- **The part kept by hand covers the target too.** The standard library brings an allocator there,
+  `dlmalloc`, that no build of `ferr` holds.
+- **It is checked as the eight are:** the way of running that writes nothing fails when the
+  committed list is not what the tool would write.
+
 ### The extension's package has notices of its own
 
 The VS Code extension's package holds code from npm packages, which `ferr licenses` knows nothing

@@ -72,10 +72,13 @@ same checks on it.
   `scripts/notices.ts` there, from what the bundler puts into the package. `just notices` writes
   them too: run it after a change to the npm packages that the extension's code imports, and after a
   new version of the bundler.
-- **What the toolchain builds into `ferr`** is in `toolchain.txt` beside that tool, kept by hand.
-  The tool stops when the pinned toolchain moves, until a person has read that file again. Its top
-  says where each part of it comes from. A release waits for the items of musl, of GCC's start files
-  and of the C runtime of Windows, and `ready.rs` in the release tool finds them by their names.
+- **The notices of the playground,** `playground/NOTICES.txt`, are made by the tool in
+  `tools/stable/notices` too, for `ferrocup_wasm` and its target. `just notices` writes them.
+- **What the toolchain builds into `ferr`** and into that module is in `toolchain.txt` beside that
+  tool, kept by hand. The tool stops when the pinned toolchain moves, until a person has read that
+  file again. Its top says where each part of it comes from. A release waits for the items of musl,
+  of GCC's start files and of the C runtime of Windows, and `ready.rs` in the release tool finds
+  them by their names.
 - **A crate that ships no license text** stops the tool. The message says what to commit, and where.
 
 ## The playground

@@ -14,5 +14,6 @@ LICENSE-MIT -text
 LICENSE-APACHE -text
 /crates/ferrocup_cli/notices/*.txt -text
 /editors/vscode/NOTICES.txt -text
+/playground/NOTICES.txt -text
 /tools/stable/notices/toolchain.txt -text
 /tools/stable/notices/supplied/** -text

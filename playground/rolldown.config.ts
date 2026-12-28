@@ -11,6 +11,7 @@ const at = (file: string): string => path.join(import.meta.dirname, file);
 const FILES: Readonly<Record<string, string>> = {
   "index.html": "index.html",
   "style.css": "style.css",
+  "NOTICES.txt": "NOTICES.txt",
   "ferrocup_wasm_bg.wasm": "module/ferrocup_wasm_bg.wasm",
 };
 
@@ -26,19 +27,19 @@ const addFiles: Plugin = {
 /** The id that Rolldown gives the helpers of its own that it writes into a bundle. */
 const RUNTIME = "\0rolldown/runtime.js";
 
-/** The page is built from its own code and the module. Code of an npm package would go unseen. */
+/** NOTICES.txt lists what the module is built from. Code of an npm package would go unseen. */
 const refusePackages: Plugin = {
   name: "ferrocup-refuse-packages",
   transform(_code, id) {
     if (id !== RUNTIME && ![at("src"), at("module")].includes(path.dirname(id))) {
-      this.error(`${JSON.stringify(id)} is bundled, and is not the page's own`);
+      this.error(`${JSON.stringify(id)} is bundled, and NOTICES.txt has no notice for it`);
     }
   },
   generateBundle(_options, bundle) {
     // Rolldown reads its helpers for every bundle, and leaves out the ones that nothing uses.
     for (const file of Object.values(bundle)) {
       if (file.type === "chunk" && (file.modules[RUNTIME]?.renderedLength ?? 0) > 0) {
-        this.error("helpers of Rolldown are bundled, and are not the page's own");
+        this.error("helpers of Rolldown are bundled, and NOTICES.txt has no notice for them");
       }
     }
   },

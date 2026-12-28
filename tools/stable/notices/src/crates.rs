@@ -1,4 +1,4 @@
-//! The crates of other projects that are built into `ferr`, and the license texts each ships.
+//! The crates of other projects that are built into what ships, and the license texts each ships.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -26,8 +26,14 @@ const ORIGIN: &str = "origin.txt";
 /// A crate's name and its version.
 type Id = (String, String);
 
-/// The entry of each crate that is built into `ferr` for `target`, in the order of the list.
-pub(crate) fn built_in(root: &Path, target: &str, supplied: &Path) -> Result<Vec<Entry>, String> {
+/// The entry of each crate that is built into `package`, one of Ferrocup's own, for `target`, in the
+/// order of the list.
+pub(crate) fn built_in(
+    root: &Path,
+    package: &str,
+    target: &str,
+    supplied: &Path,
+) -> Result<Vec<Entry>, String> {
     // What is needed only to build or to test is not in the binary, and neither is a procedural
     // macro, whose code runs while Ferrocup is compiled.
     let tree = cargo::run(
@@ -35,7 +41,7 @@ pub(crate) fn built_in(root: &Path, target: &str, supplied: &Path) -> Result<Vec
         &[
             "tree",
             "--package",
-            "ferrocup_cli",
+            package,
             "--edges",
             "normal,no-proc-macro",
             "--target",
@@ -434,7 +440,7 @@ mod tests {
             .output()
             .unwrap();
         assert!(locked.status.success(), "{locked:?}");
-        let of_target = |target| built_in(&folder.0, target, Path::new(""));
+        let of_target = |target| built_in(&folder.0, "ferrocup_cli", target, Path::new(""));
         assert_eq!(of_target("x86_64-unknown-linux-gnu"), Ok(Vec::new()));
         // A crate from a path stops the tool, and only where it is built in.
         let error = of_target("x86_64-pc-windows-msvc").unwrap_err();

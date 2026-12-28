@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-/// Something that is built into `ferr`, with the texts to pass on for it.
+/// Something that is built into what ships, with the texts to pass on for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Entry {
     /// What it is, and its version, such as `hashbrown 0.17.1`.
@@ -22,12 +22,9 @@ pub(crate) fn text(raw: &str) -> String {
     format!("{}\n", text.trim_end_matches('\n'))
 }
 
-/// The list of one target.
-pub(crate) fn list(target: &str, crates: &[Entry], toolchain: &[Entry], unicode: &Entry) -> String {
-    let mut list = format!(
-        "Notices for ferr on {target}\n\n\
-         Code or data of each project below is built into this ferr.\n"
-    );
+/// The list of one build. `head` says which build it is for.
+pub(crate) fn list(head: &str, crates: &[Entry], toolchain: &[Entry], unicode: &Entry) -> String {
+    let mut list = head.to_owned();
     // Where each text was first printed.
     let mut printed = HashMap::new();
     let parts = [
@@ -94,9 +91,7 @@ mod tests {
         ];
         let unicode = entry("data 1.0.0", &[("license.txt", "Data's\n")]);
         expect![[r"
-            Notices for ferr on x
-
-            Code or data of each project below is built into this ferr.
+            Notices for x
 
 
             ==== Crates
@@ -144,9 +139,9 @@ mod tests {
             --- license.txt
             Data's
         "]]
-        .assert_eq(&list("x", &crates, &toolchain, &unicode));
+        .assert_eq(&list("Notices for x\n", &crates, &toolchain, &unicode));
         // Another list starts afresh, so it never names an entry of this one.
-        let other = list("y", &[], &toolchain, &unicode);
+        let other = list("Notices for y\n", &[], &toolchain, &unicode);
         assert!(other.contains("--- COPYING\nB's\n"), "{other}");
     }
 
