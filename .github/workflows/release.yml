@@ -44,10 +44,8 @@ jobs:
       contents: read
       # To read the runs of the workflows, and the rules of the environments.
       actions: read
-    outputs:
-      # "Re-run failed jobs" does not check again. The job that signs sees it by this number.
-      attempt: ${{ github.run_attempt }}
-    steps:
+    # The job right before Sign does the same steps again.
+    steps: &ready
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -546,14 +544,31 @@ jobs:
           if-no-files-found: error
           retention-days: 35
 
+  # Checks once more what Ready checked, right before Sign waits for the maintainer. A runner that does not come fails its
+  # job, and "Re-run failed jobs" then starts that job and all that follow it, this one among them. So the
+  # jobs that passed are kept, and no version is signed on an old answer. A dry run does it too.
+  ready-to-sign:
+    name: Ready (before signing)
+    needs: [ready, build, signing-tool, pack, pack-extension]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # To read the runs of the workflows, and the rules of the environments.
+      actions: read
+    outputs:
+      # Sign compares it with its own, and so sees when only Sign was started again.
+      attempt: ${{ github.run_attempt }}
+    steps: *ready
+
   # The one job that reads the key. It waits for the maintainer, and it checks out nothing, builds
   # nothing and runs no program but the runner's own and the signing tool.
   #
-  # It is skipped when Ready did not check this very start of the run: a version is signed once.
+  # It is skipped when the job above did not check this very start of the run: a version is signed once.
   sign:
     name: Sign
-    needs: [ready, build, signing-tool, pack, pack-extension]
-    if: ${{ !inputs.dry-run && needs.ready.outputs.attempt == github.run_attempt }}
+    needs: [ready-to-sign, build, signing-tool, pack, pack-extension]
+    if: ${{ !inputs.dry-run && needs.ready-to-sign.outputs.attempt == github.run_attempt }}
     environment: release-sign
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -616,25 +631,29 @@ jobs:
           if-no-files-found: error
           retention-days: 35
 
-  # Without it, a run that skipped the job above for that reason would look like one that passed.
+  # Without it, a run that skipped the job above for that reason would look like one that passed. It comes to
+  # this when Sign itself was refused, stopped or failed, and only the failed jobs were started again.
   not-ready:
     name: Ready (not checked again)
-    needs: [ready, sign]
+    needs: [ready-to-sign, sign]
     if: >-
       ${{ !cancelled() && !inputs.dry-run && needs.sign.result == 'skipped' &&
-      needs.ready.outputs.attempt != github.run_attempt }}
+      needs.ready-to-sign.result == 'success' && needs.ready-to-sign.outputs.attempt !=
+      github.run_attempt }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - run: |
-          echo "::error::Nothing was signed, because Ready did not run again. Use \"Re-run all jobs\"."
+          echo "::error::Nothing was signed now: an earlier start of this run was already past the last check."
+          echo "::error::If Sign was refused, stopped or failed then, the next release takes a new number."
+          echo "::error::Start all of the jobs again to be sure: Ready refuses a version that is used up."
           exit 1
 
   # The same as Sign with a key pair that it makes for itself, no secret and no environment. It hands on the
   # public key with the signatures.
   sign-dry-run:
     name: Sign (dry run)
-    needs: [ready, build, signing-tool, pack, pack-extension]
+    needs: [ready-to-sign, build, signing-tool, pack, pack-extension]
     if: ${{ inputs.dry-run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15

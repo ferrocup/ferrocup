@@ -99,7 +99,7 @@ fn every_run_is_made() {
             .contains(" needs: [build, run, check, check-builds, check-traces] ")
     );
     for name in ["sign", "sign-dry-run"] {
-        let needs = " needs: [ready, build, signing-tool, pack, pack-extension] ";
+        let needs = " needs: [ready-to-sign, build, signing-tool, pack, pack-extension] ";
         assert!(words(&self::job(name)).contains(needs), "{name}");
     }
 }
@@ -170,8 +170,8 @@ fn every_target_is_signed() {
     }
 }
 
-/// Only the job that signs reads the key, once Ready has checked this very start of the run, and it
-/// builds nothing.
+/// Only the job that signs reads the key, once the job before it has checked this very start of the run,
+/// and it builds nothing.
 #[test]
 fn one_job_reads_the_key() {
     let sign = words(&job("sign"));
@@ -180,7 +180,10 @@ fn one_job_reads_the_key() {
         (key, 1),
         ("secrets", 1),
         ("environment: release-sign ", 1),
-        ("needs.ready.outputs.attempt == github.run_attempt }}", 1),
+        (
+            "needs.ready-to-sign.outputs.attempt == github.run_attempt }}",
+            1,
+        ),
         ("!inputs.dry-run && ", 1),
         ("cargo", 0),
         ("cache", 0),
@@ -189,7 +192,6 @@ fn one_job_reads_the_key() {
         assert_eq!(sign.matches(part).count(), count, "{part}");
     }
     let ready = words(&job("ready"));
-    assert!(ready.contains(" outputs: attempt: ${{ github.run_attempt }} steps: "));
     // In any form. Ready names the environments to ask GitHub about them.
     let code = code(WORKFLOW.lines()).join("\n");
     assert_eq!(code.matches("secrets").count(), 1);
@@ -198,6 +200,43 @@ fn one_job_reads_the_key() {
     let dry_run = words(&job("sign-dry-run"));
     assert!(dry_run.contains(" if: ${{ inputs.dry-run }} "));
     assert!(!dry_run.contains("secrets") && !dry_run.contains("environment"));
+}
+
+/// "Re-run failed jobs" keeps the jobs that passed. So what Ready checks is checked again after everything
+/// else that comes before the key, by the same steps, and never passed over.
+#[test]
+fn ready_checks_again_before_signing() {
+    let ready = job("ready");
+    assert!(ready.contains(&"    steps: &ready"));
+    let ready = words(&ready);
+    // The whole step, so that nothing in it lets a refusal pass.
+    assert!(ready.contains(
+        " - name: Check that the run may start run: | cargo run --quiet --locked --manifest-path \
+         tools/stable/Cargo.toml \\ --package ferrocup_tool_release -- ready \"$KIND\" \"$VERSION\" \
+         \"$RUNNER_TEMP/answers\" - uses: "
+    ));
+    assert!(!ready.contains(" if: "));
+    assert_eq!(ready.matches("continue-on-error").count(), 1);
+    assert!(ready.ends_with(" continue-on-error: ${{ inputs.dry-run }} run: just advisories"));
+    // Without the filter, GitHub leaves out the jobs of the earlier starts, and a Sign among them.
+    assert!(
+        ready.contains(" ask \"jobs/$run\" \"actions/runs/$run/jobs?filter=all&per_page=100\" ")
+    );
+    // The rest of the second job, which has the same steps.
+    assert_eq!(
+        words(&job("ready-to-sign")),
+        "name: Ready (before signing) needs: [ready, build, signing-tool, pack, pack-extension] \
+         runs-on: ubuntu-24.04 timeout-minutes: 15 permissions: contents: read actions: read \
+         outputs: attempt: ${{ github.run_attempt }} steps: *ready"
+    );
+    // A run in which only Sign was started again fails, and does not look like a release.
+    let not_ready = words(&job("not-ready"));
+    assert!(not_ready.contains(
+        " needs: [ready-to-sign, sign] if: ${{ !cancelled() && !inputs.dry-run && \
+         needs.sign.result == 'skipped' && needs.ready-to-sign.result == 'success' && \
+         needs.ready-to-sign.outputs.attempt != github.run_attempt }} runs-on: "
+    ));
+    assert!(not_ready.ends_with(" exit 1"));
 }
 
 /// What a dry run tries is what a release does: the two jobs differ only in where the key is from.
@@ -242,7 +281,8 @@ fn the_package_is_checked_before_a_version_is_signed() {
     for (name, condition) in [
         (
             "sign",
-            "if: ${{ !inputs.dry-run && needs.ready.outputs.attempt == github.run_attempt }} environment:",
+            "if: ${{ !inputs.dry-run && needs.ready-to-sign.outputs.attempt == github.run_attempt }} \
+             environment:",
         ),
         ("sign-dry-run", "if: ${{ inputs.dry-run }} runs-on:"),
     ] {

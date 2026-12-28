@@ -147,7 +147,7 @@ and no trigger from a push, a tag or a pull request. Its stages, in order:
 
 | Stage     | What it does                                                                                                                                                                                     | Holds a secret |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
-| Ready     | Checks that the release may start (below)                                                                                                                                                        | No             |
+| Ready     | Checks that the release may start, and checks it again right before Sign (below)                                                                                                                 | No             |
 | Build     | Builds the eight targets from the one commit, and the signing tool                                                                                                                               | No             |
 | Run       | The twelve runs                                                                                                                                                                                  | No             |
 | Check     | Compares the runs; checks what each build but the musl ones needs of its system; checks that no traced run used the network                                                                      | No             |
@@ -220,9 +220,25 @@ How Ready checks these, and what else holds for a real run:
   that was skipped does not. That can cost a version number, and never uses one twice. While another
   real run for the version is not over, no second one starts, because GitHub does not list a job
   before the ones it waits for are done.
-- **The Sign stage is skipped when the run was started again without its Ready stage,** as GitHub's
-  "Re-run failed jobs" does, since that skips the checks above. Starting all of the jobs again
-  checks again.
+- **Ready checks twice: when the run starts, and again right before Sign,** by the same steps, in a
+  job of its own. The first saves a run that could not end in a release. The second is the one that
+  Sign goes by, because the jobs between them can take hours, and may be started again. GitHub's
+  runners for macOS on ARM64 are often busy, and a job that gets none in 15 minutes fails. The first
+  real run failed that way three times in a row.
+- **A run that failed is started again with GitHub's "Re-run failed jobs",** at any stage but Sign,
+  and but for a Publish job that had already made the release public. The jobs that passed are kept,
+  and the failed ones and all that follow them run. Before Sign, the second check is among those
+  that follow, so it checks again. After Sign, the signatures are kept, and nothing is signed twice.
+  GitHub allows it for 30 days after the run was first started, and 50 times.
+- **The Sign stage is skipped when the second check did not run in the same start,** and the run
+  then fails. That is so when Sign itself was refused, stopped or failed, or got no runner, and the
+  failed jobs were started again. By the rule above that version is used up. When all of the jobs
+  are started again, the first check refuses it.
+- **Nothing else lands on `main` until the second check of a real run has passed,** because it asks
+  again that the commit is the newest one of `main`. If something did, a new run is needed, and it
+  may have the same version, since nothing was signed. The second check can also refuse because a
+  workflow that is waited for, such as a nightly one, has started again on the commit or has failed.
+  Then the failed jobs are started again once that workflow has passed.
 - **A real run needs a job for every stage in the table above,** and for each of the three parts of
   Check, which are the runs, the builds and the traced runs, and for each of the two registries. A
   workflow that lacks one can be tried in a dry run, and can't make a release.
@@ -261,10 +277,11 @@ a published release can't be tried twice.
 
 **What a dry run does not reach:** the Publish and Extension stages, and a part of four others.
 Those parts are the Ready checks that only a real run makes, as they run against GitHub itself; the
-Sign stage's environment, its approval and its reading of the real key; the Pack stage's refusal of
-a package with no public keys; and, in the Verify stage, the check of the signatures with the two
-keys the extension ships and the notes of the release. Each is tested on made-up inputs where it can
-be, and runs whole for the first time in a real release. A change to one of them says so.
+Sign stage's environment, its approval, its reading of the real key and its being skipped when the
+run was started again; the Pack stage's refusal of a package with no public keys; and, in the Verify
+stage, the check of the signatures with the two keys the extension ships and the notes of the
+release. Each is tested on made-up inputs where it can be, and runs whole for the first time in a
+real release. A change to one of them says so.
 
 The logic of the stages that decides pass or fail is a Rust tool, `ferrocup_tool_release`, in the
 folder `tools/stable/release` of the `tools/` workspace for stable Rust: the comparison of runs, the
