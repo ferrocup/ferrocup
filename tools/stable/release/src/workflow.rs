@@ -40,8 +40,9 @@ fn every_target_is_built() {
     }
 }
 
-/// The Run stage has the twelve runs, each on the runner that built, and those in a container have no
-/// network. Check compares them, the archives wait for that, and what signs waits for the archives.
+/// The Run stage has the twelve runs, each on the runner that built, but for macOS on x86-64: that build
+/// is made on ARM64 and run on its own CPU. The runs in a container have no network. Check compares them,
+/// the archives wait for that, and what signs waits for the archives.
 #[test]
 fn every_run_is_made() {
     let build = words(&job("build"));
@@ -56,10 +57,14 @@ fn every_run_is_made() {
             rest.split([',', ' ']).next()
         };
         let target = value("target").unwrap();
-        let on = format!(
-            "- {{ target: {target}, runner: {} }}",
-            value("runner").unwrap()
-        );
+        let runner = value("runner").unwrap();
+        let built_on = if target == "x86_64-apple-darwin" {
+            assert_eq!(runner, "macos-26-intel");
+            "macos-26"
+        } else {
+            runner
+        };
+        let on = format!("- {{ target: {target}, runner: {built_on} }}");
         assert!(build.contains(&on), "{on}");
         let run = format!("{target}{}", value("system").unwrap_or_default());
         assert_eq!(value("system").is_some(), value("image").is_some(), "{run}");

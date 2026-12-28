@@ -104,13 +104,14 @@ jobs:
     needs: ready
     strategy:
       matrix:
-        # Each target has a runner of its own system and CPU, so nothing is emulated.
+        # Each target has a runner of its own system and CPU, but for macOS on x86-64. That runner can be far slower, so
+        # the build is made on ARM64. It still runs on its own CPU, in the next stage.
         include:
           - { target: aarch64-apple-darwin, runner: macos-26 }
           - { target: aarch64-pc-windows-msvc, runner: windows-11-arm }
           - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm }
           - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
-          - { target: x86_64-apple-darwin, runner: macos-26-intel }
+          - { target: x86_64-apple-darwin, runner: macos-26 }
           - { target: x86_64-pc-windows-msvc, runner: windows-2025 }
           - { target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04 }
           - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04 }
@@ -189,9 +190,10 @@ jobs:
     needs: build
     strategy:
       matrix:
-        # The runners are the ones that built. The images are AlmaLinux 8.10, which the glibc builds are
-        # made in, and Alpine 3.25.0, whose C library is musl. Each digest is the one that Docker Hub
-        # gives for the tag, and covers both CPUs. To raise one, pull the tag and take the new digest.
+        # Each runner is of the build's own system and CPU. The images are AlmaLinux 8.10, which the
+        # glibc builds are made in, and Alpine 3.25.0, whose C library is musl. Each digest is the one
+        # that Docker Hub gives for the tag, and covers both CPUs. To raise one, pull the tag and take
+        # the new digest.
         include:
           - { target: aarch64-apple-darwin, runner: macos-26 }
           - { target: aarch64-pc-windows-msvc, runner: windows-11-arm }

@@ -1,6 +1,6 @@
 //! One build of `ferr`: the Build stage.
 //!
-//! Every target is built by the same command, on a machine of its own kind.
+//! Every target is built by the same command, on a machine of its own system.
 
 use std::env;
 use std::ffi::OsString;
@@ -107,10 +107,14 @@ fn in_the_way(variables: impl IntoIterator<Item = OsString>) -> Option<String> {
         })
 }
 
-/// Asks that the compiler is one of the target's own system and CPU. A build for musl is made on the
-/// glibc system of the same CPU.
+/// Asks that the compiler is one of the target's own system and CPU, with two exceptions. A build for
+/// musl is made on the glibc system of the same CPU. Both builds for macOS are made on ARM64, because
+/// GitHub's x86-64 runner for macOS can be far slower.
 fn right_host(target: &str, host: &str) -> Result<(), String> {
-    let right = target.replace("-linux-musl", "-linux-gnu");
+    let right = match target {
+        "x86_64-apple-darwin" => "aarch64-apple-darwin".to_owned(),
+        _ => target.replace("-linux-musl", "-linux-gnu"),
+    };
     if host == right {
         Ok(())
     } else {
@@ -183,11 +187,13 @@ mod tests {
     }
 
     #[test]
-    fn a_target_is_built_on_its_own_system_and_cpu() {
+    fn a_target_is_built_on_the_one_host_that_the_job_has_for_it() {
         for target in TARGETS {
             for host in TARGETS {
                 let right = if target.ends_with("-musl") {
                     host == target.replace("musl", "gnu")
+                } else if target.ends_with("-apple-darwin") {
+                    host == "aarch64-apple-darwin"
                 } else {
                     host == target
                 };

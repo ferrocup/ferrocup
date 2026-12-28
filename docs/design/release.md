@@ -306,9 +306,13 @@ repository is set up, and the Ready stage's check of them is the test.
 
 ### The eight builds
 
-- **Each target is built on a runner of its own architecture and system.** Nothing is emulated and
-  nothing is cross-compiled, with one exception: a musl build is made on the glibc Linux runner of
-  the same CPU. The build refuses to start when the compiler's host is not the one expected.
+- **Each target is built on a runner of its own architecture and system,** with two exceptions. A
+  musl build is made on the glibc Linux runner of the same CPU. The x86-64 build for macOS is made
+  on the ARM64 macOS runner, because GitHub's x86-64 one can be far slower: in the first dry run its
+  build had not ended after 30 minutes, and the ARM64 one took less than one. Apple's linker and SDK
+  make both. The maintainer decided this. Nothing is emulated, and that build is still run and
+  verified on an x86-64 runner. The build refuses to start when the compiler's host is not the one
+  expected.
 - **All eight run the same build command,** with the locked dependencies and the release profile.
   The build refuses to start when `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` is set, because either
   would replace the flags the repository's Cargo configuration gives. That holds for an empty one
@@ -337,8 +341,8 @@ GitHub's list of the runners it hosts has a standard runner for each of the six 
 CPU, macOS on x86-64 among them, for public and for private repositories. So no pair is dropped. The
 job names each label with its version, never `-latest`, so that a new system arrives in a change of
 its own. The maintainer decided that a pair with no runner of its own is dropped. No build for it is
-made on another CPU, and none is run under emulation. [The product document](../product.md#releases)
-says so, and its list of builds changes in the change that drops the pair.
+made, and none is run under emulation. [The product document](../product.md#releases) says so, and
+its list of builds changes in the change that drops the pair.
 
 ### A build says its version, and nothing of how it was made
 
@@ -386,11 +390,12 @@ set, with paths from there, so nothing it prints depends on where the run was ma
 an addition to what `tools/` holds too. The maintainer approved it, and the architecture document
 lists it.
 
-The twelve runs are the eight builds, each on the runner that built it; the two musl builds again in
-an Alpine container; and the two glibc builds again in an AlmaLinux 8 container. Both containers run
-with the network turned off. A run is named for its target, with `-alpine` or `-almalinux` after it
-for one in a container. Its job checks the hash of the build before it runs it, and hands on what
-the run kept with one hash over every file of it and its path.
+The twelve runs are the eight builds, each on a runner of its own system and CPU, which is the one
+that built it but for macOS on x86-64; the two musl builds again in an Alpine container; and the two
+glibc builds again in an AlmaLinux 8 container. Both containers run with the network turned off. A
+run is named for its target, with `-alpine` or `-almalinux` after it for one in a container. Its job
+checks the hash of the build before it runs it, and hands on what the run kept with one hash over
+every file of it and its path.
 
 **Why:** the commands that take one file have one right output, so they can be compared exactly. The
 commands that take the whole set show that many files at once, on real threads, still give each file

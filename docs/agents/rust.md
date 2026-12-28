@@ -96,8 +96,9 @@ same checks on it.
 - **`NOT_WAITED_FOR` in its `ready.rs`** names the workflows that a release does not wait for. A new
   workflow is waited for unless it is added there, with the reason.
 - **Its `build` command makes each build of a release,** on a machine of the target's own system and
-  CPU. It refuses to start when `RUSTFLAGS` or another variable of a list it has is set. Add one
-  there when it turns out to change a build.
+  CPU, but for the x86-64 one for macOS, which is made on ARM64. It refuses to start when
+  `RUSTFLAGS` or another variable of a list it has is set. Add one there when it turns out to change
+  a build.
 - **`names.json` beside it** has the names of a release's files, which the VS Code extension's tests
   read, because the extension asks for a build by its name. The tool's tests write it with
   `UPDATE_EXPECT=1 cargo test`, run in `tools/stable`.
