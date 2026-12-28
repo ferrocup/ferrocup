@@ -667,6 +667,11 @@ impl Scan<'_> {
             let start = at;
             let first_line = index;
             let kind = if let Some((range, kind)) = places.next_if(|(range, _)| range.start == at) {
+                // The layout starts a line with each block tag, which this one did not.
+                let before = self.text.get(line.start..start)?;
+                if *kind == PartKind::Tag && !before.trim_matches(is_blank).is_empty() {
+                    return None;
+                }
                 at = range.end;
                 *kind
             } else {

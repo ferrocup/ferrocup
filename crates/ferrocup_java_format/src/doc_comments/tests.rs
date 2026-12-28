@@ -218,6 +218,41 @@ fn a_comment_that_cannot_be_laid_out_safely_has_no_plan() {
     }
 }
 
+/// A line that starts with the tag would say something else to a reader, and to a later JDK.
+#[test]
+fn a_comment_with_a_block_tag_inside_a_line_has_no_plan() {
+    // JDKs before 21 read a tag right after the name of another.
+    for text in [
+        "/** @author @jdoe */",
+        "/**\n * @return @see \"a  b\"\n */",
+        "/**\n * a\n * @param b @Nullable the c\n * @return @NonNull d\n */",
+        "/**\n * @return @throws A: b\n */",
+    ] {
+        for version in VERSIONS {
+            for sorts_tags in [false, true] {
+                let comment = comment(text, version);
+                let plan = plan(comment.source(), comment.range(), version, sorts_tags);
+                if version < JavaVersion::JAVA_21 {
+                    assert_eq!(plan, None, "{text} at {}", version.number());
+                }
+            }
+        }
+    }
+    // From Java 21 it is text.
+    let comment_of_21 = comment("/** @author   @jdoe */", JavaVersion::JAVA_21);
+    assert!(planned(&comment_of_21, JavaVersion::JAVA_21).is_some());
+    // All read one after an element that a line ends in.
+    for text in [
+        "/**\n * a <b\n * id=c>@since 1\n */",
+        "/**\n * a <b\n * id=c> @since 1\n */",
+    ] {
+        for version in VERSIONS {
+            let comment = comment(text, version);
+            assert_eq!(planned(&comment, version), None, "{text}");
+        }
+    }
+}
+
 /// What a rule that is wrong would give is not used.
 #[test]
 fn a_layout_that_says_something_else_does_not_read_back() {

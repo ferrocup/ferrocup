@@ -5,7 +5,7 @@
 //! each is made into one text, from the places that its tree gives in the file, and the two texts are
 //! compared.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::iter::successors;
 use std::ops::Range;
@@ -97,7 +97,10 @@ pub(crate) fn content(token: SyntaxToken<'_>, sorts_tags: bool) -> Option<String
     }
     let version = token.tree().version();
     let comment = parse_traditional(token.tree().text(), token.range(), version).ok()?;
-    if comment.nodes().any(has_unread_parts) || depends_on_lines(&text_of(token), version) {
+    if comment.nodes().any(has_unread_parts)
+        || has_tag_inside_a_line(&comment)
+        || depends_on_lines(&text_of(token), version)
+    {
         return None;
     }
     let places = Places::of(&comment, version)?;
@@ -174,6 +177,35 @@ fn has_unread_parts(node: DocNode<'_>) -> bool {
             .iter()
             .any(|mark| text.contains(mark))
         || has_empty_line
+}
+
+/// Whether a block tag is on a line that something else starts. A JDK can read one there, and the style
+/// lets no line start with a tag that did not before.
+fn has_tag_inside_a_line(comment: &DocComment) -> bool {
+    let mut line_starts = HashSet::new();
+    let mut is_line_empty = true;
+    for piece in comment.pieces() {
+        if piece.kind().is_frame() || piece.kind() == PieceKind::LineBreak {
+            is_line_empty = true;
+        } else if !piece.text().trim_matches(BLANKS).is_empty() {
+            if is_line_empty {
+                line_starts.insert(piece.range().start());
+            }
+            is_line_empty = false;
+        }
+    }
+    let mut tags = comment.nodes().filter(|node| is_block_tag(*node));
+    tags.any(|tag| !line_starts.contains(&tag.range().start()))
+}
+
+/// Whether a node is a block tag, also one that is wrong.
+fn is_block_tag(node: DocNode<'_>) -> bool {
+    let is_in_comment = node.parent().map(DocNode::kind) == Some(NodeKind::Comment);
+    match node.kind() {
+        NodeKind::BlockTag => true,
+        NodeKind::Erroneous => is_in_comment && node.text().starts_with('@'),
+        _ => false,
+    }
 }
 
 /// Whether a JDK can read a comment in another way when its lines break elsewhere, in a way that the
@@ -378,7 +410,6 @@ impl Places {
 
     /// Adds a node that is in no element whose text is kept. Gives whether its own text is.
     fn add(&mut self, node: DocNode<'_>, range: &Range<usize>, version: JavaVersion) -> bool {
-        let is_in_comment = node.parent().map(DocNode::kind) == Some(NodeKind::Comment);
         self.own
             .extend(place(node).map(|place| (range.clone(), place)));
         let is_kept = match node.kind() {
@@ -388,12 +419,7 @@ impl Places {
             NodeKind::Erroneous => node.text().starts_with("{@"),
             _ => false,
         };
-        let is_tag = match node.kind() {
-            NodeKind::BlockTag => true,
-            NodeKind::Erroneous => is_in_comment && node.text().starts_with('@'),
-            _ => false,
-        };
-        if is_tag {
+        if is_block_tag(node) {
             let length = match name(node) {
                 // In what is wrong, a piece is a word, white space or the end of a line.
                 "" => {

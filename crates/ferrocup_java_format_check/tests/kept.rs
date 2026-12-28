@@ -1644,6 +1644,46 @@ fn a_documentation_comment_is_compared_as_the_version_reads_it() {
     }
 }
 
+/// JDKs read a block tag in some places that no line starts at: before Java 21 right after the name of
+/// another, and at every version after an element that a line ends in. A line starts with a block tag
+/// exactly when it did before.
+#[test]
+fn a_block_tag_that_comes_to_start_a_line_or_stops_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for (inside, at_start) in [
+        ("\n * @author @jdoe\n ", "\n * @author\n * @jdoe\n "),
+        (
+            "\n * @return @see \"a  b\"\n ",
+            "\n * @return\n * @see \"a  b\"\n ",
+        ),
+        (
+            "\n * @param a @Nullable the b\n ",
+            "\n * @param a\n * @Nullable the b\n ",
+        ),
+        (
+            "\n * @return @throws A: b\n ",
+            "\n * @return\n * @throws A: b\n ",
+        ),
+        (
+            "\n * a <b\n * id=c>@since 1\n ",
+            "\n * a <b id=c>\n * @since 1\n ",
+        ),
+    ] {
+        for version in [JavaVersion::JAVA_8, JavaVersion::JAVA_17, VERSION] {
+            for (before, after) in [(inside, at_start), (at_start, inside)] {
+                assert!(
+                    !takes_comment(version, before, after, &settings),
+                    "{before:?} and {after:?} at Java {}",
+                    version.number()
+                );
+            }
+            // One that is only moved.
+            let moved = inside.replace("\n ", "\n     ");
+            assert!(takes_comment(version, inside, &moved, &settings));
+        }
+    }
+}
+
 /// A comment that was laid out goes with its import, and one of a region stays as it is.
 #[test]
 fn a_documentation_comment_that_was_laid_out_is_the_same_for_the_other_rewrites() {
