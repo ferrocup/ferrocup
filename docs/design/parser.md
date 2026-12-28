@@ -782,7 +782,8 @@ itself starts. That test belongs to the design document of each command that par
 `just parser-limits` measures both and fails where one of the first two rules does not hold. It
 measures the parsing of each construct that nests, and a walk by recursion over its tree, in steps
 of 16 KiB. A real reader that recurses may use more for each level than that walk, so the design
-document for it says how its own use is checked.
+document for it says how its own use is checked. The recipe also runs the test of the built
+`ferr fmt` at the limit, on a build with no optimization.
 
 The deepest tree of the corpus, which is one project so far, has 31 levels. The limit is 32 times
 that, so the first rule holds.
@@ -808,9 +809,9 @@ measured for macOS on x86-64.
 **The release build does not show the difference on any of the three.** It parses code at the limit
 on a thread of the default size, which is 2 MiB for a thread that Rust starts. So does the build for
 development, which is optimized a little. With no optimization the same code overflows such a
-thread. So the test of the built binary is run on a build with `CARGO_PROFILE_DEV_OPT_LEVEL=0`. It
-can show the difference only for a thread that `ferr` starts: the main thread has 8 MiB on macOS and
-Linux, which is enough for that build too.
+thread. So the recipe runs the test of the built binary on a build with
+`CARGO_PROFILE_DEV_OPT_LEVEL=0`. It can show the difference only for a thread that `ferr` starts:
+the main thread has 8 MiB on macOS and Linux, which is enough for that build too.
 
 **In CI, `.github/workflows/parser-limits.yml` runs it** on Linux, macOS and Windows: by hand on any
 branch, and every night when the newest commit on `main` has not passed it yet. It is not run for

@@ -1,7 +1,8 @@
 # Measures how deep the corpus is, the parser's looks on it, and the stack that code at the limit on
-# nesting uses, on each platform: every night when the newest commit on main has not passed it yet, and
-# by hand on any branch. It is not one of the default checks, because it builds the parser three times,
-# starts more than a thousand processes for each build, and needs the network for the corpus.
+# nesting uses, and tests that the threads `ferr fmt` starts have enough of it, on each platform: every
+# night when the newest commit on main has not passed it yet, and by hand on any branch. It is not one
+# of the default checks, because it builds the parser three times, starts more than a thousand processes
+# for each build, and needs the network for the corpus.
 name: Parser limits
 
 on:

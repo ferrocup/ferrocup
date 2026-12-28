@@ -544,15 +544,20 @@ parser-limits:
     result=target/parser-limits/result
     unset CARGO_PROFILE_DEV_OPT_LEVEL
 
-    # One test, which the default tests skip.
-    run_test() {
-        name=$1
-        shift
-        cargo test --locked --package ferrocup_java_parser --test nesting "$@" \
-            -- --ignored --exact --nocapture "$name" > "$result" || { cat "$result"; exit 1; }
+    # Runs a command that runs one test, and shows what it printed.
+    show() {
+        "$@" > "$result" || { cat "$result"; exit 1; }
         cat "$result"
         # A test that was renamed would measure nothing, and pass.
         grep -q "1 passed" "$result"
+    }
+
+    # One test of the parser, which the default tests skip.
+    run_test() {
+        name=$1
+        shift
+        show cargo test --locked --package ferrocup_java_parser --test nesting "$@" \
+            -- --ignored --exact --nocapture "$name"
     }
 
     run_test corpus::no_file_of_the_corpus_is_near_a_limit
@@ -563,6 +568,15 @@ parser-limits:
     run_test "$stack"
     echo "The release build:"
     run_test "$stack" --release
+
+    # The default tests run this one too, but an optimized build passes it on a thread of the default size.
+    # With no optimization it shows that the threads `ferr fmt` starts have the large stack.
+    echo "The built ferr fmt, with no optimization:"
+    (
+        export CARGO_PROFILE_DEV_OPT_LEVEL=0
+        show cargo test --locked --package ferrocup_cli --test fmt \
+            -- --exact --nocapture nesting::code_is_formatted_at_the_limit_of_nesting_and_reported_past_it
+    )
 
 # What a result of the benchmarks says of the machine. Name one whose numbers are written down.
 bench_machine := env("FERROCUP_BENCH_MACHINE", "unnamed")
