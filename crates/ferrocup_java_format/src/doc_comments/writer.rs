@@ -44,7 +44,7 @@ struct Writer {
     last: Last,
     is_in_tag: bool,
     levels: Vec<Level>,
-    /// Whether an end tag was left out right before.
+    /// Whether an end tag was left out right before, or with only HTML comments after it.
     has_left_out: bool,
 }
 
@@ -158,6 +158,8 @@ impl Writer {
             // White space would come between it and the text.
             PartKind::Comment if self.last == Last::Text && !part.is_spaced => return None,
             PartKind::Comment => {
+                // It ends nothing, so the text after it can still come to be in what the tag ended.
+                self.has_left_out = has_left_out && self.last != Last::Block;
                 self.on_a_line(Breaks::Line, text(), Last::Comment, Breaks::Line);
             }
         }

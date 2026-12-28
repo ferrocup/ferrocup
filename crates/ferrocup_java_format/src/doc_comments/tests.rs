@@ -253,6 +253,49 @@ fn a_comment_with_a_block_tag_inside_a_line_has_no_plan() {
     }
 }
 
+#[test]
+fn an_end_tag_before_an_html_comment_is_left_out_when_no_text_is_next() {
+    for (text, laid_out) in [
+        (
+            "/** <p>a</p> <!-- b --> */",
+            "/**\n * a\n * <!-- b -->\n */",
+        ),
+        (
+            "/** <ul><li>a</li> <!-- b --> <li>c</li></ul> */",
+            "/**\n * <ul>\n *   <li>a\n *       <!-- b -->\n *   <li>c\n * </ul>\n */",
+        ),
+        (
+            "/** <p>a</p> <!-- b --> <p>c</p> */",
+            "/**\n * a\n * <!-- b -->\n *\n * <p>c\n */",
+        ),
+    ] {
+        let comment = comment(text, JavaVersion::NEWEST);
+        let filled = planned(&comment, JavaVersion::NEWEST).unwrap();
+        assert_eq!(filled.text(comment.source(), 0, 100), laid_out);
+    }
+    // The comment between the two ends nothing, so the text would come to be in what the tag ended.
+    for text in [
+        "/** <p>a</p> <!-- b --> c */",
+        "/** <p>a</p>\n * <!-- b -->\n *\n * <!-- c -->\n *\n * d */",
+        "/** <p>a</p> <!-- b --><br>c */",
+        "/** <dl><dt>a</dt> <!-- b --> c</dl> */",
+        "/** <ul><li>a</li> <!-- b --> c</ul> */",
+    ] {
+        let comment = comment(text, JavaVersion::NEWEST);
+        assert_eq!(planned(&comment, JavaVersion::NEWEST), None, "{text}");
+    }
+    // The text that a layout is read back as has the end tag too.
+    let [with, without] =
+        ["/** <p>a</p> <!-- b --> c */", "/** <p>a <!-- b --> c */"].map(|text| {
+            content::content(
+                &comment(text, JavaVersion::NEWEST),
+                JavaVersion::NEWEST,
+                false,
+            )
+        });
+    assert_ne!(with, without);
+}
+
 /// What a rule that is wrong would give is not used.
 #[test]
 fn a_layout_that_says_something_else_does_not_read_back() {

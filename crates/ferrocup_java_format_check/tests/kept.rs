@@ -1526,6 +1526,10 @@ fn the_words_of_a_documentation_comment_may_be_on_other_lines_while_the_option_i
         (" {@link   A\n * b} ", " {@link A b} "),
         (" <a   href=b>c</a> ", " <a href=b>c</a> "),
         (" a <!-- b --> c ", " a\n * <!-- b -->\n * c "),
+        (
+            " <p>a</p> <!-- b --> <p>c</p> <!-- d --> ",
+            "\n * a\n * <!-- b -->\n *\n * <p>c\n * <!-- d -->\n ",
+        ),
         (" * a ", " a "),
         (" @see \"a\n * b\" ", "\n * @see \"a b\"\n "),
         (" {@code a  b} c   d ", " {@code a  b} c d "),
@@ -1564,6 +1568,17 @@ fn a_documentation_comment_that_says_something_else_is_a_difference() {
         (" <p class=a>b ", " <p>b "),
         (" <p>a</p> b ", " a b "),
         (" <p>a</p><br>b ", " a<br>b "),
+        (" <p>a</p> <!-- b --> c ", " a <!-- b --> c "),
+        (" a <!-- b --> c ", " <p>a</p> <!-- b --> c "),
+        (
+            " <p>a</p>\n * <!-- b -->\n * <!-- c -->\n *\n * d ",
+            " a\n * <!-- b -->\n * <!-- c -->\n *\n * d ",
+        ),
+        (" <p>a</p> <!-- b --><br>c ", " a <!-- b --><br>c "),
+        (
+            " <dl><dt>a</dt> <!-- b --> c</dl> ",
+            " <dl><dt>a <!-- b --> c</dl> ",
+        ),
         (" <ul><li>a</li> b</ul> ", " <ul><li>a b</ul> "),
         (" <ul><li></li>a</ul> ", " <ul><li>a</ul> "),
         (" <ul><li>a</ul> ", " <ul><li>a "),

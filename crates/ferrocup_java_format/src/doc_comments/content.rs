@@ -125,7 +125,8 @@ struct Content {
     element: Option<(String, u32)>,
     /// How many of the open nodes have line breaks that say nothing.
     joined: u32,
-    /// An end tag that can be left out, when a new part of the page is next.
+    /// An end tag after a word or an HTML comment, which can be left out when a new part of the page is
+    /// next.
     left_out: Option<String>,
     /// Whether the name of a block tag is next, after which an empty line starts no paragraph.
     is_before_name: bool,
@@ -197,7 +198,7 @@ impl Content {
         if self.line_breaks > 1 && self.is_after_word {
             self.edge("\n<p>");
         }
-        if let Some(end) = self.left_out.take().filter(|_| self.is_after_word) {
+        if let Some(end) = self.left_out.take() {
             self.result.push_str(&end);
         }
         if self.is_spaced && !self.is_at_edge {
@@ -243,11 +244,13 @@ impl Content {
                     return;
                 }
                 "p" | "li" | "dt" | "dd" if !is_start => {
-                    self.left_out = Some(format!("{END}</{name}>"));
+                    if self.is_after_word {
+                        self.left_out = Some(format!("{END}</{name}>"));
+                    }
                     return;
                 }
                 "br" if is_start => {
-                    let end = self.left_out.take().filter(|_| self.is_after_word);
+                    let end = self.left_out.take();
                     self.result.push_str(&end.unwrap_or_default());
                     self.edge("\n");
                     if is_plain {
@@ -267,7 +270,10 @@ impl Content {
                 }
             }
         }
+        // It ends nothing, so the end tag waits for what is after it.
+        let mut left_out = None;
         if kind == NodeKind::HtmlComment && self.joined == 1 {
+            left_out = self.left_out.take();
             self.edge("\n");
         }
         if kind == NodeKind::InlineTag && InlineKind::of(node, self.version) == InlineKind::Snippet
@@ -288,6 +294,7 @@ impl Content {
             self.result.truncate(trim_end(&self.result).len());
         }
         let _ = write!(self.result, "{END}{kind:?}{END}");
+        self.left_out = left_out;
     }
 
     fn end(&mut self, node: DocNode<'_>) {
@@ -338,7 +345,9 @@ impl Content {
         if self.element.is_none()
             && (is_snippet || kind == NodeKind::HtmlComment && self.joined == 0)
         {
+            let left_out = self.left_out.take();
             self.edge("\n");
+            self.left_out = left_out;
         }
     }
 

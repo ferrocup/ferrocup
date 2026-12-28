@@ -595,6 +595,8 @@ struct Text {
     line_breaks: usize,
     /// An end tag that says nothing when no text is next that would come to be in what it ended.
     end: Option<String>,
+    /// The same, while an HTML comment after it is read.
+    end_before_comment: Option<String>,
 }
 
 impl Text {
@@ -724,8 +726,11 @@ impl Text {
                 let end = self.end.take();
                 self.content.push_str(&end.unwrap_or_default());
             }
-            Place::Comment if self.last == Last::Word && !self.has_space => {
-                self.content.push_str(BESIDE);
+            Place::Comment => {
+                self.end_before_comment = self.end.take().filter(|_| self.last != Last::Block);
+                if self.last == Last::Word && !self.has_space {
+                    self.content.push_str(BESIDE);
+                }
             }
             _ => {}
         }
@@ -748,6 +753,10 @@ impl Text {
         };
         if place != Place::Tag {
             self.part("\n");
+        }
+        if place == Place::Comment {
+            // The text after the comment is still text after the end tag.
+            self.end = self.end_before_comment.take();
         }
     }
 

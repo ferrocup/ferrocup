@@ -683,23 +683,24 @@ These parts of the layout say what "as written" and "the same words" are taken t
 - **No white space is put between two words that had none, and none is taken away.** Beside a part
   with lines of its own, such as a list or a `<br>`, white space says nothing and may change.
 - **An end tag that HTML lets a page leave out, `</p>`, `</li>`, `</dt>` or `</dd>`, is left out,**
-  unless text comes after it that would then be in what it ended.
-- **These comments are only re-indented:** one with text right after such an end tag; one with text
-  right beside an HTML comment, without white space; one in which a word that starts with `@` would
-  come to start a line; one with a block tag that does not start its line, as the JDK reads
-  `@Nullable` in `@param a @Nullable b` before Java 21; one with a tag or a `<pre>`, a `<table>` or
-  a `<code>` that has no end, or that ends elsewhere than where it started; one with an escape that
-  the JDK has for documentation, such as `@@`, or with a Unicode escape of a character of ASCII that
-  is no letter and no digit, or of white space; one with an element whose text is not read as text
-  of the page, such as `<script>`; one with a block tag that is wrong, such as a `@throws` with a
-  `:` right after the name, and that has an element, a string, an inline tag or an empty line in it;
-  one with a form feed between its words or after a star, which JDKs read in different ways; one
-  with white space of Unicode or a control character where a line could start with it, which is
-  after other white space, a star, a `>` or a `}`, because the JDK takes that from the start of a
-  line; before Java 16, one with a value of an attribute that starts with `@`; one with a
-  `{@snippet}` in the value of an attribute, because a snippet has lines of its own; before Java 25,
-  one with copied text of which a line has no star and starts with a `/`; and one with a problem
-  that a reflow could turn into another.
+  unless text comes after it that would then be in what it ended. An HTML comment between the two
+  changes nothing.
+- **These comments are only re-indented:** one with text right after such an end tag, or with
+  nothing but HTML comments between the two; one with text right beside an HTML comment, without
+  white space; one in which a word that starts with `@` would come to start a line; one with a block
+  tag that does not start its line, as the JDK reads `@Nullable` in `@param a @Nullable b` before
+  Java 21; one with a tag or a `<pre>`, a `<table>` or a `<code>` that has no end, or that ends
+  elsewhere than where it started; one with an escape that the JDK has for documentation, such as
+  `@@`, or with a Unicode escape of a character of ASCII that is no letter and no digit, or of white
+  space; one with an element whose text is not read as text of the page, such as `<script>`; one
+  with a block tag that is wrong, such as a `@throws` with a `:` right after the name, and that has
+  an element, a string, an inline tag or an empty line in it; one with a form feed between its words
+  or after a star, which JDKs read in different ways; one with white space of Unicode or a control
+  character where a line could start with it, which is after other white space, a star, a `>` or a
+  `}`, because the JDK takes that from the start of a line; before Java 16, one with a value of an
+  attribute that starts with `@`; one with a `{@snippet}` in the value of an attribute, because a
+  snippet has lines of its own; before Java 25, one with copied text of which a line has no star and
+  starts with a `/`; and one with a problem that a reflow could turn into another.
 
 From Java 23, a run of `///` lines before a declaration is a Markdown documentation comment (JEP
 467), and the formatter fills it as one. Below Java 23 the same lines are line comments and are not
