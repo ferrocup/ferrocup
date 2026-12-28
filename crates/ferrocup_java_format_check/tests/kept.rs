@@ -235,6 +235,23 @@ fn a_comment_that_changed_is_a_difference() {
     }
 }
 
+/// A comment whose text starts with whitespace gets no space, and neither does a marker. No region is
+/// here, so nothing else holds the marker that ends one.
+#[test]
+fn a_space_after_the_slashes_of_a_comment_that_the_style_gives_none_is_a_difference() {
+    for (before, after) in [
+        ("//\ta", "// \ta"),
+        ("//\u{C}a", "// \u{C}a"),
+        (
+            "//@formatter:on\nclass A { }",
+            "// @formatter:on\nclass A { }",
+        ),
+    ] {
+        assert!(check(before, after).is_err(), "{before:?}");
+        assert_eq!(check(before, before), Ok(()), "{before:?}");
+    }
+}
+
 #[test]
 fn whitespace_that_is_an_escape_is_kept() {
     for (before, after, left, right) in [
@@ -705,6 +722,30 @@ fn the_directives_of_a_module_may_be_in_the_order_of_the_guide_while_the_option_
     }
 }
 
+/// The directives stay as they are when a region touches one, also when the region would move as a whole. A
+/// documentation comment goes with the directive below it, and not with the one on whose line it is.
+#[test]
+fn directives_in_an_order_that_moves_a_region_or_takes_documentation_along_are_a_difference() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        (
+            "uses a.B;\n/* @formatter:off */ requires c; /* @formatter:on */ exports d;",
+            "/* @formatter:off */ requires c; /* @formatter:on */ exports d; uses a.B;",
+        ),
+        (
+            "uses a.B; /** c */ requires d;",
+            "requires d; uses a.B; /** c */",
+        ),
+        (
+            "uses a.B; /// c\n requires d;",
+            "requires d; uses a.B; /// c\n",
+        ),
+    ] {
+        let [before, after] = [before, after].map(|body| format!("module m {{ {body} }}"));
+        assert!(!check_at(VERSION, &before, &after, &settings), "{before}");
+    }
+}
+
 #[test]
 fn modifiers_may_be_in_the_order_of_the_guide_while_the_option_is_on() {
     let is_off = FormatterSettings {
@@ -795,6 +836,16 @@ fn modifiers_may_be_in_the_order_of_the_guide_while_the_option_is_on() {
     }
 }
 
+/// The region is the same in both, so only the rule that no rewrite reaches into one refuses it.
+#[test]
+fn modifiers_of_a_requires_that_change_places_around_a_region_are_a_difference() {
+    let region = "/* @formatter:off */ /* @formatter:on */";
+    let [before, after] = [("static", "transitive"), ("transitive", "static")]
+        .map(|(one, other)| format!("module a {{ requires {one} {region} {other} b; }}"));
+    let settings = FormatterSettings::default();
+    assert!(!check_at(VERSION, &before, &after, &settings));
+}
+
 /// A range of the file can have been formatted.
 #[test]
 fn the_semicolons_beside_one_import_may_be_gone() {
@@ -878,7 +929,7 @@ fn semicolons_that_add_nothing_may_be_gone_while_the_option_is_on() {
         assert!(check_at(version, &before, &before, &default), "{before}");
     }
     for (before, after) in [
-        ("enum A { ; int b; }", "enum A { int b }"),
+        ("enum A { B; }", "enum A { B }"),
         ("enum A { B; ; }", "enum A { B }"),
         ("/** a */ ; class B { }", "/** a */ class B { }"),
         (
@@ -899,10 +950,7 @@ fn semicolons_that_add_nothing_may_be_gone_while_the_option_is_on() {
         ("class A { /* a */ ; int b; }", "class A { int b; /* a */ }"),
         ("class A { int b§0020; ; }", "class A { int b§0020; ; ; }"),
     ] {
-        let trees = [before, after].map(|text| parse(&source(text), version).unwrap());
-        if trees.iter().all(|parsed| parsed.errors.is_empty()) {
-            assert!(!check_at(version, before, after, &default), "{before}");
-        }
+        assert!(!check_at(version, before, after, &default), "{before}");
     }
     for (before, after) in [
         (block("/** b */ ; int c;"), block("/** b */ int c;")),
@@ -920,6 +968,33 @@ fn semicolons_that_add_nothing_may_be_gone_while_the_option_is_on() {
         (block("; { }"), block("{ ; }")),
     ] {
         assert!(!check_at(version, &before, &after, &default), "{before}");
+    }
+}
+
+/// A documentation comment would come to be of what is after the `;`, also one with `///` and also of a
+/// record or an enum in a block. An escape of whitespace right after the `;` keeps it too.
+#[test]
+fn a_semicolon_that_parts_documentation_or_an_escape_from_what_is_next_stays() {
+    let settings = FormatterSettings::default();
+    let block = |statements: &str| format!("class A {{ void a() {{ {statements} }} }}");
+    for (before, after) in [
+        (
+            "class A { /// a\n ; int b; }".to_owned(),
+            "class A { /// a\n int b; }".to_owned(),
+        ),
+        (block("/// b\n ; int c;"), block("/// b\n int c;")),
+        (
+            block("/** b */ ; record C() { }"),
+            block("/** b */ record C() { }"),
+        ),
+        (block("/** b */ ; enum C { }"), block("/** b */ enum C { }")),
+        (
+            block("/** b */ ; interface C { }"),
+            block("/** b */ interface C { }"),
+        ),
+        (block("; §0020 c();"), block("§0020 c();")),
+    ] {
+        assert!(!check_at(VERSION, &before, &after, &settings), "{before}");
     }
 }
 
@@ -1067,6 +1142,48 @@ fn braces_may_be_new_nowhere_else() {
     ] {
         let (before, after) = (method(before), method(after));
         assert!(!check_at(VERSION, &before, &after, &default), "{before}");
+    }
+}
+
+/// Each of these has the braces around the right statement, with a comment, an escape, a region or a pattern
+/// that keeps them out.
+#[test]
+fn braces_that_only_what_is_beside_or_in_the_body_keeps_out_are_a_difference() {
+    let settings = FormatterSettings::default();
+    let method = |statements: &str| format!("class A {{ void a() {{ {statements} }} }}");
+    for (before, after) in [
+        // A region in the body, which is the same in both.
+        (
+            "if (b) while (c) { /* @formatter:off */ d(); /* @formatter:on */ }",
+            "if (b) { while (c) { /* @formatter:off */ d(); /* @formatter:on */ } }",
+        ),
+        // A line comment and the escaped line terminator that ends it stay together, after the `}`.
+        (
+            "if (b) c(); // d§000a e();",
+            "if (b) { c(); // d§000a } e();",
+        ),
+        // What is after an escaped line terminator is on another line.
+        (
+            "if (b) c();§000a /* d */ e();",
+            "if (b) { c();§000a /* d */ } e();",
+        ),
+        (
+            "if (b) c(); // d§000a /* e */ f();",
+            "if (b) { c(); // d§000a /* e */ } f();",
+        ),
+        // It can be of the declaration after it.
+        (
+            "if (b) c(); /// d\n int e;",
+            "if (b) { c(); /// d\n } int e;",
+        ),
+        // javac lets the variable of the pattern out of the body of the `do`.
+        (
+            "do for (; !(b instanceof C d); ) e(); while (f);",
+            "do { for (; !(b instanceof C d); ) { e(); } } while (f);",
+        ),
+    ] {
+        let (before, after) = (method(before), method(after));
+        assert!(!check_at(VERSION, &before, &after, &settings), "{before}");
     }
 }
 
@@ -1320,6 +1437,29 @@ fn imports_in_an_order_that_may_change_something_are_a_difference() {
     }
 }
 
+/// A region leaves the whole section as written, also when it would move as a whole, and so does an escape of
+/// whitespace right after the imports. A documentation comment before the first import stays there.
+#[test]
+fn imports_that_change_places_beside_a_region_an_escape_or_documentation_are_a_difference() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        (
+            "import b.*;\n/* @formatter:off */ import a.*; /* @formatter:on */\nclass C { }",
+            "/* @formatter:off */ import a.*; /* @formatter:on */\nimport b.*;\nclass C { }",
+        ),
+        (
+            "import b.*; import a.*;§0020 class C { }",
+            "import a.*; import b.*;§0020 class C { }",
+        ),
+        (
+            "package p; /** a */ import b.*; import a.*;",
+            "package p; import a.*; /** a */ import b.*;",
+        ),
+    ] {
+        assert!(!check_at(VERSION, before, after, &settings), "{before}");
+    }
+}
+
 #[test]
 fn imports_at_java_8_keep_what_is_before_one_of_a_member() {
     let class = "class C { A a; B b; D d; I i; } class c { }";
@@ -1391,6 +1531,16 @@ fn imports_at_java_8_keep_what_is_before_one_of_a_member() {
             "{before}"
         );
     }
+}
+
+/// The name of a type can start with a lowercase letter, but a static import is always of a member of one.
+#[test]
+fn an_import_that_moves_past_a_static_one_at_java_8_is_a_difference() {
+    let settings = FormatterSettings::default();
+    let before = "import q.B; import static q.c.d; class C { B b = d; }";
+    let after = "import static q.c.d; import q.B; class C { B b = d; }";
+    assert!(!check_at(JavaVersion::JAVA_8, before, after, &settings));
+    assert!(check_at(JavaVersion::JAVA_9, before, after, &settings));
 }
 
 #[test]
@@ -1486,6 +1636,52 @@ fn an_import_that_is_gone_is_taken_only_when_it_adds_nothing() {
                 &FormatterSettings::default()
             ),
             "{before}"
+        );
+    }
+}
+
+/// The markers are the same in both, on lines of their own, so only the rule that a region leaves the whole
+/// section as written refuses it.
+#[test]
+fn an_import_that_is_gone_from_beside_a_region_is_a_difference() {
+    let settings = FormatterSettings::default();
+    let text = |import: &str| {
+        format!("package p;\n// @formatter:off\n// @formatter:on\n{import}class C {{ }}")
+    };
+    assert!(!check_at(
+        VERSION,
+        &text("import a.A;\n"),
+        &text(""),
+        &settings
+    ));
+}
+
+/// The version of the file reads no reference to `B` in these comments, or needs the import for a full name.
+/// A newer JDK can find a reference where the version has text.
+#[test]
+fn an_import_that_a_documentation_comment_may_need_stays() {
+    let settings = FormatterSettings::default();
+    for (version, comment) in [
+        // JDK 8 finds a type by its full name only with an import of it.
+        (JavaVersion::JAVA_8, "{@link q.B}"),
+        // A tag in the text of another, before Java 17.
+        (JavaVersion::JAVA_11, "{@index a {@link B}}"),
+        // A doctype before Java 10, a CDATA section before Java 20, and the attribute before Java 9.
+        (JavaVersion::JAVA_9, "<!DOCTYPE a> {@code b {@link B} }"),
+        (JavaVersion::JAVA_17, "<![CDATA[ {@code ]]> {@link B} }"),
+        (
+            JavaVersion::JAVA_8,
+            "a < b <a data-x=\"a\"> <!-- {@link B} -->",
+        ),
+        // White space that can come to start a line.
+        (VERSION, "\u{2003}<!-- {@link B} -->"),
+    ] {
+        let text = |import: &str| format!("{import}/** {comment} */ class C {{ }}");
+        let (before, after) = (text("import q.B; "), text(""));
+        assert!(
+            !check_at(version, &before, &after, &settings),
+            "{comment} at Java {}",
+            version.number()
         );
     }
 }
