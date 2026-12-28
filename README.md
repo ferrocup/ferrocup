@@ -1,27 +1,19 @@
 # Ferrocup
 
-Ferrocup is a toolchain for Java, written in Rust. It is being built as one native binary, `ferr`,
-that formats and lints Java code. Ferrocup is intended for use both from the command line and in an
-IDE.
+Ferrocup is a formatter and linter for Java, written in Rust. It is one native binary, `ferr`, for
+use from the command line and in an IDE.
 
-> **Status: early development.** Nothing can be installed yet, and `ferr` built from this repository
-> has a few commands. `ferr licenses` prints the licenses of Ferrocup and of what it is built from.
-> `ferr config` shows the settings for a path. `ferr fmt` formats the Java files of a project: it
-> lays them out, and makes safe rewrites, such as putting the imports in order and removing unused
-> ones. This page describes what is being built, not what exists today.
-> [The roadmap](docs/roadmap.md) gives the order it is built in.
+> **Status: alpha.** The formatter works and can be tried today. Expect bugs, and expect its output
+> and its settings to change between versions. The linter is not built yet.
 
-## What is being built
+| Tool      | What it does                                            | Status  |
+| --------- | ------------------------------------------------------- | ------- |
+| Formatter | Rewrites Java source in a consistent style              | Alpha   |
+| Linter    | Reports likely mistakes and style problems in Java code | Planned |
 
-Ferrocup has four parts. The lexer and the parser read Java source, and the formatter and the linter
-are the tools built on them.
-
-| Part      | What it does                                            |
-| --------- | ------------------------------------------------------- |
-| Lexer     | Splits Java source text into tokens                     |
-| Parser    | Turns the tokens into a syntax tree                     |
-| Formatter | Rewrites Java source in a consistent style              |
-| Linter    | Reports likely mistakes and style problems in Java code |
+[Getting started](docs/guide/getting-started.md) shows how to install Ferrocup and format a first
+project, and [the user guide](docs/guide/README.md) covers the rest, the VS Code extension included.
+[The roadmap](docs/roadmap.md) says what comes next.
 
 ## Priorities
 
