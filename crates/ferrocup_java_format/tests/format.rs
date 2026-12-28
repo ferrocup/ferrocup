@@ -443,6 +443,26 @@ fn white_space_that_is_hidden_from_the_jdk_leaves_a_markdown_comment_as_it_is() 
     assert_eq!(formatted(text, LineEnding::Lf), "// One \\*\nclass A {}\n");
 }
 
+/// The white space before the `///` of a line is layout. In the text of a line a form feed is text.
+#[test]
+fn a_form_feed_before_a_line_of_a_markdown_comment_is_layout() {
+    for space in ["\u{C}", "\u{C}  ", "  \u{C}", "\t\u{C}\t"] {
+        for end in ["\n", "\r\n", "\r"] {
+            let text = format!("/// a{end}{space}/// b  c{end}{space}class A {{}}\n");
+            let result = formatted(&text, LineEnding::Lf);
+            assert_eq!(result, "/// a b c\nclass A {}\n", "{space:?} {end:?}");
+        }
+    }
+    for text in [
+        "/// a\n///\u{C}/// b  c",
+        "/// a\n/// b  c\u{C}",
+        "/// a\n/// \u{C} b  c",
+    ] {
+        let text = format!("{text}\nclass A {{}}\n");
+        assert_eq!(formatted(&text, LineEnding::Lf), text);
+    }
+}
+
 #[test]
 fn a_fence_in_a_markdown_comment_has_its_end_with_any_line_ending() {
     for end in ["\n", "\r\n", "\r"] {

@@ -25,7 +25,7 @@ use self::summary::Summary;
 use super::fill::{Lines, Starts};
 use super::structure::{has_unusual_space, name, place_in_order, sorted, stops, translated};
 use super::{Glue, Word, WordText, slice};
-use crate::tokens::trim_end;
+use crate::tokens::{trim_end, trim_start};
 
 /// The columns that make a line code.
 const CODE_INDENT: usize = 4;
@@ -111,8 +111,10 @@ pub(super) fn lay_out(
     sorts_tags: bool,
 ) -> Option<MarkdownLayout> {
     let source = comment.source();
-    // White space right after the marker is at the start of the line.
-    let text = translated(source, comment.range())?.replace("///", "\n");
+    // White space before the marker is layout, and white space right after it is at the start of the line.
+    let text = translated(source, comment.range())?;
+    let text: Vec<&str> = text.split(['\r', '\n']).map(trim_start).collect();
+    let text = text.join("\n").replace("///", "\n");
     let lines = CommentLines::of(comment);
     if has_columns_unlike_bytes(&text)
         || has_unusual_space(&text, version)
