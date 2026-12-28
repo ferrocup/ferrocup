@@ -53,7 +53,7 @@ pub(super) fn values<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                 && f.has_only_line_comments_before(close);
             // What a region hides of a list says nothing of its rows.
             let has_region = f.has_region(node);
-            let rows = if has_region { None } else { rows_of(node) };
+            let rows = if has_region { None } else { rows_of(f, node) };
             if rows.is_none() {
                 f.comments_before(first.first_token());
             }

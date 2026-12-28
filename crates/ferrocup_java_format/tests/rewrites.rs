@@ -524,6 +524,11 @@ fn strings_that_are_fewer_than_before_stay() {
         ("c(d) + a + \" \" + \" cccc\\n\"", 20),
         ("\"\" + \"aaaaaaaaaaaa\"", 23),
         ("a(b -> \"\" + \"cccc dddd\" + \"\")", 24),
+        // One string is of another kind than the sum in the row before, so the rows go at once.
+        (
+            "b(\n\"k\", \"a\" + x,\n\"l\", \"ab\" + \" cccccccccccccccc\")",
+            40,
+        ),
     ] {
         let settings = FormatterSettings {
             line_width,

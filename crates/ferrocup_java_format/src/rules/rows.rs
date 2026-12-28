@@ -41,7 +41,7 @@ fn is_array(item: SyntaxNode<'_>) -> bool {
 ///
 /// Each row starts at the column of the first item. A line that starts further right goes on with the row
 /// before it, which is how one that does not fit is laid out.
-pub(super) fn rows_of(list: SyntaxNode<'_>) -> Option<Rows> {
+pub(super) fn rows_of<'t>(f: &Formatter<'t>, list: SyntaxNode<'t>) -> Option<Rows> {
     let is_call = list.kind() == SyntaxKind::Arguments;
     let mut items = list.children();
     let first = items.next()?.first_token();
@@ -87,7 +87,7 @@ pub(super) fn rows_of(list: SyntaxNode<'_>) -> Option<Rows> {
     let is_kept = is_counted
         && full >= 2
         && has_two_values(list.children().take(count))
-        && has_same_kinds(list, count);
+        && has_same_kinds(f, list, count);
     let are_of_arrays = !is_call && list.children().next().is_some_and(is_array);
     // Without rows, such an empty line is taken out. Rows that were split can have one.
     let has_empty_line = || {
@@ -335,27 +335,47 @@ fn has_two_values<'t>(items: impl Iterator<Item = SyntaxNode<'t>>) -> bool {
 
 /// Whether the items that start the rows are all of one kind, and each other column has one kind in more
 /// than half of the rows. A last row that is short counts as one of them.
-fn has_same_kinds(list: SyntaxNode<'_>, count: usize) -> bool {
-    let kinds: Vec<_> = list.children().map(ItemKind::of).collect();
-    let rows = kinds.len().div_ceil(count);
-    (0..count).all(|column| {
-        let kinds = kinds.iter().skip(column).step_by(count);
-        // A kind that more than half have is left over when each other one is taken away with one of it.
-        let mut most = None;
-        let mut votes = 0;
-        for kind in kinds.clone() {
-            if votes == 0 {
-                most = Some(kind);
-            }
-            if most == Some(kind) {
-                votes += 1;
+///
+/// While long strings are split, strings joined by `+` count both as a sum and as a string. A string that
+/// is split in a row becomes such a sum, and the next time the rows have to be found again.
+fn has_same_kinds<'t>(f: &Formatter<'t>, list: SyntaxNode<'t>, count: usize) -> bool {
+    let kinds = |is_string: fn(usize) -> bool| -> Vec<_> {
+        let kind = |item| {
+            if f.pieces_of(item).is_some_and(is_string) {
+                ItemKind::STRING
             } else {
-                votes -= 1;
+                ItemKind::of(item)
             }
-        }
-        let same = kinds.filter(|kind| most == Some(kind)).count();
-        same * 2 > rows && (column > 0 || same == rows)
+        };
+        list.children().map(kind).collect()
+    };
+    // Strings that were several in the file can have been joined into one.
+    let all = [kinds(|pieces| pieces == 1), kinds(|_| true)];
+    (0..count).all(|column| {
+        let is_same = |kinds: &Vec<_>| is_of_one_kind(kinds, column, count);
+        all.iter().any(is_same)
     })
+}
+
+/// Whether a column of the rows of `count` items has one kind, as [`has_same_kinds`] says.
+fn is_of_one_kind(kinds: &[ItemKind], column: usize, count: usize) -> bool {
+    let rows = kinds.len().div_ceil(count);
+    let kinds = kinds.iter().skip(column).step_by(count);
+    // A kind that more than half have is left over when each other one is taken away with one of it.
+    let mut most = None;
+    let mut votes = 0;
+    for kind in kinds.clone() {
+        if votes == 0 {
+            most = Some(kind);
+        }
+        if most == Some(kind) {
+            votes += 1;
+        } else {
+            votes -= 1;
+        }
+    }
+    let same = kinds.filter(|kind| most == Some(kind)).count();
+    same * 2 > rows && (column > 0 || same == rows)
 }
 
 /// The kind that the reference formatter takes an item for: that of the expression, with its operator or
@@ -370,6 +390,13 @@ struct ItemKind {
 }
 
 impl ItemKind {
+    /// That of a string literal.
+    const STRING: Self = Self {
+        kind: SyntaxKind::LiteralExpr,
+        token: Some(SyntaxKind::StringLiteral),
+        len: 1,
+    };
+
     fn of(item: SyntaxNode<'_>) -> Self {
         match item.kind() {
             SyntaxKind::PrefixExpr => item.children().next().map_or_else(

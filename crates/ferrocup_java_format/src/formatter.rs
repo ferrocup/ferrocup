@@ -361,6 +361,15 @@ impl<'t> Formatter<'t> {
         Some(literals)
     }
 
+    /// How many pieces an expression is written in that is a string literal, or such ones joined by `+`,
+    /// which may be cut again. It is none for any other.
+    pub(crate) fn pieces_of(&self, expression: SyntaxNode<'t>) -> Option<usize> {
+        let first = expression.first_token();
+        let literals = self.neighbours(first, expression.last_token())?;
+        let pieces = self.pieces.get(&first.id().get());
+        Some(pieces.map_or(literals.len(), Vec::len))
+    }
+
     /// Adds the string literals up to the token `last`, for the printer to cut again.
     pub(crate) fn add_strings(&mut self, strings: Strings, last: SyntaxToken<'t>) {
         let (first, last) = (strings.first(), last.id().get());

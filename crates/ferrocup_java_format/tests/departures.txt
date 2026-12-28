@@ -66,6 +66,7 @@ index-after-an-expression      arrays/index-after-an-array
 comment-beside-a-brace         arrays/comment-beside-a-brace
 rows-of-arrays                 arrays/rows-of-arrays
 rows-of-arrays                 arrays/split-arrays
+rows-of-strings                arrays/rows-of-strings
 comment-after-an-arrow         lambdas/comment-after-an-arrow
 comment-before-a-lambda        lambdas/comment-before-a-lambda
 type-name-after-keywords       line-width-60/type-name-after-keywords

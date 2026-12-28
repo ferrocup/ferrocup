@@ -196,7 +196,7 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>, hanging
     let rows = if f.has_region(list) {
         None
     } else {
-        rows_of(list)
+        rows_of(f, list)
     };
     let add_list = |f: &mut Formatter<'t>, items: &[SyntaxElement<'t>], can_fill: bool| {
         let nodes = items.iter().filter_map(|item| item.node());
