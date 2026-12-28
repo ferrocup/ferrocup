@@ -2360,6 +2360,18 @@ fn code_that_starts_on_the_line_of_a_block_tag_keeps_its_columns() {
     assert!(!takes_lines(&text("    "), &text("  "), &settings));
 }
 
+/// A fence that is four columns in is one of the lines of the code.
+#[test]
+fn code_whose_end_is_text_is_a_difference() {
+    let settings = FormatterSettings::default();
+    let text = |space: &str| format!("a\n\n@return b\n\n  ```\n  c\n{space}```");
+    assert!(takes_lines(&text("    "), &text("    "), &settings));
+    assert!(!takes_lines(&text("  "), &text("    "), &settings));
+    let before = "a\n\n@return b\n\n```\nc\n  ```";
+    let after = "a\n\n@return b\n\n  ```\n  c\n    ```";
+    assert!(!takes_lines(before, after, &settings));
+}
+
 /// The page shows the white space in the two tags. That before other lines of a heading it does not.
 #[test]
 fn a_heading_with_other_white_space_in_a_tag_is_a_difference() {

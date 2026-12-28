@@ -10,7 +10,8 @@ use std::iter::successors;
 use std::ops::Range;
 
 use ferrocup_java_doc::{
-    ChildrenWithPieces, DocComment, DocElement, DocNode, NodeKind, PieceKind, parse_markdown,
+    ChildrenWithPieces, DocComment, DocElement, DocNode, DocPiece, NodeKind, PieceKind,
+    parse_markdown,
 };
 use ferrocup_java_syntax::{
     DocCommentForm, DocCommentTokens, SyntaxKind, SyntaxToken, SyntaxTree, doc_comment,
@@ -691,6 +692,9 @@ impl<'t> Said<'t> {
             if kind == NodeKind::Heading {
                 self.write_copied(node);
             }
+            if kind == NodeKind::CodeBlock && !has_end(node) {
+                self.write("no end");
+            }
             self.write(")");
             // White space after a `<br>` shows nowhere.
             let tag = node.text().to_ascii_lowercase();
@@ -848,6 +852,15 @@ impl<'t> Said<'t> {
         }
         kept
     }
+}
+
+/// Whether the last line of code is the fence that ends it. Four columns in, it is one of the lines of the code.
+fn has_end(code: DocNode<'_>) -> bool {
+    let kinds = code.pieces().map(DocPiece::kind);
+    let blank = [PieceKind::LineBreak, PieceKind::Whitespace];
+    let mut kinds = kinds.filter(|kind| !kind.is_frame() && !blank.contains(kind));
+    let first = kinds.next();
+    first == Some(PieceKind::Mark) && kinds.last() == first
 }
 
 /// What is kept of the lines of a node.

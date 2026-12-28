@@ -120,6 +120,18 @@ pub(in super::super) fn is_line_break(tag: &str) -> bool {
     name.is_some_and(|name| name.eq_ignore_ascii_case("br"))
 }
 
+/// Whether a node ends with a mark, as code does that a fence ends. One that is four columns in is text of the
+/// code.
+fn ends_with_mark(node: DocNode<'_>) -> bool {
+    let is_layout = |kind: PieceKind| {
+        kind.is_frame() || matches!(kind, PieceKind::LineBreak | PieceKind::Whitespace)
+    };
+    let pieces = node.pieces().filter(|piece| !is_layout(piece.kind()));
+    pieces
+        .last()
+        .is_some_and(|last| last.kind() == PieceKind::Mark)
+}
+
 fn is_block(kind: NodeKind) -> bool {
     matches!(
         kind,
@@ -211,6 +223,7 @@ impl<'t> Content<'t> {
                 let columns = if text.is_empty() { 0 } else { columns };
                 self.add(&format!("\n{}{text}", " ".repeat(columns)));
             }
+            self.add(if ends_with_mark(node) { "\nend" } else { "" });
         } else if matches!(kind, NodeKind::CodeSpan | NodeKind::HtmlInline)
             || is_reference_of_link(node, self.quotes)
         {

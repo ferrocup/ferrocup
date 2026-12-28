@@ -498,6 +498,20 @@ fn white_space_after_a_marker_alone_leaves_a_markdown_comment_as_it_is() {
     assert_eq!(formatted(text, LineEnding::Lf), result);
 }
 
+/// The later lines of a tag go two columns in. A fence that is four in does not end the code to the JDK.
+#[test]
+fn code_whose_end_would_be_text_leaves_a_markdown_comment_as_it_is() {
+    for end in ["  ```", "   ```", "  ``` "] {
+        let text =
+            format!("/// a\n///\n/// @return b  c\n///\n/// ```\n/// d\n/// {end}\nclass A {{}}\n");
+        let result = text.replace("``` ", "```");
+        assert_eq!(formatted(&text, LineEnding::Lf), result, "{end:?}");
+    }
+    let text = "/// a\n///\n/// @return b  c\n///\n/// ```\n/// d\n///  ```\nclass A {}\n";
+    let result = "/// a\n///\n/// @return b c\n///\n///   ```\n///   d\n///    ```\nclass A {}\n";
+    assert_eq!(formatted(text, LineEnding::Lf), result);
+}
+
 /// A `///` in the text of a line starts no line, so what is before it is not at the end of one.
 #[test]
 fn a_tab_before_slashes_in_a_line_leaves_a_markdown_comment_as_it_is() {
