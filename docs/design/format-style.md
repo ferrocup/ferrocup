@@ -1500,10 +1500,12 @@ rule here covers, the tool is run, and the rule is written here in the change th
 - Rows of an array that start with arrays stay when each of them fits on its line. When one does not
   fit, or something in it takes several lines, each item of all the rows is on a line of its own, at
   the column of the first. A comment of several lines does that as well, unless it ends its line
-  after a comma or after the `{`. An array creation with values is an array here. Values that the
-  input has one to a line, the first of them an array, stay so when they do not fit on one line, or
-  have such a comment. That holds also when each is short, and an empty line before a comment among
-  them keeps them so when they would fit.
+  after a comma or after the `{`, as it does when it starts its line and another comment follows it.
+  A documentation comment between the rows does not, because it has lines of its own. An array
+  creation with values is an array here. Values that the input has one to a line, the first of them
+  an array, stay so when they do not fit on one line, or have such a comment of several lines. That
+  holds also when each is short, and an empty line before a comment among them keeps them so when
+  they would fit.
 - The lengths in an array creation go to the next line, at a continuation, when they do not fit, as
   many to a line as fit. A line starts before one that follows a length with several lines (tool).
 - The opening `"""` of a text block starts a line (§4.8.9), after a `return` and a `yield` too,

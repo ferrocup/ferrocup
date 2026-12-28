@@ -67,6 +67,7 @@ comment-beside-a-brace         arrays/comment-beside-a-brace
 comment-beside-a-brace         arrays/comments-before-rows
 rows-of-arrays                 arrays/rows-of-arrays
 rows-of-arrays                 arrays/split-arrays
+rows-of-arrays                 arrays/comments-beside-rows
 rows-of-strings                arrays/rows-of-strings
 comment-after-an-arrow         lambdas/comment-after-an-arrow
 comment-before-a-lambda        lambdas/comment-before-a-lambda

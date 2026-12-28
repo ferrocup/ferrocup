@@ -7,7 +7,7 @@ use ferrocup_text::text_width;
 use super::{add, children, first_token};
 use crate::document::IndentKind;
 use crate::formatter::Formatter;
-use crate::tokens::{Role, role};
+use crate::tokens::{Role, is_doc_block, role};
 
 /// How many tokens before an item are read to find its column. Lists in each other on one line would
 /// each read all of it.
@@ -226,38 +226,68 @@ fn line_start(token: SyntaxToken<'_>) -> LineStart {
 }
 
 /// Whether a comment of several lines is in a list, between two values or beside one. One after a comma
-/// or after the `{` that ends its line is beside none.
+/// or after the `{` is beside none when the layout ends the line after it.
 ///
 /// The one before the `}` counts wherever it is, because the layout can put it beside the last value. One
-/// inside a value is found when that is added.
+/// inside a value is found when that is added. A documentation comment does not count: it always has lines
+/// of its own, and the layout can change how many.
 pub(super) fn has_long_comment(list: SyntaxNode<'_>) -> bool {
     children(list).map(first_token).skip(1).any(|end| {
         let before = std::iter::successors(end.previous(), |token| token.previous());
-        let mut ends_line = false;
-        let mut has_beside = false;
-        let mut has_any = false;
+        let mut between = Vec::new();
         let mut after = None;
         for token in before {
             if !token.is_skipped() {
                 after = Some(token.kind());
                 break;
             }
-            if token.kind() == SyntaxKind::LineTerminator {
-                ends_line = true;
-            } else if token.kind().is_comment() {
-                let is_long = token.text().contains(['\n', '\r']);
-                has_any |= is_long;
-                has_beside |= is_long && !ends_line;
-                ends_line = false;
+            if token.kind() != SyntaxKind::Whitespace {
+                between.push(token);
             }
         }
-        let is_after_sign = matches!(after, Some(SyntaxKind::Comma | SyntaxKind::LBrace));
-        if is_after_sign {
-            has_beside && end.kind() != SyntaxKind::RBrace
-        } else {
-            has_any
+        between.reverse();
+        match after {
+            Some(SyntaxKind::Comma | SyntaxKind::LBrace) if end.kind() == SyntaxKind::RBrace => {
+                false
+            }
+            Some(SyntaxKind::Comma) => has_long_comment_beside(&between, true),
+            // The first line after a `{` starts with the comment.
+            Some(SyntaxKind::LBrace) => has_long_comment_beside(&between, false),
+            _ => between.into_iter().any(is_long_comment),
         }
     })
+}
+
+/// Whether one of the comments before a value is of several lines, with more on the line that it ends on.
+/// `follows_code` says whether they start on a line with code.
+///
+/// Of comments that start a line, each comes to be on a line of its own.
+fn has_long_comment_beside(between: &[SyntaxToken<'_>], follows_code: bool) -> bool {
+    let is_documentation = |token: SyntaxToken<'_>| is_doc_block(token.kind(), token.text());
+    let mut follows_code = follows_code;
+    for (index, token) in between.iter().enumerate() {
+        let ends_line = match between.get(index + 1) {
+            None => false,
+            Some(next) => {
+                next.kind() == SyntaxKind::LineTerminator
+                    || is_documentation(*next)
+                    || !follows_code
+            }
+        };
+        if is_long_comment(*token) && !ends_line {
+            return true;
+        }
+        follows_code &= token.kind() != SyntaxKind::LineTerminator && !is_documentation(*token);
+    }
+    false
+}
+
+/// Whether a token is a comment of several lines that can have something beside it. A documentation comment
+/// cannot.
+fn is_long_comment(token: SyntaxToken<'_>) -> bool {
+    token.kind().is_comment()
+        && token.text().contains(['\n', '\r'])
+        && !is_doc_block(token.kind(), token.text())
 }
 
 /// Whether an empty line is before a comment between a token and the code before it.

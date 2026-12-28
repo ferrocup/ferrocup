@@ -212,6 +212,29 @@ fn an_escape_between_values_leaves_no_rows() {
     }
 }
 
+/// A comment of several lines beside an item splits rows of arrays. With another comment right after it, it
+/// comes to be on a line of its own, where it is beside none.
+#[test]
+fn a_comment_that_goes_to_a_line_of_its_own_splits_no_rows() {
+    let array = |start: &str| {
+        format!(
+            "class A {{\n  int[][] a = {{\n    {start}{{1}}, {{2}},\n    {{3}}, {{4}}\n  }};\n}}\n"
+        )
+    };
+    for (before, after) in [
+        (
+            "/* b\n     * c */ /* d */ ",
+            "/* b\n     * c */\n    /* d */ ",
+        ),
+        (
+            "/* b\n     * c */ // d\n    ",
+            "/* b\n     * c */\n    // d\n    ",
+        ),
+    ] {
+        assert_eq!(formatted(&array(before), LineEnding::Lf), array(after));
+    }
+}
+
 #[test]
 fn the_empty_lines_around_a_body_are_those_around_its_braces() {
     for (text, result) in [
