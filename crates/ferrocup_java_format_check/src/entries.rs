@@ -99,7 +99,10 @@ pub(crate) fn entries<'t>(
             if let Some(entry) = entries.last_mut()
                 && !is_layout(token)
             {
-                entry.text = Cow::Owned(format!("{}\n{}", entry.text, text(token, settings)));
+                // The text is added to in place, because a run can have very many lines.
+                let lines = entry.text.to_mut();
+                lines.push('\n');
+                lines.push_str(&text(token, settings));
                 entry.range =
                     TextRange::new(entry.range.start(), token.range().end()).unwrap_or(entry.range);
                 entry.is_off |= is_off;
