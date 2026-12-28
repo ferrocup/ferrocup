@@ -731,6 +731,11 @@ copied, and more comments are only re-indented:
   it,** such as `-`, `#`, `1986.` or a tag of HTML, also where it would be text there too.
 - **A line that ends on the page ends in the file:** two spaces or a `\` at the end of it stay, and
   nothing after it is joined to it.
+- **White space that a `\` or a `{@@` hides from the JDK stays at the end of its line.** The JDK
+  does not look at the two characters after a `\`, nor at the one after a `{@@`. After
+  `@param a b \*` and a space, the end of the line would come to be the second of those, and the tag
+  on the next line would be text. So a comment with white space there, at the end of a line that
+  ends in a `\` and one more character or in a `{@@`, is only re-indented, and keeps it.
 - **The summary stays what it is.** `javadoc` shows the first sentence as the summary, and the JDK
   ends that at an empty line or before a line that starts with `*`, `_`, `+`, `-`, `=`, `#` or `>`,
   or with a `.` between a `(` and its `)`, but not at each of them, and not only there. As the
@@ -789,17 +794,15 @@ be in a comment that somebody writes:
 
 The others are not likely, and each was found in comments made at random: white space at the end of
 the line of an inline tag or a reference, before an empty line, a list, a heading or a quote, which
-goes in every comment, and which ended the first sentence; a space at the end of a comment, after a
-`\` and one more character, which goes in every comment, and without which the page has a character
-too many; two spaces at the end of a paragraph, right before a numbered list, which were a line
-break in the summary only; an item with a heading or an HTML comment and two empty lines after it,
-whose list has less space between its items with one; a line of text that starts as a numbered item
-does, such as `1986. And`, before indented code with an inline tag in it, which is text on the page
-once the line is joined; a line that ends in a `\` before a line that starts with a backtick; white
-space alone on the line after one that ends in a `\`, which goes in every comment, and with which a
-tag after it was one; a quote with a fence and an inline tag in it, with no space after the `>`; and
-white space alone on the first line, which goes in every comment, and with which there was no
-summary.
+goes in every comment, and which ended the first sentence; two spaces at the end of a paragraph,
+right before a numbered list, which were a line break in the summary only; an item with a heading or
+an HTML comment and two empty lines after it, whose list has less space between its items with one;
+a line of text that starts as a numbered item does, such as `1986. And`, before indented code with
+an inline tag in it, which is text on the page once the line is joined; a line that ends in a `\`
+before a line that starts with a backtick; white space alone on the line after one that ends in a
+`\`, which goes in every comment, and with which a tag after it was one; a quote with a fence and an
+inline tag in it, with no space after the `>`; and white space alone on the first line, which goes
+in every comment, and with which there was no summary.
 
 What a Markdown comment says is the tree of its blocks, the words in it, the lines of what is
 copied, and, in what counts as the summary, where its empty lines and its lines with a mark are. In
@@ -824,7 +827,8 @@ comments that turn formatting off" says.
   move with it (§4.8.6.1). Whitespace at the end of a comment's line is removed (tool). Two spaces
   that end a line with text in a `///` documentation comment stay: they are a line break in
   Markdown, and removing them changes what javadoc writes, as a run of it showed. A form feed there
-  stays too, and so does white space after a `\`, which would be a line break without it.
+  stays too, and so does white space after a `\`, which would be a line break without it, after a
+  `\` and one more character, and after a `{@@`.
 - **A space after `//`.** Where text follows `//` directly, a space is put between them (§4.6.2,
   item 7). Three kinds of comment stay without one (tool): one whose text starts with a further `/`,
   one that starts with `noinspection`, and one that starts with `$NON-NLS-` and a digit. The last

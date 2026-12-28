@@ -14,6 +14,7 @@ use super::super::structure::name;
 use super::lines::CommentLines;
 use super::words::{PREFORMATTED, starts_html};
 use super::{CODE_INDENT, TAG_INDENT};
+use crate::tokens::hides_space;
 
 /// What stands for code or an inline tag in the text that is searched.
 const LEFT_OUT: char = '\u{FFFC}';
@@ -45,6 +46,7 @@ pub(super) fn has_unfollowed(comment: &DocComment, lines: &CommentLines<'_>) -> 
             .any(|word| word.trim_start_matches('#').contains("##"))
         || prose.lines().any(|line| line.matches("]:").count() > 1)
         || has_hidden_line_end(&prose)
+        || has_hidden_space(lines)
         || has_quote_of_marks(&text(comment, false))
         || has_open_address(&prose)
         || has_nested_brackets(&prose)
@@ -93,6 +95,14 @@ fn has_hidden_line_end(text: &str) -> bool {
     let after = text.lines().skip(1);
     let mut pairs = text.lines().zip(after);
     pairs.any(|(line, after)| line.ends_with('\\') && after.trim().is_empty())
+}
+
+/// Whether white space that is hidden from the JDK ends a line. It has to stay, and the layout has none
+/// there. After a backslash alone the words are laid out, because that one goes on hiding a space.
+fn has_hidden_space(lines: &CommentLines<'_>) -> bool {
+    lines
+        .all()
+        .any(|(line, text)| text.len() < line.len() && !text.ends_with('\\') && hides_space(text))
 }
 
 /// Whether a backslash is right before the last character of a part of a comment. It hides two characters

@@ -21,7 +21,7 @@ use ferrocup_text::TextRange;
 use crate::doc_comments::{
     BLANKS, Part, TagSpace, has_changing_space, is_exact, name, sort, text_of,
 };
-use crate::entries::is_layout;
+use crate::entries::{hides_space, is_layout};
 
 /// The runs of `///` lines that each count as one comment, in the order of the file: those that document a
 /// declaration.
@@ -75,6 +75,7 @@ pub(crate) fn content(
         text.contains('\u{C}')
             || text.trim_end_matches(BLANKS).contains('\t')
             || has_changing_space(text)
+            || has_hidden_space(text)
     };
     let is_wrong =
         |node: DocNode<'_>| node.kind() == NodeKind::Erroneous && !node.text().starts_with("{@");
@@ -116,6 +117,13 @@ pub(crate) fn content(
         sort(&mut parts);
     }
     Some(parts.into_iter().map(|part| part.content).collect())
+}
+
+/// Whether white space that is hidden from the JDK ends a line. It has to stay, so the style only moves such
+/// a comment. A backslash alone goes on hiding a space when its line is joined to the next.
+fn has_hidden_space(line: &str) -> bool {
+    let text = line.trim_end_matches(BLANKS);
+    text.len() < line.len() && !text.ends_with('\\') && hides_space(text)
 }
 
 /// Marks at the start of a line that can end the first sentence. The JDK takes a `.` for one in brackets.

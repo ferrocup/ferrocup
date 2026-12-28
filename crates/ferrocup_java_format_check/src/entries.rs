@@ -183,12 +183,23 @@ fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str
         SyntaxKind::DocLineComment => {
             // Two spaces are a line break of the documentation, where text is before them.
             let text = without_end(token);
-            // White space after a backslash keeps that from being one.
-            let is_break = token.text().ends_with("  ") && text != "///" || text.ends_with('\\');
-            Cow::Borrowed(if is_break { token.text() } else { text })
+            let is_break = token.text().ends_with("  ") && text != "///";
+            Cow::Borrowed(if is_break || hides_space(text) {
+                token.text()
+            } else {
+                text
+            })
         }
         _ => Cow::Borrowed(token.text()),
     }
+}
+
+/// Whether the JDK does not see what is right after some text of a Markdown comment: the two characters after
+/// a backslash, and the one after a `{@@`. Without white space there, that would be the end of the line.
+pub(crate) fn hides_space(text: &str) -> bool {
+    let mut last = text.chars().rev();
+    let last = [last.next(), last.next()];
+    last.contains(&Some('\\')) || text.ends_with("{@@")
 }
 
 /// A `long` literal with the suffix `L`, while the option that writes it is on.

@@ -2197,6 +2197,26 @@ fn text_may_come_up_to_the_name_of_its_tag_where_the_page_stays_the_same() {
     }
 }
 
+/// The JDK does not see the two characters after a backslash, and the one after a `{@@`. Without the white
+/// space the end of the line would be one of them.
+#[test]
+fn a_markdown_comment_without_white_space_that_is_hidden_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        (
+            "a\n\n@param b c \\* \n@return d",
+            "a\n\n@param b c \\*\n@return d",
+        ),
+        ("a \\* \n\n    {@code b} c", "a \\*\n\n    {@code b} c"),
+        ("a \\* ", "a \\*"),
+        ("a \\*\t\nb", "a \\* b"),
+        ("a {@@ \nb", "a {@@\nb"),
+    ] {
+        assert!(!takes_lines(before, after, &settings), "{before}");
+        assert!(takes_lines(before, before, &settings), "{before}");
+    }
+}
+
 /// The page shows the white space in the two tags. That before other lines of a heading it does not.
 #[test]
 fn a_heading_with_other_white_space_in_a_tag_is_a_difference() {

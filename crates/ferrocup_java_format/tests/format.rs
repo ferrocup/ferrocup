@@ -422,6 +422,27 @@ fn a_backslash_before_an_empty_line_leaves_a_markdown_comment_as_it_is() {
     }
 }
 
+/// The backslash hides two characters from the JDK. Without the white space it would hide the end of the line,
+/// and with it the tag or the empty line that is next. A `{@@` hides one.
+#[test]
+fn white_space_that_is_hidden_from_the_jdk_leaves_a_markdown_comment_as_it_is() {
+    for text in [
+        "/// One.\n///\n/// @param a  b \\* \n/// @return c\n",
+        "/// One.\n///\n/// @param a  b c:\\n \n/// @throws D e\n",
+        "/// One.\n///\n/// @return c  d \\*\t\n/// @since 1\n",
+        "/// One  \\* \n///\n///     {@code x} b\n",
+        "/// One  \\* \n/// two\n",
+        "/// One  \\* \n",
+        "/// One  {@@ \n/// two\n",
+    ] {
+        let text = format!("{text}class A {{}}\n");
+        assert_eq!(formatted(&text, LineEnding::Lf), text);
+    }
+    // In a comment that is no documentation it goes.
+    let text = "// One \\* \nclass A {}\n";
+    assert_eq!(formatted(text, LineEnding::Lf), "// One \\*\nclass A {}\n");
+}
+
 #[test]
 fn a_fence_in_a_markdown_comment_has_its_end_with_any_line_ending() {
     for end in ["\n", "\r\n", "\r"] {

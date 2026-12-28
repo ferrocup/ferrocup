@@ -102,11 +102,9 @@ pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> 
         && text
             .strip_prefix(trimmed)
             .is_some_and(|end| end.contains('\u{C}'));
-    // Without the white space after it, a backslash that ends a line would be a line break too.
-    let has_backslash =
-        tokens.kind(token) == Some(SyntaxKind::DocLineComment) && trimmed.ends_with('\\');
+    let has_hidden = tokens.kind(token) == Some(SyntaxKind::DocLineComment) && hides_space(trimmed);
     if is_markdown_break
-        || has_backslash
+        || has_hidden
         || has_form_feed
         || role(tokens, token.saturating_add(1)) == Role::Escaped
     {
@@ -114,6 +112,16 @@ pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> 
     } else {
         trimmed
     }
+}
+
+/// Whether white space after a text of a Markdown documentation comment is hidden from the JDK.
+///
+/// A backslash hides the two characters after it, and a `{@@` the one after it. Without white space there
+/// the end of the line would be hidden. A tag or an empty line on the next line is none then, and after a
+/// backslash alone the line would end on the page.
+pub(crate) fn hides_space(text: &str) -> bool {
+    let mut last = text.chars().rev();
+    last.next() == Some('\\') || last.next() == Some('\\') || text.ends_with("{@@")
 }
 
 /// Whether a comment is laid out as a documentation comment written between `/**` and `*/`. One that
