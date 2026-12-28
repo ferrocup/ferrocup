@@ -264,7 +264,8 @@ test("a program is started with `lsp` and nothing else", async () => {
 
 test("a program that can't be started gives the system's reason", async () => {
   const file = path.join(folder, "ferr");
-  writeFileSync(file, "not a program", { mode: 0o755 });
+  // It may not be run. With the permission, Linux has the shell run a file that is no program, so it starts.
+  writeFileSync(file, "not a program", { mode: 0o644 });
   await assert.rejects(launch(file), /spawn/);
   await assert.rejects(launch(path.join(folder, "gone")), /ENOENT/);
 });
