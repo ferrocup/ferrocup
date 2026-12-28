@@ -95,6 +95,7 @@ pub(crate) fn content(
         before: Before::Start,
         break_end: 0,
         last_line: 0,
+        description: 0,
         is_preformatted: false,
     };
     said.find_tag_ends();
@@ -327,6 +328,8 @@ struct Said<'t> {
     break_end: usize,
     /// The line of the last text.
     last_line: usize,
+    /// Where the last description starts, of the comment or of a tag.
+    description: usize,
     /// Whether HTML that shows its white space was started and not ended.
     is_preformatted: bool,
 }
@@ -377,6 +380,7 @@ impl<'t> Said<'t> {
                 Some(DocElement::Node(node)) => {
                     if node.kind() == NodeKind::Description {
                         // It is no part of what is said.
+                        self.description = node.range().to_usize().start;
                         self.write("(");
                         self.open.push(node.kind());
                         rest.push(node.children_with_pieces());
@@ -796,7 +800,11 @@ impl<'t> Said<'t> {
         let first = self.line_at(range.start);
         let last = self.line_at(range.end);
         let start = self.lines.get(first).map_or(range.start, |line| line.start);
-        let column = self.column_at(range.start);
+        let mut column = self.column_at(range.start);
+        // To the JDK, code on the line of a tag is as far in as it is in the description.
+        if keeps == Keeps::Columns && quotes == 0 && self.line_at(self.description) == first {
+            column = column.min(range.start.saturating_sub(self.description));
+        }
         let is_alone = quotes == 0 && self.count(NodeKind::List) == 0;
         let mut kept = Vec::new();
         if keeps == Keeps::AllColumns && is_alone {

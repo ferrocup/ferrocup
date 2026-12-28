@@ -2334,6 +2334,32 @@ fn a_tag_may_have_a_space_before_it_after_the_mark_of_a_quote() {
     }
 }
 
+/// The JDK reads the description from where it starts on the line of the tag, so nothing is before the fence.
+#[test]
+fn code_that_starts_on_the_line_of_a_block_tag_keeps_its_columns() {
+    let settings = FormatterSettings::default();
+    for start in [
+        "@return ```",
+        "@param a ```",
+        "@throws B   ```",
+        "- @return ```",
+    ] {
+        let text = |first: &str, second: &str| {
+            format!("a.\n\n{start}\n{first}if (b)\n{second}c();\n  ```\n@since 1")
+        };
+        let before = text("  ", "    ");
+        assert!(takes_lines(&before, &before, &settings), "{before}");
+        for (first, second) in [("  ", "  "), ("  ", "     "), ("", "    "), ("", "  ")] {
+            let after = text(first, second);
+            assert!(!takes_lines(&before, &after, &settings), "{after}");
+            assert!(!takes_lines(&after, &before, &settings), "{after}");
+        }
+    }
+    // In an item the columns of its text count.
+    let text = |space: &str| format!("a.\n\n@return - ```\n{space}b\n  ```");
+    assert!(!takes_lines(&text("    "), &text("  "), &settings));
+}
+
 /// The page shows the white space in the two tags. That before other lines of a heading it does not.
 #[test]
 fn a_heading_with_other_white_space_in_a_tag_is_a_difference() {
