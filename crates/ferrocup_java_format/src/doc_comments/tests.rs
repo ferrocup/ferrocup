@@ -381,6 +381,33 @@ fn a_comment_with_a_block_after_the_end_of_an_item_has_no_plan() {
     }
 }
 
+/// JDK 21 and 22 were seen to read an escape anywhere in a tag once a line has ended in it.
+#[test]
+fn a_comment_with_a_possible_escape_in_an_inline_tag_has_no_plan_at_java_21_and_22() {
+    for text in [
+        "/**\n * {@summary\n * a @@}\n */",
+        "/** {@link A b @@} */",
+        "/** {@linkplain A b@@c} */",
+        "/** {@link A b @*} */",
+        "/** {@index a b @@} */",
+    ] {
+        for (version, is_laid_out) in [
+            (JavaVersion::JAVA_21, false),
+            (JavaVersion::JAVA_22, false),
+            (JavaVersion::JAVA_23, true),
+            (JavaVersion::NEWEST, true),
+        ] {
+            let comment = comment(text, version);
+            let is_planned = planned(&comment, version).is_some();
+            assert_eq!(is_planned, is_laid_out, "{text} at {}", version.number());
+        }
+    }
+    // It is none in code, nor outside of a tag.
+    let text = "/** a @@ {@code b @@} <code>{@link A b @@}</code> */";
+    let comment = comment(text, JavaVersion::JAVA_21);
+    assert!(planned(&comment, JavaVersion::JAVA_21).is_some());
+}
+
 /// What a rule that is wrong would give is not used.
 #[test]
 fn a_layout_that_says_something_else_does_not_read_back() {

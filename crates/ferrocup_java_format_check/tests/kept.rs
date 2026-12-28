@@ -1839,6 +1839,45 @@ fn an_end_of_an_item_that_is_gone_before_something_else_is_a_difference() {
     }
 }
 
+/// JDK 21 and 22 were seen to read `@@` in a tag as one `@` once a line has ended in the tag, and the same
+/// for the other escapes. So a line may neither start nor stop to end there.
+#[test]
+fn a_line_that_ends_in_a_tag_with_a_possible_escape_is_a_difference_at_java_21_and_22() {
+    let settings = FormatterSettings::default();
+    for (one, two) in [
+        (" {@link A b @@} ", " {@link A\n * b @@} "),
+        (" {@summary a b@@c} ", " {@summary a\n * b@@c} "),
+        (" {@linkplain A b @*} ", " {@linkplain A\n * b @*} "),
+        (" {@return b *@/} ", " {@return\n * b *@/} "),
+    ] {
+        for (version, is_taken) in [
+            (JavaVersion::JAVA_21, false),
+            (JavaVersion::JAVA_22, false),
+            (JavaVersion::JAVA_23, true),
+            (VERSION, true),
+        ] {
+            for (before, after) in [(one, two), (two, one)] {
+                let takes = takes_comment(version, before, after, &settings);
+                assert_eq!(takes, is_taken, "{before:?} at Java {}", version.number());
+            }
+        }
+    }
+    let (before, after) = (" {@code a @@}  b @@ ", " {@code a @@} b\n * @@ ");
+    assert!(!takes_comment(
+        JavaVersion::JAVA_21,
+        before,
+        after,
+        &settings
+    ));
+    let after = " {@code a @@}\n * b @@ ";
+    assert!(takes_comment(
+        JavaVersion::JAVA_21,
+        before,
+        after,
+        &settings
+    ));
+}
+
 /// Each word of a comment that is gone, doubled or in the place of the next.
 #[test]
 fn a_word_of_a_documentation_comment_that_changed_is_never_taken() {

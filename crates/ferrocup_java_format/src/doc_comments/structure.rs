@@ -517,6 +517,13 @@ impl<'t> Reader<'t> {
                 if self.version < JavaVersion::JAVA_21 && has_at_sign {
                     return None;
                 }
+                // JDK 21 and 22 read an escape anywhere in the tag once a line has ended in it.
+                let mut escapes = ["@@", "@*", "@/"].iter();
+                if self.version < JavaVersion::JAVA_23
+                    && escapes.any(|escape| node.text().contains(escape))
+                {
+                    return None;
+                }
                 match start {
                     Some(TagStart::Copied) => {
                         self.copied(range);

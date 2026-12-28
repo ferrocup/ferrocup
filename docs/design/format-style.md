@@ -692,18 +692,19 @@ These parts of the layout say what "as written" and "the same words" are taken t
   to start a line; one with a block tag that does not start its line, as the JDK reads `@Nullable`
   in `@param a @Nullable b` before Java 21; one with a tag or a `<pre>`, a `<table>` or a `<code>`
   that has no end, or that ends elsewhere than where it started; one with an escape that the JDK has
-  for documentation, such as `@@`, or with a Unicode escape of a character of ASCII that is no
-  letter and no digit, or of white space; one with an element whose text is not read as text of the
-  page, such as `<script>`; one with a block tag that is wrong, such as a `@throws` with a `:` right
-  after the name, and that has an element, a string, an inline tag or an empty line in it; one with
-  a form feed between its words or after a star, which JDKs read in different ways; one with white
-  space of Unicode or a control character where a line could start with it, which is after other
-  white space, a star, a `>` or a `}`, because the JDK takes that from the start of a line; before
-  Java 16, one with a value of an attribute that starts with `@`; one with a `{@snippet}` in the
-  value of an attribute, because a snippet has lines of its own; before Java 25, one with copied
-  text of which a line has no star and starts with a `/`; one with a problem that a reflow could
-  turn into another; and one in which a line would be indented by more than 48 columns after its
-  star, as in nine lists in each other.
+  for documentation, such as `@@`, at Java 21 and 22 also anywhere in an inline tag that is not
+  copied, where those JDKs read one once a line has ended in the tag; one with a Unicode escape of a
+  character of ASCII that is no letter and no digit, or of white space; one with an element whose
+  text is not read as text of the page, such as `<script>`; one with a block tag that is wrong, such
+  as a `@throws` with a `:` right after the name, and that has an element, a string, an inline tag
+  or an empty line in it; one with a form feed between its words or after a star, which JDKs read in
+  different ways; one with white space of Unicode or a control character where a line could start
+  with it, which is after other white space, a star, a `>` or a `}`, because the JDK takes that from
+  the start of a line; before Java 16, one with a value of an attribute that starts with `@`; one
+  with a `{@snippet}` in the value of an attribute, because a snippet has lines of its own; before
+  Java 25, one with copied text of which a line has no star and starts with a `/`; one with a
+  problem that a reflow could turn into another; and one in which a line would be indented by more
+  than 48 columns after its star, as in nine lists in each other.
 - **48 columns are what eight lists in each other take,** at six columns for a `<ul>` and its
   `<li>`. That is half of a line of 100, so past it a line has little room for text. The deepest
   lists of the corpus are two in each other. Without a limit each level goes further in than the one

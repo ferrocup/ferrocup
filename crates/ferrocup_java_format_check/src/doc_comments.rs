@@ -361,7 +361,8 @@ struct Open {
 
 impl Places {
     /// The places of a comment. `None` when an element whose text is kept has no end in the part that
-    /// it is in, or is one that has lines of its own and is in a tag.
+    /// it is in, or is one that has lines of its own and is in a tag, or when a tag can have an escape that
+    /// depends on its lines.
     fn of(comment: &DocComment, version: JavaVersion) -> Option<Self> {
         let mut places = Self::default();
         let mut open: Option<Open> = None;
@@ -407,6 +408,8 @@ impl Places {
                     part,
                     count: 1,
                 });
+            } else if has_escape_after_line(node, version) {
+                return None;
             } else if places.add(node, &range, version) {
                 exact_end = range.end;
             }
@@ -457,6 +460,17 @@ impl Places {
         }
         is_kept
     }
+}
+
+/// Whether the text of an inline tag that may be on other lines has what is an escape to JDK 21 and 22 on
+/// each line of the tag but the first, and text on that one.
+fn has_escape_after_line(node: DocNode<'_>, version: JavaVersion) -> bool {
+    node.kind() == NodeKind::InlineTag
+        && (JavaVersion::JAVA_21..=JavaVersion::JAVA_22).contains(&version)
+        && !is_exact(node, version)
+        && ["@@", "@*", "@/"]
+            .iter()
+            .any(|escape| node.text().contains(escape))
 }
 
 /// Whether the text of an inline tag is kept as it is written: that of code, of one that has a string,
