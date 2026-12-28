@@ -118,12 +118,93 @@ are not are listed under "Open questions".
   that a `ferrocup.toml` that is opened shows its problems before any Java file is opened.
 - **It runs where the files are.** Its kind is `workspace`, so with a remote window, such as one
   over SSH or in a container, the extension and `ferr` run on the machine that holds the files.
-- **It has no web version.** A browser has nowhere to run a program.
+- **It has no web version yet.** A browser has nowhere to run a program, so one has to run the
+  formatter another way. "A desktop and a web version" below plans it.
 - **It is a formatter,** in the Marketplace's list of categories.
 - **The oldest VS Code it supports** is the newest stable release when the extension is released.
   Until then it is 1.150, the newest version that the type package for VS Code's interface
   describes. A default test keeps the two equal. An editor built from VS Code's source that lags
   behind waits for a release it can run.
+
+### A desktop and a web version
+
+The maintainer asked for a plan by which the extension supports VS Code on the desktop and VS Code
+in a browser, and decided that the web version ships its WebAssembly module inside the package. The
+other parts of this section are proposed; not yet approved by the maintainer. Nothing of it is
+built, and until it is, the rest of this document describes the only version there is.
+
+**What a browser changes.** VS Code's own guides say that the web version of an extension runs in a
+Worker of the browser. It has VS Code's interface, but not Node's. It can't start a program. Its
+code is one file, which loads no other module, though it can start a Worker. The files are in a
+workspace whose addresses are not of the scheme `file`, so they have no path on a disk.
+
+- **It stays one extension,** with one name and one package file. The manifest gets a second entry
+  point, `browser`, beside `main`. VS Code runs `main` wherever it has Node, which covers the
+  desktop and every remote machine, and `browser` only where it does not. So nothing changes for a
+  person who has the extension today.
+- **The desktop version does not change what it does.** It starts the `ferr` that the project names.
+  It never falls back to the formatter in the package: that would be a second formatter on one
+  machine.
+- **The web version runs the formatter as WebAssembly,** in a Worker of its own, from a module in
+  the package. Code nested too deeply for the browser's stack is reported, and the Worker replaced,
+  as [the design document for the playground](playground.md) describes.
+- **The module is not the language server.** `ferrocup_lsp` runs on threads, and
+  `ferrocup_workspace` reads a disk, and the module has neither. The web version registers a
+  formatter with VS Code itself, and hands the module what the engine needs to know: the document's
+  text, the part asked for, the document's path from the folder of its `ferrocup.toml`, and the
+  texts of that file and of each `.gitignore` that applies.
+- **The module decides everything that Ferrocup decides,** as the server does: whether a path is
+  left out, what the edits are, and what is reported. The extension only finds and reads the files,
+  with VS Code's interface.
+- **It adds functions to `ferrocup_wasm`.** The playground needs a whole new text. An editor needs
+  edits with positions in UTF-16, a range, and the problems of a `ferrocup.toml` with their places.
+
+**How the code is divided.** The source has three folders:
+
+| Folder     | What it holds                                                                                                           | What it may use                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `common/`  | What both need: messages, notices, line endings, the version line, which `ferrocup.toml` applies to a document          | Neither Node nor the browser     |
+| `desktop/` | The setting for the path, the cache, the download and its check, starting and watching `ferr`, the language client      | Node, and `common/`              |
+| `web/`     | The Worker with the module, the formatter that is registered, and reading a project's files through VS Code's interface | What a Worker has, and `common/` |
+
+Each folder has a type check of its own, whose types are only of what it may use, so a wrong import
+does not compile. Today `messages.ts`, `failures.ts` and `projects.ts` take types from modules that
+use Node, and `version.ts` reads the disk itself. Those are the parts to take apart.
+
+**The module is in the package,** as the maintainer decided. Nothing is downloaded in a browser, so
+nothing has to be signed, hosted or checked there. The module is built from the same commit as the
+extension, and its functions are no interface that has to stay the same between versions.
+
+**What follows from it:** the web version has one version of Ferrocup, that of the extension, while
+a project names one exact version. A project that names another is not formatted in the browser, and
+the extension says which version it has and which the project names. VS Code updates extensions by
+itself, so a project can stop being formatted there until it names the newer version. The desktop
+version is not affected.
+
+**Why not format with the module whatever version is named:** it would break the promise that a
+project gets the version it names.
+
+**Why not download the module of each version:** a module would join each release, signed like the
+builds, and its functions would become an interface with a version of its own. It would also need
+another place to be downloaded from: a file of a release on GitHub is served without the header that
+lets a page of another site read it.
+
+**Why not a separate extension for the web:** a person would have to know which one to install, and
+the two would share a name, settings and most of their code.
+
+**Why not a build of the whole language server for the browser:** its threads and its reading of a
+disk would both need a second form. What the web version needs of it is one question with one
+answer.
+
+**What this changes in other documents,** when it is approved: the product document says that the
+extension runs the build of the version that a project names, and that no package of the formatter
+for other programs is published. The architecture document's property 6 gets the web version, and
+the design document for the license notices gets the module in the extension's package.
+
+**How it would be checked:** the module's edits against those of `ferr lsp`, in Node, on every Java
+file of the repository; and formatting and saving in VS Code in Chromium, Firefox and WebKit, with
+`@vscode/test-web`, which VS Code's makers publish. That package is a new dependency, for
+development alone, and needs the maintainer's yes.
 
 ### Finding `ferr`
 
@@ -586,6 +667,9 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
 ## What was consulted
 
 - Ferrocup's product document, architecture document and roadmap.
+- VS Code's guides for web extensions, for extension hosts and for virtual workspaces, read on
+  2026-12-28 for the plan of a web version. No web extension was run. A file of another project's
+  release on GitHub was fetched with an `Origin` header, to see whether a browser may read it.
 - VS Code's documentation of an extension's manifest and of the scopes of a setting, from memory. No
   copy was open while this document was written.
 - VS Code Insiders 1.152.0 on macOS, on ARM64, run with a folder of its own for its user data and
@@ -599,9 +683,12 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
 
 ## Open questions
 
-| Question                                                                                      | Decided in          | Recommendation                                                                                                                 |
-| --------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| How does the extension show the state of the file in front, such as why it was not formatted? | Milestone 7, Linter | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone |
+| Question                                                                                                                          | Decided in                      | Recommendation                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| How does the extension show the state of the file in front, such as why it was not formatted?                                     | Milestone 7, Linter             | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone |
+| Does the desktop package carry the module too, which it never runs?                                                               | Before the web version is built | Yes, for one package file. It adds about 0.6 MB to the download                                                                |
+| Where is it decided which `.gitignore` files apply, when there is no disk?                                                        | Before the web version is built | Confirm first how much of `ferrocup_workspace` can be shared without a second set of rules                                     |
+| Can the web version start a Worker from the package on every site that runs VS Code, and do its pages let it compile WebAssembly? | Before the web version is built | Try it on each with a throwaway extension                                                                                      |
 
 ### The tools the package needs
 

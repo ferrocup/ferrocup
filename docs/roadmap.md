@@ -357,6 +357,31 @@ needs milestone 4.
 
 The site is published after milestone 6, because the published page is built from a release.
 
+## Beside the milestones: the extension on the web
+
+The VS Code extension gets a web version beside the desktop one, as
+[its design document](design/vscode-extension.md#a-desktop-and-a-web-version) plans. The module
+ships inside the package, as the maintainer decided. The rest of the plan is proposed; not yet
+approved by the maintainer. It needs milestone 5 and the playground.
+
+**Decides first**
+
+- The open questions about the web version in that document.
+
+**Builds**, in this order
+
+- The extension's code divided into what both versions share, what needs Node and what needs a
+  browser, with no change in what the extension does.
+- What an editor needs of `ferrocup_wasm`: edits, a range, and the problems of a `ferrocup.toml`.
+- The web version, in the same package, with its entry in the manifest and its notices.
+- The test in VS Code in a browser, which CI runs too.
+
+**Done when**
+
+- The module's edits are those of `ferr lsp` for every Java file in the repository.
+- Formatting and saving works in VS Code in Chromium, Firefox and WebKit.
+- The tests of the desktop version pass, with no expectation changed.
+
 ## Later, not ordered
 
 - Integrations with build tools. Each writes a project's model file, so the rules that need names
