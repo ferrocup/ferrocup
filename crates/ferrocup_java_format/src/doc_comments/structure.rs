@@ -48,8 +48,10 @@ pub(super) enum PartKind {
     Paragraph {
         is_plain: bool,
     },
-    /// `</p>`, `</li>`, `</dt>` or `</dd>`.
-    OptionalEnd,
+    /// `</p>`.
+    ParagraphEnd,
+    /// `</li>`, `</dt>` or `</dd>`.
+    ItemEnd,
     /// `<br>`. A plain one has no attributes.
     Break {
         is_plain: bool,
@@ -607,7 +609,8 @@ impl<'t> Reader<'t> {
 fn part_kind(name: &str, is_end: bool, is_plain: bool) -> Option<PartKind> {
     Some(match (name, is_end) {
         ("p", false) => PartKind::Paragraph { is_plain },
-        ("p" | "li" | "dt" | "dd", true) => PartKind::OptionalEnd,
+        ("p", true) => PartKind::ParagraphEnd,
+        ("li" | "dt" | "dd", true) => PartKind::ItemEnd,
         ("br", false) => PartKind::Break { is_plain },
         ("ul" | "ol" | "dl", false) => PartKind::ListStart,
         ("ul" | "ol" | "dl", true) => PartKind::ListEnd,

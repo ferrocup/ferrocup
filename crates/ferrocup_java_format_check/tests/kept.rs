@@ -1794,6 +1794,51 @@ fn the_order_of_block_tags_is_that_of_each_comment() {
     assert!(!takes(before, [sorted, written]));
 }
 
+/// What is between two items is in neither, and without the end tag it is in the first.
+#[test]
+fn an_end_of_an_item_that_is_gone_before_something_else_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for version in [JavaVersion::JAVA_8, JavaVersion::JAVA_17, VERSION] {
+        let takes = |before: &str, after: &str| takes_comment(version, before, after, &settings);
+        for after_item in [
+            "<ul><li>b</ul>",
+            "<!-- b --> <ul><li>c</ul>",
+            "\n *\n * <p>b",
+            "<p class=b>c",
+            "<pre>b</pre>",
+            "<table><tr><td>b</table>",
+            "<blockquote>b</blockquote>",
+            "<h2>b</h2>",
+            "<br>b",
+        ] {
+            for (list, item) in [("ul", "li"), ("dl", "dt"), ("dl", "dd")] {
+                for text in ["a", "<ul><li>a</ul>"] {
+                    let with = format!(" <{list}><{item}>{text}</{item}> {after_item}</{list}> ");
+                    let without = format!(" <{list}><{item}>{text} {after_item}</{list}> ");
+                    assert!(takes(&with, &with));
+                    assert!(!takes(&with, &without), "{with:?}");
+                    assert!(!takes(&without, &with), "{with:?}");
+                }
+            }
+        }
+        // One text more, after a list in the item.
+        assert!(!takes(
+            " <ul><li>a<ul><li>b</ul></li> c</ul> ",
+            " <ul><li>a<ul><li>b</ul> c</ul> "
+        ));
+        for (with, without) in [
+            (" <ul><li>a</li><li>b</li></ul>c ", " <ul><li>a<li>b</ul>c "),
+            (" <p>a</p><ul><li>b</li></ul> ", " <p>a<ul><li>b</ul> "),
+            (
+                " <dl><dd>a</dd></dl>\n * @return b ",
+                " <dl><dd>a</dl>\n * @return b ",
+            ),
+        ] {
+            assert!(takes(with, without), "{with:?}");
+        }
+    }
+}
+
 /// Each word of a comment that is gone, doubled or in the place of the next.
 #[test]
 fn a_word_of_a_documentation_comment_that_changed_is_never_taken() {

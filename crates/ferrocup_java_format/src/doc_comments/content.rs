@@ -190,12 +190,20 @@ impl Content {
         self.line_breaks = 0;
     }
 
+    /// Adds the end tag of an item before something that does not end the item itself.
+    fn end_item(&mut self) {
+        if let Some(end) = self.left_out.take_if(|end| !end.ends_with("</p>")) {
+            self.result.push_str(&end);
+        }
+    }
+
     /// Adds what is due before text.
     fn before_text(&mut self) {
         if self.copied > 0 || self.element.is_some() {
             return;
         }
         if self.line_breaks > 1 && self.is_after_word {
+            self.end_item();
             self.edge("\n<p>");
         }
         if let Some(end) = self.left_out.take() {
@@ -234,6 +242,9 @@ impl Content {
         if is_element && !is_open && self.joined == 1 {
             let is_plain = node.children().next().is_none();
             let is_start = kind == NodeKind::HtmlStartTag;
+            if is_start && is_block(&name) && !matches!(name.as_str(), "li" | "dt" | "dd") {
+                self.end_item();
+            }
             self.is_hidden = true;
             match name.as_str() {
                 "p" if is_start && is_plain => {
@@ -244,7 +255,7 @@ impl Content {
                     return;
                 }
                 "p" | "li" | "dt" | "dd" if !is_start => {
-                    if self.is_after_word {
+                    if name != "p" || self.is_after_word && self.left_out.is_none() {
                         self.left_out = Some(format!("{END}</{name}>"));
                     }
                     return;
@@ -278,6 +289,7 @@ impl Content {
         }
         if kind == NodeKind::InlineTag && InlineKind::of(node, self.version) == InlineKind::Snippet
         {
+            self.end_item();
             self.edge("\n");
         }
         if self.is_copied(node) {

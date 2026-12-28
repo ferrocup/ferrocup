@@ -322,6 +322,65 @@ fn a_comment_whose_text_would_be_too_far_in_has_no_plan() {
     }
 }
 
+/// What is between two items is in neither, and without the end tag it would be in the first.
+#[test]
+fn a_comment_with_a_block_after_the_end_of_an_item_has_no_plan() {
+    let reads = |text: &str| comment(text, JavaVersion::NEWEST);
+    for (with, without) in [
+        (
+            "<ul><li>a</li> <ul><li>b</li></ul> <li>c</li></ul>",
+            "<ul><li>a <ul><li>b</li></ul> <li>c</li></ul>",
+        ),
+        (
+            "<ul><li>a</li> <!-- b --> <ul><li>c</ul></ul>",
+            "<ul><li>a <!-- b --> <ul><li>c</ul></ul>",
+        ),
+        (
+            "<ul><li>a</li></p><ul><li>b</ul></ul>",
+            "<ul><li>a<ul><li>b</ul></ul>",
+        ),
+        ("<ul><li>a</li>\n *\n * b</ul>", "<ul><li>a\n *\n * b</ul>"),
+        ("<ul><li>a</li><p>b</ul>", "<ul><li>a<p>b</ul>"),
+        (
+            "<ul><li>a</li><pre>b</pre></ul>",
+            "<ul><li>a<pre>b</pre></ul>",
+        ),
+        (
+            "<ul><li>a<ul><li>b</ul></li>c</ul>",
+            "<ul><li>a<ul><li>b</ul>c</ul>",
+        ),
+        (
+            "<dl><dt>a</dt><blockquote>b</blockquote></dl>",
+            "<dl><dt>a<blockquote>b</blockquote></dl>",
+        ),
+        ("<dl><dd>a</dd><h2>b</h2></dl>", "<dl><dd>a<h2>b</h2></dl>"),
+        (
+            "<ul><li>a</li>{@snippet :\n * b}</ul>",
+            "<ul><li>a{@snippet :\n * b}</ul>",
+        ),
+    ] {
+        let [with, without] = [with, without].map(|text| reads(&format!("/** {text} */")));
+        assert_eq!(planned(&with, JavaVersion::NEWEST), None, "{with:?}");
+        assert!(planned(&without, JavaVersion::NEWEST).is_some());
+        let [with, without] =
+            [with, without].map(|comment| content::content(&comment, JavaVersion::NEWEST, false));
+        assert_ne!(with, without);
+    }
+    // Nothing is in what the tag ended, and a list ends a paragraph too.
+    for text in [
+        "/** <ul><li>a</li><li>b</li></ul>c */",
+        "/** <dl><dt>a</dt><dd>b</dd></dl>\n * @return c */",
+        "/** <ul><li>a<p>b</p></li></ul> */",
+        "/** <p>a</p><ul><li>b</li></ul> */",
+        "/** <p>a</p><pre>b</pre> */",
+    ] {
+        assert!(
+            planned(&reads(text), JavaVersion::NEWEST).is_some(),
+            "{text}"
+        );
+    }
+}
+
 /// What a rule that is wrong would give is not used.
 #[test]
 fn a_layout_that_says_something_else_does_not_read_back() {

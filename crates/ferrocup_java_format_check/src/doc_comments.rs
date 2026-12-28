@@ -601,7 +601,7 @@ struct Text {
     last: Last,
     has_space: bool,
     line_breaks: usize,
-    /// An end tag that says nothing when no text is next that would come to be in what it ended.
+    /// An end tag that says nothing when nothing is next that would come to be in what it ended.
     end: Option<String>,
     /// The same, while an HTML comment after it is read.
     end_before_comment: Option<String>,
@@ -712,8 +712,21 @@ impl Text {
         text.map(|text| (space.range.clone(), text))
     }
 
+    /// Adds the end tag of an item, before something that would be in the item without it.
+    fn end_item(&mut self) {
+        if let Some(end) = self.end.take_if(|end| !end.starts_with("</p")) {
+            self.content.push_str(&end);
+        }
+    }
+
     /// Adds what comes before something with a place of its own.
     fn enter(&mut self, place: Place, text: &str) {
+        let start = text.get(..3).unwrap_or(text).to_ascii_lowercase();
+        let is_item = ["<li", "<dt", "<dd"].contains(&start.as_str());
+        let is_next_to_item = matches!(place, Place::Start | Place::Block | Place::Paragraph);
+        if is_next_to_item && !is_item && !start.starts_with("</") {
+            self.end_item();
+        }
         match place {
             // It is read as a word, and only what is after it has a place of its own.
             Place::HeadingEnd => {
@@ -721,7 +734,12 @@ impl Text {
                 return;
             }
             Place::End => {
-                self.end = Some(text.to_ascii_lowercase());
+                // A paragraph has ended before the end of a list or the like. An item has not, and what its
+                // end tag says is not less with a `</p>` after it.
+                let is_paragraph = start == "</p";
+                if !is_paragraph || self.last != Last::Block && self.end.is_none() {
+                    self.end = Some(text.to_ascii_lowercase());
+                }
                 self.line_breaks = 0;
                 return;
             }
@@ -730,12 +748,12 @@ impl Text {
                 self.end = None;
                 return;
             }
-            Place::Break if self.last != Last::Block => {
+            Place::Break => {
                 let end = self.end.take();
                 self.content.push_str(&end.unwrap_or_default());
             }
             Place::Comment => {
-                self.end_before_comment = self.end.take().filter(|_| self.last != Last::Block);
+                self.end_before_comment = self.end.take();
                 if self.last == Last::Word && !self.has_space {
                     self.content.push_str(BESIDE);
                 }
@@ -779,13 +797,14 @@ impl Text {
     /// Adds a word, with what is between it and what was read.
     fn word(&mut self, word: &str) {
         if self.last == Last::Word && self.line_breaks > 1 {
+            self.end_item();
             self.part(if self.is_result {
                 "\n<empty>\n"
             } else {
                 "\n<p>\n"
             });
         }
-        if let Some(end) = self.end.take().filter(|_| self.last != Last::Block) {
+        if let Some(end) = self.end.take() {
             self.content.push_str(&end);
         }
         match self.last {

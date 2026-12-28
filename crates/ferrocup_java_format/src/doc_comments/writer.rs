@@ -51,6 +51,8 @@ struct Writer {
     levels: Vec<Level>,
     /// Whether an end tag was left out right before, or with only HTML comments after it.
     has_left_out: bool,
+    /// Whether that was the end of an item, which a paragraph, a list and the like do not end.
+    has_left_out_item: bool,
 }
 
 /// The paragraphs of a comment, or `None` when a rule would change what the comment says, or when a line
@@ -66,6 +68,7 @@ pub(super) fn write(structure: &Structure) -> Option<TraditionalLayout> {
         is_in_tag: false,
         levels: Vec::new(),
         has_left_out: false,
+        has_left_out_item: false,
     };
     for part in &structure.parts {
         writer.part(part)?;
@@ -83,6 +86,16 @@ impl Writer {
     /// after it would start too far in.
     fn part(&mut self, part: &Part) -> Option<()> {
         let has_left_out = std::mem::take(&mut self.has_left_out);
+        let has_left_out_item = std::mem::take(&mut self.has_left_out_item);
+        match part.kind {
+            PartKind::Tag | PartKind::Item | PartKind::ListEnd | PartKind::QuoteEnd => {}
+            PartKind::ParagraphEnd | PartKind::ItemEnd | PartKind::Comment => {
+                self.has_left_out_item = has_left_out_item;
+            }
+            // Without the end tag, this would be in the item.
+            _ if has_left_out_item => return None,
+            _ => {}
+        }
         let text = || WordText::Source(part.lines.clone());
         match part.kind {
             PartKind::Word => {
@@ -126,7 +139,11 @@ impl Writer {
                 self.start_paragraph(WordText::Marker("<p>"));
             }
             PartKind::Paragraph { is_plain: false } => self.start_paragraph(text()),
-            PartKind::OptionalEnd => self.has_left_out = true,
+            PartKind::ParagraphEnd => self.has_left_out = true,
+            PartKind::ItemEnd => {
+                self.has_left_out = true;
+                self.has_left_out_item = true;
+            }
             PartKind::Break { is_plain } => {
                 // What the tag ended would not end before the line break.
                 if has_left_out && self.last != Last::Block {
