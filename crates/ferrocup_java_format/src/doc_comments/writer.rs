@@ -3,6 +3,11 @@
 use super::structure::{LineStart, Part, PartKind, Structure};
 use super::{Glue, Paragraph, TraditionalLayout, Word, WordText};
 
+/// The most columns that the lines of a comment are indented by, after the star and its space: what
+/// eight `<li>` in each other take, and half of a line of 100. Without a limit, the result could have the
+/// square of the size of the comment.
+const MOST_INDENT: usize = 48;
+
 /// The last thing that was written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Last {
@@ -48,7 +53,8 @@ struct Writer {
     has_left_out: bool,
 }
 
-/// The paragraphs of a comment, or `None` when a rule would change what the comment says.
+/// The paragraphs of a comment, or `None` when a rule would change what the comment says, or when a line
+/// would start too far in.
 pub(super) fn write(structure: &Structure) -> Option<TraditionalLayout> {
     let mut writer = Writer {
         filled: TraditionalLayout {
@@ -73,7 +79,8 @@ fn glue(part: &Part, glue: Glue) -> Glue {
 }
 
 impl Writer {
-    /// Writes a part, or gives `None` when a rule would change what the comment says.
+    /// Writes a part, or gives `None` when a rule would change what the comment says, or when the lines
+    /// after it would start too far in.
     fn part(&mut self, part: &Part) -> Option<()> {
         let has_left_out = std::mem::take(&mut self.has_left_out);
         let text = || WordText::Source(part.lines.clone());
@@ -163,7 +170,7 @@ impl Writer {
                 self.on_a_line(Breaks::Line, text(), Last::Comment, Breaks::Line);
             }
         }
-        Some(())
+        (self.indent() <= MOST_INDENT).then_some(())
     }
 
     /// Does what is due before words, or before the end of a heading: words that an empty line is

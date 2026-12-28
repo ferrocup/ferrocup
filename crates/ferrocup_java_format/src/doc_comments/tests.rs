@@ -296,6 +296,32 @@ fn an_end_tag_before_an_html_comment_is_left_out_when_no_text_is_next() {
     assert_ne!(with, without);
 }
 
+/// Each level goes further in than the one around it, and past the limit no text would have room.
+#[test]
+fn a_comment_whose_text_would_be_too_far_in_has_no_plan() {
+    let nested = |start: &str, count| format!("/** {}a b */", start.repeat(count));
+    let wide = |width| format!("/** <ul><li id=\"{}\">a b</ul> */", "c".repeat(width));
+    for (text, is_laid_out) in [
+        (nested("<ul><li>", 8), true),
+        (nested("<ul><li>", 9), false),
+        (nested("<dl><dd>", 8), true),
+        (nested("<dl><dd>", 9), false),
+        (nested("<ul>", 24), true),
+        (nested("<ul>", 25), false),
+        // One list after another, and items that are in none.
+        (nested("<ul><li>c</ul>", 100), true),
+        (nested("<li>", 100), true),
+        // The text of an item goes past its tag, which `<li id="` and `">` start and end.
+        (wide(36), true),
+        (wide(37), false),
+    ] {
+        for version in VERSIONS {
+            let comment = comment(&text, version);
+            assert_eq!(planned(&comment, version).is_some(), is_laid_out, "{text}");
+        }
+    }
+}
+
 /// What a rule that is wrong would give is not used.
 #[test]
 fn a_layout_that_says_something_else_does_not_read_back() {

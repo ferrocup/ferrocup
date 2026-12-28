@@ -100,3 +100,35 @@ fn long_code_is_formatted_on_a_small_stack() {
         assert!(is_read_once_formatted(&file, &settings, repeated));
     });
 }
+
+/// Each level of a list is further in, so that the lines of a comment could grow with the square of its
+/// length.
+#[test]
+fn a_documentation_comment_with_deep_lists_does_not_grow() {
+    let wide = format!(
+        "<ul><li class=\"{}\">{}",
+        "b".repeat(5_000),
+        "a ".repeat(2_500)
+    );
+    for text in [
+        "<ul><li>".repeat(1_250),
+        "<ul>".repeat(2_500),
+        "<dl><dd>".repeat(1_250),
+        wide,
+    ] {
+        let text = format!("/** a {text} */\nclass A {{}}\n");
+        let length = text.len();
+        let file = parsed(text);
+        let printed = print_tree(&file.tree, &FormatterSettings::default()).unwrap();
+        assert!(
+            printed.text().len() < 2 * length,
+            "{}",
+            printed.text().len()
+        );
+        assert!(is_read_once_formatted(
+            &file,
+            &FormatterSettings::default(),
+            "lists"
+        ));
+    }
+}

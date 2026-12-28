@@ -616,7 +616,9 @@ range to: formatting a range and then the whole file gives what formatting the w
   a loop, so a long chain is not deep in the formatter either.
 - **The output can be much larger than the input,** because indentation grows with depth. It also
   grows along a chain of creations such as `a.new B().c.new D()`, where google-java-format indents
-  so. A result of more bytes than a `u32` can count is `TooLarge`.
+  so. A result of more bytes than a `u32` can count is `TooLarge`. The lines of a documentation
+  comment are indented by 48 columns at most, and one that would need more is only re-indented. The
+  design document for the style says why.
 
 ### `ferrocup_java_format_check` compares two trees
 

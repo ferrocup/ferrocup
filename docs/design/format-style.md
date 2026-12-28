@@ -700,7 +700,13 @@ These parts of the layout say what "as written" and "the same words" are taken t
   `}`, because the JDK takes that from the start of a line; before Java 16, one with a value of an
   attribute that starts with `@`; one with a `{@snippet}` in the value of an attribute, because a
   snippet has lines of its own; before Java 25, one with copied text of which a line has no star and
-  starts with a `/`; and one with a problem that a reflow could turn into another.
+  starts with a `/`; one with a problem that a reflow could turn into another; and one in which a
+  line would be indented by more than 48 columns after its star, as in nine lists in each other.
+- **48 columns are what eight lists in each other take,** at six columns for a `<ul>` and its
+  `<li>`. That is half of a line of 100, so past it a line has little room for text. The deepest
+  lists of the corpus are two in each other. Without a limit each level goes further in than the one
+  around it, so a comment of 20 KB with nothing but lists used 14 GB of memory. An item whose tag
+  has long attributes counts in the same way, because its later lines go past the tag.
 
 From Java 23, a run of `///` lines before a declaration is a Markdown documentation comment (JEP
 467), and the formatter fills it as one. Below Java 23 the same lines are line comments and are not
