@@ -1563,6 +1563,11 @@ fn a_documentation_comment_that_says_something_else_is_a_difference() {
         (" a b ", " a\n *\n * b "),
         (" a\n *\n * b ", " a b "),
         (" a<p>b ", " a b "),
+        // An empty line may become a `<p>`, and not the reverse.
+        (" a\n *\n * <p>b ", " a\n *\n * b "),
+        (" a<p>b ", " a\n *\n * b "),
+        (" @return a\n *\n * <p>b ", " @return a\n *\n * b "),
+        (" a\n *\n * b\n *\n * c ", " a\n *\n * <p>b\n *\n * c "),
         (" a<br>b ", " a b "),
         (" a<br class=c>b ", " a<br>b "),
         (" <p class=a>b ", " <p>b "),

@@ -90,7 +90,10 @@ impl Groups {
 
 /// What a documentation comment says, or `None` for one that the style never lays out. With
 /// `sorts_tags`, it is what the comment says once its block tags are in the order of the style.
-pub(crate) fn content(token: SyntaxToken<'_>, sorts_tags: bool) -> Option<String> {
+///
+/// An empty line between two paragraphs says the same as a `<p>` in the file, and not in the result, where
+/// the style writes the `<p>`.
+pub(crate) fn content(token: SyntaxToken<'_>, sorts_tags: bool, is_result: bool) -> Option<String> {
     let is_laid_out = token.kind() == SyntaxKind::DocComment && !token.text().starts_with("/***");
     if !is_laid_out {
         return None;
@@ -104,7 +107,10 @@ pub(crate) fn content(token: SyntaxToken<'_>, sorts_tags: bool) -> Option<String
         return None;
     }
     let places = Places::of(&comment, version)?;
-    let mut text = Text::default();
+    let mut text = Text {
+        is_result,
+        ..Text::default()
+    };
     text.read(&comment, &places);
     // The description, and then each block tag.
     let mut parts = text.parts;
@@ -584,6 +590,8 @@ pub(crate) struct Part {
 /// The text that stands for a comment.
 #[derive(Debug, Default)]
 struct Text {
+    /// Whether the comment is one of the result.
+    is_result: bool,
     /// The parts before the one that is read.
     parts: Vec<Part>,
     part_start: usize,
@@ -771,7 +779,11 @@ impl Text {
     /// Adds a word, with what is between it and what was read.
     fn word(&mut self, word: &str) {
         if self.last == Last::Word && self.line_breaks > 1 {
-            self.part("\n<p>\n");
+            self.part(if self.is_result {
+                "\n<empty>\n"
+            } else {
+                "\n<p>\n"
+            });
         }
         if let Some(end) = self.end.take().filter(|_| self.last != Last::Block) {
             self.content.push_str(&end);

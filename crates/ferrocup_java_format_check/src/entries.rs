@@ -52,12 +52,14 @@ impl Entry<'_> {
 
 /// The nodes and the tokens of a tree in the order of the file, each node before what it holds.
 ///
-/// With `sorts_tags`, what a documentation comment says is what it says once its block tags are sorted.
+/// What a documentation comment of the file says is what the style may make of it, with its block tags
+/// sorted while that option is on. The result is taken as it is.
 pub(crate) fn entries<'t>(
     tree: &'t SyntaxTree,
     settings: &FormatterSettings,
-    sorts_tags: bool,
+    is_result: bool,
 ) -> Vec<Entry<'t>> {
+    let sorts_tags = settings.sort_doc_tags && !is_result;
     let mut entries: Vec<Entry<'t>> = Vec::new();
     let mut nodes = tree.nodes().peekable();
     // The nodes that the token is in, each with the index of its entry and its last token.
@@ -120,7 +122,7 @@ pub(crate) fn entries<'t>(
                 content: (settings.format_doc_comments && !is_off)
                     .then(|| match run {
                         Some(run) => markdown::content(tree, run, sorts_tags),
-                        None => content(token, sorts_tags),
+                        None => content(token, sorts_tags, is_result),
                     })
                     .flatten(),
                 written: None,

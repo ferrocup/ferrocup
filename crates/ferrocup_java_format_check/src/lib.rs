@@ -118,9 +118,9 @@ pub fn kept(
         });
     }
     let (before_tree, after_tree) = (before, after);
-    // The result is taken as it is, so its tags have to be in the order.
-    let mut before = entries(before, settings, settings.sort_doc_tags);
-    let mut after = entries(after, settings, false);
+    // The result is taken as it is, so its tags have to be in the order, and its paragraphs marked.
+    let mut before = entries(before, settings, false);
+    let mut after = entries(after, settings, true);
     strings::join(before_tree, &mut before, settings);
     strings::join(after_tree, &mut after, settings);
     // The others compare the text of comments.
