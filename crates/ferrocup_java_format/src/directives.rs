@@ -1,5 +1,5 @@
-//! The order of a module's directives. `docs/design/format-style.md` has it, under "Rewrites that
-//! google-java-format does not make".
+//! The order of a module's directives. `docs/design/format-style.md` has it, under "Rewrites the guide
+//! asks for".
 
 use std::ops::Range;
 

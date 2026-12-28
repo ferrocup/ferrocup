@@ -417,9 +417,11 @@ What those leave open is decided so:
 - a documentation comment before the first import stays where it is, with what is above it. The
   layout removes the empty line after such a comment, so nothing else would keep one at the head of
   the file from being carried down once another import is added;
-- a `;` that is a declaration of its own among the imports goes with none of them. Neither does
-  whitespace that is written as a Unicode escape, among the imports or right after them. The imports
-  are then left as written: nothing is sorted and nothing is removed.
+- a `;` that is a declaration of its own among the imports, and that stays, goes with none of them.
+  Neither does whitespace that is written as a Unicode escape, among the imports or right after
+  them. The imports are then left as written: nothing is sorted and nothing is removed. Such a `;`
+  stays while `remove-redundant-semicolons` is off, and where "Further rewrites the tool makes" says
+  so. One that is removed is not in the way, and the imports are sorted in the same run.
 
 No comment stops the imports from being sorted, but for a documentation comment that would then
 document something else, as above. When that comment would come to do so because no import that
@@ -893,6 +895,17 @@ It stays in these places, whatever the tool does:
 - where whitespace that is written as a Unicode escape is right before or after it. Two of those
   would come together.
 
+In three places javac can write another class file for the same program once the `;` is gone, as the
+javac of each version from 8 to 27 showed without debug information:
+
+- a `try` with nothing but semicolons in its body, as in `try { ; } finally { m(); }`, with a
+  `catch` or resources too. javac 8 to 16 leave out a jump then, and without resources also the
+  handler of the `finally`, which nothing can reach. From 17 on the class files are the same;
+- a `finally` with nothing but semicolons in it. javac leaves out the handler that would only throw
+  the exception again;
+- two lambdas that are the same without the `;`, such as `x -> { ; return null; }` beside
+  `x -> null`. From 11 on, javac writes one method for both in the place of two.
+
 **An annotation's parentheses** are removed when nothing is between them, however much whitespace.
 They stay when a comment is inside, or between the name and the `(` (tool), or whitespace that is
 written as a Unicode escape. `@A({})` has an argument, and stays.
@@ -962,7 +975,8 @@ rewrites leave alone.
   is in scope in the condition of the `do` and after it. With the braces,
   `do if (!(o() instanceof String v)) return; while (b()); a(v);` calls `a` with a field `v`, or
   does not compile. Around other bodies with a pattern, javac can number the local variables of a
-  class file differently, or arrange its jumps in another way, for the same program.
+  class file differently, or arrange its jumps in another way, for the same program. Two lambdas
+  that the braces make the same get one method from javac 11 on, as when a semicolon is removed.
 
   A body stays as it is when a region with formatting turned off touches it or one of those
   comments.
