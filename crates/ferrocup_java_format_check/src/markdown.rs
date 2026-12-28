@@ -88,6 +88,7 @@ pub(crate) fn content(
         comment: &comment,
         version: tree.version(),
         last_far_line: last_far_line(&comment, &lines),
+        has_far_lines: false,
         lines,
         marks: marks_of(&comment),
         tag_ends: BTreeMap::new(),
@@ -289,15 +290,16 @@ fn lines_of(comment: &DocComment) -> Vec<Range<usize>> {
 
 /// The last line with text that is four or more columns in.
 fn last_far_line(comment: &DocComment, lines: &[Range<usize>]) -> Option<usize> {
-    lines.iter().rposition(|line| {
-        let line = comment
-            .source()
-            .as_str()
-            .get(line.clone())
-            .unwrap_or_default();
-        let text = line.trim_start_matches(BLANKS);
-        !text.is_empty() && line.len() - text.len() > 3
-    })
+    let source = comment.source().as_str();
+    lines
+        .iter()
+        .rposition(|line| source.get(line.clone()).is_some_and(is_far))
+}
+
+/// Whether a line has text that is four or more columns in.
+fn is_far(line: &str) -> bool {
+    let text = line.trim_start_matches(BLANKS);
+    !text.is_empty() && line.len() - text.len() > 3
 }
 
 /// Whether text is before what comes next.
@@ -317,6 +319,8 @@ struct Said<'t> {
     lines: Vec<Range<usize>>,
     /// The last line with text that is four or more columns in.
     last_far_line: Option<usize>,
+    /// Whether it was written which lines have such text.
+    has_far_lines: bool,
     /// Where the marks of quotes start.
     marks: BTreeSet<usize>,
     parts: Vec<Part>,
@@ -425,13 +429,26 @@ impl<'t> Said<'t> {
         self.last_line = self.line_at(end);
     }
 
-    /// Writes whether text that is four or more columns in is on a line after the last one, when this is in an
-    /// item. A snippet ends the item to the JDK, so that text is code.
+    /// Writes which of the lines after the last one have text that is four or more columns in, when there is one
+    /// and this is in an item. A snippet ends the item to the JDK, so that text is code.
     fn write_far_line(&mut self) {
         let is_before_far_line = self.last_far_line.is_some_and(|line| line > self.last_line);
-        if self.count(NodeKind::ListItem) > 0 && is_before_far_line {
-            self.write(" far");
+        if self.count(NodeKind::ListItem) == 0 || !is_before_far_line {
+            return;
         }
+        self.write(" far");
+        // Those after the first place that this is written for are all there are after a later one.
+        if std::mem::replace(&mut self.has_far_lines, true) {
+            return;
+        }
+        let source = self.comment.source().as_str();
+        let lines = self.lines.iter().skip(self.last_line + 1);
+        let lines = lines.filter_map(|line| source.get(line.clone()));
+        let lines = lines.filter(|line| !line.trim_matches(BLANKS).is_empty());
+        let are_far: String = lines
+            .map(|line| if is_far(line) { '>' } else { '.' })
+            .collect();
+        self.write(&are_far);
     }
 
     /// Writes what is after a tag or a link that the page can have a block for: the rest of its line,
@@ -612,6 +629,9 @@ impl<'t> Said<'t> {
         }
         if kind == NodeKind::Paragraph {
             self.write_ends_after_break(node);
+        }
+        if kind == NodeKind::Heading && hides_tags(node) {
+            self.write_far_line();
         }
         let is_node = |next| matches!(next, DocElement::Node(_));
         if kind == NodeKind::Paragraph
@@ -852,6 +872,16 @@ impl<'t> Said<'t> {
         }
         kept
     }
+}
+
+/// Whether a heading with a `#` has an inline tag after which, in an item, the JDK takes text that is four
+/// columns in for code when it looks for tags. The tags that are left out here were seen to do no such thing.
+fn hides_tags(heading: DocNode<'_>) -> bool {
+    let others = ["code", "docRoot", "literal", "systemProperty", "value"];
+    let mut tags = heading
+        .descendants()
+        .filter(|node| node.kind() == NodeKind::InlineTag);
+    heading.text().starts_with('#') && tags.any(|tag| !others.contains(&name(tag)))
 }
 
 /// Whether the last line of code is the fence that ends it. Four columns in, it is one of the lines of the code.

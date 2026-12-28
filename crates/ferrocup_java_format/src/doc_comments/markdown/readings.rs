@@ -242,6 +242,11 @@ fn is_unfollowed(node: DocNode<'_>, lines: &CommentLines<'_>, starts: &[usize]) 
             let tags = node.descendants();
             let tags = tags.filter(|node| node.kind() == NodeKind::HtmlInline);
             has_open_text(&tags.map(DocNode::text).collect::<String>())
+                || is_in(NodeKind::ListItem)
+                    && has_tag_in_heading(node)
+                    && starts
+                        .last()
+                        .is_some_and(|last| *last >= node.range().to_usize().end)
         }
         // One whose last line has nothing after its mark.
         NodeKind::BlockQuote => {
@@ -360,6 +365,17 @@ fn has_empty_line(node: DocNode<'_>) -> bool {
         is_empty = is_end || is_empty && is_layout;
         ends_empty
     })
+}
+
+/// Whether a heading that starts with a `#` has an inline tag in it. In an item, the JDK then reads no tag in
+/// what is after an empty line and four or more columns in, and the layout can move that to there.
+///
+/// It does not do so for the tags whose page is sure to have a word or two, or for a link in brackets.
+fn has_tag_in_heading(heading: DocNode<'_>) -> bool {
+    const WORDS: [&str; 5] = ["code", "docRoot", "literal", "systemProperty", "value"];
+    let is_other =
+        |node: DocNode<'_>| node.kind() == NodeKind::InlineTag && !WORDS.contains(&name(node));
+    heading.text().starts_with('#') && heading.descendants().any(is_other)
 }
 
 /// Whether HTML can be a block, going by the names of its elements.

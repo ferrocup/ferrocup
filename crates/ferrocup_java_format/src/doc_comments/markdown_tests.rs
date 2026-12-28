@@ -364,6 +364,19 @@ const UNFOLLOWED: &[(&str, &str)] = &[
         "*   a\n    ```\n    # c\n    ```\n*   b",
         "*   a\n    ```\n    c\n    ```\n*   b",
     ),
+    // What is after a heading with a tag, in an item, when that comes to be four columns in.
+    (
+        "@return b:\n- # c {@link A} d\n\n  e {@link A}",
+        "@return b:\n- # c {@code A} d\n\n  e {@link A}",
+    ),
+    (
+        "@return b:\n- a\n\n  ## {@linkplain A c}\n  d\n\n  > e {@link A}",
+        "@return b:\n- a\n\n  {@linkplain A c}\n  d\n\n  > e {@link A}",
+    ),
+    (
+        "1.  # k {@index a b}\n\n    c {@link A}",
+        "1.  # k {@value a}\n\n    c {@link A}",
+    ),
     // A list that is text.
     (
         "@param b a:\n    - one\n    - two",

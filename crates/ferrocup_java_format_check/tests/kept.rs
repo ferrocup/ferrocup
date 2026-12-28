@@ -2360,6 +2360,34 @@ fn code_that_starts_on_the_line_of_a_block_tag_keeps_its_columns() {
     assert!(!takes_lines(&text("    "), &text("  "), &settings));
 }
 
+/// After a heading with such a tag, in an item, the JDK reads no tag in text that is four columns in.
+#[test]
+fn text_after_a_heading_in_an_item_that_comes_to_be_far_in_is_a_difference() {
+    let settings = FormatterSettings::default();
+    let text = |space: &str, heading: &str| {
+        format!("a\n\n@return b\n{space}- # c {heading}\n\n{space}  d {{@link A}}")
+    };
+    for heading in ["{@link A}", "{@summary e}", "{@index e f}"] {
+        let [before, after] = ["", "  "].map(|space| text(space, heading));
+        assert!(!takes_lines(&before, &after, &settings), "{heading}");
+        assert!(!takes_lines(&after, &before, &settings), "{heading}");
+        assert!(takes_lines(&after, &after, &settings), "{heading}");
+    }
+    let [before, after] = ["", "  "].map(|space| text(space, "{@code A}"));
+    assert!(takes_lines(&before, &after, &settings));
+    // Also when other text after it was that far in before.
+    let [before, after] = ["", "  "].map(|space| {
+        let text = text(space, "{@link A}");
+        format!("{text}\n\n{space}      e")
+    });
+    assert!(!takes_lines(&before, &after, &settings));
+    // The same after a snippet, for which such text is code.
+    let [before, after] = ["", "  "].map(|space| {
+        format!("a\n\n@return b\n{space}- {{@snippet :\n c\n }}\n\n{space}  d\n\n{space}      e")
+    });
+    assert!(!takes_lines(&before, &after, &settings));
+}
+
 /// A fence that is four columns in is one of the lines of the code.
 #[test]
 fn code_whose_end_is_text_is_a_difference() {
