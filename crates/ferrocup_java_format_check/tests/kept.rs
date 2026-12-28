@@ -1361,7 +1361,12 @@ fn imports_at_java_8_keep_what_is_before_one_of_a_member() {
         ("import r.H.X; import q.B;", "import q.B;", false),
         ("import static r.H.x; import q.B;", "import q.B;", false),
         ("import p.c.X; import q.B;", "import q.B;", false),
-        ("import q.B; import r.H.X;", "import q.B;", true),
+        ("import q.B; import r.H.X;", "import q.B;", false),
+        ("import r.H.X;", "", false),
+        ("import static r.H.x;", "", false),
+        ("import p.C.X;", "", false),
+        ("import static p.C.X;", "", false),
+        ("import r.X;", "", true),
         ("import r.X; import q.B;", "import q.B;", true),
         (
             "import r.H.I; import r.H.I; import q.B;",

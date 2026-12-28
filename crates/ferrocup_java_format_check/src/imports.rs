@@ -315,16 +315,11 @@ fn without_removed<'e, 't>(
     // What the imports that stay say, up to the one at hand.
     let mut earlier = HashSet::new();
     let mut comments = Vec::new();
-    // Whether one is gone that no import that stays may be after.
-    let mut is_last = false;
     for mut group in groups {
         if let Some(count) = unseen
             .get_mut(&key(group.import))
             .filter(|count| **count > 0)
         {
-            if is_last {
-                return None;
-            }
             *count -= 1;
             earlier.insert(Import::of(tree, group.import));
             comments.append(&mut group.lead);
@@ -335,11 +330,11 @@ fn without_removed<'e, 't>(
         let import = Import::of(tree, group.import);
         let removal = removal?;
         if !earlier.contains(&import) && !removal.adds_nothing(&import) {
-            if !removal.is_unused(&import) {
+            // For one of a member, the javac of Java 8 may read a type before it knows all of the file.
+            let is_read_early = own.as_ref().is_some_and(|own| import.is_of_member(own));
+            if is_read_early || !removal.is_unused(&import) {
                 return None;
             }
-            // The javac of Java 8 may read a member of a type for it, with the imports up to it.
-            is_last |= own.as_ref().is_some_and(|own| import.is_of_member(own));
         }
         comments.append(&mut group.lead);
         let inside = group.import.iter().filter(|entry| entry.kind.is_comment());

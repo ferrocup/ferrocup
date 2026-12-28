@@ -329,9 +329,10 @@ const USES: &[(JavaVersion, &str, &str)] = &[
     (JavaVersion::NEWEST, "/// A `B`", "AB"),
 ];
 
-/// At Java 8, the full name of a static import counts too, with a `#` or a `.` before the member.
+/// At Java 8, a static import stays also when no reference has its full name, as javac may read the type
+/// for it.
 #[test]
-fn a_static_import_that_a_reference_names_in_full_stays_at_java_8() {
+fn each_static_import_stays_at_java_8() {
     let text = "import static q.A.a;\nimport static q.A.b;\nimport static q.A.c;\n\n\
         /** {@link q.A#a}\n * @see q.A.b */\nclass X {}\n";
     let settings = FormatterSettings {
@@ -341,7 +342,7 @@ fn a_static_import_that_a_reference_names_in_full_stays_at_java_8() {
     for (version, stays) in [(JavaVersion::JAVA_8, true), (JavaVersion::JAVA_9, false)] {
         let before = tree(text.to_owned(), version).unwrap();
         let result = formatted(&before, &settings);
-        for (name, stays) in [("a", stays), ("b", stays), ("c", false)] {
+        for name in ["a", "b", "c"] {
             let import = format!("import static q.A.{name};\n");
             assert_eq!(result.contains(&import), stays, "{result}");
             let without = tree(text.replace(&import, ""), version).unwrap();

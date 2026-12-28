@@ -287,8 +287,9 @@ fn can_sort_at_8(members: &MemberImports, imports: &[Import<'_>]) -> bool {
 /// The imports for which the javac of Java 8 may read the members of a type.
 ///
 /// It does so as soon as it reads the import, and then reads what the type extends too. When that
-/// leads back to the file, only the imports before that one are known there. So another import that
-/// comes before it, or no longer does, can change what a name means.
+/// leads back to the file, only the imports before that one are known there, and nothing that a type of
+/// the file inherits is. So another import that comes before it, or no longer does, can change what a
+/// name means. The same is so when the import itself is gone.
 #[derive(Debug)]
 struct MemberImports {
     /// The types that the file declares, by their full names.
@@ -360,7 +361,7 @@ fn declared_type(declaration: SyntaxNode<'_>) -> Option<String> {
 /// It is `None` when a documentation comment would come to document what is after the imports, because
 /// no import that stays is after the comment any more. All imports are then left as written. `start`
 /// is where the comments that go with the first import start. At Java 8, `members` says which imports
-/// stay, though nothing uses them, while one that stays is after them.
+/// stay, though nothing uses them.
 fn split_removed<'t>(
     tree: &'t SyntaxTree,
     imports: Vec<Import<'t>>,
@@ -388,7 +389,7 @@ fn split_removed<'t>(
                 !uses.contains(name) && !uses.contains(&import.name)
             })
         };
-        let is_needed = after_last.is_some() && members.is_some_and(|members| members.has(&import));
+        let is_needed = members.is_some_and(|members| members.has(&import));
         if adds_nothing || (!is_needed && is_unused()) {
             removed.push(import);
         } else {

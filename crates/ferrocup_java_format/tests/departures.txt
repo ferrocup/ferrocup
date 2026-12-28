@@ -34,6 +34,7 @@ doc-comment-owner       removals/doc-comment-owner
 java-8-static-import    imports-java-8/own-static
 java-8-member-import    imports-java-8/member-import
 java-8-member-import    imports-java-8/unused-member
+java-8-member-import    imports-java-8/unused-member-alone
 switch-empty-statement  removals/switch-empty-statement
 constant-body-semicolon removals/constant-body
 comment-mark            comments/marks
