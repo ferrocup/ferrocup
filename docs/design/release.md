@@ -325,7 +325,11 @@ repository is set up, and the Ready stage's check of them is the test.
   that before a release does. The toolchain is installed inside the container by the runner's own
   `rustup`.
 - **The Windows builds link the C runtime into `ferr`,** with the `crt-static` target feature, set
-  for the two Windows targets in the repository's Cargo configuration.
+  for the two Windows targets in the repository's Cargo configuration. The maintainer decided that
+  all of it is linked in. An alternative is to link in `libcmt` and `libvcruntime` and to use the
+  Universal C Runtime that Windows 10 and later have. Windows then keeps that part up to date, and
+  `ferr` is about 73 KB smaller, some 2%. It loses because a build that needs a C runtime DLL fails
+  a release, and because it takes linker flags or a dependency of its own.
 - **A release is built once.** The bytes that are run, checked, signed and published are the same
   files. Ferrocup does not promise that building the commit again gives the same bytes.
 

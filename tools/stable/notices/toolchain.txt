@@ -18,9 +18,9 @@ rust-toolchain.toml pins. When the toolchain moves, read all of this again:
   COPYRIGHT file here is the one of musl's own release, `musl-1.2.5.tar.gz`.
 
 A linker takes files from outside the toolchain too. What each build takes is read off the map that
-the linker writes with `-Wl,-Map`. A macOS build takes none. Not here yet is the C runtime of a
-Windows build. The files of glibc itself are not named: they are under its linking exception, which
-asks for no notice.
+the linker writes, with `-Wl,-Map` or, on Windows, `/MAP`. A macOS build takes none. The files of
+glibc itself are not named: they are under its linking exception, which asks for no notice.
+Microsoft's terms give no text to pass on, so the one in its item is Ferrocup's own.
 
 An item starts with `=== ` and its name. After it come the targets, which are `all` or names, and the
 license. Each text starts with `--- ` and the name of its file, and can name an earlier text instead.
@@ -2063,3 +2063,17 @@ license: GPL-3.0-or-later WITH GCC-exception-3.1, which asks for no notice
 === Start files of GCC 9.4.0, crtbeginS and crtendS
 targets: x86_64-unknown-linux-musl
 license: GPL-3.0-or-later WITH GCC-exception-3.1, which asks for no notice
+
+=== Microsoft's C runtime, parts of libcmt, libvcruntime and libucrt
+targets: aarch64-pc-windows-msvc x86_64-pc-windows-msvc
+license: Microsoft Software License Terms
+
+--- TERMS
+These parts of `ferr` are Microsoft's, and Ferrocup's own licenses do not cover them. They are passed on
+in object form, linked into `ferr`, under these terms of Microsoft's, which ask that whoever receives
+them protects them at least as much as the terms do:
+
+- libcmt and libvcruntime: the terms of Visual Studio Enterprise 2026,
+  https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/
+- libucrt: the terms of the Windows SDK,
+  https://learn.microsoft.com/en-us/legal/windows-sdk/license

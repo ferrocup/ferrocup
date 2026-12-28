@@ -62,7 +62,12 @@ under glibc's linking exception, which asks for no notice. That includes `start.
 license comment has the exception since August 2022 and not yet in glibc 2.28. It is 56 bytes of the
 ARM64 glibc build.
 
-Whether Microsoft's terms cover the runtime that is linked in is an open question below.
+Microsoft's C runtime stays linked into the Windows builds. The maintainer decided this knowing that
+Visual Studio's list of what may be passed on names no static library, while Microsoft's guide
+describes linking them in as a way to deploy, and that Microsoft's terms ask that those who receive
+the code agree to terms that protect it. The item in the Windows lists names the three libraries and
+says where Microsoft's terms for each are. Those terms give no text to pass on, so the item's text
+is Ferrocup's own.
 
 ### Each build lists what it holds
 
@@ -173,8 +178,7 @@ The form is for a person to read. It is not promised to a script, and it may cha
   line that says where they came from is in a file of its own there, `origin.txt`.
 - The toolchain's part has the form of the list, with a line for the targets in each item. An item
   may have no text, when its terms ask for no notice. The line with its license then says so, and
-  the tool stops on an item with neither. The C runtime of the Windows builds is not in the part
-  yet: see "Open questions".
+  the tool stops on an item with neither.
 - Git is told never to convert the line endings of the lists, the two license files, the toolchain's
   part and the supplied texts. A list then has the same bytes wherever it is checked out, which the
   check of the lists and the release job's check of what a build prints both need.
@@ -318,9 +322,8 @@ own terms.
   GNU Lesser General Public License, version 2.1 or later, with an exception that gives unlimited
   permission to link the compiled file into other programs and to pass those programs on. It asks
   for no notice.
-- The maps that the linker wrote for seven real builds, each made on the runner of the release job:
-  all but the one for macOS on x86-64, whose map was made on ARM64. The four for Linux are, byte for
-  byte, the builds of the release tool.
+- The maps that the linker wrote for the eight real builds, each made on its runner of the release
+  job. The four for Linux are, byte for byte, the builds of the release tool.
   - A macOS build takes in no code from outside the toolchain, only lists of what macOS has.
   - A musl build takes in nothing from outside the toolchain either. Of the toolchain's start files,
     the one for ARM64 has `crtbegin.o` and `crtend.o`, and the one for x86-64 `crtbeginS.o` and
@@ -350,13 +353,12 @@ own terms.
   linking as one of three ways to do so.
 - The list of what may be passed on of the Windows SDK. It names the static libraries in the SDK's
   `ucrt` folder, for x64 and ARM64 among others, when they are built as part of a program. The
-  license terms of the SDK itself were not read.
+  license terms of the SDK ask that a `.lib` file is passed on only as linked into a program, that
+  the program shows its own copyright notice, and otherwise for much the same as Visual Studio's.
 
 ## Open questions
 
-| Question                                                                                                                              | Decided in                 | Recommendation                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Do Microsoft's terms cover the parts of `libcmt` and `libvcruntime` that are linked into `ferr`, and what do they ask of the notices? | Milestone 6, First release | The maintainer decides, before a Windows build is published. The Windows SDK's list covers `libucrt`. The list of Visual Studio names no static library, though Microsoft's guide describes static linking as a way to deploy. The terms also ask that those who receive the code agree to terms that protect it |
+None.
 
 ### Options for the tool
 

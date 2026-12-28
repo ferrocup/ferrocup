@@ -1778,6 +1778,21 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 
+Microsoft's C runtime, parts of libcmt, libvcruntime and libucrt
+license: Microsoft Software License Terms
+
+
+--- TERMS
+These parts of `ferr` are Microsoft's, and Ferrocup's own licenses do not cover them. They are passed on
+in object form, linked into `ferr`, under these terms of Microsoft's, which ask that whoever receives
+them protects them at least as much as the terms do:
+
+- libcmt and libvcruntime: the terms of Visual Studio Enterprise 2026,
+  https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/
+- libucrt: the terms of the Windows SDK,
+  https://learn.microsoft.com/en-us/legal/windows-sdk/license
+
+
 ==== Data
 
 
