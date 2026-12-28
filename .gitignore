@@ -21,6 +21,8 @@ node_modules/
 /playground/module/
 /playground/dist/
 /playground/rolldown.config.*.js
+# What its tests in browsers write
+/playground/test-results/
 
 # Personal agent overrides (shared settings live in .claude/settings.json)
 .claude/settings.local.json

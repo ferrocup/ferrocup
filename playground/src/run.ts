@@ -41,7 +41,7 @@ export function guarded(work: () => Answer): Run {
 
 /**
  * Whether the exception says that the browser's call stack is full. No standard says how a browser says
- * so. Each form here is what a browser gave.
+ * so. Each form here is what a browser gave, and `browser/page.spec.ts` meets them.
  */
 export function isStackOverflow(error: unknown): boolean {
   if (!(error instanceof Error)) {

@@ -192,6 +192,13 @@ check-playground: build-playground
     cargo build --locked --package ferrocup_cli --target-dir "${CARGO_TARGET_DIR:-target}/playground"
     cd playground && FERR="$(cd .. && cd "${CARGO_TARGET_DIR:-target}/playground/debug" && pwd)/ferr{{ if os_family() == "windows" { ".exe" } else { "" } }}" pnpm run test
 
+# It downloads three browsers the first time, into a folder of the person's own.
+
+# Test the page of the playground in Chromium, Firefox and WebKit
+test-playground: build-playground
+    cd playground && pnpm exec playwright install
+    cd playground && pnpm run test-in-browsers
+
 # Show the playground on this machine, at the address that it prints
 serve-playground: build-playground
     node playground/scripts/serve.ts
