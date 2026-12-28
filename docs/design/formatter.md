@@ -690,6 +690,9 @@ These rules keep it honest:
 - **An empty line in a documentation comment may become a `<p>`, and not the reverse.** The style
   writes the `<p>` of each paragraph but the first, so an empty line that has none after it is taken
   for one in the input alone.
+- **A line comment may get the space after its `//`, and not lose it.** Both are compared with the
+  space, but a comment of the result that has none is taken only where that of the input has none
+  either.
 - **An allowance is on only when its option is.** With an option off, the check demands that the
   construct is unchanged. So the check also shows that a rewrite is left out when its option says
   so.

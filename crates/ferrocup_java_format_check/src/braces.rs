@@ -320,6 +320,7 @@ fn made<'t>(kind: SyntaxKind, text: &'static str, place: &Entry<'t>) -> Entry<'t
         content: None,
         written: None,
         rewritten: None,
+        lacks_space: false,
         beneath: 0,
         range: place.range,
         is_off: false,

@@ -85,10 +85,7 @@ fn a_file_is_the_same_as_itself_and_with_another_layout() {
         ("/*a\n   b\n \t\n  */", "/*a\n b\n\n*/"),
         ("/*a\n §000d*/", "/*a\n§000d*/"),
         ("/*a\n   b\r §000a*/", "/*a\n b\r    §000a*/"),
-        // The space after `//`.
-        ("//a \t\npackage b;", "// a\npackage b;"),
-        ("//§0020a", "// §0020a"),
-        ("//$NON-NLS-a", "// $NON-NLS-a"),
+        ("//a \t\npackage b;", "//a\npackage b;"),
         ("///a ", "///a"),
         ("///  ", "///"),
         (
@@ -232,6 +229,64 @@ fn a_comment_that_changed_is_a_difference() {
     ] {
         let difference = Err((left.to_owned(), right.to_owned()));
         assert_eq!(check(before, after), difference, "{before:?} and {after:?}");
+    }
+}
+
+/// The style adds the space after `//` and never takes it away.
+#[test]
+fn a_comment_may_get_the_space_after_its_slashes_and_not_lose_it() {
+    for (before, after, left, right) in [
+        ("//a \t\npackage b;", "// a\npackage b;", "//a \t", "// a"),
+        ("//§0020a", "// §0020a", "//§0020a", "// §0020a"),
+        (
+            "//$NON-NLS-a",
+            "// $NON-NLS-a",
+            "//$NON-NLS-a",
+            "// $NON-NLS-a",
+        ),
+        // Beside the space of another comment, in an import, and among modifiers that change places.
+        ("// a\n//b", "// a\n// b", "//b", "// b"),
+        (
+            "import //b\na.A; class C extends A { }",
+            "import // b\na.A; class C extends A { }",
+            "//b",
+            "// b",
+        ),
+        (
+            "public //b\nfinal class A { }",
+            "public // b\nfinal class A { }",
+            "//b",
+            "// b",
+        ),
+    ] {
+        assert_eq!(check(before, after), Ok(()), "{before:?}");
+        assert_eq!(check(before, before), Ok(()), "{before:?}");
+        assert_eq!(check(after, after), Ok(()), "{after:?}");
+        let difference = Err((right.to_owned(), left.to_owned()));
+        assert_eq!(check(after, before), difference, "{after:?}");
+    }
+    // What else is allowed takes no comment along that lost its space.
+    for (before, after) in [
+        (
+            "final // b\npublic class A { }",
+            "public //b\nfinal class A { }",
+        ),
+        (
+            "import b.B; // b\nimport a.A; class C extends A { B b; }",
+            "import a.A; import b.B; //b\nclass C extends A { B b; }",
+        ),
+        (
+            "import // b\nb.B; import a.A; class C extends A { B b; }",
+            "import a.A; import //b\nb.B; class C extends A { B b; }",
+        ),
+        (
+            "class A { { if (b) // c\nd(); } }",
+            "class A { { if (b) { //c\nd(); } } }",
+        ),
+    ] {
+        let spaced = after.replace("//", "// ").replace("//  ", "// ");
+        assert_eq!(check(before, &spaced), Ok(()), "{before:?}");
+        assert!(check(before, after).is_err(), "{before:?}");
     }
 }
 

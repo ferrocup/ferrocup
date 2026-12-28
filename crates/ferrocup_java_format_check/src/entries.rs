@@ -24,6 +24,8 @@ pub(crate) struct Entry<'t> {
     pub(crate) written: Option<Cow<'t, str>>,
     /// What a rewrite can make of the token.
     pub(crate) rewritten: Option<String>,
+    /// Whether the token is a `//` comment without the space that `text` has after the `//`.
+    pub(crate) lacks_space: bool,
     /// How many of the entries after this one are inside the node.
     pub(crate) beneath: usize,
     pub(crate) range: TextRange,
@@ -47,6 +49,8 @@ impl Entry<'_> {
     pub(crate) fn is_like(&self, after: &Self) -> bool {
         self.kind == after.kind
             && (self.text == after.text || self.rewritten.as_deref() == Some(&after.text))
+            // A comment may get the space, and not lose it.
+            && (self.lacks_space || !after.lacks_space)
             && self.says_the_same(after)
     }
 }
@@ -86,6 +90,7 @@ pub(crate) fn entries<'t>(
                 content: None,
                 written: None,
                 rewritten: None,
+                lacks_space: false,
                 beneath: 0,
                 range: node.range(),
                 is_off: false,
@@ -131,6 +136,8 @@ pub(crate) fn entries<'t>(
                     .flatten(),
                 written: None,
                 rewritten: (!is_off).then(|| uppercase_long(token, settings)).flatten(),
+                lacks_space: token.kind() == SyntaxKind::LineComment
+                    && lacks_space(without_end(token), settings),
                 beneath: 0,
                 range: token.range(),
                 is_off,
@@ -316,9 +323,17 @@ fn without_end(token: SyntaxToken<'_>) -> &str {
     }
 }
 
-/// The text of a `//` comment, with a space after its `//` where the style puts one: before text that
-/// follows directly and is no further `/`, no marker, and nothing that an editor reads.
+/// The text of a `//` comment, with a space after its `//` where the style puts one.
 fn spaced<'t>(comment: &'t str, settings: &FormatterSettings) -> Cow<'t, str> {
+    match comment.get(2..) {
+        Some(text) if lacks_space(comment, settings) => Cow::Owned(format!("// {text}")),
+        _ => Cow::Borrowed(comment),
+    }
+}
+
+/// Whether the style puts a space after the `//` of a comment: before text that follows directly and is no
+/// further `/`, no marker, and nothing that an editor reads.
+fn lacks_space(comment: &str, settings: &FormatterSettings) -> bool {
     let text = comment.get(2..).unwrap_or_default();
     let markers = [&settings.off_marker, &settings.on_marker];
     let mut after_nls = text
@@ -331,11 +346,7 @@ fn spaced<'t>(comment: &'t str, settings: &FormatterSettings) -> Cow<'t, str> {
         || text.starts_with("noinspection")
         || after_nls.next().is_some_and(|first| first.is_ascii_digit())
         || markers.into_iter().any(|marker| marker == text.trim());
-    if stays {
-        Cow::Borrowed(comment)
-    } else {
-        Cow::Owned(format!("// {text}"))
-    }
+    !stays
 }
 
 /// The lines of a comment, without how far they were moved: the later ones have no space before a
