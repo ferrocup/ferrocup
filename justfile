@@ -169,6 +169,11 @@ fuzz target seconds="30":
 compare-threads folder threads="16":
     #!/bin/sh
     set -eu
+    # The first run is at one thread, so the second one would show nothing.
+    if [ "{{ threads }}" = 1 ]; then
+        echo "one thread is compared with many: name another number than 1" >&2
+        exit 1
+    fi
     cargo build --quiet --release --locked --package ferrocup_cli
     ferr=${CARGO_TARGET_DIR:-$PWD/target}/release/ferr
     copies=$(mktemp -d)
@@ -190,7 +195,10 @@ compare-threads folder threads="16":
         echo "$code" >> "$copies/$threads/sorted"
         # A run that formatted nothing, or that failed, has not passed.
         case $code in 0 | 3) ;; *) exit 1 ;; esac
-        grep -Eq '^[0-9]+ files? written' "$copies/$threads/reports"
+        if ! grep -Eq '^[1-9][0-9]* files? written' "$copies/$threads/reports"; then
+            echo "no file was written, so nothing was compared" >&2
+            exit 1
+        fi
     done
     diff -r "$copies/1/project" "$copies/{{ threads }}/project"
     diff "$copies/1/sorted" "$copies/{{ threads }}/sorted"
