@@ -26,6 +26,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # JDK 10 uses AVX-512 where the runner's processor has it, and its programs can then fail. So no JDK
+  # goes past AVX2.
+  JAVA_TOOL_OPTIONS: -XX:UseAVX=2
 
 jobs:
   identifiers:
