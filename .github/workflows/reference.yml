@@ -11,10 +11,13 @@ on:
       - Cargo.toml
       - crates/ferrocup_config/**
       - crates/ferrocup_diagnostics/**
+      - crates/ferrocup_java_doc/**
+      - crates/ferrocup_java_format/**
       - crates/ferrocup_java_lexer/**
+      - crates/ferrocup_java_parser/**
+      - crates/ferrocup_java_syntax/**
       - crates/ferrocup_java_version/**
       - crates/ferrocup_text/**
-      - crates/ferrocup_java_format/tests/cases/**
       - justfile
       - rust-toolchain.toml
       - tools/stable/.cargo/config.toml

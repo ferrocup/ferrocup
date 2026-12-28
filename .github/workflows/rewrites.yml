@@ -13,6 +13,7 @@ on:
       - crates/ferrocup_diagnostics/**
       - crates/ferrocup_java_doc/**
       - crates/ferrocup_java_format/**
+      - crates/ferrocup_java_format_check/**
       - crates/ferrocup_java_lexer/**
       - crates/ferrocup_java_parser/**
       - crates/ferrocup_java_syntax/**
