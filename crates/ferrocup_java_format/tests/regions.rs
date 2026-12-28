@@ -310,6 +310,28 @@ fn a_region_breaks_no_lines_around_it() {
     }
 }
 
+/// A region with no code in it, after the arrow of a lambda, counts for the line of the arrow as any
+/// comment there does.
+#[test]
+fn a_region_without_code_after_an_arrow_is_laid_out_as_a_comment() {
+    let settings = FormatterSettings {
+        line_width: 50,
+        ..FormatterSettings::default()
+    };
+    for comment in [
+        "/* @formatter:off */ /* @formatter:on */",
+        "/* @formatter:off */ /* a */ /* @formatter:on */",
+        "/* a */ /* @formatter:off */ /* @formatter:on */",
+        "/* aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa */",
+    ] {
+        let text = format!("class A {{ int a = b(c -> {comment} d()); }}");
+        let result = format!(
+            "class A {{\n  int a =\n      b(\n          c -> {comment}\n              d());\n}}\n"
+        );
+        assert_eq!(formatted(&text, &settings), result);
+    }
+}
+
 /// A comment of `///` lines in a region is copied, with its block tags where they are. One right before a
 /// region is laid out, as it documents what the region has.
 #[test]

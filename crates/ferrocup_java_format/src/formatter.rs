@@ -834,6 +834,14 @@ impl<'t> Formatter<'t> {
         is_changed.then(|| uppercase_long(token.text())).flatten()
     }
 
+    /// Whether some tokens have one that the grammar reads.
+    fn has_code(&self, tokens: Range<u32>) -> bool {
+        tokens.into_iter().any(|index| {
+            let token = self.tree.token(TokenId::new(index));
+            token.is_some_and(|token| !token.is_skipped())
+        })
+    }
+
     /// The token before a comment that is text, another comment included.
     fn text_before(&self, comment: SyntaxToken<'t>) -> Option<SyntaxToken<'t>> {
         let previous = SyntaxToken::previous;
@@ -1166,11 +1174,14 @@ impl<'t> Formatter<'t> {
             }
             return;
         }
-        self.comments_beside_if(|f, comment| f.regions.starting_at(comment.token.get()).is_none());
+        self.comments_beside_if(|f, comment| {
+            let region = f.regions.starting_at(comment.token.get());
+            region.is_none_or(|region| !f.has_code(region))
+        });
         if self.owed == Breaks::None {
             self.document.end_first_line();
         }
-        // A region has breaks of its own.
+        // A region with code has breaks of its own. One without is as the comments in it are.
         self.comments_beside();
     }
 
