@@ -1,0 +1,27 @@
+[package]
+name = "ferrocup_wasm"
+description = "The formatter for the playground, compiled to WebAssembly"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# The first is the module for the browser, and the second is for the tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ferrocup_config.workspace = true
+ferrocup_diagnostics.workspace = true
+ferrocup_engine.workspace = true
+ferrocup_java_version.workspace = true
+ferrocup_text.workspace = true
+wasm-bindgen.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+
+[lints]
+workspace = true

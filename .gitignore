@@ -17,6 +17,11 @@ node_modules/
 # Its bundler writes its own settings here while it reads them, and then removes the file
 /editors/vscode/rolldown.config.*.js
 
+# What the build of the playground writes: the module with its JavaScript, and the page
+/playground/module/
+/playground/dist/
+/playground/rolldown.config.*.js
+
 # Personal agent overrides (shared settings live in .claude/settings.json)
 .claude/settings.local.json
 CLAUDE.local.md

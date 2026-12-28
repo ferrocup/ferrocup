@@ -53,6 +53,9 @@ toml = { version = "1.2.3", default-features = false, features = ["parse"] }
 # The width of a character in a terminal. Its default feature is for a second set of widths, for East
 # Asian text, which is not used.
 unicode-width = { version = "0.2.3", default-features = false }
+# Writes the JavaScript that calls the module of the playground. Its command-line tool must be of the
+# same version, so both are exact.
+wasm-bindgen = "=0.2.130"
 
 [workspace.lints.rust]
 missing_docs = "warn"
@@ -104,3 +107,8 @@ debug = "line-tables-only"
 [profile.release]
 lto = "fat"
 codegen-units = 1
+
+# The module of the playground, which a page downloads: small first.
+[profile.playground]
+inherits = "release"
+opt-level = "s"

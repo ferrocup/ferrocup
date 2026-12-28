@@ -8,3 +8,8 @@ rustflags = ["-C", "target-feature=+crt-static"]
 
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# The module of the playground. The size of the stack in its memory is the linker's default for it
+# today, named here so that a new toolchain can't change it unseen (docs/design/playground.md).
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=1048576"]

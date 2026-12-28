@@ -3,6 +3,7 @@
 # The packages beside the one at the root.
 packages:
   - editors/vscode
+  - playground
 
 # A version is installed only once it is a day old, so that the registry has had time to take a bad
 # one down.

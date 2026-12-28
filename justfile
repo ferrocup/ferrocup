@@ -24,6 +24,7 @@ check:
     docs
     check-format dependencies test-title
     check-extension
+    check-playground
     check-tools nightly
     check-tools stable check-generated check-notices
     END
@@ -158,6 +159,42 @@ test-in-editor:
     cargo build --locked --package ferrocup_cli
     cd editors/vscode && pnpm run build
     node editors/vscode/test/editor/run.ts "${CARGO_TARGET_DIR:-target}/debug/ferr{{ if os_family() == "windows" { ".exe" } else { "" } }}"
+
+# It needs a target folder of its own: `just` runs it beside the recipes that use the usual one.
+
+# Build the page of the playground, in playground/dist, with the module that it runs
+build-playground:
+    #!/bin/sh
+    set -eu
+    # The tool refuses a module made for another version of its crate, and here it is said what to do.
+    wanted=$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' Cargo.toml)
+    [ -n "$wanted" ] || { echo "Cargo.toml has no exact version of wasm-bindgen" >&2; exit 1; }
+    found=$(wasm-bindgen --version 2> /dev/null) || found="none"
+    if [ "$found" != "wasm-bindgen $wanted" ]; then
+        echo "the playground needs wasm-bindgen $wanted, and what is installed is: $found" >&2
+        echo "run: cargo install wasm-bindgen-cli --version $wanted --locked" >&2
+        exit 1
+    fi
+    target=${CARGO_TARGET_DIR:-target}/playground
+    cargo clippy --locked --package ferrocup_wasm --target wasm32-unknown-unknown --target-dir "$target"
+    cargo build --locked --package ferrocup_wasm --target wasm32-unknown-unknown \
+        --profile playground --target-dir "$target"
+    # A file that an earlier version of the tool wrote would be bundled too.
+    rm -rf playground/module
+    wasm-bindgen --target web --remove-name-section --remove-producers-section \
+        --out-dir playground/module "$target/wasm32-unknown-unknown/playground/ferrocup_wasm.wasm"
+    cd playground
+    pnpm run check-types
+    pnpm run build
+
+# Build the playground, and compare what its module gives with what `ferr fmt` does
+check-playground: build-playground
+    cargo build --locked --package ferrocup_cli --target-dir "${CARGO_TARGET_DIR:-target}/playground"
+    cd playground && FERR="$(cd .. && cd "${CARGO_TARGET_DIR:-target}/playground/debug" && pwd)/ferr{{ if os_family() == "windows" { ".exe" } else { "" } }}" pnpm run test
+
+# Show the playground on this machine, at the address that it prints
+serve-playground: build-playground
+    node playground/scripts/serve.ts
 
 # `pnpm audit` has no `--locked`, so the lock file is checked first. It says nothing of pnpm itself.
 

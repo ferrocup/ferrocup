@@ -78,6 +78,18 @@ same checks on it.
   and of the C runtime of Windows, and `ready.rs` in the release tool finds them by their names.
 - **A crate that ships no license text** stops the tool. The message says what to commit, and where.
 
+## The playground
+
+- **`playground/` runs `ferrocup_wasm` in a browser.** `just build-playground` builds the module and
+  the page, and `just serve-playground` shows the page on this machine. `playground/module/` and
+  `playground/dist/` are what it writes, and are not committed.
+- **`wasm-bindgen` is pinned twice, to one version:** the crate in the root `Cargo.toml`, and the
+  tool that each machine installs. The recipe stops when they differ. Choose a version that the
+  pinned `taiki-e/install-action` knows, because CI installs the tool with it.
+- **A link of a published format is read forever.** Never change the recorded link in
+  `playground/test/link.test.ts`: a change to what a link holds is a new format with a test of its
+  own.
+
 ## The signing tool
 
 - **`tools/stable/sign` makes the release keys and signs a build.** Never run its `keygen` for a
@@ -169,11 +181,12 @@ same checks on it.
 
 The checks are recipes in the `justfile`, which make every warning an error. `just` runs all of the
 default ones, and `just --list` lists each recipe. They need `just` 1.36.0, `cargo-deny` 0.22.3,
-Node 26 and `pnpm`, whose version `package.json` names, and a POSIX shell, which on Windows is Git
-Bash. The fuzz targets are built with a C++ compiler too, because `libfuzzer-sys` compiles
-libFuzzer. `just setup` installs what the checks use from npm and fetches the crates of every
-target: run it once in each checkout, and again when `pnpm-lock.yaml` or `Cargo.lock` changes. The
-workflows in `.github/` install the same versions, so the two change together.
+`wasm-bindgen` 0.2.130, from `cargo install wasm-bindgen-cli --version 0.2.130 --locked`, Node 26
+and `pnpm`, whose version `package.json` names, and a POSIX shell, which on Windows is Git Bash. The
+fuzz targets are built with a C++ compiler too, because `libfuzzer-sys` compiles libFuzzer.
+`just setup` installs what the checks use from npm and fetches the crates of every target: run it
+once in each checkout, and again when `pnpm-lock.yaml` or `Cargo.lock` changes. The workflows in
+`.github/` install the same versions, so the two change together.
 
 rustup installs a pinned toolchain the first time it is used, which needs the network. Fuzzing also
 needs `cargo-fuzz` 0.13.2, which no default check does.

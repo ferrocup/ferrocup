@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <!-- The page loads its own files and sends nothing. -->
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; img-src data:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+        />
+        <meta name="referrer" content="no-referrer" />
+        <meta name="viewport" content="width=device-width" />
+        <title>Ferrocup playground</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="style.css" />
+        <script type="module" src="page.js"></script>
+    </head>
+    <body>
+        <header>
+            <h1>Ferrocup playground</h1>
+            <p>
+                Formats Java in your browser with Ferrocup <span id="version"></span>. What you type
+                is not sent anywhere.
+            </p>
+        </header>
+        <p id="notice" role="status"></p>
+        <main>
+            <section>
+                <label for="java">Java</label>
+                <!-- A browser's own spelling check may send the text to a service. -->
+                <textarea
+                    id="java"
+                    spellcheck="false"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    disabled
+                ></textarea>
+                <label for="configuration">ferrocup.toml</label>
+                <textarea
+                    id="configuration"
+                    spellcheck="false"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    disabled
+                ></textarea>
+                <button id="use-version" type="button" hidden></button>
+            </section>
+            <section>
+                <p id="status" role="status">Loading…</p>
+                <pre id="result" tabindex="0" aria-label="Result"></pre>
+            </section>
+        </main>
+        <section>
+            <button id="make-link" type="button" disabled>Copy a link to this code</button>
+            <p>The link holds the code and the configuration.</p>
+            <input id="link" type="text" readonly hidden aria-label="Link" />
+            <p id="link-status" role="status"></p>
+        </section>
+    </body>
+</html>

@@ -217,6 +217,18 @@ importers:
         specifier: 7.1.2
         version: 7.1.2
 
+  playground:
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      rolldown:
+        specifier: 1.6.0
+        version: 1.6.0
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
 packages:
 
   '@azure/abort-controller@2.2.0':
