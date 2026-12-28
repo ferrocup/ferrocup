@@ -145,6 +145,12 @@ pub(crate) struct Formatter<'t> {
     /// The first and the last of some block comments on one line, and whether they go with code after
     /// them.
     comment_run: Cell<Option<((u32, u32), bool)>>,
+    /// The block comment that ended a region last, and whether the first of the comments up to it is right
+    /// after an opening.
+    region_end: Option<(TokenId, bool)>,
+    /// A token at the end of a region, and whether the last code up to it is the bracket that starts a list
+    /// or a block.
+    code_before: Cell<Option<(TokenId, bool)>>,
 }
 
 impl<'t> Formatter<'t> {
@@ -186,6 +192,8 @@ impl<'t> Formatter<'t> {
             braces_end: u32::MAX,
             pieces: BTreeMap::new(),
             comment_run: Cell::new(None),
+            region_end: None,
+            code_before: Cell::new(None),
         }
     }
 
@@ -751,15 +759,7 @@ impl<'t> Formatter<'t> {
             }
             breaks => breaks,
         };
-        // Of several comments after an opening, each is as the first is.
-        let first = successors(Some(last), |comment| {
-            let before = self.text_before(*comment);
-            before.filter(|before| is_comment(before.kind()))
-        });
-        let is_opening = is_block
-            && first
-                .last()
-                .is_some_and(|first| self.is_after_opening(first));
+        let is_opening = is_block && self.starts_after_opening(last);
         self.follows_opening = is_opening;
         self.is_spaced &= last_code.is_none();
         if self.owed == Breaks::None
@@ -864,6 +864,26 @@ impl<'t> Formatter<'t> {
             })
     }
 
+    /// Whether the first of the comments that end with the one that ends a region is right after such an
+    /// opening. Each of several comments there is as the first is.
+    fn starts_after_opening(&mut self, end: SyntaxToken<'t>) -> bool {
+        let mut first = end;
+        let is_opening = loop {
+            // The comments before the end of the last region were gone through for that one.
+            if let Some((known, is_opening)) = self.region_end
+                && known == first.id()
+            {
+                break is_opening;
+            }
+            match self.text_before(first) {
+                Some(before) if is_comment(before.kind()) => first = before,
+                _ => break self.is_after_opening(first),
+            }
+        };
+        self.region_end = Some((end.id(), is_opening));
+        is_opening
+    }
+
     /// Whether a comment is right after the bracket that starts a list or a block.
     fn is_after_bracket(&self, comment: SyntaxToken<'t>) -> bool {
         let before = self.text_before(comment);
@@ -879,10 +899,23 @@ impl<'t> Formatter<'t> {
         let Some(end) = self.text_before(comment) else {
             return false;
         };
-        self.is_inside_region(end)
-            && successors(Some(end), |token| token.previous())
-                .find(|token| !token.is_skipped())
-                .is_some_and(is_bracket)
+        if !self.is_inside_region(end) {
+            return false;
+        }
+        // What is before the last token that this was asked for was gone through for that one.
+        let known = self.code_before.get();
+        let mut before = successors(Some(end), |token| token.previous());
+        let is_after_bracket = before.find_map(|token| {
+            #[cfg(test)]
+            crate::work::add(1);
+            let known = known.filter(|(known, _)| *known == token.id());
+            known
+                .map(|(_, is_after_bracket)| is_after_bracket)
+                .or_else(|| (!token.is_skipped()).then(|| is_bracket(token)))
+        });
+        let is_after_bracket = is_after_bracket.unwrap_or_default();
+        self.code_before.set(Some((end.id(), is_after_bracket)));
+        is_after_bracket
     }
 
     fn is_after_comment(&self, comment: SyntaxToken<'t>) -> bool {
@@ -1504,6 +1537,26 @@ mod tests {
                     format!("class A {{\n{start}{items}{space}{comment} {end}\n}}")
                 });
             }
+        }
+    }
+
+    /// Of several regions after one another, each goes back over its own comments only.
+    #[test]
+    fn the_work_grows_no_faster_with_regions_that_have_no_code() {
+        const REGION: &str = "/*@formatter:off*//*@formatter:on*/";
+        for (start, space, end) in [
+            ("int a = f(", " ", "b);"),
+            ("int a = f(", "\n", "b);"),
+            ("int a = f(", " // c\n", "b);"),
+            ("int a = f(b", " ", ");"),
+            ("int a; ", " ", "int b;"),
+            ("int a;\n", "\n", "int b;"),
+            ("/*@formatter:off*/ void a() { /*@formatter:on*/", " ", "}"),
+        ] {
+            assert_linear(|size| {
+                let regions = [REGION, space].concat().repeat(size);
+                format!("class A {{ {start}{regions}{end} }}")
+            });
         }
     }
 }
