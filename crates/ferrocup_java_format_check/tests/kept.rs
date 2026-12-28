@@ -2239,6 +2239,31 @@ fn a_markdown_comment_without_white_space_that_is_hidden_is_a_difference() {
     }
 }
 
+/// The JDK leaves out the marker of an item with white space after it, but for a `-`, at the end of a
+/// description. Without the white space it is text.
+#[test]
+fn a_markdown_comment_without_the_white_space_after_a_marker_alone_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        ("a\n10. ", "a\n10."),
+        ("a\n10. ", "a 10."),
+        ("a\n+ ", "a\n+"),
+        ("a\n\n@return b\n* ", "a\n\n@return b\n*"),
+        ("a\n\n@return 1)\t\n@since 2", "a\n\n@return 1)\n@since 2"),
+        ("> - + ", "> - +"),
+        ("@see A#b(int, int) + ", "@see A#b(int, int) +"),
+        ("a\n\n@param\nb 10. ", "a\n\n@param\nb 10."),
+        ("a\n\n@see A#b(\nint) + ", "a\n\n@see A#b(\nint) +"),
+    ] {
+        assert!(!takes_lines(before, after, &settings), "{before}");
+        assert!(!takes_lines(after, before, &settings), "{before}");
+        assert!(takes_lines(before, before, &settings), "{before}");
+    }
+    assert!(takes_lines("a\n\n- b\n- ", "a\n\n- b\n-", &settings));
+    // After a `///` in the text of the line, the marker is not alone.
+    assert!(takes_lines("a\n/// + ", "a /// +", &settings));
+}
+
 /// The page shows the white space in the two tags. That before other lines of a heading it does not.
 #[test]
 fn a_heading_with_other_white_space_in_a_tag_is_a_difference() {

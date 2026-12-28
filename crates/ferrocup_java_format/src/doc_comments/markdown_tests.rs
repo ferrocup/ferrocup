@@ -268,6 +268,13 @@ const UNFOLLOWED: &[(&str, &str)] = &[
     // An item with nothing in it.
     ("a\nb\n\n1.", "a\nb\n\n1. c"),
     ("a\nb\n\n-\n  c", "a\nb\n\n- c"),
+    // The marker of an item, but for a `-`, with nothing but white space after it.
+    ("Since version 2\n10. ", "Since version 2\n10."),
+    ("a\n1) \n\n@return b", "a\n1)\n\n@return b"),
+    ("a\n+ ", "a\n+"),
+    ("a\n* \t", "a\n*"),
+    ("a\nb\n\n@return c\n  10. ", "a\nb\n\n@return c\n  10."),
+    ("a\nb\n\n> c\n> 2. ", "a\nb\n\n> c\n> 2."),
     // A `@spec` without a title.
     ("a\nb\n@spec http://c", "a\nb\n@spec http://c d"),
     // Text whose white space shows, in a paragraph.

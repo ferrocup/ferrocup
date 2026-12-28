@@ -738,6 +738,11 @@ copied, and more comments are only re-indented:
   `@param a b \*` and a space, the end of the line would come to be the second of those, and the tag
   on the next line would be text. So a comment with white space there, at the end of a line that
   ends in a `\` and one more character or in a `{@@`, is only re-indented, and keeps it.
+- **So does white space after the marker of an item alone on its line,** but for a `-`, as in `10.`
+  and a space after `Since version`. At the end of a description the JDK leaves such a marker out,
+  and without the white space it is on the page. A comment with one is only re-indented, wherever
+  the marker is. Other markers may be before it, or a block tag and what that takes, which can also
+  be on the lines before.
 - **The summary stays what it is.** `javadoc` shows the first sentence as the summary, and the JDK
   ends that at an empty line or before a line that starts with `*`, `_`, `+`, `-`, `=`, `#` or `>`,
   or with a `.` between a `(` and its `)`, but not at each of them, and not only there. As the
@@ -830,7 +835,7 @@ comments that turn formatting off" says.
   that end a line with text in a `///` documentation comment stay: they are a line break in
   Markdown, and removing them changes what javadoc writes, as a run of it showed. A form feed there
   stays too, and so does white space after a `\`, which would be a line break without it, after a
-  `\` and one more character, and after a `{@@`.
+  `\` and one more character, after a `{@@`, and after the marker of an item alone on its line.
 - **A space after `//`.** Where text follows `//` directly, a space is put between them (§4.6.2,
   item 7). Three kinds of comment stay without one (tool): one whose text starts with a further `/`,
   one that starts with `noinspection`, and one that starts with `$NON-NLS-` and a digit. The last

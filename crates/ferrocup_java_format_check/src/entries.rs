@@ -1,6 +1,7 @@
 //! A tree as one list, for two of them to be compared.
 
 use std::borrow::Cow;
+use std::iter::successors;
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_lexer::units;
@@ -187,11 +188,19 @@ fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str
             // Two spaces are a line break of the documentation, where text is before them.
             let text = without_end(token);
             let is_break = token.text().ends_with("  ") && text != "///";
-            Cow::Borrowed(if is_break || hides_space(text) {
-                token.text()
-            } else {
-                text
-            })
+            Cow::Borrowed(
+                if is_break
+                    || hides_space(text)
+                    || text.len() < token.text().len()
+                        && text.strip_prefix("///").is_some_and(|line| {
+                            is_item_without_text(line, comment_lines_before(token))
+                        })
+                {
+                    token.text()
+                } else {
+                    text
+                },
+            )
         }
         _ => Cow::Borrowed(token.text()),
     }
@@ -203,6 +212,75 @@ pub(crate) fn hides_space(text: &str) -> bool {
     let mut last = text.chars().rev();
     let last = [last.next(), last.next()];
     last.contains(&Some('\\')) || text.ends_with("{@@")
+}
+
+/// Whether a line of a Markdown comment, without its `///`, ends in the marker of an item, but for a `-`, after
+/// nothing but other markers, or a block tag and what it takes. With white space after it the JDK can leave the
+/// marker out. The tag can be on an earlier line, and `before` gives those, the nearest first.
+pub(crate) fn is_item_without_text<'t>(
+    line: &str,
+    before: impl IntoIterator<Item = &'t str>,
+) -> bool {
+    if !line.ends_with(['+', '*', '.', ')']) {
+        return false;
+    }
+    if is_marker_after_markers(line) {
+        return true;
+    }
+    // More of them than any tag needs would only cost time.
+    let mut lines = vec![line];
+    for line in before.into_iter().take(8) {
+        lines.insert(0, line);
+        if line.trim_start_matches(SPACES).starts_with('@') {
+            return is_marker_after_markers(&lines.join(" "));
+        }
+    }
+    false
+}
+
+/// The texts of the `///` lines that are right before one, the nearest first.
+pub(crate) fn comment_lines_before(token: SyntaxToken<'_>) -> impl Iterator<Item = &str> {
+    let mut is_after_line_end = false;
+    let before = successors(token.previous(), |token| token.previous());
+    let before = before.take_while(move |token| match token.kind() {
+        // An empty line ends the comment.
+        SyntaxKind::LineTerminator => !std::mem::replace(&mut is_after_line_end, true),
+        SyntaxKind::DocLineComment => {
+            is_after_line_end = false;
+            true
+        }
+        kind => kind == SyntaxKind::Whitespace,
+    });
+    before.filter_map(|token| token.text().strip_prefix("///"))
+}
+
+fn is_marker_after_markers(line: &str) -> bool {
+    let is_marker = |word: &&str| {
+        let marker = word.trim_start_matches('>');
+        let number = marker.trim_end_matches(|end: char| !end.is_ascii_digit());
+        let is_number = !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit());
+        match marker.get(number.len()..) {
+            Some("." | ")") => is_number,
+            Some("" | "-" | "+" | "*") => number.is_empty(),
+            _ => false,
+        }
+    };
+    let words: Vec<&str> = line.split(SPACES).filter(|word| !word.is_empty()).collect();
+    let is_last = words
+        .last()
+        .is_some_and(|last| is_marker(last) && last.ends_with(['+', '*', '.', ')']));
+    let tag = words.iter().position(|word| word.starts_with('@'));
+    let Some(tag) = tag else {
+        return is_last && words.iter().all(is_marker);
+    };
+    // Most tags take one word or none before their text, and these two more.
+    let has_many = ["@see", "@serialField"].contains(words.get(tag).unwrap_or(&""));
+    let after = words.get(tag + 1..).unwrap_or_default();
+    let first = after.iter().position(is_marker);
+    let is_all_after = |first| after.iter().skip(first).all(is_marker);
+    is_last
+        && words.iter().take(tag).all(is_marker)
+        && first.is_some_and(|first| (has_many || first < 2) && is_all_after(first))
 }
 
 /// A `long` literal with the suffix `L`, while the option that writes it is on.

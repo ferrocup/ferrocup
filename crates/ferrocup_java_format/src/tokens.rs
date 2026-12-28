@@ -102,7 +102,12 @@ pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> 
         && text
             .strip_prefix(trimmed)
             .is_some_and(|end| end.contains('\u{C}'));
-    let has_hidden = tokens.kind(token) == Some(SyntaxKind::DocLineComment) && hides_space(trimmed);
+    let has_hidden = tokens.kind(token) == Some(SyntaxKind::DocLineComment)
+        && (hides_space(trimmed)
+            || trimmed.len() < text.len()
+                && trimmed
+                    .strip_prefix("///")
+                    .is_some_and(|line| is_marker_alone(line, lines_before(tokens, token))));
     if is_markdown_break
         || has_hidden
         || has_form_feed
@@ -122,6 +127,66 @@ pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> 
 pub(crate) fn hides_space(text: &str) -> bool {
     let mut last = text.chars().rev();
     last.next() == Some('\\') || last.next() == Some('\\') || text.ends_with("{@@")
+}
+
+/// Whether a line of a Markdown documentation comment, without its `///`, has the marker of an item last, but
+/// for a `-`, and nothing before it but other markers, or a block tag and what it takes: up to one word, or
+/// several after `@see` and `@serialField`.
+///
+/// The JDK leaves the marker out when white space is after it and the description ends there. Without the
+/// white space it is on the page. The tag can also be on one of the few lines before, which are given from the
+/// last to the first.
+pub(crate) fn is_marker_alone<'t>(line: &str, before: impl Iterator<Item = &'t str>) -> bool {
+    if !line.ends_with(['+', '*', '.', ')']) {
+        return false;
+    }
+    if ends_in_marker_alone(line) {
+        return true;
+    }
+    let mut text = line.to_owned();
+    for line in before.take(LINES_OF_TAG) {
+        text = format!("{line} {text}");
+        if trim_start(line).starts_with('@') {
+            return ends_in_marker_alone(&text);
+        }
+    }
+    false
+}
+
+/// How many lines before a marker are searched for the tag that takes what is before the marker.
+const LINES_OF_TAG: usize = 8;
+
+/// The lines of a Markdown documentation comment before a token of it, from the last to the first, without
+/// their `///`.
+fn lines_before(tokens: &(impl Tokens + ?Sized), token: u32) -> impl Iterator<Item = &str> {
+    let mut line_ends = 0;
+    let before = (0..token).rev().take_while(move |token| {
+        match tokens.kind(*token) {
+            Some(SyntaxKind::LineTerminator) => line_ends += 1,
+            Some(SyntaxKind::DocLineComment) => line_ends = 0,
+            Some(SyntaxKind::Whitespace) => {}
+            _ => return false,
+        }
+        line_ends < 2
+    });
+    before.filter_map(|token| token_text(tokens, token).strip_prefix("///"))
+}
+
+fn ends_in_marker_alone(line: &str) -> bool {
+    let is_marker = |word: &str| {
+        let word = word.trim_start_matches('>');
+        let number = word.strip_suffix(['.', ')']).unwrap_or_default();
+        matches!(word, "" | "-" | "+" | "*")
+            || !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit())
+    };
+    let mut words = line.split(WHITESPACE).filter(|word| !word.is_empty());
+    let last = words.next_back().unwrap_or_default();
+    let mut before = words.skip_while(|word| is_marker(word)).peekable();
+    if let Some(tag) = before.next_if(|word| word.starts_with('@')) {
+        let takes_several = matches!(tag, "@see" | "@serialField");
+        while before.next_if(|word| !is_marker(word)).is_some() && takes_several {}
+    }
+    is_marker(last) && !last.ends_with(['-', '>']) && !last.is_empty() && before.all(is_marker)
 }
 
 /// Whether a comment is laid out as a documentation comment written between `/**` and `*/`. One that

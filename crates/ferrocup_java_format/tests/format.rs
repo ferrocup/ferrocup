@@ -463,6 +463,41 @@ fn a_form_feed_before_a_line_of_a_markdown_comment_is_layout() {
     }
 }
 
+/// The JDK leaves out the marker of an item with white space after it at the end of a description, but for a
+/// `-`. Without the white space the marker is on the page.
+#[test]
+fn white_space_after_a_marker_alone_leaves_a_markdown_comment_as_it_is() {
+    for line in [
+        "+ ",
+        "*\t",
+        "10. ",
+        "3)  ",
+        "- + ",
+        "> 1. ",
+        ">+ ",
+        "1. - * ",
+        "@return + ",
+        "@param  a 1. ",
+        "@see A#b(int,  int) + ",
+        "@param\n/// a 1. ",
+        "@throws\n/// B\n/// + ",
+        "@see A#b(\n/// int\n/// ) + ",
+    ] {
+        for end in ["", "\n///\n/// @since 1"] {
+            let text = format!("/// One  two\n///\n/// {line}{end}\nclass A {{}}\n");
+            assert_eq!(formatted(&text, LineEnding::Lf), text);
+        }
+    }
+    for line in ["-", "> -", "a 10.", "@return a b 10."] {
+        let text = |space: &str| format!("/// One\n///\n/// {line}{space}\nclass A {{}}\n");
+        assert_eq!(formatted(&text(" "), LineEnding::Lf), text(""));
+    }
+    // A `///` in the text of a line is no part of the frame, so the marker after it is not alone.
+    let text = "/// a  b\n/// /// + \nclass A {}\n";
+    let result = "/// a b /// +\nclass A {}\n";
+    assert_eq!(formatted(text, LineEnding::Lf), result);
+}
+
 /// A `///` in the text of a line starts no line, so what is before it is not at the end of one.
 #[test]
 fn a_tab_before_slashes_in_a_line_leaves_a_markdown_comment_as_it_is() {
