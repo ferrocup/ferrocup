@@ -743,7 +743,9 @@ impl<'t> Said<'t> {
         let before = line.and_then(|line| source.get(line.start..range.start));
         let is_after_space = self.before == Before::Start
             || self.break_end == range.start
-            || before.is_none_or(|before| before.is_empty() || before.ends_with(BLANKS));
+            || before.is_none_or(|before| before.is_empty() || before.ends_with(BLANKS))
+            // Right after the mark of a quote it starts the text of its line.
+            || range.start.checked_sub(1).is_some_and(|mark| self.marks.contains(&mark));
         // The mark of a quote would be a part of the text.
         if space.may_be_one_space(is_after_space) && self.count(NodeKind::BlockQuote) == 0 {
             self.write("{@code ");

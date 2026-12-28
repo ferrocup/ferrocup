@@ -2217,6 +2217,12 @@ fn text_may_come_up_to_the_name_of_its_tag_where_the_page_stays_the_same() {
         let [before, after] = ["\n", " "].map(|space| format!("a\n\n@see B{space}{{@{tag}\nb}} c"));
         assert!(takes(&before, &after), "{before:?}");
     }
+}
+
+/// White space after what starts a line of the page shows nowhere.
+#[test]
+fn code_that_starts_a_line_of_the_page_may_come_up_to_the_name_of_its_tag() {
+    let settings = FormatterSettings::default();
     // The parts of a `{@return}` that start on a line of the page.
     for start in ["<p>", "<br>", "<ul><li>", "</ul>", "<h1>", "<blockquote>"] {
         for tag in ["code", "literal"] {
@@ -2228,12 +2234,6 @@ fn text_may_come_up_to_the_name_of_its_tag_where_the_page_stays_the_same() {
             );
         }
     }
-    assert!(takes_lines(">{@literal b}", "> {@literal b}", &settings));
-    assert!(!takes_lines(
-        ">{@literal b}",
-        "> {@literal\n> b}",
-        &settings
-    ));
     // White space after a `<br>` shows nowhere.
     for tag in ["code", "literal"] {
         let [before, after] = ["\n", " "].map(|space| format!("a<br>{{@{tag}{space}b}} c"));
@@ -2301,6 +2301,37 @@ fn a_markdown_comment_without_the_white_space_after_a_marker_alone_is_a_differen
     assert!(takes_lines("a\n\n- b\n- ", "a\n\n- b\n-", &settings));
     // After a `///` in the text of the line, the marker is not alone.
     assert!(takes_lines("a\n/// + ", "a /// +", &settings));
+}
+
+/// The mark of a quote is not a part of the text, so it is as if white space was before the tag.
+#[test]
+fn a_tag_may_have_a_space_before_it_after_the_mark_of_a_quote() {
+    let settings = FormatterSettings::default();
+    assert!(takes_lines(">{@literal b}", "> {@literal b}", &settings));
+    assert!(!takes_lines(
+        ">{@literal b}",
+        "> {@literal\n> b}",
+        &settings
+    ));
+    for tag in ["code", "literal"] {
+        for (before, after) in [
+            ("> a\n>{@ b}", "> a\n> {@ b}"),
+            ("a\n\n> b\n>{@ c}", "a\n\n> b {@ c}"),
+            ("a\n\n>> b\n>>{@ c} d", "a\n\n> > b\n> > {@ c} d"),
+            ("a\n\n- > b\n  >{@ c}", "a\n\n- > b\n  > {@ c}"),
+        ] {
+            let [before, after] =
+                [before, after].map(|text| text.replace("{@", &format!("{{@{tag}")));
+            assert!(takes_lines(&before, &after, &settings), "{before:?}");
+        }
+    }
+    // A `>` in the text is no mark.
+    for (before, after) in [
+        ("a\n\n> b ->{@code c}", "a\n\n> b -> {@code c}"),
+        ("a\n\n> b ->{@literal\n> c}", "a\n\n> b -> {@literal\n> c}"),
+    ] {
+        assert!(!takes_lines(before, after, &settings), "{before:?}");
+    }
 }
 
 /// The page shows the white space in the two tags. That before other lines of a heading it does not.
