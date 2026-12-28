@@ -442,6 +442,120 @@ fn a_filled_comment_is_only_in_the_rewrite_of_it() {
     );
 }
 
+/// A rewrite that makes its own text for others than its tokens would lose or change them.
+#[test]
+fn text_that_is_laid_out_is_only_in_a_rewrite_of_tokens_of_its_kind() {
+    /// Adds some text of the sort that a rewrite of a kind lays out.
+    fn add_laid_out(b: &mut Builder<'_>, kind: RewriteKind) {
+        let whole = |text: &str| {
+            let source = SourceText::from_string(text.to_owned()).unwrap();
+            let ends = [0, text.len()].map(|end| Offset::from_usize(end).unwrap());
+            (source, TextRange::new(ends[0], ends[1]).unwrap())
+        };
+        match kind {
+            RewriteKind::DocComment => {
+                let (source, range) = whole("/** a */");
+                b.filled(plan(&Arc::new(source), range, JavaVersion::NEWEST, false).unwrap());
+            }
+            RewriteKind::Strings => {
+                let (source, range) = whole("\"a\"");
+                b.strings(Strings::new(&source, 0, &[range]).unwrap());
+            }
+            _ => {
+                let (source, range) = whole("\"\"\"\n  a\n  \"\"\"");
+                b.text_block(TextBlock::new(&source, range).unwrap());
+            }
+        }
+    }
+    let finish = |text: &str, kind, laid_out, held: &[usize]| {
+        let result = rewrite(text, kind, |b, t| {
+            add_laid_out(b, laid_out);
+            for &index in held {
+                b.token(t[index]);
+            }
+        });
+        result.map(|_| ())
+    };
+    let (comment, strings) = (RewriteKind::DocComment, RewriteKind::Strings);
+    let block = RewriteKind::TextBlock;
+    for (text, kind) in [
+        ("{ /** a */ }", comment),
+        ("{ /// a\n/// b\n }", comment),
+        ("{ \"a\" }", strings),
+        ("{ \"a\" + \"b\" + \"c\" }", strings),
+        ("{ \"\"\"\n  a\n  \"\"\" }", block),
+    ] {
+        assert_eq!(finish(text, kind, kind, &[]), Ok(()), "{text}");
+        // The text of another kind.
+        for other in [comment, strings, block] {
+            if other != kind {
+                let result = finish(text, kind, other, &[]);
+                assert_eq!(result, Err(InternalError::MadeTextOutOfPlace), "{text}");
+            }
+        }
+    }
+    // Each token that the rewrite does not leave out is added, so that only what it is of is wrong.
+    for (text, kind, held) in [
+        ("{ /** a */ b }", comment, &[1][..]),
+        ("{ /// a\n /** b */ }", comment, &[]),
+        ("{ \"\"\"\n  a\n  \"\"\" + b }", block, &[1, 2]),
+        // The operand and the operator before a string, one after it, and another operator.
+        ("{ a + \"b\" }", strings, &[0]),
+        ("{ \"a\" + b }", strings, &[2]),
+        ("{ \"a\" - \"b\" }", strings, &[1]),
+        ("{ \"a\" + }", strings, &[]),
+    ] {
+        let result = finish(text, kind, kind, held);
+        assert_eq!(result, Err(InternalError::RewriteOutOfPlace), "{text}");
+    }
+}
+
+/// The rewrite leaves out all but comments, so anything else in it would be gone.
+#[test]
+fn an_unused_import_is_one_import_and_keeps_its_comments() {
+    let finish = |text: &str, held: &[usize]| {
+        let result = rewrite(text, RewriteKind::UnusedImport, |b, t| {
+            for &index in held {
+                b.token(t[index]);
+            }
+        });
+        result.map(|_| ())
+    };
+    assert_eq!(finish("{ import a.b; }", &[]), Ok(()));
+    assert_eq!(finish("{ import /*a*/ b; }", &[1]), Ok(()));
+    let token = Lexed::new("{ import /*a*/ b; }").written()[2];
+    let missing = InternalError::TokenMissing { token };
+    assert_eq!(finish("{ import /*a*/ b; }", &[]), Err(missing));
+    for text in [
+        "{ a; }",
+        "{ import a; b; }",
+        "{ import a; import b; }",
+        "{ import a }",
+        "{ import a; b }",
+        "{ import a; /*b*/ }",
+    ] {
+        let result = finish(text, &[]);
+        assert_eq!(result, Err(InternalError::RewriteOutOfPlace), "{text}");
+    }
+}
+
+/// Statements in another order are another program.
+#[test]
+fn only_imports_are_put_in_another_order_as_imports() {
+    let finish = |text: &str| {
+        let result = rewrite(text, RewriteKind::Imports, |b, t| {
+            add_all(b, &t[3..]);
+            add_all(b, &t[..3]);
+        });
+        result.map(|_| ())
+    };
+    assert_eq!(finish("{ import a; import b; }"), Ok(()));
+    for text in ["{ import a; int b; }", "{ int a; import b; }"] {
+        let result = finish(text);
+        assert_eq!(result, Err(InternalError::RewriteOutOfPlace), "{text}");
+    }
+}
+
 /// Whether the tokens of `words`, all but the first and the last, can be a run of modifiers in the
 /// order `order`, which counts them from the first.
 fn can_reorder(tokens: &Lexed, order: &[usize]) -> bool {

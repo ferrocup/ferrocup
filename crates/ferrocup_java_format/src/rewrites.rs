@@ -343,4 +343,36 @@ mod tests {
             assert_eq!(made.as_ref().map(MadeText::as_str), spaced, "{comment}");
         }
     }
+
+    /// A rewrite cannot be of any other token than these, so the count shows no mistake in this rule of its
+    /// own. It is what keeps a token that comes to be in one from being lost.
+    #[test]
+    fn a_rewrite_that_lays_text_out_leaves_out_no_token_of_another_kind() {
+        use SyntaxKind as Kind;
+        let kinds = [
+            Kind::DocComment,
+            Kind::DocLineComment,
+            Kind::TextBlock,
+            Kind::StringLiteral,
+            Kind::Plus,
+            Kind::LineComment,
+            Kind::BlockComment,
+            Kind::Identifier,
+            Kind::LParen,
+            Kind::Semi,
+        ];
+        for (rewrite, removed) in [
+            (RewriteKind::DocComment, 0..2),
+            (RewriteKind::TextBlock, 2..3),
+            (RewriteKind::Strings, 3..5),
+        ] {
+            for (index, kind) in kinds.into_iter().enumerate() {
+                assert_eq!(
+                    rewrite.removes(kind),
+                    removed.contains(&index),
+                    "{rewrite:?} and {kind:?}"
+                );
+            }
+        }
+    }
 }
