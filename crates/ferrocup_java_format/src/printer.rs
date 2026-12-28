@@ -677,13 +677,17 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
     fn column_in_file(&self, token: u32) -> Option<u64> {
         let mut column = 0;
         for token in (0..token).rev() {
-            let text = token_text(self.tokens, token);
             if role(self.tokens, token) == Role::Escaped {
                 return None;
             }
-            let line = text.rsplit(['\n', '\r']).next().unwrap_or_default();
-            column += text_width(line) as u64;
-            if line.len() < text.len() {
+            // Half of a line terminator can be an escape, which is in no line.
+            let source = self.tokens.text();
+            let lines = self.tokens.range(token).map(|range| lines(source, range))?;
+            let line = lines
+                .last()
+                .and_then(|line| source.as_str().get(line.to_usize()));
+            column += text_width(line.unwrap_or_default()) as u64;
+            if lines.len() > 1 {
                 break;
             }
         }

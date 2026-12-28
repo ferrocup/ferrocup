@@ -984,6 +984,9 @@ fn the_later_lines_of_a_block_comment_move_with_it() {
         ("     /** a\n * b\nc */", "/** a\n * b\nc */"),
         ("  /** a\n\n   * b */", "/** a\n\n   * b */"),
         ("  /** a\n\t\tb\n   c */", "/** a\n\t\tb\n   c */"),
+        // The second half of the line terminator before it is an escape, which is in no column.
+        ("\r§000a/** a\n   b\n c */", "/** a\n     b\n   c */"),
+        ("\r§000a  /** a\n   b\n c */", "/** a\n   b\n c */"),
     ] {
         assert_eq!(moved(text), format!("{{\n  {expected}\n}}\n"));
     }
