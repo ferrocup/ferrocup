@@ -90,6 +90,7 @@ fn cases() -> BTreeMap<String, Case> {
             .filter(|name| !name.contains('.'))
             .map(str::to_owned)
             .collect();
+        assert!(!inputs.is_empty(), "{folder} has no case");
         for name in inputs {
             let case = Case {
                 input: files.remove(&format!("{name}.java")).unwrap(),
