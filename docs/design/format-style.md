@@ -896,7 +896,8 @@ written as a Unicode escape. `@A({})` has an argument, and stays.
 **A lambda's parentheses** are removed around one bare name, `_` and a name such as `var` or
 `record` included. They stay when the parameter has a type, `var` or a modifier (section 15.27.1),
 and when something else lies inside: a comment (tool), or whitespace that is written as a Unicode
-escape.
+escape. Before Java 24 they also stay around a `_` right after `yield`, as in `yield (_) -> null;`,
+because the javac of JDK 22 and 23 refuses `yield _ -> null;`.
 
 What is left is laid out as if the token had never been there. A comment beside it stays, and line
 breaks on its two sides do not add up to an empty line.

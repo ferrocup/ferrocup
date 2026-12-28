@@ -11,6 +11,7 @@ use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::{
     SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree, TokenId,
 };
+use ferrocup_java_version::JavaVersion;
 
 use crate::regions::Regions;
 use crate::rewrites::RewriteKind;
@@ -50,7 +51,9 @@ impl Removals {
                     }
                 }
                 SyntaxKind::LambdaParameters
-                    if settings.remove_lambda_parameter_parentheses && are_around_a_name(node) =>
+                    if settings.remove_lambda_parameter_parentheses
+                        && are_around_a_name(node)
+                        && !are_needed_after_yield(node) =>
                 {
                     let tokens = tokens_of(node);
                     if !regions.touch(&tokens) {
@@ -191,6 +194,19 @@ fn are_around_a_name(parameters: SyntaxNode<'_>) -> bool {
                     )
                 })
         })
+}
+
+/// Whether the parentheses, which have one name in them, are the ones of `yield (_) -> a;` before Java 24.
+/// Until then javac takes a `yield` right before a `_` for a name (JLS 14.21).
+fn are_needed_after_yield(parameters: SyntaxNode<'_>) -> bool {
+    let first = parameters.first_token();
+    let before = std::iter::successors(first.previous(), |token| token.previous())
+        .find(|token| !token.is_skipped());
+    parameters.tree().version() < JavaVersion::JAVA_24
+        && before.is_some_and(|before| before.kind() == SyntaxKind::YieldKw)
+        && parameters
+            .tokens()
+            .any(|token| token.kind() == SyntaxKind::Underscore)
 }
 
 /// The indexes of the semicolons right in a node that add nothing to it, in order.

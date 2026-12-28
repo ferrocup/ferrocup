@@ -533,3 +533,35 @@ fn strings_that_are_fewer_than_before_stay() {
         check(&text, &settings).unwrap();
     }
 }
+
+/// Before Java 24, `yield` starts no statement when a `_` is right after it. Another name does not need
+/// the parentheses there, nor does a lambda that is after another token.
+#[test]
+fn the_parentheses_around_an_unnamed_parameter_stay_after_yield_before_java_24() {
+    let bodies = [
+        ("yield (_) -> a;", "yield _ -> a;"),
+        ("yield (§005f) -> a;", "yield §005f -> a;"),
+        ("yield /* b */ (_) -> a;", "yield /* b */ _ -> a;"),
+        ("yield (c) -> a;", "yield c -> a;"),
+        ("yield (record) -> a;", "yield record -> a;"),
+        ("yield (F) (_) -> a;", "yield (F) _ -> a;"),
+        ("yield c ? (_) -> a : b;", "yield c ? _ -> a : b;"),
+        ("d = (_) -> a;", "d = _ -> a;"),
+    ]
+    .map(|(with, without)| (with.replace('§', "\\u"), without.replace('§', "\\u")));
+    for number in 22..=27 {
+        let version = JavaVersion::new(number).unwrap();
+        for (index, (with, without)) in bodies.iter().enumerate() {
+            let text = format!("class A {{ F a = switch (b) {{ default -> {{ {with} }} }}; }}");
+            let text = Arc::new(SourceText::from_string(text).unwrap());
+            let before = parse(&text, version).unwrap();
+            assert_eq!(before.errors, [], "{with}");
+            let result = formatted(&before.tree, &FormatterSettings::default());
+            let stays = number < 24 && index < 3;
+            let expected = if stays { with } else { without };
+            assert!(result.contains(expected), "{number}: {result}");
+            let result = Arc::new(SourceText::from_string(result).unwrap());
+            assert_eq!(parse(&result, version).unwrap().errors, [], "{with}");
+        }
+    }
+}
