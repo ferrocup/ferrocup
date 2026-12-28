@@ -332,6 +332,32 @@ fn a_region_without_code_after_an_arrow_is_laid_out_as_a_comment() {
     }
 }
 
+/// A text block at the left margin starts a line there. After a region that keeps the line break after
+/// it, that break is one of the file, also when the file does not have it yet.
+#[test]
+fn a_text_block_at_the_margin_after_a_region_is_on_a_line_of_its_own() {
+    let block = "\"\"\"\n\"\"\"";
+    for (line_width, text, result) in [
+        (
+            60,
+            "class A { void b() { String local = /* @formatter:off */(/* @formatter:on */ BLOCK); } }",
+            "class A {\n  void b() {\n    String local = /* @formatter:off */(/* @formatter:on */\nBLOCK);\n  }\n}\n",
+        ),
+        (
+            50,
+            "class A { int a = b(c -> /* @formatter:off */\n/* @formatter:on */ BLOCK); }",
+            "class A {\n  int a =\n      b(\n          c -> /* @formatter:off */\n/* @formatter:on */\nBLOCK);\n}\n",
+        ),
+    ] {
+        let settings = FormatterSettings {
+            line_width,
+            ..FormatterSettings::default()
+        };
+        let [text, result] = [text, result].map(|text| text.replace("BLOCK", block));
+        assert_eq!(formatted(&text, &settings), result);
+    }
+}
+
 /// A comment of `///` lines in a region is copied, with its block tags where they are. One right before a
 /// region is laid out, as it documents what the region has.
 #[test]

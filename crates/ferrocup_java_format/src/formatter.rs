@@ -748,6 +748,11 @@ impl<'t> Formatter<'t> {
             _ => Line::Code,
         };
         let is_block = !is_line_comment(Some(last.kind()));
+        let after = match after {
+            // The printer breaks the line there, and the next run finds that break in the file.
+            Breaks::None if self.is_before_block_at_margin(last) => Breaks::Line,
+            breaks => breaks,
+        };
         self.owed = match after {
             Breaks::None if !is_block => Breaks::Line,
             // The second of two comments that start a line is on one of its own. The line is broken after
@@ -934,6 +939,14 @@ impl<'t> Formatter<'t> {
     fn is_before_comment(&self, comment: SyntaxToken<'t>) -> bool {
         let after = self.text_after(comment);
         after.is_some_and(|token| is_comment(token.kind()))
+    }
+
+    /// Whether a text block that starts a line at the left margin is right after a comment.
+    fn is_before_block_at_margin(&self, comment: SyntaxToken<'t>) -> bool {
+        self.text_after(comment)
+            .filter(|after| after.kind() == SyntaxKind::TextBlock)
+            .and_then(|after| TextBlock::new(self.tree.text(), after.range()))
+            .is_some_and(|block| block.is_at_margin())
     }
 
     /// Whether code is after a block comment, on its line, with nothing but block comments between

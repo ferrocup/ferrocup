@@ -425,8 +425,10 @@ region ends, tokens and comments append nothing.
   lines does. Its other lines break no group around it. That first line holds the comment that opens
   the region, and is the same in a second run, wherever the groups around it start.
 - **What comes after a region is laid out as after the comment that closes it.** The line breaks
-  after that comment stay as they do after any other. A region that goes to the end of the file
-  holds the whitespace there too, and the printer adds no line ending after it.
+  after that comment stay as they do after any other. A text block at the left margin starts a line
+  there, so the break before one counts as one of the file, also when the file does not have it. A
+  region that goes to the end of the file holds the whitespace there too, and the printer adds no
+  line ending after it.
 - **A list that a region touches is not read for its rows.** The columns of what is in the region
   are those of the file, and those of what is outside it are new.
 
