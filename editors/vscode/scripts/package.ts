@@ -13,7 +13,10 @@ import * as path from "node:path";
 
 import { createVSIX } from "@vscode/vsce";
 
-/** The files that ship, with the path of each in the repository. */
+/**
+ * The files that ship, with the path of each in the repository. `files` in `package.json` names them for
+ * the packaging tool, but for `package.json` and `README.md`, which it always takes.
+ */
 const SHIPPED: readonly (readonly [string, string])[] = [
   ["dist/extension.cjs", "editors/vscode/dist/extension.cjs"],
   ["package.json", "editors/vscode/package.json"],

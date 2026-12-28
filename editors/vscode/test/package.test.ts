@@ -71,6 +71,12 @@ test("the package holds the files that ship and no other, as they are", async (t
   assert.match(String(listing?.bytes), / Id="ferrocup" Version="1\.2\.0" Publisher="ferrocup" /);
 });
 
+test("the manifest names the files that ship, but for the two that are always taken", () => {
+  const always = ["extension/package.json", "extension/readme.md"];
+  const named = Object.keys(FILES).filter((name) => !always.includes(name));
+  assert.deepEqual(manifest.files.map((name) => `extension/${name}`).sort(), named.sort());
+});
+
 test("the same files and the same time give the same package", async (t) => {
   const { root, write } = repository(t);
   const zone = process.env["TZ"];
