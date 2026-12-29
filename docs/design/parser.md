@@ -815,10 +815,11 @@ thread. So the recipe runs the test of the built binary on a build with
 `CARGO_PROFILE_DEV_OPT_LEVEL=0`. It can show the difference only for a thread that `ferr` starts:
 the main thread has 8 MiB on macOS and Linux, which is enough for that build too.
 
-**In CI, `.github/workflows/parser-limits.yml` runs it** on Linux, macOS and Windows: by hand on any
-branch, and every night when the newest commit on `main` has not passed it yet. It is not run for
-each change, because it builds the parser three times and starts more than a thousand processes for
-each build. The numbers for Windows and for Linux on x86-64 come from it.
+**In CI, `.github/workflows/parser-limits.yml` runs it** on Linux and Windows, for each push to
+`main`, for each pull request that can change it, and by hand. On macOS `macos.yml` runs it, by hand
+and every night when the newest commit on `main` has not passed it yet. It is no default check,
+because it builds the parser three times, starts more than a thousand processes for each build, and
+needs the network for the corpus. The numbers for Windows and for Linux on x86-64 come from it.
 
 ### The fuzz target
 

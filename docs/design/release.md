@@ -145,17 +145,17 @@ A release is made by one workflow of GitHub Actions with one trigger: it is star
 the version typed in and a `dry-run` choice that is on unless it is turned off. It has no schedule
 and no trigger from a push, a tag or a pull request. Its stages, in order:
 
-| Stage     | What it does                                                                                                                                                                                     | Holds a secret |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
-| Ready     | Checks that the release may start, and checks it again right before Sign (below)                                                                                                                 | No             |
-| Build     | Builds the eight targets from the one commit, and the signing tool                                                                                                                               | No             |
-| Run       | The twelve runs                                                                                                                                                                                  | No             |
-| Check     | Compares the runs; checks what each build but the musl ones needs of its system; checks that no traced run used the network                                                                      | No             |
-| Pack      | Makes the archives and the extension's package                                                                                                                                                   | No             |
-| Sign      | Waits for the maintainer, then signs each build. Does nothing else                                                                                                                               | The key        |
-| Verify    | On each platform, checks each signature with the extension's own checker and the public keys in the packed extension. One job then makes the list of checksums, now that every other file exists | No             |
-| Publish   | Waits for the maintainer, then publishes to GitHub releases with the attestation                                                                                                                 | No             |
-| Extension | Straight after Publish, waits for the maintainer, then sends the extension's package to the VS Code Marketplace and to the Open VSX Registry, each in a job of its own                           | No             |
+| Stage     | What it does                                                                                                                                                                                                         | Holds a secret |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Ready     | Checks that the release may start, and checks it again right before Sign (below)                                                                                                                                     | No             |
+| Build     | Builds the eight targets from the one commit, and the signing tool                                                                                                                                                   | No             |
+| Run       | The twelve runs                                                                                                                                                                                                      | No             |
+| Check     | Compares the runs; checks what each build but the musl ones needs of its system; checks that no traced run used the network                                                                                          | No             |
+| Pack      | Makes the archives and the extension's package                                                                                                                                                                       | No             |
+| Sign      | Waits for the maintainer, then signs each build. Does nothing else                                                                                                                                                   | The key        |
+| Verify    | On each platform but macOS on x86-64, checks each signature with the extension's own checker and the public keys in the packed extension. One job then makes the list of checksums, now that every other file exists | No             |
+| Publish   | Waits for the maintainer, then publishes to GitHub releases with the attestation                                                                                                                                     | No             |
+| Extension | Straight after Publish, waits for the maintainer, then sends the extension's package to the VS Code Marketplace and to the Open VSX Registry, each in a job of its own                                               | No             |
 
 Rules that hold for every stage:
 
@@ -183,15 +183,15 @@ Rules that hold for every stage:
 
 Ready checks, for any run: the version typed is three numbers and equals the root `Cargo.toml`'s.
 For a real run it also checks that the run is on `main`, at its newest commit; that the default
-checks passed on that commit, on macOS too, where they run every night or by hand and not on each
-push; that the checks that are asked for passed on it too, as the job learns from the runs of their
-CI jobs on that commit, which it asks GitHub for; that the extension's manifest has the version and
-`CHANGELOG.md` has its heading, with the link to the user guide at the tag under it; that no tag
-`v<version>` exists; that no earlier real run for that version reached the Sign stage, which it asks
-GitHub for; that the extension carries two different public keys; and that the protected
-environments exist, require the maintainer's approval and take only `main`. Last, the stage runs
-`just advisories`, which looks for security advisories against what ships. A dry run lists what a
-real run would still need and goes on.
+checks passed on that commit; that every check that is made on macOS passed on it, which run every
+night or by hand and not on each push; that the checks that are asked for passed on it too, as the
+job learns from the runs of their CI jobs on that commit, which it asks GitHub for; that the
+extension's manifest has the version and `CHANGELOG.md` has its heading, with the link to the user
+guide at the tag under it; that no tag `v<version>` exists; that no earlier real run for that
+version reached the Sign stage, which it asks GitHub for; that the extension carries two different
+public keys; and that the protected environments exist, require the maintainer's approval and take
+only `main`. Last, the stage runs `just advisories`, which looks for security advisories against
+what ships. A dry run lists what a real run would still need and goes on.
 
 The maintainer named three kinds of check that is asked for: the comparisons with javac and with the
 reference formatter, and each fuzz target for 3 minutes. Other design documents list more checks of
@@ -207,6 +207,15 @@ How Ready checks these, and what else holds for a real run:
   person started. A run for a pull request does not count, because it checks what a merge would
   give. The nightly run on macOS stops early when the newest finished run on the same commit passed,
   and that counts: the checks have passed on that commit.
+- **Everything on macOS is in one workflow, `macos.yml`,** but for the jobs of a release: the
+  default checks, the test in a real editor, the parser's limits and the playground's page. It runs
+  every night when `main` has changed, and by hand. Every other workflow that is waited for runs on
+  Linux or Windows, for each push to `main` and for each pull request that can change what it
+  checks. The maintainer decided this, because GitHub's Macs often come late or not at all. The
+  newest run of a workflow is the one that counts, so a workflow that did both would pass on a push
+  with nothing run on macOS. A test of the tool holds this.
+- **A Mac has an ARM64 CPU, but where x86-64 is needed,** as the maintainer decided. That is one
+  job, the run of the x86-64 build.
 - **Security advisories are looked for here and nowhere else, and only for what ships:** the crates
   that are built into `ferr`, and the packages under `dependencies` in the extension's manifest. No
   tool that builds, tests or signs is looked at. Any advisory stops a real run. The maintainer
@@ -265,9 +274,10 @@ How Ready checks these, and what else holds for a real run:
 - **Verify reads the keys from the packed extension** and asks that they are, to the letter, the
   ones of the extension's source, which it then checks the signatures with. It has a reader of its
   own for a `.zip` file, because it runs on every platform. Each runner checks all eight signatures.
-  A dry run compares the keys too, and then checks with its own. It stops when the extension's
-  manifest has another version than the root `Cargo.toml`, because there is then no package of the
-  version.
+  The Mac has an ARM64 CPU, and one with x86-64 would read the same files with the same checker, so
+  there is none. A dry run compares the keys too, and then checks with its own. It stops when the
+  extension's manifest has another version than the root `Cargo.toml`, because there is then no
+  package of the version.
 - **An answer of GitHub's that is missing, not whole or of another form is a problem,** and never
   read as a yes.
 
@@ -327,9 +337,8 @@ repository is set up, and the Ready stage's check of them is the test.
   musl build is made on the glibc Linux runner of the same CPU. The x86-64 build for macOS is made
   on the ARM64 macOS runner, because GitHub's x86-64 one can be far slower: in the first dry run its
   build had not ended after 30 minutes, and the ARM64 one took less than one. Apple's linker and SDK
-  make both. The maintainer decided this. Nothing is emulated, and that build is still run and
-  verified on an x86-64 runner. The build refuses to start when the compiler's host is not the one
-  expected.
+  make both. The maintainer decided this. Nothing is emulated, and that build is still run on an
+  x86-64 runner. The build refuses to start when the compiler's host is not the one expected.
 - **All eight run the same build command,** with the locked dependencies and the release profile.
   The build refuses to start when `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` is set, because either
   would replace the flags the repository's Cargo configuration gives. That holds for an empty one

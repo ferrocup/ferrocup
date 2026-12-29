@@ -698,10 +698,11 @@ the JDK for Java 21.
 
 The CI job for the comparison with javac runs on Linux alone. It runs on a pull request that changes
 the lexer, the parser, the tree, the comparing code, the program that drives javac, the list of the
-corpus or a pinned JDK, and when it is started by hand. The check of the identifier tables has a job
-of its own, which runs on a pull request that changes the tables, the tool that makes them, its Java
-program or a pinned JDK, and when it is started by hand. The comparison of the documentation comment
-parsers has a job of its own too, which their design document gives.
+corpus or a pinned JDK, on every push to `main`, and when it is started by hand. The check of the
+identifier tables has a job of its own, which runs on a pull request that changes the tables, the
+tool that makes them, its Java program or a pinned JDK, on every push to `main`, and when it is
+started by hand. The comparison of the documentation comment parsers has a job of its own too, which
+their design document gives.
 
 **Why Linux alone:** both sides are functions of a file's bytes and a version. The default tests
 already run the comparison against the recorded answers on all three platforms.

@@ -104,6 +104,16 @@ fn every_run_is_made() {
     }
 }
 
+/// A Mac with x86-64 is asked for only where the build for it runs.
+#[test]
+fn one_job_needs_a_mac_with_x86_64() {
+    assert_eq!(words(&job("run")).matches("-intel").count(), 1);
+    assert_eq!(
+        code(WORKFLOW.lines()).join("\n").matches("-intel").count(),
+        1
+    );
+}
+
 /// Each native run on Linux is traced, with the calls that the check knows, and the archives wait for the
 /// check of the traces.
 #[test]

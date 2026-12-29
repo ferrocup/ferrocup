@@ -1185,6 +1185,40 @@ pub(crate) mod tests {
         made.refuses("holds no check");
     }
 
+    /// The newest run of a workflow on the commit decides. So a workflow that a push starts has no job on
+    /// macOS: its run would pass without one, and hide a nightly run in which macOS failed.
+    #[test]
+    fn a_push_starts_every_check_but_the_one_on_macos() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        for name in workflows(&root).unwrap() {
+            let workflow = read(&root, &format!("{WORKFLOWS}/{name}")).unwrap();
+            let on_macos = name == "macos.yml";
+            let on_push = workflow.contains("\n  push:\n    branches: [main]\n");
+            assert_eq!(on_push, !on_macos, "{name}");
+            let on_schedule = workflow.contains("\n  schedule:\n");
+            assert_eq!(on_schedule, on_macos, "{name}");
+            let mut code = workflow
+                .lines()
+                .filter(|line| !line.trim().starts_with('#'));
+            // Every name of such a runner starts so.
+            let a_mac = code.any(|line| line.contains("macos-"));
+            assert_eq!(a_mac, on_macos, "{name}");
+            assert!(!workflow.contains("-intel"), "{name}");
+        }
+        let macos = read(&root, &format!("{WORKFLOWS}/macos.yml")).unwrap();
+        for recipe in [
+            "check",
+            "test-in-editor",
+            "parser-limits",
+            "test-playground",
+        ] {
+            assert!(
+                macos.contains(&format!(", recipe: {recipe} }}")),
+                "{recipe}"
+            );
+        }
+    }
+
     /// A file that a release does not wait for has to be there, so that a new name is noticed.
     #[test]
     fn the_workflows_that_are_not_waited_for_are_there() {

@@ -635,8 +635,9 @@ Beyond the comparison, the same program checks, in the real editor:
 | With a script in the place of `ferr`, a request that fails with `ContentModified`, `RequestCancelled`, `RequestFailed` or `InternalError` changes nothing and shows nothing, an error in the server's log shows nothing, and a message the server asks to show is shown. Not on Windows, which runs no script as a program | What VS Code and the client library show is theirs                                                                |
 | VS Code is killed, and the `ferr lsp` it started ends by itself. Run on each platform                                                                                                                                                                                                                                      | It rests on the system closing the server's input when the editor goes, which is the server's only signal to stop |
 
-**In CI** the test is a job of its own, on Linux, macOS and Windows, and runs the same command a
-developer runs. On Linux it needs a virtual display, as a run in a container showed.
+**In CI** the test is a job of its own and runs the same command a developer runs: on Linux and
+Windows for each push to `main` and each pull request that can change it, and on macOS every night
+when `main` has changed. On Linux it needs a virtual display, as a run in a container showed.
 
 **Why a real editor and not a stand-in:** the done condition of milestone 5 is about what VS Code
 writes to disk. Between the server's edits and the saved bytes are the client library, VS Code's way

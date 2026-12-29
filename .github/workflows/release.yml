@@ -728,9 +728,9 @@ jobs:
       }}
     strategy:
       matrix:
+        # The files and the checker are the same on each, so macOS on x86-64 is left out.
         runner:
           - macos-26
-          - macos-26-intel
           - ubuntu-24.04
           - ubuntu-24.04-arm
           - windows-2025

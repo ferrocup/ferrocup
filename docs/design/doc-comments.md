@@ -577,8 +577,8 @@ program, runs it on the hand-written comments and compares with the recorded ans
 the comparison on the corpus. It needs the pinned JDK of each compared version and the fetched
 corpus. The CI job runs on Linux alone. It runs on a pull request that changes `ferrocup_java_doc`,
 a crate it uses, the comparing code, the programs, the list of known differences, the list of the
-corpus or a pinned JDK, and when it is started by hand. The code that says which comments are
-documentation is no part of it: the comparison with javac checks that.
+corpus or a pinned JDK, on every push to `main`, and when it is started by hand. The code that says
+which comments are documentation is no part of it: the comparison with javac checks that.
 
 **These differences from the JDK are listed** for traditional comments. The maintainer accepted each
 entry. In the first five Ferrocup reads something else:

@@ -5,6 +5,9 @@
 name: Comparison of documentation comments
 
 on:
+  # Every push to main, because a release waits for a run on its commit.
+  push:
+    branches: [main]
   pull_request:
     paths:
       - .github/workflows/doc-comments.yml
@@ -26,8 +29,9 @@ on:
 # Each job asks for what it needs.
 permissions: {}
 
+# A new push to a pull request stops the run before it. Every other run is left to end.
 concurrency:
-  group: doc-comments-${{ github.ref }}
+  group: doc-comments-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

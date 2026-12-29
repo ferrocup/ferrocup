@@ -737,7 +737,8 @@ a reference file is not what it gives. `just record-reference` writes the refere
 - **A run that fails without naming an input,** or in which the JVM fails, is never taken for a
   refusal.
 - **The CI job runs on Linux alone,** on a pull request that changes the inputs, the tool or its
-  pin, and when it is started by hand. The answer changes only when the repository does.
+  pin, on every push to `main`, and when it is started by hand. The answer changes only when the
+  repository does, but a release waits for a run on its own commit.
 
 The tool's own help text, from its `--help`, gives these flags for the options of the `formatter`
 table. Each turns off, or sets, what the option does. The help text names the first of the three

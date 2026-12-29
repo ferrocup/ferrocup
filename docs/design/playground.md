@@ -273,9 +273,9 @@ limit on the size is set.
 **The page is tested with Playwright,** in Chromium, Firefox and WebKit. It is a dependency for
 development alone, so nothing of it reaches the page. Its version is pinned with the other npm
 packages. It is a recipe of its own and no default check, because it needs browsers that Playwright
-downloads, and a default check needs no network. CI runs it on Linux and macOS for each pull request
-that touches the crates, the page or what builds them, so a change that breaks the page is still
-seen before it lands.
+downloads, and a default check needs no network. CI runs it on Linux for each push to `main`, and
+for each pull request that touches the crates, the page or what builds them, so a change that breaks
+the page is still seen before it lands. On macOS it runs every night when `main` has changed.
 
 Playwright's WebKit is not Safari, though the two share an engine. Its call stack may have another
 size, so Safari itself is tried by hand.

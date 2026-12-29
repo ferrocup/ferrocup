@@ -1,6 +1,8 @@
-# Runs the one command that runs every default check on macOS: every night when the newest commit on
-# main has not passed it yet, and by hand on any branch. ci.yml runs it on Linux and Windows for every
-# change. The steps of the two are the same: change them together.
+# Runs every check that is made on macOS: every night when the newest commit on main has not passed them
+# yet, and by hand on any branch. Nothing for a change waits for it, because GitHub's Macs can take too long
+# to start. On Linux and Windows, ci.yml, editor.yml, parser-limits.yml and playground.yml run the same
+# recipes for each change. No other workflow but the release has a job on macOS: a release takes the newest
+# run of each on its commit, and one that left macOS out would hide one that failed there.
 name: macOS
 
 on:
@@ -47,9 +49,19 @@ jobs:
           echo "needed=$needed" >> "$GITHUB_OUTPUT"
 
   check:
-    name: Default checks (macos-latest)
+    name: ${{ matrix.name }}
     needs: needed
     if: needs.needed.outputs.needed == 'true'
+    strategy:
+      # What one shows says nothing about another, and only what failed is started again.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Default checks, recipe: check }
+          - { name: VS Code, recipe: test-in-editor }
+          - { name: Parser limits, recipe: parser-limits }
+          - { name: Browsers, recipe: test-playground }
+    # Its CPU is ARM64.
     runs-on: macos-latest
     timeout-minutes: 30
     permissions:
@@ -61,7 +73,8 @@ jobs:
       # The toolchain and its components are the ones rust-toolchain.toml names.
       - run: rustup toolchain install --no-self-update
       # The nightly is the one tools/nightly/rust-toolchain.toml names.
-      - run: rustup toolchain install --no-self-update
+      - if: matrix.recipe == 'check'
+        run: rustup toolchain install --no-self-update
         working-directory: tools/nightly
       # The versions are the ones docs/agents/rust.md names.
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
@@ -75,4 +88,4 @@ jobs:
           node-version: 26.12.1
           package-manager-cache: false
       - run: just setup
-      - run: just
+      - run: just ${{ matrix.recipe }}
