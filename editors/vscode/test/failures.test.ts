@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { noVersionFailure } from "../src/failures.ts";
 import { noVersionMessage } from "../src/messages.ts";
 
-const openFolder = (folder: string): string => (folder.startsWith("/work/") ? "/work" : folder);
+const openFolder = (folder: string): string | undefined =>
+  folder.startsWith("/work/") ? "/work" : undefined;
 
 test("files with no `ferrocup.toml` are told of by the open folder, and logged by their own", () => {
   const [one, two, outside] = ["/work/m/one", "/work/m/two", "/elsewhere"].map((folder) =>
@@ -19,6 +20,11 @@ test("files with no `ferrocup.toml` are told of by the open folder, and logged b
   assert.match(two?.logged ?? "", /"\/work\/m\/two"/);
   assert.equal(outside?.cause, "noFile /elsewhere");
   assert.equal(outside?.logged, outside?.message.text);
+  // The file is offered where the project starts, and not where that is unknown.
+  assert.equal(one.message.createIn, "/work");
+  assert.deepEqual(one.message.buttons, ["Create ferrocup.toml", "Show Log"]);
+  assert.equal(outside?.message.createIn, undefined);
+  assert.deepEqual(outside?.message.buttons, ["Show Log"]);
 });
 
 test("a `ferrocup.toml` with no version is told of by its own name", () => {

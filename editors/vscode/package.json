@@ -61,6 +61,11 @@
         "command": "ferrocup.showSettings",
         "title": "Show Settings for This File",
         "category": "Ferrocup"
+      },
+      {
+        "command": "ferrocup.createConfig",
+        "title": "Create ferrocup.toml",
+        "category": "Ferrocup"
       }
     ],
     "configuration": {

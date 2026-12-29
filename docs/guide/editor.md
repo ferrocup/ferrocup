@@ -15,6 +15,16 @@ menu of the Extensions view.
 In a remote window, such as one over SSH or in a container, the extension and `ferr` run on the
 machine that holds the files.
 
+## Set up a project
+
+The project needs a [`ferrocup.toml`](configuration.md). Open the project's folder, and run
+**Ferrocup: Create ferrocup.toml** from the Command Palette. Pick the version of Java that the code
+is written in.
+
+The new file has the two required lines, `ferrocup-version` and `java-version`. It names the version
+of Ferrocup that the extension has, or that of your own `ferr` if you set `ferrocup.path`. A
+`ferrocup.toml` that is there already is opened, and never replaced.
+
 ## Format a file
 
 **Format Document** formats the open Java file. To make Ferrocup the formatter for Java, and format
@@ -29,8 +39,8 @@ each time you save, add this to your `settings.json`:
 }
 ```
 
-The project needs a [`ferrocup.toml`](configuration.md). Every formatting setting comes from there,
-and the extension has none of its own.
+Every formatting setting comes from the project's `ferrocup.toml`, and the extension has none of its
+own.
 
 - **A file with a syntax error is left as it is.** Ferrocup does not mark the error in the text. The
   log has it.
@@ -144,6 +154,7 @@ Open the Command Palette and type `Ferrocup`:
 
 | Command                                   | What it does                                                                        |
 | ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Ferrocup: Create ferrocup.toml**        | Creates the file with the two required lines, after it asks for the version of Java |
 | **Ferrocup: Format Project**              | Formats every Java file of a project, after it says how many would change           |
 | **Ferrocup: Restart Server**              | Stops `ferr`, reads the settings and versions again, and starts it afresh           |
 | **Ferrocup: Show Log**                    | Opens the log, which says which `ferr` runs and why a file was not changed          |
@@ -165,7 +176,7 @@ Start with **Ferrocup: Show Log**. These are the messages you are most likely to
 
 | The message says                                                                                            | What to do                                                                                                                                                                        |
 | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No `ferrocup.toml` applies to the files                                                                     | [Create one](getting-started.md#create-ferrocuptoml) in the top folder of the project                                                                                             |
+| No `ferrocup.toml` applies to the files                                                                     | Choose **Create ferrocup.toml** in the message, or [write one](getting-started.md#create-ferrocuptoml) in the top folder of the project                                           |
 | Ferrocup can't read which version to use                                                                    | Write the line as in `ferrocup-version = "0.0.1"`, on a line of its own above the first table                                                                                     |
 | The version is not installed                                                                                | Choose **Download** in the offer. After **Not Now**, reload the window, or set `ferrocup.download` to `"always"`. If that setting is `"never"`, change it, or set `ferrocup.path` |
 | The version could not be downloaded                                                                         | Check that the version exists and that the machine reaches GitHub, then run **Ferrocup: Restart Server**. Or set `ferrocup.path`                                                  |

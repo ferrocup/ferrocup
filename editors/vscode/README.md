@@ -15,8 +15,8 @@ Java Style Guide. It needs no Java installation.
 
 ## Start
 
-1. Create a file named `ferrocup.toml` in the top folder of your project, with the version of
-   Ferrocup and the version of Java that the project uses:
+1. Open your project's folder, and run **Ferrocup: Create ferrocup.toml** from the Command Palette.
+   It asks for the version of Java, and writes a file with the two lines that a project needs:
 
    ```toml
    ferrocup-version = "0.0.1"

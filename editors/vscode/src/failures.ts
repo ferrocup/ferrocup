@@ -45,21 +45,23 @@ export function pathFailure(path: string, problem: Problem, platform: NodeJS.Pla
 /**
  * For the files of a folder that have no version. A project of Java has a folder for each package, so
  * a person is told of the open folder once, and the log has the files' own. `openFolder` gives the
- * open folder that a folder is in, or the folder itself, and `example` is a version that exists.
+ * open folder that a folder is in, if any, and `example` is a version that exists.
  */
 export function noVersionFailure(
   problem: NoVersion,
   example: string,
-  openFolder: (folder: string) => string,
+  openFolder: (folder: string) => string | undefined,
 ): Failure {
   if (problem.kind !== "noFile") {
     const message = noVersionMessage(problem, example);
     return { cause: `${problem.kind} ${problem.file}`, message };
   }
-  const folder = openFolder(problem.folder);
+  // Outside an open folder it is unknown where the project starts, so no file is offered there.
+  const open = openFolder(problem.folder);
+  const folder = open ?? problem.folder;
   return {
     cause: `${problem.kind} ${folder}`,
-    message: noVersionMessage({ ...problem, folder }, example),
+    message: noVersionMessage({ ...problem, folder }, example, open),
     logged: noVersionMessage(problem, example).text,
   };
 }

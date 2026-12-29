@@ -375,3 +375,20 @@ test("a run ends also when the log is gone with the window", async () => {
   put("1.0.0", GLIBC);
   assert.equal((await ferr.run("/p", line)).kind, "ended");
 });
+
+test("the version is asked of the program at the path alone", async () => {
+  const set = session(() => says(0, "ferr 1.2.3\n"), {
+    program: async () => ({ path: "/my/ferr" }),
+  });
+  const printed = await set.ferr.printed("/p");
+  assert.ok(typeof printed === "object" && printed.path === "/my/ferr");
+  assert.equal(printed.ran.stdout, "ferr 1.2.3\n");
+  assert.deepEqual(set.started, [
+    { path: "/my/ferr", args: ["--version"], folder: "/p", outlives: true },
+  ]);
+  const none = session(() => says(0));
+  assert.equal(await none.ferr.printed("/p"), "notSet");
+  const wrong = session(() => says(0), { program: async () => undefined });
+  assert.equal(await wrong.ferr.printed("/p"), undefined);
+  assert.deepEqual([...none.started, ...wrong.started], []);
+});

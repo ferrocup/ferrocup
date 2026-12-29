@@ -1017,6 +1017,63 @@ async function commands(): Promise<undefined> {
     });
   }
 
+  const accept = (): Thenable<unknown> =>
+    vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+  const created = path.join(task.project, "ferrocup.toml");
+  /** Takes the first version of Java, once the list is there, and waits for the file. */
+  const takeJava = async (): Promise<string> => {
+    await until("the file", async () => {
+      await sleep(300);
+      await accept();
+      return existsSync(created);
+    });
+    return readFileSync(created, "utf8");
+  };
+  const lines = `ferrocup-version = "${task.version}"\njava-version = 25\n`;
+
+  await test("the message that no `ferrocup.toml` applies creates one, which works", async () => {
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    const file = write("none/A.java", "class A{}\n");
+    await open(file);
+    await told(/^No ferrocup\.toml applies to the files in /);
+    await answer("Create ferrocup.toml");
+    assert.equal(await takeJava(), lines);
+    await until("the file in front", () => front()?.fileName === created);
+    assert.match(config(created), /^java-version = 25$/m);
+    // The extension sees the new file by itself.
+    await openServed(file);
+    await format();
+    assert.equal(front()?.getText(), "class A {}\n");
+    await close();
+  });
+
+  await test("Create ferrocup.toml never replaces one", async () => {
+    writeFileSync(created, `${lines}# mine\n`);
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    await vscode.commands.executeCommand("ferrocup.createConfig");
+    assert.equal(front()?.fileName, created);
+    assert.equal(readFileSync(created, "utf8"), `${lines}# mine\n`);
+  });
+
+  await test("with a path set, the commands run that program and name its version", async () => {
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    rmSync(created);
+    await setPath(task.ferr);
+    const run = vscode.commands.executeCommand("ferrocup.createConfig");
+    assert.equal(await takeJava(), lines);
+    await run;
+    assert.ok(log().includes(`Started "${task.ferr}" --version`));
+    await setPath(path.join(task.project, "no-ferr"));
+    await vscode.commands.executeCommand("notifications.clearAll");
+    await sleep(1000);
+    // It was told of once when it was set, and is told of again to a person who asks for a run.
+    await vscode.commands.executeCommand("ferrocup.showSettings");
+    await told(/^ferrocup\.path is ".*no-ferr", and no file is there/);
+    await setPath(undefined);
+    // What is below it would be in two projects.
+    rmSync(created);
+  });
+
   if (process.platform === "win32") {
     tests.push({ name: "left out on Windows: a run that writes files as the window closes" });
   } else {

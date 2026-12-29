@@ -116,6 +116,7 @@ test("the commands are these, each under the name of the extension", () => {
       ["ferrocup.showLog", "Ferrocup: Show Log"],
       ["ferrocup.formatProject", "Ferrocup: Format Project"],
       ["ferrocup.showSettings", "Ferrocup: Show Settings for This File"],
+      ["ferrocup.createConfig", "Ferrocup: Create ferrocup.toml"],
     ],
   );
 });

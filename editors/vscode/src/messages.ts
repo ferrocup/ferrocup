@@ -7,13 +7,15 @@ import type { CopyProblem } from "./starter.ts";
 import type { NoVersion } from "./version.ts";
 
 /** A button of a notification. */
-export type Button = "Open Setting" | "Restart Server" | "Show Log";
+export type Button = "Create ferrocup.toml" | "Open Setting" | "Restart Server" | "Show Log";
 
 export interface Message {
   readonly text: string;
   readonly buttons: readonly Button[];
   /** The setting that "Open Setting" opens, when it is not the path. */
   readonly setting?: "ferrocup.download" | "ferrocup.workers";
+  /** The folder that "Create ferrocup.toml" writes the file in. */
+  readonly createIn?: string;
   /** Whether it is a warning. */
   readonly isWarning?: boolean;
   /** Whether it is no problem at all. Any other message is an error. */
@@ -111,15 +113,20 @@ function fit(protocolVersion: number | undefined, supported: readonly number[]):
 
 const OWN_FERR = "Set ferrocup.path to use a ferr of your own instead.";
 
-/** What a person is told when no version is known for a file. `example` is a version that exists. */
-export function noVersionMessage(problem: NoVersion, example: string): Message {
+/**
+ * What a person is told when no version is known for a file. `example` is a version that exists, and
+ * `createIn` the folder that a missing file is offered to be made in.
+ */
+export function noVersionMessage(problem: NoVersion, example: string, createIn?: string): Message {
   const line = `ferrocup-version = "${example}"`;
   const buttons = ["Show Log"] as const;
   switch (problem.kind) {
     case "noFile":
       return {
         text: `No ferrocup.toml applies to the files in "${problem.folder}", so Ferrocup does nothing with them. The ferrocup.toml of a project names the version of Ferrocup to use, with a line such as: ${line}`,
-        buttons,
+        ...(createIn === undefined
+          ? { buttons }
+          : { buttons: ["Create ferrocup.toml", ...buttons], createIn }),
       };
     case "noLine":
       return {
@@ -354,6 +361,31 @@ export const NOT_ON_DISK: Message = {
   buttons: [],
   isWarning: true,
 };
+
+/** What a person is told when there is no folder to write a file in. */
+export const NO_OPEN_FOLDER: Message = {
+  text: "Open the folder of a project first. Its ferrocup.toml goes there.",
+  buttons: [],
+  isWarning: true,
+};
+
+/** What a person is told when the file could not be written. */
+export function notCreatedMessage(file: string, reason: string): Message {
+  return { text: `"${file}" could not be created: ${reason}`, buttons: [] };
+}
+
+/** What a person is told when the editor failed in the command, such as in showing the file. */
+export function createFailedMessage(reason: string): Message {
+  return { text: `Create ferrocup.toml did not get to its end: ${reason}`, buttons: [] };
+}
+
+/** What a person is told when the `ferr` at the path does not print its version. */
+export function noPrintedVersionMessage(path: string): Message {
+  return {
+    text: `ferrocup.path is "${path}", and that program did not print its version as ferr does.`,
+    buttons: ["Open Setting", "Show Log"],
+  };
+}
 
 /** What a person is told when a command has no project to work on. */
 export const NO_FOLDER: Message = {

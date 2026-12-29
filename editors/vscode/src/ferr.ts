@@ -116,6 +116,25 @@ export class Ferr {
       : this.runAt(now.path, folder, line(now.workers), signal);
   }
 
+  /**
+   * What the `ferr` at the path that is set prints for `--version`, `notSet` when each project names the
+   * version, or nothing when that is not to be had, which a person was told unless it `ended`.
+   */
+  async printed(
+    folder: string,
+  ): Promise<"notSet" | undefined | { readonly path: string; readonly ran: Ended }> {
+    const program = await this.#options.program();
+    if (program === undefined) {
+      return undefined;
+    }
+    const { path } = program;
+    if (path === undefined) {
+      return "notSet";
+    }
+    const ran = await this.runAt(path, folder, COMMAND_LINES.version);
+    return ran.kind === "ended" ? { path, ran } : undefined;
+  }
+
   /** Runs the program at the path that is set. */
   async runAt(
     program: string,

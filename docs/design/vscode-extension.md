@@ -506,12 +506,11 @@ A person who restarts the server is told again of what is still wrong, though it
 Restart Server is the way back after the extension stopped trying, and after a developer builds a
 new `ferr` at the same path. An identifier is permanent once a person binds a key to it.
 
-Three more commands are planned. "Commands that run `ferr`" describes them.
+"Commands that run `ferr`" describes the other three.
 
 ### Commands that run `ferr`
 
-The maintainer approved these three commands, their identifiers and how each works. Create
-ferrocup.toml is not built yet.
+The maintainer approved these three commands, their identifiers and how each works.
 
 | Title                                 | Identifier               | What it does                                                           |
 | ------------------------------------- | ------------------------ | ---------------------------------------------------------------------- |
@@ -650,8 +649,9 @@ slow for thousands, and it would add a second way of finding a project's files.
 - **It never replaces a file.** When that folder has a `ferrocup.toml`, that one is opened and
   nothing is written. When one further up applies to the folder, the person is told which, and asked
   first, because the new file takes nothing from it.
-- **The message that no `ferrocup.toml` applies gets a button for it.** That is the first message
-  that most people see.
+- **The message that no `ferrocup.toml` applies has a button for it,** which creates the file in the
+  open folder. That is the first message that most people see. For a file outside every open folder
+  there is no button, because the extension can't tell where that project starts.
 
 This is the one file of a project that the extension itself writes, and only when it is asked to.
 
@@ -680,11 +680,12 @@ The extension works in a workspace that the person has not trusted, and says so 
 **Why:** nothing in a workspace can choose a program that the extension runs by its path, because
 the path comes from the person's own settings. `ferr` reads the workspace's `ferrocup.toml` and
 `.gitignore` files as data, runs nothing from them and uses no network. `ferr lsp` writes no file.
-Format Project will write files, but only the Java files of the project, and only when a person
-asks. A build that the extension downloads is another matter. The maintainer decided, in the design
-document for the check of a download, that it is treated the same as in a trusted workspace: nothing
-in a workspace chooses what is downloaded or what runs, but for the version that its `ferrocup.toml`
-names. That can be any release whose download checks.
+Format Project writes files, but only the Java files of the project, and only when a person asks.
+Create ferrocup.toml writes that one file, and only where there is none. A build that the extension
+downloads is another matter. The maintainer decided, in the design document for the check of a
+download, that it is treated the same as in a trusted workspace: nothing in a workspace chooses what
+is downloaded or what runs, but for the version that its `ferrocup.toml` names. That can be any
+release whose download checks.
 
 ### The name and the publisher
 
@@ -702,7 +703,7 @@ maintainer chose all three.
   for the path of `ferr`, `ferrocup.download`, for whether a download is asked for, and
   `ferrocup.workers`, for the number of workers. The commands are `ferrocup.restartServer` and
   `ferrocup.showLog`. The first release had these five, so they are permanent. The three commands
-  that are planned get identifiers of the same form, which the maintainer approved.
+  that came after it have identifiers of the same form, which the maintainer approved.
 
 **Why the name `ferrocup`:** it is the project's name, and the setting and the commands already read
 as its. `ferr`, the binary's name, is shorter, but it is not what a person searches for. A name that
@@ -786,7 +787,7 @@ One test program runs the extension inside a real VS Code and compares what is s
   compared byte for byte once each CR in the output of `ferr fmt` is written as the document's line
   ending. So a line that VS Code joined to the next, or split, fails the test.
 
-For the commands that run `ferr`, once they are built, the same program checks:
+For the commands that run `ferr`, the same program checks:
 
 - Format Project gives the bytes of `ferr fmt` on a copy of the project, changes nothing when the
   question is answered with no, and saves first when it is asked to. An open file shows its new

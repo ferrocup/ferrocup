@@ -11,6 +11,7 @@ import { RELEASES, isAllowed } from "./address.ts";
 import { ownPath } from "./binary.ts";
 import { cacheDirectory } from "./cache.ts";
 import { type Connection, connect } from "./client.ts";
+import { createConfig, printedVersion } from "./create-config.ts";
 import { ANSWERS, Downloads, ownAsking } from "./downloads.ts";
 import {
   type Failure,
@@ -26,10 +27,17 @@ import { isWithin, projectsOfFile, projectsOfWindow } from "./folders.ts";
 import { Installer } from "./install.ts";
 import { RELEASE_KEYS } from "./keys.ts";
 import { launch } from "./launch.ts";
-import { type Message, NOT_ON_DISK, NO_FOLDER, isHandled, stoppedMessage } from "./messages.ts";
+import {
+  type Message,
+  NOT_ON_DISK,
+  NO_FOLDER,
+  isHandled,
+  noPrintedVersionMessage,
+  stoppedMessage,
+} from "./messages.ts";
 import { Notices, withoutLinks } from "./notices.ts";
 import { Projects, type Runner } from "./projects.ts";
-import { ask } from "./question.ts";
+import { type Question, ask } from "./question.ts";
 import { type Problem, Server, type ServerOptions } from "./server.ts";
 import { Service } from "./service.ts";
 import { showSettings } from "./show-settings.ts";
@@ -62,8 +70,10 @@ export function activate(context: vscode.ExtensionContext): void {
         : isWarning
           ? vscode.window.showWarningMessage(text, ...buttons)
           : vscode.window.showErrorMessage(text, ...buttons),
-    press: async (button, { setting = "ferrocup.path" }) => {
-      if (button === "Open Setting") {
+    press: async (button, { setting = "ferrocup.path", createIn }) => {
+      if (button === "Create ferrocup.toml") {
+        await create(createIn);
+      } else if (button === "Open Setting") {
         await vscode.commands.executeCommand("workbench.action.openSettings", setting);
       } else if (button === "Restart Server") {
         await vscode.commands.executeCommand("ferrocup.restartServer");
@@ -231,9 +241,9 @@ export function activate(context: vscode.ExtensionContext): void {
       stop: () => service.use(undefined),
     };
   };
-  /** The folder that a person is told of: the one that is open, or else the file's own. */
-  const openFolder = (folder: string): string =>
-    vscode.workspace.getWorkspaceFolder(vscode.Uri.file(folder))?.uri.fsPath ?? folder;
+  /** The open folder that a folder is in. */
+  const openFolder = (folder: string): string | undefined =>
+    vscode.workspace.getWorkspaceFolder(vscode.Uri.file(folder))?.uri.fsPath;
   const example = String(context.extension.packageJSON.version);
   const projects = new Projects({
     folders: documentFolders,
@@ -305,12 +315,48 @@ export function activate(context: vscode.ExtensionContext): void {
     forget: (cause) => notices.forget(cause),
     info,
   });
+  const openFolders = (): string[] =>
+    (vscode.workspace.workspaceFolders ?? [])
+      .filter(({ uri }) => uri.scheme === "file")
+      .map(({ uri }) => uri.fsPath);
+  /** Asks a question, whose names of files and folders form no link. */
+  const askSafely = (question: Question): Promise<boolean> =>
+    ask({ ...question, text: withoutLinks(question.text) });
+  const create = (folder?: string): Promise<void> =>
+    createConfig(
+      {
+        open: openFolders(),
+        pickFolder: (folders) =>
+          vscode.window.showQuickPick(folders, { placeHolder: "The top folder of the project" }),
+        pickJava: (versions) =>
+          vscode.window.showQuickPick(versions, {
+            placeHolder: "The version of Java that the project's code is written in",
+          }),
+        find: versionFor,
+        ask: askSafely,
+        ferrocup: async (at) => {
+          const printed = await ferr.printed(at);
+          if (printed === undefined || printed === "notSet") {
+            // One release has both, so there is a `ferr` of the extension's version.
+            return printed && example;
+          }
+          const version = printedVersion(printed.ran.stdout);
+          if (version === undefined) {
+            say(noPrintedVersionMessage(printed.path));
+          }
+          return version;
+        },
+        show: async (file) => {
+          await vscode.window.showTextDocument(vscode.Uri.file(file));
+        },
+        say,
+      },
+      folder,
+    );
   /** The project that a command is for, which a person picks when there are several. */
   const project = async (placeHolder: string): Promise<string | undefined> => {
     const front = vscode.window.activeTextEditor?.document.uri;
-    const open = (vscode.workspace.workspaceFolders ?? [])
-      .filter(({ uri }) => uri.scheme === "file")
-      .map(({ uri }) => uri.fsPath);
+    const open = openFolders();
     const isFile = front?.scheme === "file";
     const projects = isFile
       ? await projectsOfFile(front.fsPath, vscode.workspace.getWorkspaceFolder(front)?.uri.fsPath)
@@ -347,7 +393,7 @@ export function activate(context: vscode.ExtensionContext): void {
           name: path.basename(document.fileName),
           save: () => document.save(),
         })),
-    ask: (question) => ask({ ...question, text: withoutLinks(question.text) }),
+    ask: askSafely,
     progress: (title, cancellable, work) =>
       vscode.window.withProgress(
         {
@@ -426,6 +472,8 @@ export function activate(context: vscode.ExtensionContext): void {
       formatProject.run(() => project("The project to format")),
     ),
     vscode.commands.registerCommand("ferrocup.showSettings", showSettingsInFront),
+    // What a key binding hands to a command is no folder.
+    vscode.commands.registerCommand("ferrocup.createConfig", () => create()),
     pages,
     vscode.workspace.onDidOpenTextDocument((document) => {
       if (isHandled(document)) {
