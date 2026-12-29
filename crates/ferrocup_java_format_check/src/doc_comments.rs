@@ -518,9 +518,12 @@ impl TagSpace {
             .pieces()
             .skip_while(|piece| piece.range().to_usize().start < start);
         let text = pieces.find(|piece| {
-            line_ends += usize::from(piece.kind() == PieceKind::LineBreak);
-            let text = piece.text().trim_matches(['\r', '\n', ' ', '\t', '\u{C}']);
-            !piece.kind().is_frame() && !text.is_empty()
+            let is_line_break = piece.kind() == PieceKind::LineBreak;
+            line_ends += usize::from(is_line_break);
+            // Half of a line end can be an escape. One that is an escape as a whole stays, as text does.
+            let is_line_end = is_line_break && piece.text().contains(['\r', '\n']);
+            let is_blank = piece.text().trim_matches(BLANKS).is_empty();
+            !piece.kind().is_frame() && !is_line_end && !is_blank
         })?;
         let text = text.range().to_usize();
         let mut around = successors(node.parent(), |node| node.parent());

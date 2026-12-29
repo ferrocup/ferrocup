@@ -343,6 +343,49 @@ fn formatted(tree: &SyntaxTree, settings: &FormatterSettings) -> String {
     apply_edits(tree.text().as_str(), &edits).unwrap()
 }
 
+/// Half of a line terminator can be a Unicode escape. It is written out as any other line end is, also right
+/// after the name of a tag.
+#[test]
+fn a_line_that_ends_in_half_an_escape_is_laid_out_as_any_other() {
+    let settings = FormatterSettings::default();
+    for comment in [
+        "/**{@code|a}*/",
+        "/**{@code|/}*/",
+        "/** a {@code  |  b  c} d */",
+        "/**\n * a {@code| * <p>} b\n */",
+        "/** ({@code|a}) */",
+        "/** ({@literal|a  b}) */",
+        "/** {@code|} */",
+        "/** {@code||a} */",
+        "/** a|b */",
+    ] {
+        for version in VERSIONS {
+            let file = |line_end: &str| {
+                let text = format!("{comment}\nclass A {{}}\n").replace('|', line_end);
+                tree(&text.replace('§', "\\u"), version).unwrap()
+            };
+            let result = formatted(&file("\n"), &settings);
+            let after = tree(&result, version).unwrap();
+            for line_end in ["\n", "\r\n", "§000d\n", "\r§000a"] {
+                let before = file(line_end);
+                assert_eq!(formatted(&before, &settings), result, "{comment}");
+                assert_eq!(kept(&before, &after, &settings), Ok(()), "{comment}");
+            }
+            assert_eq!(formatted(&after, &settings), result, "{comment}");
+            // One that is an escape as a whole stays, and the comment is only moved.
+            for line_end in ["§000d", "§000d§000a"] {
+                let before = file(line_end);
+                assert_eq!(formatted(&before, &settings), before.text().as_str());
+            }
+        }
+    }
+    let first = tree("/**{@code\\u000d\na}*/ class A {}", JavaVersion::JAVA_8).unwrap();
+    assert_eq!(
+        formatted(&first, &settings),
+        "/** {@code a} */\nclass A {}\n"
+    );
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 10_000, failure_persistence: None, ..ProptestConfig::default() })]
 

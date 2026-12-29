@@ -2159,6 +2159,10 @@ fn text_may_come_up_to_the_name_of_its_tag_where_the_page_stays_the_same() {
         ("a {@literal b} c", "a {@literal\nb} c"),
         ("a ({@literal b  c}) d", "a ({@literal b\nc}) d"),
         ("a ({@literal\nb}) d", "a ({@literal\nb})\nd"),
+        // Half of the line ending is an escape.
+        ("a {@code§000d\nb} c", "a {@code b} c"),
+        ("{@code  §000d\n  /} c", "{@code /} c"),
+        ("a ({@literal§000d\nb}) d", "a ({@literal\nb})\nd"),
     ] {
         assert!(takes(before, after), "{before:?}");
     }
@@ -2174,9 +2178,20 @@ fn text_may_come_up_to_the_name_of_its_tag_where_the_page_stays_the_same() {
         ("a {@code  b} c", "a {@code b} c"),
         ("a {@code b} c", "a {@code\nb c} c"),
         ("a <pre>{@code\nb}</pre>", "a <pre>{@code b}</pre>"),
+        ("a ({@code§000d\nb}) c", "a ({@code b}) c"),
+        ("a ({@literal§000d\nb}) c", "a ({@literal b}) c"),
+        ("a {@code§000d\n} c", "a {@code } c"),
+        ("a {@code§000d\n\nb} c", "a {@code b} c"),
     ] {
         assert!(!takes(before, after), "{before:?}");
     }
+    // A line end that is an escape as a whole is text of its line, which the style leaves as it is.
+    assert!(!takes_comment(
+        VERSION,
+        " a {@code§000db} c ",
+        " a {@code b} c ",
+        &settings
+    ));
     let [before, after] = ["\n * ", " "].map(|space| format!(" {{@return {{@code{space}b}} c}} "));
     assert!(takes_comment(VERSION, &before, &after, &settings));
     // Before the label of a link, white space of the file is none of the page.
