@@ -65,8 +65,8 @@ const C_RUNTIME: [&str; 8] = [
     "vcruntime",
 ];
 /// The functions that open a connection, talk over one, look up a name or run a command on another
-/// machine, in glibc, macOS and Windows. The list can't be complete, and the traced runs are beside it.
-/// `ferr` never uses the network, so it has no use for any of them.
+/// machine, in glibc, macOS and Windows. `ferr` never uses the network, so it has no use for any of
+/// them. The list can't be complete. On Linux the traced runs show what it misses.
 const NETWORK: [&str; 105] = [
     "CFHostStartInfoResolution",
     "CFReadStreamCreateForHTTPRequest",

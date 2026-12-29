@@ -863,12 +863,12 @@ Three checks, each of a different kind:
 2. **The builds.** The job reads what each build imports, with `readelf --dyn-syms` for a glibc
    build, `nm -u` for a macOS build and `llvm-readobj --coff-imports` for a Windows build. It fails
    when the output lists no import at all, since each of these builds has some, and when the build
-   imports a function that opens a connection or looks up a name, such as `socket`, `connect` or
-   `getaddrinfo`. The tool has the list. It also fails for a function that a Windows build imports
-   by its number alone, which does not say what it is. On macOS with Rust 1.88.0, a program that
-   never uses `std::net` imports none of these and one that does imports all three. The macOS, glibc
-   and Windows builds of `ferr` import none of them. A musl build imports nothing, so this check
-   does not cover it.
+   imports a function that opens a connection, looks up a name or runs a command on another machine,
+   such as `socket`, `connect` or `getaddrinfo`. The tool has the list. It also fails for a function
+   that a Windows build imports by its number alone, which does not say what it is. On macOS with
+   Rust 1.88.0, a program that never uses `std::net` imports none of these and one that does imports
+   all three. The macOS, glibc and Windows builds of `ferr` import none of them. A musl build
+   imports nothing, so this check does not cover it.
 3. **The runs.** On Linux, each of the four native runs is made under a tracer of system calls, and
    the job fails if `ferr` makes any network call. The four runs in containers are made with the
    network off and must still give the same results.
@@ -984,7 +984,7 @@ relies on it.
   the components it lists for Rust 1.88.0.
 - The folder of the `llvm-tools` component as installed with Rust 1.100.1 on macOS for ARM64,
   listed: it holds `llvm-readobj`. The program was run on the glibc builds, in the form of GNU's
-  `readelf`, and with `--coff-imports` on a launcher of another project for Windows.
+  `readelf`, and with `--coff-imports` on the two builds of 0.0.1 for Windows.
 - `otool`, `nm` and `codesign` of macOS 27.2, run on builds of `ferr` with the pinned toolchain.
 - What Rust 1.100.1's standard library for Windows on x86-64 imports, read with `llvm-nm`, and
   Microsoft's documentation of the C runtime's libraries, of what is redistributed with Visual C++
