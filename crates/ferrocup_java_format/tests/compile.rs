@@ -194,6 +194,16 @@ impl Jdk {
     }
 }
 
+/// What is wrong with what javac gave for a program that Ferrocup refuses, unless javac refuses it too.
+fn problem_with_refused(result: &Compiled, files: &Files<String>) -> Option<String> {
+    match result {
+        Ok(_) => Some("only Ferrocup refuses it".to_owned()),
+        // It says nothing of the program.
+        Err(error) if !is_refusal(error, files) => Some(format!("javac could not say: {error}")),
+        Err(_) => None,
+    }
+}
+
 /// Whether javac says that something is wrong in the files, and nothing else. Its exit code is the same
 /// when it cannot start or cannot write a class file, which can go well the next time.
 fn is_refusal(error: &str, files: &Files<String>) -> bool {
@@ -375,9 +385,8 @@ fn check(
     let [Some(layout), Some(rewritten), Some(all)] = results else {
         // A program that only Ferrocup refuses would be passed over at this version.
         let before = jdk.compile(files, &folder.join("before"), false, kept);
-        if before.is_ok() {
-            wrong.push(format!("{name}, Java {number}: only Ferrocup refuses it"));
-        }
+        let problem = problem_with_refused(&before, files);
+        wrong.extend(problem.map(|problem| format!("{name}, Java {number}: {problem}")));
         return Outcome {
             is_compiled: false,
             wrong,
@@ -586,6 +595,24 @@ fn only_an_error_in_the_files_is_a_refusal() {
         ("p/B.java:1: error: ';' expected\n1 error\n", false),
     ] {
         assert_eq!(is_refusal(error, &files), expected, "{error}");
+    }
+}
+
+/// A program that Ferrocup refuses at a version is passed over only when javac refuses it too.
+#[test]
+fn a_program_is_not_passed_over_when_javac_could_not_start() {
+    let files = Files::from([("p/A.java".to_owned(), String::new())]);
+    let refused = Err("p/A.java:1: error: ';' expected\n1 error\n".to_owned());
+    assert_eq!(problem_with_refused(&refused, &files), None);
+    for result in [
+        Ok(Files::new()),
+        Err(String::new()),
+        Err("Error occurred during initialization of VM\n".to_owned()),
+    ] {
+        assert!(
+            problem_with_refused(&result, &files).is_some(),
+            "{result:?}"
+        );
     }
 }
 
