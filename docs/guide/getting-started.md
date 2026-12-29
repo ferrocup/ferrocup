@@ -90,18 +90,32 @@ $expected = ((Select-String " ferr-$version-$target.zip" SHA256SUMS).Line -split
 (Get-FileHash "ferr-$version-$target.zip" -Algorithm SHA256).Hash -eq $expected
 ```
 
-Unpack it into a folder of its own, and add that folder to your `Path`:
+If you downloaded the archive with a browser, Windows may warn you when you start `ferr`. Remove the
+mark that the browser left before you unpack the archive:
+
+```powershell
+Unblock-File "ferr-$version-$target.zip"
+```
+
+Unpack it into a folder of its own. `-Force` replaces the files of an earlier version, so close what
+runs `ferr` first, such as VS Code if you set `ferrocup.path`:
 
 ```powershell
 $folder = "$env:LOCALAPPDATA\Programs\ferr"
-Expand-Archive "ferr-$version-$target.zip" -DestinationPath $folder
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$folder", "User")
+Expand-Archive "ferr-$version-$target.zip" -DestinationPath $folder -Force
+$folder
 ```
 
-Open a new terminal, so that it sees the new `Path`.
+The last line prints the folder. The first time you install `ferr`, add it to your `Path`:
 
-If you downloaded the archive with a browser, Windows may warn you when you start `ferr`. Run
-`Unblock-File` on the `.zip` file before you unpack it.
+1. Search for **environment variables** in the Start menu, and open **Edit environment variables for
+   your account**.
+2. In the upper list, select **Path** and choose **Edit**. If there is no **Path**, choose **New**
+   and name it `Path`.
+3. Choose **New**, and paste the folder.
+4. Choose **OK** in each window.
+
+Open a new terminal, so that it sees the new `Path`.
 
 ## Check where a download came from
 
