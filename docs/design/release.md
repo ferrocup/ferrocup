@@ -281,6 +281,9 @@ How Ready checks these, and what else holds for a real run:
   then fails. That is so when Sign itself was refused, stopped or failed, or got no runner, and the
   failed jobs were started again. By the rule above that version is used up. When all of the jobs
   are started again, the first check refuses it.
+- **A Sign that got no runner uses up its version too,** though it signed nothing. The maintainer
+  decided to keep it so: telling such a job from one that signed would rest on what GitHub says of a
+  job that failed, and a mistake there could sign one version twice. A lost number costs little.
 - **Nothing else lands on `main` until the second check of a real run has passed,** because it asks
   again that the commit is the newest one of `main`. If something did, a new run is needed, and it
   may have the same version, since nothing was signed. The second check can also refuse because a
@@ -360,20 +363,23 @@ default check.
 - The only account that can approve is the maintainer's. If anyone else starts the workflow as a
   real run, it stops before the key is read, and signs and publishes nothing, so it is no release.
 - A rule on the repository that keeps every tag that starts with `v` to the release workflow is
-  wanted. Whether GitHub has one that the Publish job can pass while it holds no secret is not
-  known, and is an open question below.
+  wanted. GitHub's documentation describes none that is for a workflow, so whether to go without is
+  an open question below.
 - [AGENTS.md](../../AGENTS.md) forbids an agent to start a release, publish or tag.
 
 So a real release takes the maintainer's hand four times, as the maintainer decided: to start it,
 before the key is read, before anything is public, and before the extension goes to the registries.
+The maintainer also decided that the approvals before signing and before publishing both stay for
+the next few releases. Each is a last look before a step that can't be taken back, and only one real
+release has gone through the job so far.
 
 **Why three environments:** a job can reach every secret of the environment it names. Keeping the
 key alone in its environment means no publishing job can reach it. A registry gives a credential to
 a job in the environment its trusted publishing names, so an environment of their own keeps that to
 the two Extension jobs, and neither of them can write to the repository.
 
-How GitHub's environments, their approvals and its rules for tags behave is to be confirmed when the
-repository is set up, and the Ready stage's check of them is the test.
+How GitHub's environments and their approvals behave is to be confirmed when the repository is set
+up, and the Ready stage's check of them is the test.
 
 ### The eight builds
 
@@ -418,9 +424,15 @@ list of builds changes in the change that drops the pair.
 ### A build says its version, and nothing of how it was made
 
 `ferr --version` prints the version alone: no commit, no target and no time. No build script or
-macro of Ferrocup's reads the clock, the machine's name or a path on the machine. Whether the
-compiler itself leaves paths of the runner in a build's bytes is an open question below. What ties a
-build to its commit is the attestation, which records the job that made it.
+macro of Ferrocup's reads the clock, the machine's name or a path on the machine. What ties a build
+to its commit is the attestation, which records the job that made it.
+
+The compiler itself leaves paths of the runner in a build's bytes. Each of the eight builds of 0.0.1
+holds about 85 paths into Cargo's folder in the home folder of the runner's account, such as
+`/Users/runner/.cargo/registry/src/`, followed by a file of a dependency. They are the places that
+the message of a panic names. The accounts are those that every runner has, and no path names a
+person. Ferrocup's own files are there by their paths in the repository. Whether the paths are taken
+out is an open question below.
 
 **Why:** the twelve runs compare `ferr --version` byte for byte, and the one line it prints is the
 same from all eight builds.
@@ -713,8 +725,10 @@ What limits the harm before a person updates:
   no list of versions, as the maintainer decided, so it asks for whatever version a project names.
   An installed extension that still trusts the exposed key is protected by the point above and the
   one below, and by nothing of its own, until it is updated.
-- **A published release can't be changed,** if GitHub's setting for that is on. Whether it is, and
-  how it behaves, is to be confirmed when the repository is set up.
+- **A published release can't be changed.** GitHub's setting for that is on, and GitHub's API says
+  of release 0.0.1 that it is immutable. By GitHub's documentation its files can't be changed, its
+  tag can't be moved, or deleted while the release is there, and the name of its tag can't be used
+  again even once the release is deleted. Its title and its notes can still be edited.
 
 If both keys may have been exposed, or the next key is lost while the key in use is exposed, no
 installed checker carries the key that signs the next release. An installed extension then cannot
@@ -925,10 +939,10 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 
 No test of any stage uses the real key, and none publishes.
 
-Still to be confirmed by running, each named where it is used above: GitHub's environments, rules
-for tags and unchangeable releases; `strace` on GitHub's runners; the output of `readelf` and of
-`llvm-readobj`; what each registry's trusted publishing accepts; what macOS and Windows do with a
-marked build; and what the Windows builds import.
+Still to be confirmed by running, each named where it is used above: GitHub's environments; `strace`
+on GitHub's runners; the output of `readelf` and of `llvm-readobj`; what each registry's trusted
+publishing accepts; what macOS and Windows do with a marked build; and what the Windows builds
+import.
 
 Rust 1.88.0, which most of what was run for this document used, is older than the toolchain the
 workspace pins. Each thing seen with it is seen again with the pinned toolchain in the change that
@@ -958,6 +972,9 @@ relies on it.
   `ubuntu-24.04-arm` and others on ARM64; for macOS, `macos-15-intel` and `macos-26-intel` on x86-64
   and `macos-15` and `macos-26` on ARM64; for Windows, `windows-2025` and others on x86-64 and
   `windows-11-arm` on ARM64. The page marks none of them as a preview or as deprecated.
+- GitHub's documentation of rulesets, of immutable releases and of `GITHUB_TOKEN`, and what its API
+  says of release 0.0.1 and of the repository's rulesets.
+- The eight builds of 0.0.1, downloaded from the release and searched for paths.
 - Namespace's documentation of its Macs, its runner labels, what its GitHub app may do, and its
   prices. It does not say what is installed on them, nor whether a program can open a window.
 - The image of AlmaLinux 8.10 for both CPUs, run: its glibc is 2.28, it holds `ld` from binutils
@@ -990,12 +1007,12 @@ relies on it.
 
 ## Open questions
 
-| Question                                                                                                                  | Decided in                                                                   | Recommendation                                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How is the next key's private half kept offline?                                                                          | Milestone 6, First release                                                   | None: this is the maintainer's to choose. The options are below                                                                                                                                                            |
-| Can a rule of GitHub's keep every tag that starts with `v` to the release workflow while the Publish job holds no secret? | Milestone 6, First release                                                   | Find out when the repository is set up. If GitHub has no such rule, drop the rule and keep the Publish job without a secret: an unchangeable release, the signature and the attestation already show which release is real |
-| Do the bytes of a build hold paths of the runner, such as the places that the message of a panic names?                   | Milestone 6, First release                                                   | Find out from the first real builds. No promise depends on it, because a build is not promised to be the same twice. Whether such paths are taken out, and how, is chosen then                                             |
-| What does 1.0.0 promise, above all for the formatter's output?                                                            | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it                                                                                                              |
+| Question                                                                               | Decided in                                                                   | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How is the next key's private half kept offline?                                       | Milestone 6, First release                                                   | None: this is the maintainer's to choose. The options are below                                                                                                                                                                                                                                                                                                                                                                                            |
+| Is the rule that keeps every tag that starts with `v` to the release workflow dropped? | The maintainer, before the next release                                      | Yes. A ruleset of GitHub's can restrict who creates, moves and deletes such tags, and lets roles, teams and GitHub Apps past it, but no workflow by name. An app of Ferrocup's own would need a stored key, which the Publish job is not to hold. An immutable release, the signature and the attestation already show which release is real. A ruleset that only stops such tags from being moved or deleted could be added, and needs nobody let past it |
+| Are the paths of the runner taken out of a build's bytes?                              | The maintainer, before the next release                                      | No. They name accounts that every runner has, and they help to read the report of a panic. Taking them out needs one more setting of the compiler for each system, and no promise depends on it                                                                                                                                                                                                                                                            |
+| What does 1.0.0 promise, above all for the formatter's output?                         | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it                                                                                                                                                                                                                                                                                                                                              |
 
 ### Options for keeping the next key offline
 
