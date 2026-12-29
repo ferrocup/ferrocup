@@ -2618,6 +2618,25 @@ fn a_markdown_comment_without_the_white_space_after_a_marker_alone_is_a_differen
     assert!(takes_lines("a\n/// + ", "a /// +", &settings));
 }
 
+/// The `>` that ends the type arguments of a name can start a line, where it is no mark of a quote.
+#[test]
+fn a_name_may_have_the_end_of_its_type_arguments_on_another_line() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        ("@throws A<b\n> ", "@throws A<b >"),
+        ("@throws A<b\n> c", "@throws A<b > c"),
+        ("@see A<b\n>#c", "@see A<b >#c"),
+        ("> a\n\n@throws A<b\n> c", "> a\n\n@throws A<b > c"),
+    ] {
+        assert!(takes_lines(before, after, &settings), "{before}");
+        let (start, end) = after.rsplit_once('>').unwrap();
+        assert!(
+            !takes_lines(before, &format!("{start}{end}"), &settings),
+            "{before}"
+        );
+    }
+}
+
 /// The mark of a quote is not a part of the text, so it is as if white space was before the tag.
 #[test]
 fn a_tag_may_have_a_space_before_it_after_the_mark_of_a_quote() {

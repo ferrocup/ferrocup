@@ -248,16 +248,21 @@ fn broken_brackets(comment: &DocComment) -> usize {
     pairs.filter(is_broken).count()
 }
 
-/// Where the marks of quotes start: each `>` that is a mark, with nothing but other marks before it on its
-/// line.
+/// Where the marks of quotes start: each `>` in a quote that is a mark, with nothing but other marks before it
+/// on its line. Outside of a quote, one there ends the type arguments of a name.
 fn marks_of(comment: &DocComment) -> BTreeSet<usize> {
+    let quotes = comment
+        .nodes()
+        .filter(|node| node.kind() == NodeKind::BlockQuote);
+    let quotes: Vec<Range<usize>> = quotes.map(|quote| quote.range().to_usize()).collect();
     let mut marks = BTreeSet::new();
     let mut is_at_start = true;
     for piece in comment.pieces() {
         let is_mark = piece.kind() == PieceKind::Mark;
         let is_other = is_mark || piece.kind().is_frame() || piece.kind() == PieceKind::Whitespace;
         is_at_start = piece.kind() == PieceKind::LineBreak || is_at_start && is_other;
-        if is_at_start && is_mark {
+        let start = piece.range().to_usize().start;
+        if is_at_start && is_mark && quotes.iter().any(|quote| quote.contains(&start)) {
             // What is in the quote can have its mark right there, as a part of this one.
             let places = piece.range().to_usize().zip(piece.text().chars());
             marks.extend(
