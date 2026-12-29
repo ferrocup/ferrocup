@@ -1,6 +1,6 @@
-# Runs the page of the playground in Chromium, Firefox and WebKit, on Linux. macos.yml runs it on macOS,
-# whose WebKit is the closest to Safari. It is not one of the default checks, because it downloads the
-# browsers.
+# Runs the page of the playground in Chromium, Firefox and WebKit, on Linux and Windows. macos.yml runs it
+# on macOS, whose WebKit is the closest to Safari. It is not one of the default checks, because it
+# downloads the browsers.
 name: Playground
 
 on:
@@ -36,11 +36,19 @@ env:
 
 jobs:
   playground:
-    name: Browsers
-    runs-on: ubuntu-latest
+    name: Browsers (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
       contents: read
+    defaults:
+      run:
+        # On Windows this is Git Bash, whose `sh` runs the recipes.
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,6 +67,6 @@ jobs:
           node-version: 26.12.1
           package-manager-cache: false
       - run: just setup
-      # The browsers need libraries of the system.
+      # The browsers need libraries of the system, and on a Windows server a part that it leaves out.
       - run: pnpm --dir playground exec playwright install-deps
       - run: just test-playground

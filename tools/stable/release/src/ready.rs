@@ -1193,16 +1193,18 @@ pub(crate) mod tests {
         for name in workflows(&root).unwrap() {
             let workflow = read(&root, &format!("{WORKFLOWS}/{name}")).unwrap();
             let on_macos = name == "macos.yml";
-            let on_push = workflow.contains("\n  push:\n    branches: [main]\n");
-            assert_eq!(on_push, !on_macos, "{name}");
-            let on_schedule = workflow.contains("\n  schedule:\n");
-            assert_eq!(on_schedule, on_macos, "{name}");
-            let mut code = workflow
+            let code: Vec<&str> = workflow
                 .lines()
-                .filter(|line| !line.trim().starts_with('#'));
+                .filter(|line| !line.trim().starts_with('#'))
+                .collect();
+            let code = code.join("\n");
+            // What follows is another trigger, and not a filter that would leave a push out.
+            let every_push = code.contains("\n  push:\n    branches: [main]\n  pull_request:\n");
+            assert_eq!(every_push, !on_macos, "{name}");
+            assert_eq!(code.contains("push:"), !on_macos, "{name}");
+            assert_eq!(code.contains("\n  schedule:\n"), on_macos, "{name}");
             // Every name of such a runner starts so.
-            let a_mac = code.any(|line| line.contains("macos-"));
-            assert_eq!(a_mac, on_macos, "{name}");
+            assert_eq!(code.contains("macos-"), on_macos, "{name}");
             assert!(!workflow.contains("-intel"), "{name}");
         }
         let macos = read(&root, &format!("{WORKFLOWS}/macos.yml")).unwrap();
@@ -1212,10 +1214,11 @@ pub(crate) mod tests {
             "parser-limits",
             "test-playground",
         ] {
-            assert!(
-                macos.contains(&format!(", recipe: {recipe} }}")),
-                "{recipe}"
-            );
+            let row = |line: &str| {
+                let line = line.trim();
+                line.starts_with("- {") && line.ends_with(&format!(", recipe: {recipe} }}"))
+            };
+            assert!(macos.lines().any(row), "{recipe}");
         }
     }
 

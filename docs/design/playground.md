@@ -273,9 +273,10 @@ limit on the size is set.
 **The page is tested with Playwright,** in Chromium, Firefox and WebKit. It is a dependency for
 development alone, so nothing of it reaches the page. Its version is pinned with the other npm
 packages. It is a recipe of its own and no default check, because it needs browsers that Playwright
-downloads, and a default check needs no network. CI runs it on Linux for each push to `main`, and
-for each pull request that touches the crates, the page or what builds them, so a change that breaks
-the page is still seen before it lands. On macOS it runs every night when `main` has changed.
+downloads, and a default check needs no network. CI runs it on Linux and Windows for each push to
+`main`, and for each pull request that touches the crates, the page or what builds them, so a change
+that breaks the page is still seen before it lands. On macOS it runs every night when `main` has
+changed.
 
 Playwright's WebKit is not Safari, though the two share an engine. Its call stack may have another
 size, so Safari itself is tried by hand.
@@ -292,8 +293,8 @@ string for it.
 - The module built with Rust 1.101.0 and `wasm-bindgen` 0.2.130, and run in Node 26.12.1 and in the
   browsers of Playwright 1.66.1: Chromium 161, Firefox 162.0.1 and WebKit 27.2, all on macOS on
   ARM64. Before that, a throwaway wrapper around the engine, in Chromium 156 and in the
-  JavaScriptCore of macOS 27.2. Safari itself, Windows and phones were not run, and Linux only runs
-  in CI.
+  JavaScriptCore of macOS 27.2. Safari itself and phones were not run, and Linux and Windows only
+  run in CI.
 - How each of the three browsers names an overflow of its stack, from running them.
 - How a text field treats line endings, what a browser sends of an address, and that some browsers
   send text away to check its spelling, from memory.
