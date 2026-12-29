@@ -925,7 +925,7 @@ fn every_input_is_read_as_the_javac_of_each_version_reads_it() {
                     }
                 }
                 Outcome::LeftOut(_) => {
-                    left_out.insert(name.to_owned());
+                    left_out.insert((name.to_owned(), version.number()));
                 }
                 Outcome::Differs(_) => {}
             }
@@ -938,16 +938,18 @@ fn every_input_is_read_as_the_javac_of_each_version_reads_it() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     assert!(reports.values().all(|report| report.agreed > 0));
 
-    // Ferrocup reads no text in the last two, and the javac of Java 26 and 27 throws on the first. No other
+    // Ferrocup reads no text in the last two, and the javac of Java 27 throws on the first. No other
     // input may go without an answer.
-    assert!(
-        left_out.iter().eq([
-            "annotated-method-reference-of-an-inner-class",
-            "byte-order-mark",
-            "not-utf8"
-        ]),
-        "{left_out:?}"
-    );
+    let javac_throws =
+        ["annotated-method-reference-of-an-inner-class"].map(|name| (name, &[27][..]));
+    let not_read = ["byte-order-mark", "not-utf8"].map(|name| (name, &COMPARED_VERSIONS[..]));
+    let expected = javac_throws.into_iter().chain(not_read);
+    let expected = expected.flat_map(|(name, versions)| {
+        versions
+            .iter()
+            .map(move |&version| (name.to_owned(), version))
+    });
+    assert_eq!(left_out, expected.collect());
 
     // Another one may be a mistake of Ferrocup's lexer in what its grammar cannot read yet.
     let expected = ONE_SIDED.iter().flat_map(|(name, side, versions)| {

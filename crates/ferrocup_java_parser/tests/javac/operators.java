@@ -12,6 +12,8 @@ class A {
         b + c - d,
         b * c / d % e,
         b + c * d - e / f,
+        b + c % d,
+        b % c * d,
         (b + c) * d,
         b < c > d <= e,
         b == c != d,
