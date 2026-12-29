@@ -1,0 +1,84 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F ok markdown-unicode-escapes-at-the-end-of-a-line.java
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F ok markdown-unicode-escapes-at-the-end-of-a-line.java
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok markdown-unicode-escapes-at-the-end-of-a-line.java
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok markdown-unicode-escapes-at-the-end-of-a-line.java
+J 24.0.2+12 Eclipse Adoptium
+V 24
+F ok markdown-unicode-escapes-at-the-end-of-a-line.java
+D
+N 0 22 25 DOC_COMMENT
+N 1 22 25 MARKDOWN
+M 0 22 30 Paragraph
+M 1 22 30 Text
+D
+N 0 56 83 DOC_COMMENT
+N 1 56 59 MARKDOWN
+N 1 74 83 SINCE
+N 2 81 83 MARKDOWN
+M 0 56 65 Paragraph
+M 1 56 65 Text
+M 0 81 88 Paragraph
+M 1 81 88 Text
+D
+N 0 114 132 DOC_COMMENT
+N 1 114 132 MARKDOWN
+M 0 114 132 Paragraph
+M 1 114 122 Text
+M 1 - - SoftLineBreak
+M 1 131 132 Text
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok markdown-unicode-escapes-at-the-end-of-a-line.java
+D
+N 0 22 25 DOC_COMMENT
+N 1 22 25 MARKDOWN
+M 0 22 30 Paragraph
+M 1 22 30 Text
+D
+N 0 56 83 DOC_COMMENT
+N 1 56 59 MARKDOWN
+N 1 74 83 SINCE
+N 2 81 83 MARKDOWN
+M 0 56 65 Paragraph
+M 1 56 65 Text
+M 0 81 88 Paragraph
+M 1 81 88 Text
+D
+N 0 114 132 DOC_COMMENT
+N 1 114 132 MARKDOWN
+M 0 114 132 Paragraph
+M 1 114 122 Text
+M 1 - - SoftLineBreak
+M 1 131 132 Text
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok markdown-unicode-escapes-at-the-end-of-a-line.java
+D
+N 0 22 25 DOC_COMMENT
+N 1 22 25 MARKDOWN
+M 0 22 30 Paragraph
+M 1 22 30 Text
+D
+N 0 56 83 DOC_COMMENT
+N 1 56 59 MARKDOWN
+N 1 74 83 SINCE
+N 2 81 83 MARKDOWN
+M 0 56 65 Paragraph
+M 1 56 65 Text
+M 0 81 88 Paragraph
+M 1 81 88 Text
+D
+N 0 114 132 DOC_COMMENT
+N 1 114 132 MARKDOWN
+M 0 114 132 Paragraph
+M 1 114 122 Text
+M 1 - - SoftLineBreak
+M 1 131 132 Text

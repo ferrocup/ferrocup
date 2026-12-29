@@ -43,6 +43,7 @@ SpaceAfterTheFirstSentence
   ends-of-first-sentences: 8x8 11x8 15x8 16x8 17x8 21x8 25x8 27x8
   first-sentences: 8x1 11x1 15x1 16x1 17x1 21x1 25x1 27x1
   margin-of-the-first-line: 8x1 11x1 17x1 21x1 25x1 27x1
+  unicode-escapes-at-the-end-of-a-line: 8x1 11x1 15x1 16x1 17x1 20x1
 TextAfterAnEscapedTag
   braces-in-labels: 23x1 25x1 27x1
   escaped-tags-in-values: 21x14 22x14 23x15 25x15 27x15
@@ -65,6 +66,7 @@ AsteriskAtTheStart
   tag-names: 8x1 9x1 11x1 15x1
 AsteriskAfterANode
   asterisks: 8x4 11x4 15x6
+  unicode-escapes-at-the-end-of-a-line: 8x2 11x2 15x2
 BraceAtTheStart
   braces-after-an-element: 8x14 10x6 11x6 15x6
   braces-before-the-end: 8x1
@@ -81,7 +83,9 @@ SpaceBeforeTheEnd
   carriage-returns-before-the-end: 8x4 11x8 16x8 17x8
   space-before-the-end: 8x2 11x7 17x7 20x7
 InsideAUnicodeEscape
+  markdown-unicode-escapes-at-the-end-of-a-line: 24x6 25x6 27x6
   unicode-escapes: 8x9 11x9 15x9
+  unicode-escapes-at-the-end-of-a-line: 8x2 11x2 15x2 16x2 17x2 20x2 21x17 25x17 27x17
 CarriageReturn
   carriage-return-after-an-inline-tag-as-a-block-tag: 8x2 11x2 15x2
   carriage-returns-after-nodes: 8x5 11x5 15x9

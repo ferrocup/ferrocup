@@ -59,7 +59,10 @@ pub(crate) enum Difference {
     /// is not closed. When a carriage return and a line feed are before it, the line feed is in
     /// none either.
     SpaceBeforeTheEnd,
-    /// Before 16 a node that starts or ends at a Unicode escape does so inside it.
+    /// Before 16 a node that starts or ends at a Unicode escape does so inside it. From 21 a node that ends
+    /// with one, right before the end of a line or the `*/`, does so after the first character that is written
+    /// of it, or after two when it is a surrogate pair, and the next node starts there. So does the first sentence
+    /// of a comment, without the white space after it. From 16 to 20 that is so before the `*/` alone.
     InsideAUnicodeEscape,
     /// Before 16 a node that ends before a carriage return and a line feed has the first in it, and
     /// text that starts with them starts after the first.
@@ -437,7 +440,9 @@ impl Context<'_> {
     fn start(&self, our: Record<'_>, their: Record<'_>, around: &Around<'_>) -> Option<Difference> {
         let (start, other) = (our.start?, their.start?);
         self.text.get(..other)?;
-        if self.is_in_escape(start, other) {
+        if self.is_in_escape(start, other)
+            || is_in_the_last_escape(self.text, self.version, start, other)
+        {
             return Some(Difference::InsideAUnicodeEscape);
         }
         let between = self.slice(start, other);
@@ -504,7 +509,18 @@ impl Context<'_> {
     fn end(&self, our: Record<'_>, their: Record<'_>, around: &Around<'_>) -> Option<Difference> {
         let (end, other) = (our.end?, their.end?);
         self.text.get(..other)?;
-        if self.is_in_escape(end, other) {
+        // The JDK leaves out white space after the first sentence.
+        let begin = our.start?;
+        let escaped = end_of_the_last_escape(self.slice(begin, end))
+            .map(|escaped| begin + escaped)
+            .filter(|&escaped| {
+                our.kind == "TEXT"
+                    && is_space(self.slice(escaped, end))
+                    && self.ends_the_first_sentence(our, escaped, around) == Some(true)
+            });
+        if self.is_in_escape(end, other)
+            || is_in_the_last_escape(self.text, self.version, escaped.unwrap_or(end), other)
+        {
             return Some(Difference::InsideAUnicodeEscape);
         }
         if other > end {
@@ -622,6 +638,45 @@ impl Context<'_> {
         self.version < 16
             && digits.is_some_and(|(digits, has_u)| has_u && place < other && other < digits + 4)
     }
+}
+
+/// Whether a Unicode escape ends at `end`, the last before the end of a line or the `*/`, and `other` is as
+/// many characters after its start as it stands for code units.
+pub(crate) fn is_in_the_last_escape(text: &str, version: u8, end: usize, other: usize) -> bool {
+    let after = &text[end..];
+    let is_the_end = after.starts_with('*') && after.trim_start_matches('*').starts_with('/');
+    let is_last = match version {
+        ..16 => false,
+        16..21 => after.starts_with("*/"),
+        21.. => is_the_end || after.starts_with(['\r', '\n']),
+    };
+    let Some((start, unit)) = last_escape(&text[..end]).filter(|_| is_last) else {
+        return false;
+    };
+    let first = last_escape(&text[..start])
+        .filter(|(_, first)| (0xDC00..0xE000).contains(&unit) && (0xD800..0xDC00).contains(first));
+    other == first.map_or(start + 1, |(start, _)| start + 2)
+}
+
+/// Where the last Unicode escape of a text ends.
+fn end_of_the_last_escape(text: &str) -> Option<usize> {
+    let escape = text[text.rfind('\\')? + 1..].strip_prefix('u')?;
+    let digits = escape.trim_start_matches('u');
+    let is_escape = digits
+        .get(..4)?
+        .bytes()
+        .all(|byte| byte.is_ascii_hexdigit());
+    is_escape.then_some(text.len() - digits.len() + 4)
+}
+
+/// Where the Unicode escape begins that a text ends with, and what it stands for.
+fn last_escape(text: &str) -> Option<(usize, u32)> {
+    let start = text.rfind('\\')?;
+    let digits = text[start + 1..].strip_prefix('u')?.trim_start_matches('u');
+    let unit = u32::from_str_radix(digits, 16).ok()?;
+    // A backslash after another starts no escape (JLS 3.3).
+    let before = text[..start].len() - text[..start].trim_end_matches('\\').len();
+    (digits.len() == 4 && before.is_multiple_of(2)).then_some((start, unit))
 }
 
 /// Whether a `.` and a name follow a primitive type or an array type. The `...` of a parameter do not

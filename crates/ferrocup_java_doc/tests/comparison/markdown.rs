@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use ferrocup_java_doc::{DocComment, DocNode, PieceKind};
 
 use crate::answers::Record;
-use crate::differences::{Difference, lost, show};
+use crate::differences::{Difference, is_in_the_last_escape, lost, show};
 use crate::records::offsets;
 
 /// Where the bytes of a comment are that are more than white space and what the form takes off a line.
@@ -71,6 +71,12 @@ pub(crate) fn compare(
             continue;
         }
         if let (Some(our), Some(their)) = (our, their)
+            && (our.kind, our.depth, our.start) == (their.kind, their.depth, their.start)
+            && let (Some(end), Some(other)) = (our.end, their.end)
+            && is_in_the_last_escape(text, version, end, other)
+        {
+            applied.push(Difference::InsideAUnicodeEscape);
+        } else if let (Some(our), Some(their)) = (our, their)
             && matches!(our.kind, "MARKDOWN" | "DOC_COMMENT")
             && trim(our, content).is_some()
             && trim(our, content) == trim(their, content)

@@ -519,8 +519,10 @@ an unknown inline tag as written, which the design document for the formatter's 
   every JDK a `<!doctype>` starts after that word. Before 9 the text of a label that starts with a
   `{` starts after it. Before 16 a node that starts or ends at a Unicode escape does so inside the
   escape, and one that ends before a carriage return and a line feed has the carriage return in it.
-  Text that starts with the two starts after the carriage return. From 16 the white space between
-  some elements in a description is an empty range.
+  Text that starts with the two starts after the carriage return. From 21 a node still ends inside
+  an escape that is right before the end of a line or the `*/`, and the next one starts there. From
+  16 to 20 that is so before the `*/` alone. From 16 the white space between some elements in a
+  description is an empty range.
 
 A start or an end that the JDK gives is compared, one that it does not give is left out of the
 comparison, and one that it gives wrongly is a listed difference.
