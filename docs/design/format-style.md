@@ -1189,8 +1189,9 @@ rule here covers, the tool is run, and the rule is written here in the change th
   have a line of their own keep it (tool). An empty line after a `//` comment that follows code is
   not kept there, unless another comment is next (tool).
 - A documentation comment written between `/**` and `*/` is on lines of its own, wherever it is, and
-  has no blank line after it, but before another comment (tool). One that starts with a further `*`
-  is a banner, and is laid out as any block comment (tool).
+  has no blank line after it, but before another comment (tool). That holds before every `}` too,
+  also where an `else`, a `catch`, a `finally` or the `while` of a `do` goes on after it. One that
+  starts with a further `*` is a banner, and is laid out as any block comment (tool).
 - In a documentation comment, an empty line does not count as a line without a star. The other lines
   still line up, where they would otherwise stay at the margin that the empty line kept them at.
 - A documentation comment between `/**` and `*/` that has another line without a star, and whose
@@ -1357,14 +1358,15 @@ rule here covers, the tool is run, and the rule is written here in the change th
 - A block that is a statement of its own has its `{` on a new line (§4.1.2, exception).
 - Blank lines between statements are kept, at most one (§4.6.1; tool). A blank line before a `}` is
   removed (tool), but for one after a comment on a line of its own, and one before a `}` that an
-  `else`, a `catch`, a `finally` or the `while` of a `do` goes on after. One after a `{` is kept in
-  the body of a method, a constructor, an `if`, an `else`, a loop, a `try`, a `catch` and a
-  `finally`, and removed in any other block (tool). The tool also keeps one in a lambda when a
-  comment is after it. When the braces of an empty block are on two lines, an empty line between
-  them is kept where one after the `{` would be (tool). When nothing but a comment that follows the
-  `{` on its line is in a body, no empty line is after that comment (tool). The blocks of an `if`
-  with an `else` and of a `try` with a `catch` or a `finally` are the exception: there an empty line
-  after that comment stays, unless it is a `/** */` in the last of them (tool).
+  `else`, a `catch`, a `finally` or the `while` of a `do` goes on after. After a `/** */` it goes in
+  those two places as well, as "Comments" says (tool). One after a `{` is kept in the body of a
+  method, a constructor, an `if`, an `else`, a loop, a `try`, a `catch` and a `finally`, and removed
+  in any other block (tool). The tool also keeps one in a lambda when a comment is after it. When
+  the braces of an empty block are on two lines, an empty line between them is kept where one after
+  the `{` would be (tool). When nothing but a comment that follows the `{` on its line is in a body,
+  no empty line is after that comment (tool). The blocks of an `if` with an `else` and of a `try`
+  with a `catch` or a `finally` are the exception: there an empty line after that comment stays, but
+  for one after a `/** */`, which the tool takes away on its second run (tool).
 - A local variable is laid out as a field is, except for its annotations. When there are several or
   one has an argument, those before the first keyword go one to a line, and the rest to the next
   (tool). A single one is on the line of the variable if the whole fits there.

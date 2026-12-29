@@ -142,7 +142,8 @@ pub(super) fn class_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 /// Ends the indent of a body and adds its `}`, on a line of its own unless nothing is in the body.
 ///
 /// The empty lines are the one before the first comment of a body that has nothing else, the one after
-/// such comments when all of them follow the `{` on its line, and the one before the `}`.
+/// such comments when all of them follow the `{` on its line, and the one before the `}`. None is right
+/// after a `/** */`.
 pub(super) fn end_body<'t>(
     f: &mut Formatter<'t>,
     close: SyntaxToken<'t>,
@@ -159,6 +160,9 @@ pub(super) fn end_body<'t>(
             f.line_break_before(close, EmptyLine::AsInFile);
         }
         f.comments_before(close);
+        if f.is_after_documentation(close) {
+            last_line = EmptyLine::Never;
+        }
     }
     f.end();
     if has_comments || !is_empty {
