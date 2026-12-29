@@ -6,6 +6,7 @@ import { lstat, readFile, rename, stat } from "node:fs/promises";
 import * as path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
+import { LIMITS } from "./download.ts";
 import { type Place, copyFolder, fileNames, mayBeHeld, moveTo } from "./install.ts";
 import { type Target, checks, isVersion } from "./signature.ts";
 
@@ -29,6 +30,7 @@ export type Copy =
  * Checks the copy of one version for one target, against the version and the target that its folder
  * is for. Only a `good` one may be started, right away, and each start has a check of its own. It
  * never throws. `rechecks` is how often it starts again when a copy is replaced before it is moved.
+ * `limits` are the most bytes of each file, which are those of a download: a larger one is no release.
  */
 export async function checkCopy(
   version: string,
@@ -36,6 +38,7 @@ export async function checkCopy(
   keys: readonly string[],
   place: Omit<Place, "temporary">,
   rechecks = 3,
+  limits: Pick<typeof LIMITS, "binary" | "signature"> = LIMITS,
 ): Promise<Copy> {
   if (keys.length === 0) {
     return { kind: "noKeys" };
@@ -52,8 +55,8 @@ export async function checkCopy(
   const isRelease = async (at: string): Promise<boolean> => {
     // One that is missing decides, whatever is wrong with the other.
     const [program, signature] = await Promise.all([
-      read(path.join(at, names.binary)),
-      read(path.join(at, names.signature)),
+      read(path.join(at, names.binary), limits.binary),
+      read(path.join(at, names.signature), limits.signature),
     ]);
     if (program === "none" || signature === "none") {
       return false;
@@ -92,7 +95,7 @@ export async function checkCopy(
       }
       // It did, and what is there now was put there since.
       if ((error as NodeJS.ErrnoException).code === "ENOENT" && rechecks > 0) {
-        return checkCopy(version, target, keys, place, rechecks - 1);
+        return checkCopy(version, target, keys, place, rechecks - 1, limits);
       }
       // Another window that reads the files holds them up for a moment, and one that runs `ferr`
       // from them for longer.
@@ -107,23 +110,26 @@ export async function checkCopy(
   if (await isRelease(movedTo).catch(() => false)) {
     // It is left aside when a new one is there already, or when the system refuses for too long.
     await moveTo(movedTo, folder, { ...place, patience }).catch(() => {});
-    return checkCopy(version, target, keys, place, rechecks);
+    return checkCopy(version, target, keys, place, rechecks, limits);
   }
   return { kind: "movedAside", folder, movedTo };
 }
 
 /**
  * The bytes of a file, `none` when there is no file that could be one of a release's, or the error
- * of a read that another try may get past.
+ * of a read that another try may get past. A file of more than `most` bytes is not read.
  */
-async function read(file: string): Promise<Buffer | "none" | { readonly error: unknown }> {
+async function read(
+  file: string,
+  most: number,
+): Promise<Buffer | "none" | { readonly error: unknown }> {
   try {
-    return (await stat(file)).isFile() ? await readFile(file) : "none";
+    const facts = await stat(file);
+    return facts.isFile() && facts.size <= most ? await readFile(file) : "none";
   } catch (error) {
     const { code = "" } = error as NodeJS.ErrnoException;
-    // A link that leads to itself, and a file of more bytes than Node reads.
-    const never = ["ELOOP", "ERR_FS_FILE_TOO_LARGE"].includes(code);
-    return never || isAbsent(error) ? "none" : { error };
+    // A link that leads to itself.
+    return code === "ELOOP" || isAbsent(error) ? "none" : { error };
   }
 }
 

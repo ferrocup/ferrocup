@@ -3,6 +3,7 @@ import {
   chmodSync,
   mkdirSync,
   readFileSync,
+  statSync,
   symlinkSync,
   truncateSync,
   writeFileSync,
@@ -146,7 +147,7 @@ test(
   async () => {
     const place = newPlace();
     const program = path.join(await put(place), "ferr");
-    // More than Node reads. It takes no room on the disk.
+    // More than a download may have, and than Node reads. It takes no room on the disk.
     truncateSync(program, 2 ** 31 + 1);
     assert.equal((await check(place)).kind, "movedAside");
     const again = path.join(await put(place), "ferr");
@@ -159,6 +160,25 @@ test(
     assert.equal((await check(place)).kind, "movedAside");
   },
 );
+
+test("a file of more bytes than a download may have is no release, and is not read", async () => {
+  const names = fileNames(target);
+  // The signature of each copy is good, so only the size speaks against it.
+  for (const [less, kind] of [
+    [{ binary: 0, signature: 0 }, "good"],
+    [{ binary: 1, signature: 0 }, "movedAside"],
+    [{ binary: 0, signature: 1 }, "movedAside"],
+  ] as const) {
+    const place = newPlace();
+    const folder = await put(place);
+    const size = (name: string): number => statSync(path.join(folder, name)).size;
+    const limits = {
+      binary: size(names.binary) - less.binary,
+      signature: size(names.signature) - less.signature,
+    };
+    assert.equal((await checkCopy(version, target, keys, place, 3, limits)).kind, kind);
+  }
+});
 
 test("a file where the copy's folder goes is moved aside", async () => {
   const place = newPlace();

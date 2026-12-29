@@ -338,7 +338,7 @@ and that folder's target. Only then does it start the binary.
 - **On Windows the move is tried again for a second,** because another window that reads the files
   holds it up. A `ferr` that runs holds it up for longer.
 - **A file that no later try could read counts as missing.** That is a link that leads to itself, or
-  a file of more than the 2 GiB that Node reads.
+  a file of more bytes than a download may have. So no such file is ever read into memory.
 - **The extension starts the server itself each time,** after a crash too, so that no start skips
   the check. This document needs that from the design document for the VS Code extension.
 
