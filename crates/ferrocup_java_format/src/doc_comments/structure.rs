@@ -34,7 +34,8 @@ pub(super) enum LineStart {
     Any,
     /// It is a word that starts with `@`, which would start a block tag there.
     AtSign,
-    /// It is the text of an inline tag, and stays on the line of the tag's name.
+    /// It is in an inline tag, and stays on the line of the word before it: the text of a tag beside
+    /// its name, or what is between a `{@` and an `@` that could end the tag.
     AfterName,
 }
 
@@ -100,6 +101,8 @@ struct Marks {
     joined: Vec<Range<usize>>,
     /// Where the words start that stay on the line of the word before them.
     bound: Vec<usize>,
+    /// From the `{@` of a tag to the last `@` in it, where no line may end.
+    unbroken: Vec<Range<usize>>,
 }
 
 impl Structure {
@@ -512,10 +515,18 @@ impl<'t> Reader<'t> {
                 self.marks.places.push((range, PartKind::Block));
             }
             InlineKind::Words => {
-                // Before Java 21, a block tag can end the tag on any line but the first.
-                let has_at_sign = node.text().replace("{@", "").contains('@');
-                if self.version < JavaVersion::JAVA_21 && has_at_sign {
-                    return None;
+                // Before Java 21, an `@` can end the tag when a line ends between the `{@` and it,
+                // also in the middle of a line. Not every such line end does, and none is made. An
+                // `@` of a `{@` in the tag does not end it.
+                if self.version < JavaVersion::JAVA_21 {
+                    let text = node.text();
+                    let mut at_signs = text.rmatch_indices('@').map(|(at, _)| at);
+                    if let Some(at) = at_signs
+                        .find(|&at| !text.get(..at).is_some_and(|before| before.ends_with('{')))
+                    {
+                        let unbroken = range.start..range.start + at;
+                        self.marks.unbroken.push(unbroken);
+                    }
                 }
                 // JDK 21 and 22 read an escape anywhere in the tag once a line has ended in it.
                 let mut escapes = ["@@", "@*", "@/"].iter();
@@ -650,6 +661,9 @@ impl Scan<'_> {
         let mut copied = self.marks.copied.iter().peekable();
         let mut joined = self.marks.joined.iter().peekable();
         let mut bound = self.marks.bound.iter().peekable();
+        let mut unbroken = self.marks.unbroken.iter().peekable();
+        // Where the stretches without a line end that were passed come to an end.
+        let mut unbroken_end = 0;
         // Where the joined places end that were passed.
         let mut joined_end = 0;
         let mut line_breaks = 0;
@@ -707,7 +721,11 @@ impl Scan<'_> {
             }
             index = self.line_of(at, index);
             while bound.next_if(|bound| **bound < start).is_some() {}
-            let line_start = if bound.next_if_eq(&&start).is_some() {
+            while let Some(range) = unbroken.next_if(|range| range.start < start) {
+                unbroken_end = unbroken_end.max(range.end);
+            }
+            let is_bound = bound.next_if_eq(&&start).is_some();
+            let line_start = if is_bound || start <= unbroken_end {
                 LineStart::AfterName
             } else if kind == PartKind::Word && first == '@' {
                 LineStart::AtSign

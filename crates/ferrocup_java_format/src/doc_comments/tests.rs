@@ -2,7 +2,7 @@ use super::*;
 
 /// Comments in which a word, a tag or an element could be read as something else in another place.
 /// `§` stands for a backslash and a `u`, so that no Unicode escape is written here.
-const COMMENTS: [&str; 36] = [
+const COMMENTS: [&str; 37] = [
     "/** one two three */",
     "/** one\n * two\n *\n * three four\n *\n *\n * <p>five\n */",
     "/**\n * one two @return three @param four @deprecated five, @ @x and a@b\n */",
@@ -39,6 +39,7 @@ const COMMENTS: [&str; 36] = [
     "/** ** one two\n *** three\n four */",
     "/** one§0061 two §uu0062three §d83d§de00 four */",
     "/** 😀 é one\t\ttwo three */",
+    "/** one {@link A two @three four} {@return five {@linkplain B @six} seven} */",
 ];
 
 /// The versions between which the reading of a comment changes.
@@ -152,12 +153,6 @@ fn a_comment_that_cannot_be_laid_out_safely_has_no_plan() {
         let comment = comment(text, JavaVersion::NEWEST);
         assert_eq!(planned(&comment, JavaVersion::NEWEST), None, "{text}");
     }
-    // Before Java 21, a block tag can end an inline tag that is on more than one line.
-    let text = "/** {@literal a @b} */";
-    for (version, is_laid_out) in [(JavaVersion::JAVA_20, false), (JavaVersion::JAVA_21, true)] {
-        let comment = comment(text, version);
-        assert_eq!(planned(&comment, version).is_some(), is_laid_out);
-    }
     // Before Java 25, no space is put before the slash, and moving the comment can put some there.
     for text in [
         "/** <pre>\n * a\n/b</pre> */",
@@ -214,6 +209,58 @@ fn a_comment_that_cannot_be_laid_out_safely_has_no_plan() {
         {
             let comment = comment(text, version);
             assert_eq!(planned(&comment, version).is_some(), is_laid_out);
+        }
+    }
+}
+
+/// Before Java 21, an `@` in a label can end its tag when a line ends between the `{@` and it, also in
+/// the middle of a line, so the two stay on one line. javac of JDKs 8 to 20 was run on such forms.
+#[test]
+fn an_at_sign_in_a_label_stays_on_the_line_of_its_tag() {
+    for (text, tag, at_sign) in [
+        (
+            "/** one two {@link A three @four} five six */",
+            "{@link",
+            "@four",
+        ),
+        (
+            "/** one two ({@linkplain A @four}) five six */",
+            "{@linkplain",
+            "@four",
+        ),
+        (
+            "/** one two {@link A @four three @five} six */",
+            "{@link",
+            "@five",
+        ),
+        (
+            "/** {@return one two {@link A @four} six} */",
+            "{@link",
+            "@four",
+        ),
+        (
+            "/** one two {@literal a three @four} five */",
+            "{@literal",
+            "@four",
+        ),
+        (
+            "/**\n * one\n * @param a two {@link A three @four} five\n */",
+            "{@link",
+            "@four",
+        ),
+    ] {
+        for version in [
+            JavaVersion::JAVA_8,
+            JavaVersion::JAVA_17,
+            JavaVersion::JAVA_20,
+        ] {
+            let comment = comment(text, version);
+            let filled = planned(&comment, version).expect(text);
+            for column in 0..=TRIED_WIDTH {
+                let result = filled.text(comment.source(), column, TRIED_WIDTH);
+                let line = result.lines().find(|line| line.contains(at_sign)).unwrap();
+                assert!(line.contains(tag), "{result}");
+            }
         }
     }
 }

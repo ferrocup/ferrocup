@@ -86,6 +86,7 @@ doc-comment-margin             documentation/stars
 doc-comment-end-tag            documentation/text-after-an-end-tag
 doc-comment-moved              documentation/moved
 doc-comment-type-parameter     documentation/type-parameter
+doc-comment-at-sign            documentation-java-17/at-sign-in-a-label
 switch-label                   strings/case-label
 string-refused                 strings/refused
 string-lines                   strings/short-lines
