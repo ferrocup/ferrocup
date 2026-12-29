@@ -806,25 +806,48 @@ copied, and more comments are only re-indented:
   backtick that starts no code or of a pair of brackets in another one. Each is found by what it
   looks like, so a comment that both read in the same way can be left alone too.
 
-**Known limits.** A few comments are laid out though the JDK then reads them in another way. Two can
-be in a comment that somebody writes:
+**Known limits.** A few comments are laid out though the JDK then reads them in another way. In a
+traditional comment, it is the summary that can change, and each of these can be in a comment that
+somebody writes:
+
+- **A `<p>`, a heading or a `<pre>` that comes to start a line, or a `<p>` that is written for an
+  empty line,** can end the first sentence, which `javadoc` shows as the summary. That of
+  `/** a<p>b c. d */` is `ab c.` before and `a` after. With an empty line in the place of that
+  `<p>`, it is `a b c.` before and `a` after. From Java 20, `/** a<p>b {@return x} */` also loses
+  its "Returns:", because `javadoc` makes that from a `{@return}` in the first sentence alone.
+- **A `</p>` that is left out** can have ended the first sentence. For `<p>a</p>` with a list, a
+  table or a block quote after it and then `c. d`, the summary is `a` before, and goes on to the
+  `c.` after.
+- **A list, a table or a block quote** in the summary comes to have white space around it, and so do
+  the items of a list, because each comes to start a line. For `/** a<ul><li>b</li></ul>c d. e */`
+  it is `abc d.` before and `a b c d.` after.
+
+In a Markdown comment, three can be in a comment that somebody writes:
 
 - **A reference that `javadoc` cannot resolve.** The page has a box with an error in its place, and
   the rest of that line as raw text. So where the line ends shows there.
 - **A list right before a block tag,** where the text of a tag is on later lines and four or more
   columns in. An inline tag there can become text on the page, or stop being text.
+- **A comment that starts with an item of a list with a number of two digits or more, with JDK 23
+  alone.** The later lines of such an item are four or more columns in. When it is filled onto more
+  lines, JDK 23 leaves those out of the page if nothing but block tags comes after the item, and
+  otherwise shows an inline tag in them as text. The formatter reads Markdown as JDK 24 and later
+  do, which show all of it.
 
 The others are not likely, and each was found in comments made at random: white space at the end of
 the line of an inline tag or a reference, before an empty line, a list, a heading or a quote, which
 goes in every comment, and which ended the first sentence; two spaces at the end of a paragraph,
-right before a numbered list, which were a line break in the summary only; an item with a heading or
-an HTML comment and two empty lines after it, whose list has less space between its items with one;
-a line of text that starts as a numbered item does, such as `1986. And`, before indented code with
-an inline tag in it, which is text on the page once the line is joined; a line that ends in a `\`
-before a line that starts with a backtick; white space alone on the line after one that ends in a
-`\`, which goes in every comment, and with which a tag after it was one; a quote with a fence and an
-inline tag in it, with no space after the `>`; and white space alone on the first line, which goes
-in every comment, and with which there was no summary.
+right before a numbered list, which were a line break in the summary only; an item with a heading, a
+line across the page such as `---`, an HTML comment or a block of HTML, two empty lines after that
+and then more of the item, whose list has less space between its items with one empty line; white
+space alone on the last lines of code after a fence that nothing closes, which goes in every
+comment, and without which the page has fewer empty lines of the code; a line of text that starts as
+a numbered item does, such as `1986. And`, before indented code with an inline tag in it, which is
+text on the page once the line is joined; a line that ends in a `\` before a line that starts with a
+backtick; white space alone on the line after one that ends in a `\`, which goes in every comment,
+and with which a tag after it was one; a quote with a fence and an inline tag in it, with no space
+after the `>`; and white space alone on the first line, which goes in every comment, and with which
+there was no summary.
 
 What a Markdown comment says is the tree of its blocks, the words in it, the lines of what is
 copied, and, in what counts as the summary, where its empty lines and its lines with a mark are. In
@@ -1829,6 +1852,11 @@ designed in the design document for the formatter. What the style asks of them i
 - javac of Corretto 8.502.07.1, 17.0.17, 21.0.11, 25.0.1 and 26.0.1 and of Temurin 11.0.32, 23.0.2,
   24.0.2 and 27.0.1.1, run on 40 forms of a comment with `@deprecated`, written for this document.
   Which declarations each marked was read from its class files.
+- `javadoc` of Temurin 11.0.32, 17.0.21.1, 21.0.13.1, 23.0.2, 24.0.2, 25.0.5.1 and 27.0.1.1, run on
+  comments written for this document before and after they were formatted, for the known limits on
+  the summary, on a fence that nothing closes, on empty lines in an item and on an item with a
+  number of two digits or more. Those of Temurin 19 and 20 were run for the "Returns:" alone, and a
+  `///` comment was given to 23 and later alone.
 - javac of Temurin 1.8.0_514 and 11.0.32 and of Zulu 9.0.7.1 and 10.0.2, run on orders of the
   imports of files that lead back to themselves, written for this document.
 - javac of Corretto 17.0.17 and of Temurin 27.0.1.1, run on one file written before and after the
