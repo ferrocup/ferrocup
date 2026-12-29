@@ -510,8 +510,8 @@ Three more commands are planned. "Commands that run `ferr`" describes them.
 
 ### Commands that run `ferr`
 
-The maintainer approved these three commands, their identifiers and how each works. None of them is
-built yet.
+The maintainer approved these three commands, their identifiers and how each works. Show Settings
+for This File is built, and the other two are not yet.
 
 | Title                                 | Identifier               | What it does                                                           |
 | ------------------------------------- | ------------------------ | ---------------------------------------------------------------------- |
@@ -531,8 +531,16 @@ only the extension has no simple way to do that.
   before each start. No command has a second way to a program.
 - **It is started by its absolute path, with no shell.** No name of a file or a folder is ever read
   as a command.
+- **A build that the system can't load is found out by its exit code.** The loader of Linux ends
+  such a program with 1 or 127, and `ferr` gives 1 for arguments that it can't use. After either
+  code the extension runs `ferr --version`, whose arguments can't be wrong. When that fails too, the
+  other build for Linux is used, as for a server.
 - **What stops a server stops a command, with the same message.** A person who runs a command is
   told each time, and not once, because they asked.
+- **A path that is set while the offer of a download waits** is what the command then runs.
+- **A project's folder that is gone, or can't be entered, has a message of its own.** The system
+  gives the same error for it as for a program that is not there, and that would turn the session to
+  the other build for Linux.
 - **A command line is a contract too.** One extension runs every version of `ferr` that a project
   may name, and the version of the protocol says nothing of the command line. So the extension uses
   only these: `ferr fmt`, `ferr fmt --check`, `--threads`, `ferr config <PATH>`, `ferr --version`,
@@ -598,11 +606,13 @@ slow for thousands, and it would add a second way of finding a project's files.
 - **It runs `ferr config` with the file's absolute path,** and shows what is printed in a tab that
   can't be edited, as TOML. The file does not have to be Java or be saved: `ferr config` answers for
   a path that need not exist. A document with no path on the disk gets a message.
-- **With no file in front it asks for nothing,** and answers for the project's folder.
+- **With no file in front it answers for the project's folder.** With several projects, the person
+  picks one.
 - **It says why a file is left out,** because `ferr config` does.
 - **It shows the settings on disk.** With unsaved changes in the `ferrocup.toml` that applies, a
   notification says that they are not in the answer.
-- **When `ferr config` fails,** its own words are shown in a message, with Show Log.
+- **When `ferr config` fails,** what it wrote to standard error is shown in a message, up to 500
+  characters of it, with Show Log. No line of it is picked, because a warning can come first.
 
 #### Create ferrocup.toml
 

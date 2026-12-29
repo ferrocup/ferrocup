@@ -114,7 +114,20 @@ test("the commands are these, each under the name of the extension", () => {
     [
       ["ferrocup.restartServer", "Ferrocup: Restart Server"],
       ["ferrocup.showLog", "Ferrocup: Show Log"],
+      ["ferrocup.showSettings", "Ferrocup: Show Settings for This File"],
     ],
+  );
+});
+
+test("the user guide's table of commands has each command, and no other", () => {
+  const page = readFileSync(
+    path.join(import.meta.dirname, "../../../docs/guide/editor.md"),
+    "utf8",
+  );
+  const section = page.split("\n## Commands\n")[1]?.split("\n## ")[0] ?? "";
+  assert.deepEqual(
+    [...section.matchAll(/^\| \*\*(Ferrocup: [^*]+)\*\*/gm)].map(([, title]) => title).sort(),
+    manifest.contributes.commands.map(({ category, title }) => `${category}: ${title}`).sort(),
   );
 });
 

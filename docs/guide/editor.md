@@ -121,10 +121,21 @@ How many workers `ferr` starts, which limits how much it does at the same time.
 
 Open the Command Palette and type `Ferrocup`:
 
-| Command                      | What it does                                                               |
-| ---------------------------- | -------------------------------------------------------------------------- |
-| **Ferrocup: Restart Server** | Stops `ferr`, reads the settings and versions again, and starts it afresh  |
-| **Ferrocup: Show Log**       | Opens the log, which says which `ferr` runs and why a file was not changed |
+| Command                                   | What it does                                                                        |
+| ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Ferrocup: Restart Server**              | Stops `ferr`, reads the settings and versions again, and starts it afresh           |
+| **Ferrocup: Show Log**                    | Opens the log, which says which `ferr` runs and why a file was not changed          |
+| **Ferrocup: Show Settings for This File** | Shows the settings that apply to the open file, and whether something leaves it out |
+
+### See the settings for a file
+
+**Ferrocup: Show Settings for This File** opens a tab that you can't edit, with every setting that
+applies to the open file. It is what [`ferr config`](command-line.md#ferr-config) prints. The first
+lines say which `ferrocup.toml` the settings come from, and what leaves the file out, if anything
+does.
+
+The tab shows what is saved in `ferrocup.toml`, and not what you are typing there. With no file
+open, you see the settings of the project's folder.
 
 ## When something goes wrong
 
@@ -146,5 +157,6 @@ Start with **Ferrocup: Show Log**. These are the messages you are most likely to
 | The extension can't use this `ferr`, which speaks another version of Ferrocup's protocol                    | Update the extension, or change `ferrocup-version` in the project                                                                                                                 |
 | The server keeps stopping                                                                                   | It stopped five times in three minutes. Read the log, then run **Ferrocup: Restart Server**                                                                                       |
 
-If Format Document does nothing and no message appears, run `ferr config` with the path of the file
-on the command line. It says whether something [leaves the file out](command-line.md#ferr-config).
+If Format Document does nothing and no message appears, run **Ferrocup: Show Settings for This
+File**. It shows what [`ferr config`](command-line.md#ferr-config) prints for the file, which says
+whether something leaves the file out.

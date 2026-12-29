@@ -51,6 +51,11 @@
         "command": "ferrocup.showLog",
         "title": "Show Log",
         "category": "Ferrocup"
+      },
+      {
+        "command": "ferrocup.showSettings",
+        "title": "Show Settings for This File",
+        "category": "Ferrocup"
       }
     ],
     "configuration": {

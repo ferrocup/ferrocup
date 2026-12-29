@@ -8,6 +8,8 @@ Java Style Guide. It needs no Java installation.
   nothing else.
 - **Each project names its version** of Ferrocup in `ferrocup.toml`, so everyone formats alike.
 - **Mistakes in `ferrocup.toml`** show as you type.
+- **Show Settings for This File,** in the Command Palette, shows what applies to a file and what
+  leaves it out.
 
 ## Start
 

@@ -1,4 +1,5 @@
-// When a build is downloaded: once a server needs one that is not installed, and a person allows it.
+// When a build is downloaded: once a server or a command needs one that is not installed, and a person
+// allows it.
 
 import type { Inspected } from "./binary.ts";
 import { type Failure, versionCause } from "./failures.ts";

@@ -52,37 +52,55 @@ export class Finder {
     this.#newest += 1;
     const current = this.#newest;
     this.#editor.wait();
-    const path = ownPath(this.#editor.settings().inspect("path"));
-    const workers = ownWorkers(this.#editor.settings().inspect("workers"));
-    const place = await this.#find(path, this.#editor.platform);
+    const read = await this.#read();
     if (current !== this.#newest) {
       return;
     }
-    // A path that can't be used is told of first.
-    const wrong: Wrong | undefined =
-      place.kind !== "found" && place.kind !== "notSet"
-        ? place
-        : workers.kind === "notWhole"
-          ? workers
-          : undefined;
-    if (wrong !== undefined) {
+    if ("wrong" in read) {
+      const { wrong } = read;
       const message = this.#messageOf(wrong);
       this.#editor.error(message.text);
       this.#editor.use(undefined);
       await this.#notices.show(keyOf(wrong), message);
       return;
     }
-    const count = workers.kind === "workers" ? workers.count : undefined;
+    const { program } = read;
     const what =
-      place.kind === "found"
-        ? `ferrocup.path is "${place.path}"`
+      program.path !== undefined
+        ? `ferrocup.path is "${program.path}"`
         : "ferrocup.path is not set, so each project names the version to run";
-    const sent = count === undefined ? "" : `, and ferrocup.workers is ${count}`;
+    const sent =
+      program.workers === undefined ? "" : `, and ferrocup.workers is ${program.workers}`;
     this.#editor.info(`${what}${sent}`);
-    this.#editor.use({
-      ...(place.kind === "found" && { path: place.path }),
-      ...(count !== undefined && { workers: count }),
-    });
+    this.#editor.use(program);
+  }
+
+  /**
+   * What the settings say to run now, or what to tell a person who asked for a run when they can't be
+   * used. No server is started or stopped for it.
+   */
+  async program(): Promise<{ readonly program: Program } | { readonly message: Message }> {
+    const read = await this.#read();
+    return "wrong" in read ? { message: this.#messageOf(read.wrong) } : read;
+  }
+
+  async #read(): Promise<{ readonly program: Program } | { readonly wrong: Wrong }> {
+    const path = ownPath(this.#editor.settings().inspect("path"));
+    const workers = ownWorkers(this.#editor.settings().inspect("workers"));
+    const place = await this.#find(path, this.#editor.platform);
+    // A path that can't be used is told of first.
+    if (place.kind !== "found" && place.kind !== "notSet") {
+      return { wrong: place };
+    }
+    if (workers.kind === "notWhole") {
+      return { wrong: workers };
+    }
+    return {
+      program: {
+        ...(place.kind === "found" && { path: place.path }),
+        ...(workers.count !== undefined && { workers: workers.count }),
+      },
+    };
   }
 
   #messageOf(problem: Wrong): Message {

@@ -745,6 +745,8 @@ async function versions(): Promise<number> {
   await test("a copy that was changed is not started, and is moved aside", async () => {
     appendFileSync(path.join(copy, "ferr"), "\n// changed\n");
     const before = started().length;
+    // 0 would stand for every process of this run.
+    assert.ok(fake > 0, "the fake server runs");
     process.kill(fake, "SIGKILL");
     await until("the messages", async () => (await shown()).length === 2);
     const texts = (await shown()).join("\n");
@@ -767,6 +769,89 @@ async function versions(): Promise<number> {
   await open(path.join(task.project, "one/A.java"));
   await vscode.commands.executeCommand("ferrocup.restartServer");
   return newServer(started().at(-1));
+}
+
+/** The commands that run `ferr`, with the copy of the version that a project names. */
+async function commands(): Promise<undefined> {
+  write("one/ferrocup.toml", settings("indent-width = 4\n"));
+  write("one/.gitignore", "/build/\n");
+  const front = (): vscode.TextDocument | undefined => vscode.window.activeTextEditor?.document;
+  const showSettings = (): Thenable<unknown> =>
+    vscode.commands.executeCommand("ferrocup.showSettings");
+  const config = (file: string): string =>
+    spawnSync(task.ferr, ["config", file], {
+      cwd: path.join(task.project, "one"),
+      encoding: "utf8",
+    }).stdout;
+
+  await test("Show Settings shows what `ferr config` prints, in a tab that can't be edited", async () => {
+    for (const name of ["one/src/A.java", "one/build/B.java", "one/.gitignore"]) {
+      const file = name.endsWith("java") ? write(name, "class A {}\n") : write(name, "/build/\n");
+      await open(file);
+      await showSettings();
+      const page = front();
+      const expected = config(file);
+      assert.match(expected, /^# path = "/);
+      assert.equal(page?.getText().replaceAll("\r\n", "\n"), expected);
+      assert.equal(
+        page?.fileName.split(/[\\/]/).at(-1),
+        `Settings for ${path.basename(file)}.toml`,
+      );
+      await vscode.commands.executeCommand("type", { text: "x" });
+      assert.ok(!page?.isDirty);
+      await close();
+    }
+    assert.match(config(path.join(task.project, "one/build/B.java")), /left-out = true/);
+    assert.match(log(), new RegExp(`Started ".*${task.version}.*ferr(\\.exe)?" config `));
+    assert.ok(
+      !log().includes(`Started "${task.ferr}"`),
+      "the workspace names it, which counts for nothing",
+    );
+    await vscode.commands.executeCommand("notifications.hideToasts");
+  });
+
+  await test("a page that is open gets the new settings, and unsaved ones are told of", async () => {
+    const file = path.join(task.project, "one/src/A.java");
+    const toml = await open(path.join(task.project, "one/ferrocup.toml"));
+    const all = toml.document.validateRange(new vscode.Range(0, 0, 1000, 0));
+    await open(file);
+    await showSettings();
+    const page = front();
+    assert.match(page?.getText() ?? "", /^indent-width = 4$/m);
+    const editor = await vscode.window.showTextDocument(toml.document);
+    await editor.edit((builder) => builder.replace(all, settings("indent-width = 3\n")));
+    const count = async (): Promise<number> =>
+      (await shown()).filter((text) => /has changes that are not saved/.test(text)).length;
+    await open(file);
+    await showSettings();
+    assert.match(page?.getText() ?? "", /^indent-width = 4$/m);
+    await until("the message", async () => (await count()) === 1);
+    await toml.document.save();
+    await vscode.commands.executeCommand("notifications.clearAll");
+    await open(file);
+    await showSettings();
+    await until("the new text", () => /^indent-width = 3$/m.test(page?.getText() ?? ""));
+    assert.equal(await count(), 0);
+  });
+
+  await test("a file with no settings, and one that is not on the disk, are told of", async () => {
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    write("bad/ferrocup.toml", `${settings()}nonsense = 1\n`);
+    await open(write("bad/A.java", "class A {}\n"));
+    await showSettings();
+    await until("the message", async () =>
+      (await shown()).some((text) => /^There are no settings to show for .*error: /.test(text)),
+    );
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: "x" }));
+    await showSettings();
+    await until("the other message", async () =>
+      (await shown()).some((text) => /not a file on the disk/.test(text)),
+    );
+    await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  });
+
+  return undefined;
 }
 
 async function downloads(): Promise<number> {
@@ -897,6 +982,37 @@ async function downloads(): Promise<number> {
     assert.equal(started().length, before);
   });
 
+  await test("a server that failed starts once a command has got its version", async () => {
+    await project(RELEASED.late);
+    await told(offer(RELEASED.late));
+    await answer("Download");
+    await told(new RegExp(`^Ferrocup ${RELEASED.late} could not be downloaded: .*404`));
+    await vscode.commands.executeCommand("notifications.clearAll");
+    const before = started().length;
+    await calm();
+    const run = vscode.commands.executeCommand("ferrocup.showSettings");
+    await told(offer(RELEASED.late));
+    await answer("Download");
+    await run;
+    assert.ok(log().includes(`Started "${path.join(copy(RELEASED.late), "ferr")}`));
+    await until("a server", () => started().length > before);
+  });
+
+  await test("a command has a version downloaded that no server needs", async () => {
+    const before = started().length;
+    await calm();
+    write("two/ferrocup.toml", settings("", RELEASED.command));
+    await open(write("two/notes.txt", ""));
+    const run = vscode.commands.executeCommand("ferrocup.showSettings");
+    await told(offer(RELEASED.command));
+    await answer("Download");
+    await run;
+    // This is another version under that number, and it refuses the project, in its own words.
+    await told(/^There are no settings to show for ".*notes\.txt": .*ferrocup-version/);
+    assert.equal(started().length, before);
+    await close();
+  });
+
   await test("with `never` nothing is downloaded, and the other way is named", async () => {
     const asked = requests().length;
     await setDownload("never");
@@ -956,7 +1072,7 @@ async function killed(): Promise<number> {
 export async function run(): Promise<void> {
   let server: number | undefined;
   try {
-    const session = { main, other, versions, downloads, killed }[task.session];
+    const session = { main, other, versions, commands, downloads, killed }[task.session];
     assert.ok(session);
     server = await session();
   } catch (error) {

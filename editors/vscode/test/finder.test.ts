@@ -155,3 +155,33 @@ test("a number of workers that is no whole number starts nothing, and is shown o
   // Of two problems, the path is the first to put right.
   assert.match((await set("/gone", gone))[0] ?? "", /no file is there/);
 });
+
+test("a command reads what to run, and starts, stops and shows nothing", async () => {
+  const { finder, state, story, looks } = session();
+  const ask = async (found: Found): Promise<unknown> => {
+    const program = finder.program();
+    looks.at(-1)?.answer(found);
+    return program;
+  };
+  assert.deepEqual(await ask({ kind: "notSet" }), { program: {} });
+  state.workers = 3;
+  assert.deepEqual(await ask({ kind: "found", path: "/ferr" }), {
+    program: { path: "/ferr", workers: 3 },
+  });
+  const wrong = (await ask(gone)) as { message: { text: string } };
+  assert.equal(wrong.message.text, goneText);
+  state.workers = 1.5;
+  assert.ok("message" in ((await ask({ kind: "notSet" })) as object));
+  assert.deepEqual(story, []);
+});
+
+test("a command that reads the settings does not stop a look that is on its way", async () => {
+  const { finder, story, looks } = session();
+  const look = finder.look();
+  const program = finder.program();
+  for (const { answer } of looks) {
+    answer({ kind: "notSet" });
+  }
+  await Promise.all([look, program]);
+  assert.equal(story.at(-1), "use: {}");
+});

@@ -14,8 +14,10 @@ export interface Message {
   readonly buttons: readonly Button[];
   /** The setting that "Open Setting" opens, when it is not the path. */
   readonly setting?: "ferrocup.download" | "ferrocup.workers";
-  /** Whether it is a warning. Any other message is an error. */
+  /** Whether it is a warning. */
   readonly isWarning?: boolean;
+  /** Whether it is no problem at all. Any other message is an error. */
+  readonly isNews?: boolean;
 }
 
 /** What a person is told when the path that is set names no `ferr` to start. */
@@ -253,6 +255,42 @@ export function copyProtocolMessage(
     buttons: ["Show Log"],
   };
 }
+
+/** What a person is told when a command can't have the project's folder as its current one. */
+export function noFolderMessage(folder: string, reason: string): Message {
+  return { text: `Ferrocup can't run in "${folder}": ${reason}`, buttons: [] };
+}
+
+/** What a person is told when `ferr config` gave no settings. `reason` is what it said. */
+export function configFailedMessage(target: string, reason: string): Message {
+  return {
+    text: `There are no settings to show for "${target}": ${reason}`,
+    buttons: ["Show Log"],
+  };
+}
+
+/** What a person is told when the settings that are shown are older than the text of the file. */
+export function unsavedSettingsMessage(file: string): Message {
+  return {
+    text: `"${file}" has changes that are not saved, and the settings that are shown are without them.`,
+    buttons: [],
+    isWarning: true,
+  };
+}
+
+/** What a person is told when a command is for a file on the disk, and the one in front is not. */
+export const NOT_ON_DISK: Message = {
+  text: "What is open in front is not a file on the disk, so Ferrocup has no settings for it.",
+  buttons: [],
+  isWarning: true,
+};
+
+/** What a person is told when a command has no project to work on. */
+export const NO_FOLDER: Message = {
+  text: "No folder and no file of a project is open.",
+  buttons: [],
+  isWarning: true,
+};
 
 /** What is asked of a document. */
 export interface Document {

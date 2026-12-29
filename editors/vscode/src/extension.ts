@@ -19,15 +19,19 @@ import {
   versionCause,
   versionFailure,
 } from "./failures.ts";
+import { Ferr } from "./ferr.ts";
 import { Finder, type Program } from "./finder.ts";
+import { projectsOfFile, projectsOfWindow } from "./folders.ts";
 import { Installer } from "./install.ts";
 import { RELEASE_KEYS } from "./keys.ts";
 import { launch } from "./launch.ts";
-import { isHandled, stoppedMessage } from "./messages.ts";
+import { type Message, NOT_ON_DISK, NO_FOLDER, isHandled, stoppedMessage } from "./messages.ts";
 import { Notices } from "./notices.ts";
 import { Projects, type Runner } from "./projects.ts";
 import { type Problem, Server, type ServerOptions } from "./server.ts";
 import { Service } from "./service.ts";
+import { showSettings } from "./show-settings.ts";
+import { SettingsPages } from "./settings-pages.ts";
 import { type Copies, Starter } from "./starter.ts";
 import { SessionTarget, readReport } from "./target.ts";
 import { versionFor } from "./version.ts";
@@ -50,10 +54,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const settings = (): vscode.WorkspaceConfiguration =>
     vscode.workspace.getConfiguration("ferrocup");
   const notices = new Notices({
-    show: ({ text, buttons, isWarning }) =>
-      isWarning
-        ? vscode.window.showWarningMessage(text, ...buttons)
-        : vscode.window.showErrorMessage(text, ...buttons),
+    show: ({ text, buttons, isWarning, isNews }) =>
+      isNews
+        ? vscode.window.showInformationMessage(text, ...buttons)
+        : isWarning
+          ? vscode.window.showWarningMessage(text, ...buttons)
+          : vscode.window.showErrorMessage(text, ...buttons),
     press: async (button, { setting = "ferrocup.path" }) => {
       if (button === "Open Setting") {
         await vscode.commands.executeCommand("workbench.action.openSettings", setting);
@@ -135,13 +141,16 @@ export function activate(context: vscode.ExtensionContext): void {
         );
   /** Whether open files wait for a server of a version, by the version. */
   const waiting = new Map<string, () => boolean>();
+  /** Starts the server of a version again when it failed, by the version. */
+  const startAgain = new Map<string, () => Promise<void>>();
   const downloads = new Downloads({
     asking: () =>
       installer === undefined || ownPath(settings().inspect("path")) !== undefined
         ? undefined
         : ownAsking(settings().inspect("download")),
     isNeeded: (version, target) =>
-      waiting.get(version)?.() === true && copies.target.current === target,
+      (waiting.get(version)?.() === true || ferr.isNeeded(version)) &&
+      copies.target.current === target,
     offer: (text) => vscode.window.showInformationMessage(text, ...ANSWERS),
     setAlways: () => settings().update("download", "always", vscode.ConfigurationTarget.Global),
     obtain: async (version, target) => {
@@ -206,6 +215,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ),
     });
     waiting.set(version, () => service.isMissing && isOpen());
+    startAgain.set(version, () => service.update(true));
     run(service.use(version));
     return {
       letGo: () => service.letGo(),
@@ -260,8 +270,94 @@ export function activate(context: vscode.ExtensionContext): void {
     },
     notices,
   );
+  /** Shows a message to a person who asked for something, whatever was shown before. */
+  const say = (message: Message): void => run(notices.showAgain(message));
+  const tellAgain = ({ message, logged = message.text }: Failure): void => {
+    error(logged);
+    say(message);
+  };
+  /** What `ferr` runs with for a command, which is what a server would be started with. */
+  const ferr: Ferr = new Ferr({
+    platform,
+    program: async () => {
+      const read = await finder.program();
+      if ("program" in read) {
+        return read.program;
+      }
+      error(read.message.text);
+      say(read.message);
+      return undefined;
+    },
+    find: versionFor,
+    starter: (version) => new Starter(version, copies),
+    get: async (version, target) => {
+      const met = await downloads.need(version, target);
+      if (met === true) {
+        // Its server may have failed for want of this copy.
+        run(startAgain.get(version)?.() ?? Promise.resolve());
+      }
+      return met;
+    },
+    tell: tellAgain,
+    noVersion: (problem) => tellAgain(noVersionFailure(problem, example, openFolder)),
+    forget: (cause) => notices.forget(cause),
+    info,
+  });
+  /** The project that a command is for, which a person picks when there are several. */
+  const project = async (placeHolder: string): Promise<string | undefined> => {
+    const front = vscode.window.activeTextEditor?.document.uri;
+    const open = (vscode.workspace.workspaceFolders ?? [])
+      .filter(({ uri }) => uri.scheme === "file")
+      .map(({ uri }) => uri.fsPath);
+    const isFile = front?.scheme === "file";
+    const projects = isFile
+      ? await projectsOfFile(front.fsPath, vscode.workspace.getWorkspaceFolder(front)?.uri.fsPath)
+      : await projectsOfWindow(open);
+    if (projects.length > 1) {
+      return vscode.window.showQuickPick(projects, { placeHolder });
+    }
+    const [only] = projects;
+    if (only === undefined) {
+      const folder = isFile ? path.dirname(front.fsPath) : open[0];
+      if (folder === undefined) {
+        say(NO_FOLDER);
+      } else {
+        tellAgain(noVersionFailure({ kind: "noFile", folder }, example, openFolder));
+      }
+    }
+    return only;
+  };
+  const pages = new SettingsPages();
+  const showSettingsInFront = async (): Promise<void> => {
+    const front = vscode.window.activeTextEditor?.document.uri;
+    if (front !== undefined && front.scheme !== "file") {
+      say(NOT_ON_DISK);
+      return;
+    }
+    const target = front?.fsPath ?? (await project("The project to show the settings of"));
+    if (target === undefined) {
+      return;
+    }
+    const folder = front === undefined ? target : path.dirname(target);
+    await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Window, title: "Ferrocup: reading the settings" },
+      () =>
+        showSettings(target, folder, {
+          run: (...run) => ferr.run(...run),
+          find: versionFor,
+          isUnsaved: (file) =>
+            vscode.workspace.textDocuments.some(
+              ({ uri, isDirty }) => isDirty && uri.scheme === "file" && uri.fsPath === file,
+            ),
+          display: (name, text) => pages.display(name, text),
+          noVersion: (problem) => tellAgain(noVersionFailure(problem, example, openFolder)),
+          show: say,
+        }),
+    );
+  };
   stop = async () => {
     finder.dispose();
+    ferr.dispose();
     try {
       await use(undefined);
     } finally {
@@ -290,6 +386,8 @@ export function activate(context: vscode.ExtensionContext): void {
       await finder.look();
     }),
     vscode.commands.registerCommand("ferrocup.showLog", () => log.show()),
+    vscode.commands.registerCommand("ferrocup.showSettings", showSettingsInFront),
+    pages,
     vscode.workspace.onDidOpenTextDocument((document) => {
       if (isHandled(document)) {
         atPath.startIfNeeded();

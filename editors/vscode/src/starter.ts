@@ -1,8 +1,9 @@
-// Starting the installed copy of one version of `ferr`, which is checked before each start.
+// Starting the installed copy of one version of `ferr`, which is checked before each start, whatever it is
+// started for.
 
 import type { Place } from "./install.ts";
 import { type Copy, checkCopy } from "./installed.ts";
-import { type Process, launch } from "./launch.ts";
+import { type LaunchOptions, type Process, launch } from "./launch.ts";
 import type { Target } from "./signature.ts";
 import type { SessionTarget } from "./target.ts";
 
@@ -32,7 +33,7 @@ export interface Copies {
   readonly cache: string | undefined;
   readonly platform: NodeJS.Platform;
   /** The tests give one that does not start a program. */
-  readonly launch?: (path: string) => Promise<Process>;
+  readonly launch?: typeof launch;
   /** The system's rename, which a test replaces. */
   readonly rename?: Place["rename"];
 }
@@ -60,9 +61,14 @@ export class Starter {
 
   /**
    * Checks the copy and starts it. It fails with {@link NoCopy} when none may be started, and starts
-   * nothing when `isWanted` says after the check that nobody waits for it any more.
+   * nothing when `isWanted` says after the check that nobody waits for it any more. `args` and `options`
+   * are those of `launch`.
    */
-  async launch(isWanted: () => boolean): Promise<Process> {
+  async launch(
+    isWanted: () => boolean,
+    args?: readonly string[],
+    options?: LaunchOptions,
+  ): Promise<Process> {
     const { target: session, keys, cache, platform, rename } = this.#copies;
     this.#last = undefined;
     // Without a key nothing can be done here at all, so that is said first.
@@ -82,14 +88,14 @@ export class Starter {
       throw new NoCopy(copy);
     }
     if (!isWanted()) {
-      throw new Error("The server was stopped while the copy was checked.");
+      throw new Error("It was stopped while the copy was checked.");
     }
     const { binary } = copy;
     this.#last = { target, binary };
-    return (this.#copies.launch ?? launch)(binary);
+    return (this.#copies.launch ?? launch)(binary, args, options);
   }
 
-  /** Called when the program that was started last opened a session. */
+  /** Called when the program that was started last opened a session, or did what it was run for. */
   opened(): void {
     if (this.#last !== undefined) {
       this.#copies.target.opened(this.#last.target);

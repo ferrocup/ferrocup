@@ -103,16 +103,18 @@ function ownTarget(): Target {
 }
 
 /** Installs the `ferr` that is tested, and a fake one as another version. */
-async function installCopies(): Promise<Installed> {
+async function installCopies(name: string, files = {}): Promise<Installed> {
   const pair = keyPair();
-  const cache = path.join(root, "cache");
-  const folder = path.join(root, "with-copies");
+  const folder = path.join(root, name);
+  // Not in that folder: its package.json would have Node read a script there as a module.
+  const cache = path.join(root, `${name}-cache`);
   await buildWith(folder, {
     "keys.ts": `export const RELEASE_KEYS = ${JSON.stringify([pair.pem])};`,
     "cache.ts": `export const cacheDirectory = () => ${JSON.stringify(cache)};`,
     // Nothing here is downloaded, and it could not be.
     "address.ts": `export const RELEASES = "http://releases.ferrocup.test";
       export const isAllowed = () => false;`,
+    ...files,
   });
   const target = ownTarget();
   // Windows runs no script as a program.
@@ -168,11 +170,17 @@ async function serveReleases(): Promise<Downloading> {
   put(RELEASED.other, real);
   // A release under another one's number.
   put(RELEASED.swapped, real, manifest.version);
+  // One that is not there when it is first asked for, and one that only a command asks for.
+  put(RELEASED.late, real);
+  put(RELEASED.command, real);
+  const asked = new Set<string>();
   const server = createServer(({ url = "" }, response) => {
     // A proxy is asked for a whole address.
     appendFileSync(requests, `${url}\n`);
-    const { origin: asked, pathname } = new URL(url, "http://not-a-proxy.test");
-    const file = asked === origin ? files.get(pathname) : undefined;
+    const { origin: host, pathname } = new URL(url, "http://not-a-proxy.test");
+    const isEarly = pathname.includes(`/v${RELEASED.late}/`) && !asked.has(pathname);
+    asked.add(pathname);
+    const file = host === origin && !isEarly ? files.get(pathname) : undefined;
     response.writeHead(file === undefined ? 404 : 200).end(file);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -431,10 +439,12 @@ try {
   await buildWith(keyless, { "keys.ts": "export const RELEASE_KEYS = [];" });
   await runSession(code, tests, { name: "main", extension: keyless, settings: {} });
   await runSession(code, tests, { name: "other", extension: other, settings: withPath });
-  const installed = await installCopies();
+  const installed = await installCopies("with-copies");
   // Nothing here may use the network, also not when a copy is gone.
   const never = { "ferrocup.download": "never" };
   await runSession(code, tests, { name: "versions", ...installed, settings: never });
+  const commands = await installCopies("for-commands");
+  await runSession(code, tests, { name: "commands", ...commands, settings: never });
   const { proxy, close, ...downloading } = await serveReleases();
   // The extension has to ask for this one, also when it runs in the editor on Linux.
   console.log(`\nThe build for this machine is ${ownTarget()}`);
