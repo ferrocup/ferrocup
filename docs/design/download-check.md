@@ -97,7 +97,7 @@ The rest of what the offer does:
 - **After an answer everything is asked again:** the settings, and whether open files still wait for
   that build. So nothing is downloaded that the settings forbid by then, or that no file needs.
 - **A version that no open file needs is neither offered nor downloaded,** whatever the setting. It
-  is when the next file that needs it is opened. Proposed; not yet approved by the maintainer.
+  is when the next file that needs it is opened. The maintainer approved this.
 - **An offer that waits is shown again when its version is needed again,** such as by Restart
   Server, because VS Code hides a notification after a while. VS Code closes the older of two equal
   notifications, and that is not taken for an answer.
@@ -334,7 +334,7 @@ and that folder's target. Only then does it start the binary.
   chance goes back, unless there is a new one already, and the check starts again.
 - **A bad copy that is gone before it is moved, with another copy in its place,** is another
   window's work too. The check starts again, at most 3 times, so that a good copy there is started.
-  Proposed; not yet approved by the maintainer.
+  The maintainer approved this.
 - **On Windows the move is tried again for a second,** because another window that reads the files
   holds it up. A `ferr` that runs holds it up for longer.
 - **A file that no later try could read counts as missing.** That is a link that leads to itself, or

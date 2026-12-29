@@ -465,8 +465,7 @@ another program made counts from the next document that is opened.
   the server asks to show is shown by the extension, because the library gives it no button.
 - **No text in a notification becomes a link.** VS Code makes one of `[text](href)`, which can run a
   command, and a repository chooses the names of its folders. So the extension puts a space between
-  `]` and `(` in what it shows, and the log has the text as it is. Proposed; not yet approved by the
-  maintainer.
+  `]` and `(` in what it shows, and the log has the text as it is. The maintainer approved this.
 - **The problems of `ferrocup.toml`** are shown by VS Code as it shows any problem, on the file and
   in its list of problems. The extension does nothing for that.
 
