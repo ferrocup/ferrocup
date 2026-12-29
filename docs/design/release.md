@@ -359,9 +359,10 @@ default check.
 - Each environment requires the maintainer's approval and takes only `main`.
 - The only account that can approve is the maintainer's. If anyone else starts the workflow as a
   real run, it stops before the key is read, and signs and publishes nothing, so it is no release.
-- A rule on the repository that keeps every tag that starts with `v` to the release workflow is
-  wanted. GitHub's documentation describes none that is for a workflow, so whether to go without is
-  an open question below.
+- No rule on the repository keeps the tags that start with `v` to the release workflow, as the
+  maintainer decided. GitHub's documentation describes none that lets a workflow past it by name,
+  and an app of Ferrocup's own would need a stored key, which the Publish job is not to hold. An
+  immutable release, the signature and the attestation show which release is real.
 - [AGENTS.md](../../AGENTS.md) forbids an agent to start a release, publish or tag.
 
 So a real release takes the maintainer's hand four times, as the maintainer decided: to start it,
@@ -428,8 +429,9 @@ The compiler itself leaves paths of the runner in a build's bytes. Each of the e
 holds about 85 paths into Cargo's folder in the home folder of the runner's account, such as
 `/Users/runner/.cargo/registry/src/`, followed by a file of a dependency. They are the places that
 the message of a panic names. The accounts are those that every runner has, and no path names a
-person. Ferrocup's own files are there by their paths in the repository. Whether the paths are taken
-out is an open question below.
+person. Ferrocup's own files are there by their paths in the repository. The maintainer decided that
+they stay: they help to read the report of a panic, and taking them out made the build for macOS on
+ARM 0.4% smaller and its compressed file 2 KB smaller.
 
 **Why:** the twelve runs compare `ferr --version` byte for byte, and the one line it prints is the
 same from all eight builds.
@@ -1005,12 +1007,10 @@ relies on it.
 
 ## Open questions
 
-| Question                                                                               | Decided in                                                                   | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How is the next key's private half kept offline?                                       | Milestone 6, First release                                                   | None: this is the maintainer's to choose. The options are below                                                                                                                                                                                                                                                                                                                                                                                            |
-| Is the rule that keeps every tag that starts with `v` to the release workflow dropped? | The maintainer, before the next release                                      | Yes. A ruleset of GitHub's can restrict who creates, moves and deletes such tags, and lets roles, teams and GitHub Apps past it, but no workflow by name. An app of Ferrocup's own would need a stored key, which the Publish job is not to hold. An immutable release, the signature and the attestation already show which release is real. A ruleset that only stops such tags from being moved or deleted could be added, and needs nobody let past it |
-| Are the paths of the runner taken out of a build's bytes?                              | The maintainer, before the next release                                      | No. They name accounts that every runner has, and they help to read the report of a panic. Taking them out needs one more setting of the compiler for each system, and no promise depends on it                                                                                                                                                                                                                                                            |
-| What does 1.0.0 promise, above all for the formatter's output?                         | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it                                                                                                                                                                                                                                                                                                                                              |
+| Question                                                       | Decided in                                                                   | Recommendation                                                                                                |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| How is the next key's private half kept offline?               | Milestone 6, First release                                                   | None: this is the maintainer's to choose. The options are below                                               |
+| What does 1.0.0 promise, above all for the formatter's output? | No milestone decides it yet. The roadmap lists it under "Later, not ordered" | None yet. The maintainer leaves it open until such a release is near: nothing built before then depends on it |
 
 ### Options for keeping the next key offline
 
