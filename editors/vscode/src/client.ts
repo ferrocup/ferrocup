@@ -33,10 +33,15 @@ import { EndOfLine, type LogOutputChannel, type TextDocument, TextEdit, Uri } fr
 import { fitEndings } from "./endings.ts";
 import type { Message } from "./messages.ts";
 import type { Client, Steps } from "./server.ts";
+import { NoCopy } from "./starter.ts";
 
 /** A client whose errors go to the log alone. The extension itself shows what a person must know. */
 class QuietClient extends LanguageClient {
   override error(message: string, data?: unknown): void {
+    // The extension says in the log what follows from that, and most often it is only a download.
+    if (data instanceof NoCopy) {
+      return;
+    }
     super.error(message, data, false);
   }
 }

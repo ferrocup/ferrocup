@@ -932,6 +932,11 @@ async function downloads(): Promise<number> {
     assert.equal(count(), tried);
   });
 
+  await test("the log has no error for a copy that is not there yet", async () => {
+    assert.match(log(), /\[info\] Downloading version /);
+    assert.doesNotMatch(log(), /no copy to start/);
+  });
+
   const last = started().at(-1);
   await project(own);
   return newServer(last);

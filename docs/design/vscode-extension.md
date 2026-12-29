@@ -460,8 +460,9 @@ another program made counts from the next document that is opened.
   be used, a version that cannot be read or cannot be run, a server that keeps stopping, and the two
   things the server itself asks to show. Each is shown once for its cause, with a button that opens
   the log. The client library shows notices of its own, such as for a server that did not start or a
-  request that failed. They go to the log alone. What the server asks to show is shown by the
-  extension, because the library gives it no button.
+  request that failed. They go to the log alone, but for the one that says there is no copy of
+  `ferr` to start: most often a download follows, and the extension's own lines say what does. What
+  the server asks to show is shown by the extension, because the library gives it no button.
 - **No text in a notification becomes a link.** VS Code makes one of `[text](href)`, which can run a
   command, and a repository chooses the names of its folders. So the extension puts a space between
   `]` and `(` in what it shows, and the log has the text as it is. Proposed; not yet approved by the
