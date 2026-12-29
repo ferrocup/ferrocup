@@ -8,6 +8,10 @@ const LINE_CELLS: usize = 120;
 /// The most display cells of marked text that are shown of a line that is cut.
 const MARKED_CELLS: usize = 80;
 
+/// The most characters that are shown of each part of a line. A character may take no cell, such as a
+/// combining mark, so the cells alone don't limit how much is printed.
+const PART_CHARACTERS: usize = 480;
+
 /// What stands for the text that is left out. It takes [`LEFT_OUT_CELLS`]. Three full stops would
 /// read as source, because they are a token of Java (JLS §3.11).
 pub(crate) const LEFT_OUT: &str = "…";
@@ -96,23 +100,25 @@ impl<'a> Line<'a> {
 }
 
 /// The display cells that `text` is printed in. It stops counting once there are more than a line
-/// may have, because a line may have millions.
+/// may have, because a line may have millions. A text of too many characters counts as one of too many
+/// cells.
 fn cells(text: &str) -> usize {
     let mut cells = 0;
-    for character in printed_form(text, PrintedKind::SourceLine) {
+    for (index, character) in printed_form(text, PrintedKind::SourceLine).enumerate() {
         cells += character.cells;
-        if cells > LINE_CELLS {
-            break;
+        if cells > LINE_CELLS || index >= PART_CHARACTERS {
+            return LINE_CELLS + 1;
         }
     }
     cells
 }
 
-/// As many characters from the start of `text` as are printed in at most `room` cells.
+/// As many characters from the start of `text` as are printed in at most `room` cells, up to
+/// [`PART_CHARACTERS`].
 fn start_of(text: &str, room: usize) -> &str {
     let mut cells = 0;
     let mut end = 0;
-    for character in printed_form(text, PrintedKind::SourceLine) {
+    for character in printed_form(text, PrintedKind::SourceLine).take(PART_CHARACTERS) {
         cells += character.cells;
         if cells > room {
             break;
@@ -122,13 +128,13 @@ fn start_of(text: &str, room: usize) -> &str {
     text.get(..end).unwrap_or_default()
 }
 
-/// As many characters from the end of `text` as are printed in at most `room` cells. It does not
-/// start with a character that takes no cell, such as a combining mark, because that belongs to the
-/// character before it, which is left out.
+/// As many characters from the end of `text` as are printed in at most `room` cells, up to
+/// [`PART_CHARACTERS`]. It does not start with a character that takes no cell, such as a combining
+/// mark, because that belongs to the character before it, which is left out.
 fn end_of(text: &str, room: usize) -> &str {
     let mut shown = "";
     let mut cells_shown = 0;
-    for (index, character) in text.char_indices().rev() {
+    for (index, character) in text.char_indices().rev().take(PART_CHARACTERS) {
         let cells = cells(character.encode_utf8(&mut [0; 4]));
         cells_shown += cells;
         if cells_shown > room {

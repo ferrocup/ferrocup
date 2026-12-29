@@ -525,6 +525,37 @@ fn a_cut_leaves_out_a_whole_character_and_never_a_part_of_one() {
     );
 }
 
+/// The marks take no cell, so the line has 5 cells however many there are.
+#[test]
+fn a_line_is_cut_where_too_many_characters_take_no_cell() {
+    let shown = |marks: usize, before: &str, marked: &str, after: &str| {
+        let marks = "\u{301}".repeat(marks);
+        let parts = [before, marked, after].map(|part| part.replace('*', &marks));
+        let (source, range) = source(&format!("{}«{}»{}", parts[0], parts[1], parts[2]));
+        let subject = Subject::Text {
+            path: "A.java",
+            text: &source,
+        };
+        let text = to_text(subject, &[Diagnostic::error("x").at(range)], 0)
+            .unwrap()
+            .text;
+        // The marks that are printed, as their number.
+        let lines: Vec<&str> = text.lines().skip(2).collect();
+        let count = lines[0].matches('\u{301}').count();
+        let line = lines[0].replace('\u{301}', "");
+        (line, lines[1].to_owned(), count)
+    };
+    let expected =
+        |line: &str, marks: &str, count| (format!("1 | {line}"), format!("  | {marks}"), count);
+    // As many as are shown of one part.
+    assert_eq!(shown(479, "ab", "c*", "d"), expected("abcd", "  ^", 479));
+    for many in [480, 100_000] {
+        assert_eq!(shown(many, "ab*", "c", "d"), expected("…cd", " ^", 0));
+        assert_eq!(shown(many, "ab", "c*", "d"), expected("abc…", "  ^", 479));
+        assert_eq!(shown(many, "ab", "c", "d*"), expected("abcd…", "  ^", 479));
+    }
+}
+
 #[test]
 fn spaces_at_the_end_of_a_line_do_not_make_it_too_long() {
     let spaces = " \t".repeat(100);

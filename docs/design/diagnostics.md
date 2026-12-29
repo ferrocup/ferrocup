@@ -329,6 +329,8 @@ is left out at each end that is cut. The `…` counts as one of the 120 cells.
   and the text after. A side that needs less than its share gives the rest to the other.
 - A cut never falls inside a character or inside a replacement such as `<U+202E>`.
 - The marker stops where the line is cut.
+- At most 480 characters are shown of each of the three parts: the text before, the marked text, and
+  the text after. A part with more is cut as one with too many cells is, however few it has.
 - The header's column is still the one in the file.
 
 At the edges:
@@ -345,6 +347,10 @@ At the edges:
 whole line under every problem on it buries the marker and can write gigabytes. Three full stops
 were considered for the cut, and lose because they are a token of Java, and at the end of a cut line
 would read as source.
+
+**Why characters are limited too:** a combining mark takes no cell, so by cells alone a line of a
+million of them is printed whole. 480 is four characters for each of the 120 cells, which is more
+than the marks of any written language need.
 
 ### A note says how many syntax errors are not shown
 
@@ -429,9 +435,10 @@ Every check below is a default test.
   from one digit to two, a marker at the start, in the middle and one past the end of a line, an
   empty line, a range that spans lines, a tab before and inside the marked text, a wide character
   and a combining mark under the marker, each row of the table of replaced characters in a line of
-  source and in a header, a long line cut at the start, in the middle and at the end, and the note
-  for one and for several syntax errors that are not shown. A changed snapshot is read in the diff
-  before it is accepted. The same snapshots run on Linux, macOS and Windows.
+  source and in a header, a long line cut at the start, in the middle and at the end, a line with
+  too many characters that take no cell, and the note for one and for several syntax errors that are
+  not shown. A changed snapshot is read in the diff before it is accepted. The same snapshots run on
+  Linux, macOS and Windows.
 - **Unit tests** of the order, among them that only equal diagnostics sort as equal.
 - **Property tests,** with `proptest`, on generated text, ranges, paths and messages:
   - `to_text` gives the same text whatever order the diagnostics are given in;
@@ -455,8 +462,7 @@ Every check below is a default test.
 
 ## Open questions
 
-| Question                                                                                                                                                                                                                                                                | Decided in               | Recommendation                                                                                                                               |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| What is the JSON form of a diagnostic, and which unit are its columns in?                                                                                                                                                                                               | Milestone 7, Linter      | None yet. It is built from the same data, in the same order                                                                                  |
-| Is an excerpt also limited in characters that take no cell? "A long line is cut around the marker" counts only cells, so such characters never use up the 120. One diagnostic on a line of 1,000,000 combining marks printed 2 MB, which is what the cut exists to stop | Milestone 2, Java syntax | Yes: a second limit, counted in characters, at which the line is cut as it is at a cell                                                      |
-| How is the time to show many diagnostics on one long line kept from growing with the square of their number? 10,000 on a line of 79 KB took 2.4 seconds to show in a release build, and 40,000 on a line of 349 KB took 27 seconds                                      | Milestone 7, Linter      | Find what is worked out again for each diagnostic of a line, and work it out once for the line. Where the time goes has not been looked into |
+| Question                                                                                                                                                                                                                           | Decided in          | Recommendation                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is the JSON form of a diagnostic, and which unit are its columns in?                                                                                                                                                          | Milestone 7, Linter | None yet. It is built from the same data, in the same order                                                                                  |
+| How is the time to show many diagnostics on one long line kept from growing with the square of their number? 10,000 on a line of 79 KB took 2.4 seconds to show in a release build, and 40,000 on a line of 349 KB took 27 seconds | Milestone 7, Linter | Find what is worked out again for each diagnostic of a line, and work it out once for the line. Where the time goes has not been looked into |
