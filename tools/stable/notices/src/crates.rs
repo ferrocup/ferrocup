@@ -133,6 +133,8 @@ fn entries(metadata: &Value, wanted: &BTreeSet<Id>, supplied: &Path) -> Result<V
         if texts.is_empty() {
             texts = supplied_texts(supplied, &id)?;
         }
+        // They come on top, because one of them can be for a part of the crate only.
+        texts.extend(deeper_texts(folder, named).map_err(|error| format!("{name}: {error}"))?);
         let license = package.get("license").and_then(Value::as_str);
         let license = license.unwrap_or("in the text below").to_owned();
         found.push((
@@ -164,19 +166,57 @@ fn by_version(a: &str, b: &str) -> Ordering {
     numbers(a).cmp(&numbers(b)).then_with(|| a.cmp(b))
 }
 
-/// The license texts in the folder of a crate, by the names of their files. `named` is the
-/// `license-file` of its manifest.
+/// The license texts at the root of a crate, by the names of their files. `named` is the
+/// `license-file` of its manifest, which can be anywhere in the crate.
 fn texts(folder: &Path, named: Option<&str>) -> Result<Vec<(String, String)>, String> {
     let mut files = BTreeSet::new();
     for name in names(folder)? {
-        let start = name.to_ascii_lowercase();
-        if STARTS.iter().any(|with| start.starts_with(with)) && folder.join(&name).is_file() {
+        if is_of_a_license(&name) && folder.join(&name).is_file() {
             files.insert(name);
         }
     }
     if let Some(named) = named {
         files.insert(as_spelled(folder, named)?);
     }
+    read(folder, files)
+}
+
+/// The license texts in the folders of a crate, by their paths. A file is one when its name or the
+/// name of a folder it is in says so, unless it is Rust code: a module can have such a name.
+fn deeper_texts(folder: &Path, named: Option<&str>) -> Result<Vec<(String, String)>, String> {
+    let mut files = BTreeSet::new();
+    // The folders still to be read, and whether what they hold is a license text by their names.
+    let mut folders = vec![(String::new(), false)];
+    while let Some((path, is_text)) = folders.pop() {
+        for name in names(&folder.join(&path))? {
+            let is_text = is_text || is_of_a_license(&name);
+            let at_root = path.is_empty();
+            let path = if at_root {
+                name.clone()
+            } else {
+                format!("{path}/{name}")
+            };
+            if folder.join(&path).is_dir() {
+                folders.push((path, is_text));
+            } else if is_text && !at_root && Path::new(&name).extension() != Some("rs".as_ref()) {
+                files.insert(path);
+            }
+        }
+    }
+    if let Some(named) = named {
+        files.remove(&as_spelled(folder, named)?);
+    }
+    read(folder, files)
+}
+
+/// Whether the name of a file or a folder starts as that of a license text does.
+fn is_of_a_license(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    STARTS.iter().any(|start| name.starts_with(start))
+}
+
+/// The texts of these files in a folder, each with its path.
+fn read(folder: &Path, files: BTreeSet<String>) -> Result<Vec<(String, String)>, String> {
     files
         .into_iter()
         .map(|name| {
@@ -236,7 +276,9 @@ fn supplied_texts(supplied: &Path, (name, version): &Id) -> Result<Vec<(String, 
     });
     let mut found = Vec::new();
     if has_origin {
-        found = texts(&folder, None).map_err(|error| format!("{}: {error}", folder.display()))?;
+        let failed = |error| format!("{}: {error}", folder.display());
+        found = texts(&folder, None).map_err(failed)?;
+        found.extend(deeper_texts(&folder, None).map_err(failed)?);
     }
     if found.is_empty() {
         return Err(format!(
@@ -337,7 +379,7 @@ mod tests {
         ] {
             folder.file(&format!("a-1.0.0/{file}"), format!("{file}\r\n\r\n"));
         }
-        for other in ["README.md", "docs/LICENSE", "licenses/MIT", "MY-LICENSE"] {
+        for other in ["README.md", "MY-LICENSE", "docs/MY-LICENSE"] {
             folder.file(&format!("a-1.0.0/{other}"), "other");
         }
         let entries = folder.entries(&[package]).unwrap();
@@ -351,6 +393,66 @@ mod tests {
                 ("UNLICENSE", "UNLICENSE\n"),
                 ("docs/terms.txt", "docs/terms.txt\n"),
                 ("licence.md", "licence.md\n"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_text_in_a_folder_of_a_crate_is_copied_after_the_ones_at_its_root() {
+        let folder = Folder::new("deeper");
+        let mut package = folder.package("a", "1.0.0");
+        package["license_file"] = json!("docs/LICENSE");
+        for file in [
+            "LICENSE",
+            "docs/LICENSE",
+            "licenses/MIT",
+            "licenses/other/BSD.txt",
+            "src/tables/LICENSE-UNICODE",
+        ] {
+            folder.file(&format!("a-1.0.0/{file}"), file);
+        }
+        for code in ["src/license.rs", "src/notices/mod.rs", "src/tables/a.txt"] {
+            folder.file(&format!("a-1.0.0/{code}"), "code");
+        }
+        let entries = folder.entries(&[package]).unwrap();
+        let files: Vec<_> = texts_of(&entries[0])
+            .iter()
+            .map(|(file, _)| *file)
+            .collect();
+        assert_eq!(
+            files,
+            [
+                "LICENSE",
+                "docs/LICENSE",
+                "licenses/MIT",
+                "licenses/other/BSD.txt",
+                "src/tables/LICENSE-UNICODE",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_text_in_a_folder_does_not_stand_for_the_one_that_a_crate_does_not_ship() {
+        let folder = Folder::new("part");
+        let package = [folder.package("a", "1.0.0")];
+        folder.file("a-1.0.0/src/tables/LICENSE-UNICODE", "a part's");
+        let error = folder.entries(&package).unwrap_err();
+        assert!(
+            error.starts_with("a 1.0.0 ships no license text"),
+            "{error}"
+        );
+        // A person chose what is supplied, so there a text in a folder is enough.
+        folder.file("supplied/a-1.0.0/licenses/MIT", "a's too");
+        folder.file("supplied/a-1.0.0/origin.txt", "a's repository");
+        assert!(folder.entries(&package).is_ok());
+        folder.file("supplied/a-1.0.0/LICENSE", "a's");
+        let entries = folder.entries(&package).unwrap();
+        assert_eq!(
+            texts_of(&entries[0]),
+            [
+                ("LICENSE", "a's\n"),
+                ("licenses/MIT", "a's too\n"),
+                ("src/tables/LICENSE-UNICODE", "a part's\n"),
             ]
         );
     }

@@ -117,7 +117,14 @@ license text the crate ships:
 
 - a file at the crate's root whose name starts with `LICENSE`, `LICENCE`, `UNLICENSE`, `COPYING`,
   `NOTICE` or `COPYRIGHT`, in any case;
-- the file its manifest names as `license-file`.
+- the file its manifest names as `license-file`;
+- a file in one of its folders, when its name or the name of a folder it is in starts so. Rust code
+  is left out, because a module can have such a name.
+
+A text in a folder can be for a part of the crate only, such as Unicode's for the tables of
+`regex-syntax`. It is listed even when `ferr` is built without that part, because the tool can't see
+which part it is for. For the same reason it does not count as the crate's own text: a crate with
+none at its root and no `license-file` is one that ships no license text.
 
 The texts are copied, never written from a license's name. Each is read as UTF-8, a byte-order mark
 is dropped, every line ending becomes a line feed, and the text ends with one line feed.
@@ -129,7 +136,8 @@ text of the same name from somewhere else has another line.
 the text in that project's repository at the version used, and commits it in a folder of supplied
 texts with a line that says where it came from. The tool uses a supplied text only for the exact
 name and version it was supplied for, so a new version stops the tool again. The provenance rules
-allow the commit, because the license of a dependency lets its notice be passed on.
+allow the commit, because the license of a dependency lets its notice be passed on. A supplied text
+can be in a folder, as it is in that project's repository.
 
 **A text that is the same as one already printed is named, not printed again.** That holds within
 one target's list, so a list never names an entry of another's. Two texts are the same when their
@@ -268,7 +276,8 @@ about. The package carries a notices file for them, made on the same terms:
   bundler's own record of what it bundled and not from the manifest's list of dependencies, and
   every package that those depend on. A package may ship one file that has its dependencies' code in
   it already, as `minimatch` does, and the bundler's record then doesn't name them;
-- each entry holds the license texts the package ships, and a package with none stops the tool;
+- each entry holds the license texts at the package's root, and a package with none there stops the
+  tool. A text in one of its folders is not found;
 - a package whose license is not one that Ferrocup's check of dependencies allows stops the tool,
   unless the tool names the package with that license as an exception. The maintainer approved
   three, which the language client brings: `minimatch` and `@isaacs/nonrecursive-glob-match` under
