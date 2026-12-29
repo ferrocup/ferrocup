@@ -506,19 +506,18 @@ A person who restarts the server is told again of what is still wrong, though it
 Restart Server is the way back after the extension stopped trying, and after a developer builds a
 new `ferr` at the same path. An identifier is permanent once a person binds a key to it.
 
-Four more commands are planned. "Commands that run `ferr`" describes them.
+Three more commands are planned. "Commands that run `ferr`" describes them.
 
 ### Commands that run `ferr`
 
-The maintainer asked for these four commands. How each works is proposed; not yet approved by the
-maintainer. None of them is built.
+The maintainer approved these three commands, their identifiers and how each works. None of them is
+built yet.
 
 | Title                                 | Identifier               | What it does                                                           |
 | ------------------------------------- | ------------------------ | ---------------------------------------------------------------------- |
 | Ferrocup: Format Project              | `ferrocup.formatProject` | Runs `ferr fmt` on a project, after saying how many files would change |
 | Ferrocup: Show Settings for This File | `ferrocup.showSettings`  | Runs `ferr config` on the file in front, and shows what it prints      |
 | Ferrocup: Create ferrocup.toml        | `ferrocup.createConfig`  | Writes a `ferrocup.toml` with its two required lines                   |
-| Ferrocup: Open Terminal with ferr     | `ferrocup.openTerminal`  | Opens a terminal that finds the project's `ferr` as `ferr`             |
 
 **Why they are needed:** the extension keeps `ferr` in a cache folder that no shell searches. The
 user guide says to format a whole project once before a selection is formatted, and a person who has
@@ -546,7 +545,8 @@ only the extension has no simple way to do that.
 
 #### Which project
 
-A project is a folder that holds a `ferrocup.toml`. Format Project and Open Terminal choose one so:
+A project is a folder that holds a `ferrocup.toml`. Format Project chooses one so, and Show Settings
+does when no file is in front:
 
 1. The folders with a `ferrocup.toml` at or above the file in front, within the open folders, are
    the candidates. The one closest to the file is listed first.
@@ -582,6 +582,9 @@ A project is a folder that holds a `ferrocup.toml`. Format Project and Open Term
   finishes the file in hand and says how many it wrote. On Windows, Node can only end a program at
   once, which can cut a write short. So there it can be cancelled during the check alone.
 - **One runs at a time** for a project. A second start says that the first still runs.
+
+The maintainer decided that it asks each time. A setting that turns the question off can be added
+later.
 
 **Why ask, when a person already chose the command:** it can change every file of a project, and its
 name is one line from others in the list. The count is what shows a wrong folder or a wrong setting
@@ -621,26 +624,13 @@ slow for thousands, and it would add a second way of finding a project's files.
 
 This is the one file of a project that the extension itself writes, and only when it is asked to.
 
-#### Open Terminal with ferr
-
-- **It opens a terminal in the project's folder,** with the folder of the project's `ferr` first in
-  the search path. Its first line names the version and the path of that `ferr`. It is the way to
-  everything that has no command here, such as `ferr fmt --check` or a part of a project.
-- **Only this terminal is changed.** VS Code can also change the search path of every terminal that
-  it opens, and a program of a project would then be found in terminals that the person opened for
-  something else.
-- **A shell's own configuration has the last word.** It runs after the search path is set, and one
-  that puts a folder with another `ferr` first wins. This was seen in a trial. A `ferr` of another
-  version then refuses the project and says why, so nothing is formatted by the wrong version.
-- **The signature is checked when the terminal is opened,** and not each time that the person runs
-  `ferr` in it.
-- **With `ferrocup.path` set** and a file there of another name than `ferr`, no terminal is opened,
-  and the message gives the path.
-- **It needs a workspace that is trusted.** In a trial in a window that was not trusted, nothing ran
-  in the terminal. The command is turned off there.
-
 #### What was left out
 
+- **A command that opens a terminal with the project's `ferr`.** `ferr` is one binary that needs no
+  environment set up, and few comparable formatters have such a command. A person who wants `ferr`
+  in a terminal is better off installing it. What a shell's own configuration does to the search
+  path has the last word, each shell and system would need tests of its own, and in a window that is
+  not trusted no terminal runs. The maintainer decided this.
 - **A command that only checks.** Format Project checks first, and can be stopped there.
 - **Formatting only the files that Git shows as changed.** `ferr` can't do that, and it belongs on
   the command line first.
@@ -649,7 +639,7 @@ This is the one file of a project that the extension itself writes, and only whe
 
 #### In the web version
 
-None of the four is there. A browser can start no program, and Create ferrocup.toml waits until the
+None of the three is there. A browser can start no program, and Create ferrocup.toml waits until the
 web version is built, with the rest of what that version needs.
 
 ### Workspaces that are not trusted
@@ -660,11 +650,10 @@ The extension works in a workspace that the person has not trusted, and says so 
 the path comes from the person's own settings. `ferr` reads the workspace's `ferrocup.toml` and
 `.gitignore` files as data, runs nothing from them and uses no network. `ferr lsp` writes no file.
 Format Project will write files, but only the Java files of the project, and only when a person
-asks. The terminal is the one command that will need trust. A build that the extension downloads is
-another matter. The maintainer decided, in the design document for the check of a download, that it
-is treated the same as in a trusted workspace: nothing in a workspace chooses what is downloaded or
-what runs, but for the version that its `ferrocup.toml` names. That can be any release whose
-download checks.
+asks. A build that the extension downloads is another matter. The maintainer decided, in the design
+document for the check of a download, that it is treated the same as in a trusted workspace: nothing
+in a workspace chooses what is downloaded or what runs, but for the version that its `ferrocup.toml`
+names. That can be any release whose download checks.
 
 ### The name and the publisher
 
@@ -681,8 +670,8 @@ maintainer chose all three.
 - **The names of the settings and the commands follow the name.** The settings are `ferrocup.path`,
   for the path of `ferr`, `ferrocup.download`, for whether a download is asked for, and
   `ferrocup.workers`, for the number of workers. The commands are `ferrocup.restartServer` and
-  `ferrocup.showLog`. The first release had these five, so they are permanent. The four commands
-  that are planned get identifiers of the same form.
+  `ferrocup.showLog`. The first release had these five, so they are permanent. The three commands
+  that are planned get identifiers of the same form, which the maintainer approved.
 
 **Why the name `ferrocup`:** it is the project's name, and the setting and the commands already read
 as its. `ferr`, the binary's name, is shorter, but it is not what a person searches for. A name that
@@ -777,7 +766,6 @@ For the commands that run `ferr`, once they are built, the same program checks:
 - Show Settings shows what `ferr config` prints for the file.
 - Create ferrocup.toml writes a file that `ferr config` accepts, and never changes one that is
   there.
-- In the terminal, on each platform, `ferr --version` gives the version that the project names.
 
 Beyond the comparison, the same program checks, in the real editor:
 
@@ -842,10 +830,8 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
   real VS Code. Windows did not run it.
 - For the commands that run `ferr`: `ferr` 0.0.1 on macOS, run on a project with a folder of another
   version, a folder with settings of its own and a file with a syntax error, and interrupted while
-  it wrote 6,000 files. And VS Code 1.150.0 on macOS with a throwaway extension that opened a
-  terminal, with zsh: with and without another `ferr` that the shell's configuration put first, with
-  both ways to change the search path, and in a window that was not trusted. Neither Windows nor
-  Linux was run. That Node ends a program at once on Windows is from its documentation, from memory.
+  it wrote 6,000 files. Neither Windows nor Linux was run. That Node ends a program at once on
+  Windows is from its documentation, from memory.
 - The source of the client library, `vscode-languageclient` 12.0.0, under the MIT license, for the
   order of its steps when it starts and stops, and for what it does when a server ends.
 
@@ -853,9 +839,6 @@ as Cargo does for crates. They need no network after that, no VS Code and no bui
 
 | Question                                                                                                                          | Decided in                      | Recommendation                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Are the four titles and identifiers of the commands that run `ferr` right? They are permanent once released                       | Before the commands are built   | As the table has them                                                                                                          |
-| Does Format Project ask before it writes, each time?                                                                              | Before the commands are built   | Yes. A setting that turns the question off can be added later                                                                  |
-| How does a terminal on Windows find `ferr`, in PowerShell and in the command prompt, where the variable is `Path`?                | Before Open Terminal is built   | Try both. Build the other three commands first                                                                                 |
 | How does the extension show the state of the file in front, such as why it was not formatted?                                     | Milestone 7, Linter             | None yet. It follows the message of the server's own that the design document for the language server leaves to that milestone |
 | Does the desktop package carry the module too, which it never runs?                                                               | Before the web version is built | Yes, for one package file. It adds about 0.6 MB to the download                                                                |
 | Where is it decided which `.gitignore` files apply, when there is no disk?                                                        | Before the web version is built | Confirm first how much of `ferrocup_workspace` can be shared without a second set of rules                                     |

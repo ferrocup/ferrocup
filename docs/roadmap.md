@@ -386,21 +386,15 @@ approved by the maintainer. It needs milestone 5 and the playground.
 
 ## Beside the milestones: commands in the editor
 
-The VS Code extension gets four commands that run `ferr` for a person who has only the extension, as
-[its design document](design/vscode-extension.md#commands-that-run-ferr) plans. The maintainer asked
-for the four. How each works is proposed; not yet approved by the maintainer. It needs milestones 5
-and 6.
-
-**Decides first**
-
-- The open questions about the commands in that document.
+The VS Code extension gets three commands that run `ferr` for a person who has only the extension,
+as [its design document](design/vscode-extension.md#commands-that-run-ferr) plans. The maintainer
+approved them. They need milestones 5 and 6.
 
 **Builds**, in this order
 
 - Starting the checked `ferr` of a project for something other than a server.
 - Create ferrocup.toml, and its button in the message that no `ferrocup.toml` applies.
 - Format Project and Show Settings for This File.
-- Open Terminal with ferr.
 - With each, its part of the user guide.
 
 **Done when**
