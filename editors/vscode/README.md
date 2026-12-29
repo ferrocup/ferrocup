@@ -6,6 +6,8 @@ Java Style Guide. It needs no Java installation.
 - **Format Document and format on save** give the same result as `ferr fmt` on the command line.
 - **Format Selection** formats the statements and declarations that the selection touches, and
   nothing else.
+- **Format Project,** in the Command Palette, formats a whole project, after it says how many files
+  would change.
 - **Each project names its version** of Ferrocup in `ferrocup.toml`, so everyone formats alike.
 - **Mistakes in `ferrocup.toml`** show as you type.
 - **Show Settings for This File,** in the Command Palette, shows what applies to a file and what

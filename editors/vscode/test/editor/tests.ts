@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   globSync,
   mkdirSync,
@@ -21,7 +22,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import * as vscode from "vscode";
 
 import { notifications, press } from "./page.ts";
-import { FAKE_VERSION, fakeServer } from "./fake-server.ts";
+import { FAKE_VERSION, fakeServer, slowFerr } from "./fake-server.ts";
 import { RELEASED } from "./releases.ts";
 
 /** What `run.ts` hands to the tests. */
@@ -850,6 +851,187 @@ async function commands(): Promise<undefined> {
     await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   });
+
+  /** Waits for a notification. */
+  const told = (what: RegExp): Promise<string> =>
+    until(`${what}`, async () => (await shown()).find((message) => what.test(message))).catch(
+      async (error) => {
+        throw new Error(
+          `${what}, and shown is ${JSON.stringify(await shown())}\n${log().slice(-3000)}`,
+          { cause: error },
+        );
+      },
+    );
+  const answer = async (button: string): Promise<void> => {
+    const find = (): Promise<boolean> => press(task.user, button);
+    // A run that is cancelled would be over by then.
+    if (button !== "Cancel") {
+      await sleep(1500);
+    }
+    await until(`the button ${button}`, find);
+  };
+  /** Starts the command. VS Code does not show a notification that comes right after some others, which
+   * a person who answers is too slow for. */
+  const formatProject = async (): Promise<{ readonly over: Thenable<unknown> }> => {
+    await sleep(1000);
+    const over = vscode.commands.executeCommand("ferrocup.formatProject");
+    over.then(undefined, (error: unknown) =>
+      tests.push({ name: "Format Project", error: `${error}` }),
+    );
+    return { over };
+  };
+  const read = (names: readonly string[]): string[] =>
+    names.map((name) => readFileSync(path.join(task.project, name), "utf8"));
+
+  await test("Format Project saves first, asks, and gives the bytes of `ferr fmt`", async () => {
+    write("two/ferrocup.toml", settings('line-ending = "crlf"\n'));
+    write("two/.gitignore", "/build/\n");
+    write("two/other/ferrocup.toml", settings("", FAKE_VERSION));
+    const texts = {
+      "two/A.java": "class A{int a;}\n",
+      "two/src/a [b] {c}/B.java": "class B{int é;}",
+      "two/Done.java": "class Done {}\r\n",
+      "two/Mistake.java": "class Mistake{\n",
+      "two/build/Out.java": "class Out{}\n",
+      "two/other/Other.java": "class Other{}\n",
+    };
+    const names = Object.keys(texts);
+    for (const [name, text] of Object.entries(texts)) {
+      write(name, text);
+    }
+    const { document, edit } = await open(path.join(task.project, "two/A.java"));
+    const line = "// typed\n";
+    await edit((builder) => builder.insert(new vscode.Position(0, 0), line));
+    assert.ok(document.isDirty);
+    const before = read(names);
+
+    // Not saved: nothing happens.
+    let run = await formatProject();
+    await told(/^"A\.java" has unsaved changes/);
+    await vscode.commands.executeCommand("notifications.clearAll");
+    await run.over;
+    assert.deepEqual(read(names), before);
+    assert.ok(document.isDirty);
+
+    // Saved, and answered with no: nothing but the file that was saved is written.
+    run = await formatProject();
+    await answer("Save All");
+    const question = await told(/ would change\. Format them\?/);
+    assert.match(question, /^2 files in ".*two" would change/);
+    assert.match(question, /reported a problem with others/);
+    await vscode.commands.executeCommand("notifications.clearAll");
+    await run.over;
+    const saved = [`${line}${texts["two/A.java"]}`, ...before.slice(1)];
+    assert.deepEqual(read(names), saved);
+
+    run = await formatProject();
+    await answer("Format");
+    await told(
+      /^Not all of ".*two" was formatted, because Ferrocup reported a problem: 2 files written/,
+    );
+    await vscode.commands.executeCommand("notifications.clearAll");
+    await run.over;
+    const changed = names.slice(0, 2);
+    // The files of the test for the other copy are what they were.
+    for (const [index, name] of names.entries()) {
+      if (!changed.includes(name)) {
+        assert.equal(read([name])[0], before[index], name);
+      }
+    }
+    const copies = changed.map((name, index) => {
+      write(name.replace("two/", "copy/"), saved[index] ?? "");
+      return path.join(task.project, name.replace("two/", "copy/"));
+    });
+    for (const copy of copies) {
+      writeFileSync(
+        path.join(path.dirname(copy), "ferrocup.toml"),
+        readFileSync(path.join(task.project, "two/ferrocup.toml")),
+      );
+    }
+    assert.deepEqual(read(changed), formatWithFerr(copies, withFerr("project")));
+    // The open file has the new text, once VS Code has seen it.
+    await until("the new text", () => document.getText() === read(changed)[0]);
+    assert.ok(!document.isDirty);
+    assert.match(log(), /Mistake\.java:/);
+    assert.match(log(), /other.ferrocup\.toml/);
+  });
+
+  await test("Format Project says so when there is nothing to do", async () => {
+    write("three/ferrocup.toml", settings());
+    await open(write("three/A.java", "class A {}\n"));
+    const run = await formatProject();
+    await told(/^Nothing to format in ".*three": 0 files/);
+    await vscode.commands.executeCommand("notifications.clearAll");
+    await run.over;
+  });
+
+  await test("a file in two projects has a person pick one", async () => {
+    write("outer/ferrocup.toml", settings());
+    write("outer/in/ferrocup.toml", settings());
+    const outer = write("outer/A.java", "class A{}\n");
+    const inner = write("outer/in/B.java", "class B{}\n");
+    await open(inner);
+    const run = await formatProject();
+    // The closest is the first, and a press of Enter takes it.
+    await until("the list", async () => {
+      await sleep(300);
+      await vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+      return (await shown()).some((text) => /^1 file in ".*in" would change/.test(text));
+    });
+    await answer("Format");
+    await told(/^Formatted ".*in": /);
+    await vscode.commands.executeCommand("notifications.clearAll");
+    await run.over;
+    assert.equal(readFileSync(inner, "utf8"), "class B {}\n");
+    assert.equal(readFileSync(outer, "utf8"), "class A{}\n");
+  });
+
+  if (process.platform === "win32") {
+    tests.push({ name: "left out on Windows: cancelling a run that writes files" });
+  } else {
+    await test("cancelling a run that writes files leaves each file whole", async () => {
+      write("many/ferrocup.toml", settings());
+      const text = (index: number): string => `class C${index}{${"int a;".repeat(400)}}\n`;
+      const count = 4000;
+      for (let index = 0; index < count; index += 1) {
+        write(`many/C${index}.java`, text(index));
+      }
+      await open(path.join(task.project, "many/C0.java"));
+      const run = await formatProject();
+      await answer("Format");
+      await told(/^Formatting ".*many"/);
+      await answer("Cancel");
+      await told(/^Stopped before all of ".*many" was formatted: /);
+      await vscode.commands.executeCommand("notifications.clearAll");
+      await run.over;
+      const formatted = `class C {\n${"  int a;\n".repeat(400)}}\n`;
+      let written = 0;
+      for (let index = 0; index < count; index += 1) {
+        const now = readFileSync(path.join(task.project, `many/C${index}.java`), "utf8");
+        if (now !== text(index)) {
+          assert.equal(now, formatted.replace("class C ", `class C${index} `));
+          written += 1;
+        }
+      }
+      assert.ok(written < count, "it was stopped before its end");
+    });
+  }
+
+  if (process.platform === "win32") {
+    tests.push({ name: "left out on Windows: a run that writes files as the window closes" });
+  } else {
+    // `run.ts` looks at what became of it.
+    await test("a run that writes files goes on until the window closes", async () => {
+      const script = write("closing/ferr", slowFerr(task.node));
+      chmodSync(script, 0o755);
+      write("closing/ferrocup.toml", settings());
+      await open(write("closing/notes.txt", ""));
+      await setPath(script);
+      await formatProject();
+      await answer("Format");
+      await until("the run", () => existsSync(path.join(task.project, "closing/started")));
+    });
+  }
 
   return undefined;
 }

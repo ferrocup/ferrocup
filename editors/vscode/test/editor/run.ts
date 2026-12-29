@@ -400,6 +400,10 @@ async function runSession(code: string, tests: string, session: Session): Promis
       await until("the editor ends", () => !isRunning(editor));
       await until("the server ends once its editor is gone", () => !isRunning(server));
       console.log("  ok    the server ends by itself when VS Code is killed");
+    } else if (session.name === "commands" && process.platform !== "win32") {
+      const interrupted = path.join(running.task.project, "closing", "interrupted");
+      await until("the run is asked to stop with the window", () => existsSync(interrupted));
+      console.log("  ok    a run that writes files is asked to stop when the window closes");
     } else if (result.server !== undefined) {
       const { server } = result;
       await until("the server ends with the window", () => !isRunning(server));
@@ -443,7 +447,12 @@ try {
   // Nothing here may use the network, also not when a copy is gone.
   const never = { "ferrocup.download": "never" };
   await runSession(code, tests, { name: "versions", ...installed, settings: never });
-  const commands = await installCopies("for-commands");
+  // VS Code shows no dialog in a test, so the question comes in a notification.
+  const commands = await installCopies("for-commands", {
+    "question.ts": `import * as vscode from "vscode";
+      export const ask = async ({ text, detail, button }) =>
+        (await vscode.window.showWarningMessage(text + " " + detail, button)) === button;`,
+  });
   await runSession(code, tests, { name: "commands", ...commands, settings: never });
   const { proxy, close, ...downloading } = await serveReleases();
   // The extension has to ask for this one, also when it runs in the editor on Linux.

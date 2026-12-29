@@ -39,14 +39,35 @@ and the extension has none of its own.
 - **The file gets the line ending that `ferrocup.toml` sets.** The one exception is
   `line-ending = "cr"`, which VS Code can't write: the file then keeps the line ending it has.
 
+## Format a whole project
+
+Open a Java file of the project, and run **Ferrocup: Format Project** from the Command Palette.
+
+1. If files of the project have unsaved changes, it asks to save them.
+2. It counts the files that would change, and changes none yet.
+3. It says how many there are and in which folder, and asks whether to format them.
+
+Commit your work first. Undo in the editor does not bring the old text of every file back.
+
+- **It formats the files that [`ferr fmt`](command-line.md#ferr-fmt) formats** in that folder. A
+  file with a syntax error is left as it is, and **Ferrocup: Show Log** has the reason.
+- **If the file is in more than one project,** because a folder above it has a `ferrocup.toml` too,
+  you pick one. Formatting the outer project also formats the inner one, unless the inner one names
+  another version of Ferrocup. Run the command for that one as well.
+- **You can cancel it.** The files that were formatted by then stay formatted, and the others keep
+  their text. On Windows you can cancel it only while it counts.
+- **If you close the window while it writes files,** Ferrocup finishes the file in hand and stops,
+  on Linux and macOS. On Windows it goes on and formats the rest.
+
 ## Format a selection
 
 **Format Selection** formats each statement and declaration that the selection touches, and changes
 nothing outside them. It gives the same result as
 [`ferr fmt --lines`](command-line.md#format-some-lines-of-a-file) does for those lines.
 
-- **Format the whole project once first.** What you select gets the indentation that `ferrocup.toml`
-  sets, so it looks out of place in a file that is indented in another way.
+- **[Format the whole project](#format-a-whole-project) once first.** What you select gets the
+  indentation that `ferrocup.toml` sets, so it looks out of place in a file that is indented in
+  another way.
 - **The file must have no syntax error,** also outside the selection.
 - **The file keeps the line ending it has.** Only Format Document changes it.
 
@@ -123,6 +144,7 @@ Open the Command Palette and type `Ferrocup`:
 
 | Command                                   | What it does                                                                        |
 | ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Ferrocup: Format Project**              | Formats every Java file of a project, after it says how many would change           |
 | **Ferrocup: Restart Server**              | Stops `ferr`, reads the settings and versions again, and starts it afresh           |
 | **Ferrocup: Show Log**                    | Opens the log, which says which `ferr` runs and why a file was not changed          |
 | **Ferrocup: Show Settings for This File** | Shows the settings that apply to the open file, and whether something leaves it out |

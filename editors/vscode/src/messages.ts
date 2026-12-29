@@ -278,6 +278,76 @@ export function unsavedSettingsMessage(file: string): Message {
   };
 }
 
+/** What a person is told when one Format Project is not over yet. */
+export const RUNNING: Message = {
+  text: "Ferrocup is still formatting a project. Wait until it is done.",
+  buttons: [],
+  isWarning: true,
+};
+
+/** What a person is told when a file could not be saved. */
+export function notSavedMessage(name: string): Message {
+  return { text: `"${name}" was not saved, so nothing was formatted.`, buttons: [] };
+}
+
+/** What a person is told when no file would change. `summary` is what `ferr` said last. */
+export function nothingToFormatMessage(
+  folder: string,
+  summary: string,
+  isReported: boolean,
+): Message {
+  return isReported
+    ? {
+        text: `Nothing was formatted in "${folder}", and Ferrocup reported a problem there: ${summary}`,
+        buttons: ["Show Log"],
+        isWarning: true,
+      }
+    : { text: `Nothing to format in "${folder}": ${summary}`, buttons: [], isNews: true };
+}
+
+/** What a person is told once files may have been written. `summary` is what `ferr` said last. */
+export function formattedMessage(
+  folder: string,
+  summary: string,
+  how: "whole" | "reported" | "stopped" | "failed",
+): Message {
+  const end = summary === "" ? "." : `: ${summary}`;
+  switch (how) {
+    case "whole":
+      return { text: `Formatted "${folder}"${end}`, buttons: [], isNews: true };
+    case "reported":
+      return {
+        text: `Not all of "${folder}" was formatted, because Ferrocup reported a problem${end}`,
+        buttons: ["Show Log"],
+        isWarning: true,
+      };
+    case "stopped":
+      return {
+        text: `Stopped before all of "${folder}" was formatted${end}`,
+        buttons: [],
+        isWarning: true,
+      };
+    case "failed":
+      return {
+        text: `Ferrocup itself failed on a part of "${folder}", which is a bug. Other files may have been formatted${end}`,
+        buttons: ["Show Log"],
+      };
+  }
+}
+
+/** What a person is told when `ferr fmt` wrote no file, for this reason. */
+export function formatFailedMessage(folder: string, reason: string): Message {
+  return { text: `"${folder}" could not be formatted: ${reason}`, buttons: ["Show Log"] };
+}
+
+/** What a person is told when a run that writes files ended in a way that `ferr` does not end by itself. */
+export function brokenOffMessage(folder: string, reason: string): Message {
+  return {
+    text: `Formatting "${folder}" broke off, and some of its files may have been written: ${reason}`,
+    buttons: ["Show Log"],
+  };
+}
+
 /** What a person is told when a command is for a file on the disk, and the one in front is not. */
 export const NOT_ON_DISK: Message = {
   text: "What is open in front is not a file on the disk, so Ferrocup has no settings for it.",

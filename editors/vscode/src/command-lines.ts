@@ -3,6 +3,11 @@
 
 /** What stands after the name of the program. */
 export const COMMAND_LINES = {
+  check: ["fmt", "--check"],
+  format: ["fmt"],
   settings: ["config"],
   version: ["--version"],
 } as const;
+
+/** The option before the number of workers, for the two that format. */
+export const THREADS = "--threads";

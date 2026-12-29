@@ -66,3 +66,22 @@ process.stdin.on("data", (data) => {
 });
 process.stdin.on("end", () => process.exit(1));
 `;
+
+/** A `ferr` whose run that writes files takes long, and that says in a file when it is interrupted. */
+export const slowFerr = (node: string): string => `#!${node}
+const fs = require("node:fs");
+const path = require("node:path");
+const args = process.argv.slice(2);
+const at = (name) => path.join(__dirname, name);
+if (args.includes("--check")) {
+  console.log("X.java");
+  process.exitCode = 2;
+} else if (args[0] === "fmt") {
+  process.on("SIGINT", () => {
+    fs.writeFileSync(at("interrupted"), "");
+    process.exit(5);
+  });
+  fs.writeFileSync(at("started"), "");
+  setTimeout(() => {}, 60000);
+}
+`;

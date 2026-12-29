@@ -50,6 +50,6 @@ export class Notices {
  * VS Code makes a link of `[text](href)` in a notification, and one that starts with `command:` runs a
  * command. A repository chooses the names of its folders, so no text of a message may form one.
  */
-function withoutLinks(text: string): string {
+export function withoutLinks(text: string): string {
   return text.replaceAll("](", "] (");
 }

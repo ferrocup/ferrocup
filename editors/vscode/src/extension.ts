@@ -20,14 +20,16 @@ import {
   versionFailure,
 } from "./failures.ts";
 import { Ferr } from "./ferr.ts";
+import { FormatProject } from "./format-project.ts";
 import { Finder, type Program } from "./finder.ts";
-import { projectsOfFile, projectsOfWindow } from "./folders.ts";
+import { isWithin, projectsOfFile, projectsOfWindow } from "./folders.ts";
 import { Installer } from "./install.ts";
 import { RELEASE_KEYS } from "./keys.ts";
 import { launch } from "./launch.ts";
 import { type Message, NOT_ON_DISK, NO_FOLDER, isHandled, stoppedMessage } from "./messages.ts";
-import { Notices } from "./notices.ts";
+import { Notices, withoutLinks } from "./notices.ts";
 import { Projects, type Runner } from "./projects.ts";
+import { ask } from "./question.ts";
 import { type Problem, Server, type ServerOptions } from "./server.ts";
 import { Service } from "./service.ts";
 import { showSettings } from "./show-settings.ts";
@@ -327,6 +329,40 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     return only;
   };
+  const formatProject = new FormatProject({
+    platform,
+    run: (...run) => ferr.run(...run),
+    unsaved: (folder) =>
+      vscode.workspace.textDocuments
+        .filter(
+          (document) =>
+            document.isDirty &&
+            ((isHandled(document) && isWithin(folder, document.uri.fsPath)) ||
+              // One above the project counts there too.
+              (isSettingsFile(document) &&
+                (isWithin(folder, document.uri.fsPath) ||
+                  isWithin(path.dirname(document.uri.fsPath), folder)))),
+        )
+        .map((document) => ({
+          name: path.basename(document.fileName),
+          save: () => document.save(),
+        })),
+    ask: (question) => ask({ ...question, text: withoutLinks(question.text) }),
+    progress: (title, cancellable, work) =>
+      vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: withoutLinks(title),
+          cancellable,
+        },
+        (_progress, token) => {
+          const cancel = new AbortController();
+          token.onCancellationRequested(() => cancel.abort());
+          return work(cancel.signal);
+        },
+      ),
+    show: say,
+  });
   const pages = new SettingsPages();
   const showSettingsInFront = async (): Promise<void> => {
     const front = vscode.window.activeTextEditor?.document.uri;
@@ -386,6 +422,9 @@ export function activate(context: vscode.ExtensionContext): void {
       await finder.look();
     }),
     vscode.commands.registerCommand("ferrocup.showLog", () => log.show()),
+    vscode.commands.registerCommand("ferrocup.formatProject", () =>
+      formatProject.run(() => project("The project to format")),
+    ),
     vscode.commands.registerCommand("ferrocup.showSettings", showSettingsInFront),
     pages,
     vscode.workspace.onDidOpenTextDocument((document) => {
@@ -414,6 +453,11 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
   run(finder.look());
+}
+
+/** Whether a document is a file on the disk that says what is formatted, and how. */
+function isSettingsFile({ uri, fileName }: vscode.TextDocument): boolean {
+  return uri.scheme === "file" && ["ferrocup.toml", ".gitignore"].includes(path.basename(fileName));
 }
 
 /** VS Code calls this when the window closes or the extension is turned off, and waits for it. */

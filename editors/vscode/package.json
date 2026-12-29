@@ -53,6 +53,11 @@
         "category": "Ferrocup"
       },
       {
+        "command": "ferrocup.formatProject",
+        "title": "Format Project",
+        "category": "Ferrocup"
+      },
+      {
         "command": "ferrocup.showSettings",
         "title": "Show Settings for This File",
         "category": "Ferrocup"

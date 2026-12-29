@@ -510,8 +510,8 @@ Three more commands are planned. "Commands that run `ferr`" describes them.
 
 ### Commands that run `ferr`
 
-The maintainer approved these three commands, their identifiers and how each works. Show Settings
-for This File is built, and the other two are not yet.
+The maintainer approved these three commands, their identifiers and how each works. Create
+ferrocup.toml is not built yet.
 
 | Title                                 | Identifier               | What it does                                                           |
 | ------------------------------------- | ------------------------ | ---------------------------------------------------------------------- |
@@ -543,11 +543,11 @@ only the extension has no simple way to do that.
   the other build for Linux.
 - **A command line is a contract too.** One extension runs every version of `ferr` that a project
   may name, and the version of the protocol says nothing of the command line. So the extension uses
-  only these: `ferr fmt`, `ferr fmt --check`, `--threads`, `ferr config <PATH>`, `ferr --version`,
-  their exit codes, and that `--check` prints one line on standard output for each file that would
-  change. Each stays as it is in every later version. If one has to change, the extension decides by
-  the version that the project names. A default test runs the extension's own arguments with the
-  `ferr` of the same commit.
+  only these: `ferr fmt <PATH>`, `ferr fmt --check <PATH>`, `--threads`, `ferr config <PATH>`,
+  `ferr --version`, their exit codes, and that `--check` prints one line on standard output for each
+  file that would change. Each stays as it is in every later version. If one has to change, the
+  extension decides by the version that the project names. A default test runs the extension's own
+  arguments with the `ferr` of the same commit.
 - **It reads no other words of `ferr`.** The line that counts the files may change, so it is shown
   as it is and never taken apart.
 
@@ -567,17 +567,26 @@ does when no file is in front:
 
 #### Format Project
 
-1. **It asks to save** when a Java file or a `ferrocup.toml` of the project has unsaved changes. The
+1. **It asks to save** when a Java file, a `ferrocup.toml` or a `.gitignore` of the project has
+   unsaved changes. It asks once more before it writes, when a person typed during the check. The
    choices are to save them all and go on, or to stop. `ferr` reads and writes the files on disk,
    and VS Code would find a conflict in a file that both had changed.
-2. **It runs `ferr fmt --check`** in the project's folder. A notification shows that it runs, and
-   can cancel it.
+2. **It runs `ferr fmt --check`** in the project's folder, with that folder's absolute path. A
+   notification shows that it runs, and can cancel it.
 3. **When no file would change, it says so,** with the line in which `ferr` counts the files.
-4. **Otherwise it asks once, in a dialog:** "42 files would change. Format them?" The dialog says
-   that VS Code's Undo does not bring the old text back for them all, so a commit first is wise.
-5. **It runs `ferr fmt`,** and shows the line that counts the files. A file that was changed since
-   the check is formatted as it is then.
+4. **Otherwise it asks once, in a dialog:** "42 files in "/work/shop" would change. Format them?"
+   The dialog says that VS Code's Undo does not bring the old text back for them all, so a commit
+   first is wise.
+5. **It runs `ferr fmt`** in the same way, and shows the line that counts the files. A file that was
+   changed since the check is formatted as it is then.
 
+- **The folder is named in the command line.** With no path, `ferr` starts from the current folder
+  with its links resolved. When a link leads to the project, another `ferrocup.toml` than the one
+  that the server and `ferr config` use could then apply, and the files would be written with its
+  settings. Proposed; not yet approved by the maintainer.
+- **The last line of `ferr` that does not start with a space** is the one that is shown, as the one
+  that counts the files. In a folder with no Java file it is the warning that there was nothing to
+  format.
 - **Files that `ferr` reports are left as they are,** as on the command line, and the rest is
   formatted. The notification says that there are some, and Show Log shows them. The dialog of step
   4 says it too.
@@ -589,7 +598,19 @@ does when no file is in front:
 - **Cancelling while files are written** sends the signal of Ctrl-C on Linux and macOS, and `ferr`
   finishes the file in hand and says how many it wrote. On Windows, Node can only end a program at
   once, which can cut a write short. So there it can be cancelled during the check alone.
-- **One runs at a time** for a project. A second start says that the first still runs.
+- **When the window closes while files are written,** `ferr` gets the same signal on Linux and
+  macOS, finishes the file in hand and stops. On Windows it goes on until the whole project is
+  formatted: it is started detached there, because Node otherwise has the system end it with the
+  window, and a write that is cut short loses the text of the file. A check ends with the window
+  everywhere.
+- **When Ferrocup itself fails on a file,** with exit code 101, `ferr` finishes the other files.
+  After the write the message says so, and the log has the line that counts the files. After the
+  check the command stops there and writes nothing, though the other files could be formatted: a
+  person then sees the bug before anything is changed. Proposed; not yet approved by the maintainer.
+- **When the write ends by a signal, or with a code that `ferr` does not give,** the message says
+  how it ended, that files may have been written, and then what `ferr` wrote to standard error.
+- **One runs at a time** in a window. A second start says that the first still runs. Two projects
+  can be one inside the other, so two runs could write the same file.
 
 The maintainer decided that it asks each time. A setting that turns the question off can be added
 later.
