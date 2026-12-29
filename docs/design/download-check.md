@@ -137,10 +137,11 @@ On Linux the extension has to pick the glibc build or the musl build:
   glibc build of any version opened a session, also after another one did not start, the system can
   load them, and a later one that ends at once has another reason. No binary is run to ask for its
   version before the server starts, as the maintainer decided.
-- A command of the extension can run a build before any server did. When its `ferr` ends with 1 or
-  127, which is also how a build ends that the system can't load, the extension runs
-  `ferr --version` once, after the check that comes before each start. It only looks at whether that
-  works, and uses the musl build when it does not. Proposed; not yet approved by the maintainer.
+- A command of the extension can run a build before any server did. When a glibc build then ends
+  with 1 or 127, which is also how one ends that the system can't load, and none is known to have
+  run in the session, the extension runs `ferr --version` once, after the check that comes before
+  each start. It only looks at whether that works, and uses the musl build when it does not. The
+  maintainer approved this.
 
 **Why both conditions:** an editor's runtime can run on a glibc of its own that is not the system's.
 The version it reports is the one `ferr` would get only when both were started by the same loader.

@@ -112,6 +112,14 @@ export class SessionTarget {
   }
 
   /**
+   * Whether the system may be unable to load the build for `target`: a glibc build, while none of any
+   * version is known to have run.
+   */
+  isInDoubt(target: Target): boolean {
+    return isGlibc(target) && !this.#isProven;
+  }
+
+  /**
    * Called when a build for `target` opened a session. When that is a glibc build, one that did not
    * start before it had another reason, so the session goes back to the glibc builds.
    */
@@ -128,7 +136,7 @@ export class SessionTarget {
    * version opened a session, the system is not why this one did not.
    */
   didNotStart(target: Target): boolean {
-    if (target === this.#current && isGlibc(target) && !this.#isProven) {
+    if (target === this.#current && this.isInDoubt(target)) {
       this.#current =
         target === "x86_64-unknown-linux-gnu"
           ? "x86_64-unknown-linux-musl"

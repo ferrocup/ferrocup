@@ -109,6 +109,11 @@ export class Starter {
     }
   }
 
+  /** Whether the system may be unable to load the build that was started last. */
+  isInDoubt(): boolean {
+    return this.#last !== undefined && this.#copies.target.isInDoubt(this.#last.target);
+  }
+
   /** Called when the program that was started last opened a session, or did what it was run for. */
   opened(): void {
     if (this.#last !== undefined) {

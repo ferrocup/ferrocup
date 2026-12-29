@@ -186,10 +186,11 @@ export class Ferr {
         continue;
       }
       const ended = await this.#end(child, starter.binary ?? "", args, folder, signal);
-      if (ended.code === null || (mayBeUnloaded(ended) && !isWanted())) {
+      const isUnclear = mayBeUnloaded(ended) && starter.isInDoubt();
+      if (ended.code === null || (isUnclear && !isWanted())) {
         return ended;
       }
-      if (!mayBeUnloaded(ended) || (await this.#doesRun(starter))) {
+      if (!isUnclear || (await this.#doesRun(starter))) {
         starter.opened();
         return ended;
       }
@@ -206,8 +207,8 @@ export class Ferr {
   }
 
   /**
-   * Whether a copy runs here at all. A build that Linux can't load ends with a code that `ferr` gives for
-   * arguments too, and `--version` can't be wrong.
+   * Whether a copy runs here at all. A glibc build that Linux can't load ends with a code that `ferr`
+   * gives for arguments too, and `--version` can't be wrong. What it prints is not read.
    */
   async #doesRun(starter: Starter): Promise<boolean> {
     try {

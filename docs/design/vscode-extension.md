@@ -532,8 +532,11 @@ only the extension has no simple way to do that.
   as a command.
 - **A build that the system can't load is found out by its exit code.** The loader of Linux ends
   such a program with 1 or 127, and `ferr` gives 1 for arguments that it can't use. After either
-  code the extension runs `ferr --version`, whose arguments can't be wrong. When that fails too, the
-  other build for Linux is used, as for a server.
+  code of a glibc build the extension runs `ferr --version`, whose arguments can't be wrong. When
+  that fails too, the other build for Linux is used, as for a server. It does so only until a glibc
+  build is known to have run in the session, and never for the musl build or on macOS and Windows,
+  where there is no other build to turn to. The maintainer approved this. There is no setting for
+  the build: few people know which one their system needs, and `ferrocup.path` can name any `ferr`.
 - **What stops a server stops a command, with the same message.** A person who runs a command is
   told each time, and not once, because they asked.
 - **A path that is set while the offer of a download waits** is what the command then runs.
@@ -582,7 +585,7 @@ does when no file is in front:
 - **The folder is named in the command line.** With no path, `ferr` starts from the current folder
   with its links resolved. When a link leads to the project, another `ferrocup.toml` than the one
   that the server and `ferr config` use could then apply, and the files would be written with its
-  settings. Proposed; not yet approved by the maintainer.
+  settings. The maintainer approved this.
 - **The last line of `ferr` that does not start with a space** is the one that is shown, as the one
   that counts the files. In a folder with no Java file it is the warning that there was nothing to
   format.
@@ -605,7 +608,7 @@ does when no file is in front:
 - **When Ferrocup itself fails on a file,** with exit code 101, `ferr` finishes the other files.
   After the write the message says so, and the log has the line that counts the files. After the
   check the command stops there and writes nothing, though the other files could be formatted: a
-  person then sees the bug before anything is changed. Proposed; not yet approved by the maintainer.
+  person then sees the bug before anything is changed. The maintainer approved this.
 - **When the write ends by a signal, or with a code that `ferr` does not give,** the message says
   how it ended, that files may have been written, and then what `ferr` wrote to standard error.
 - **One runs at a time** in a window. A second start says that the first still runs. Two projects

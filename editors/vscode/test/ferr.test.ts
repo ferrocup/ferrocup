@@ -10,7 +10,7 @@ import { copyFolder, fileNames } from "../src/install.ts";
 import { launch } from "../src/launch.ts";
 import type { Target } from "../src/signature.ts";
 import { Starter } from "../src/starter.ts";
-import { SessionTarget } from "../src/target.ts";
+import { type Machine, SessionTarget } from "../src/target.ts";
 import { newPlace } from "./folders.ts";
 import { type Started, says, scripts } from "./programs.ts";
 import { keyPair, signed } from "./release.ts";
@@ -28,12 +28,13 @@ function session(
   script: (started: Started, count: number) => string,
   more: Partial<FerrOptions> = {},
   start?: typeof launch,
+  machine: Machine = { platform: "linux", arch: "x64", report },
 ) {
   const { cache } = newPlace();
   const { started, launch: runs } = scripts(script);
   const launched = start ?? runs;
   const story: string[] = [];
-  const target = new SessionTarget({ platform: "linux", arch: "x64", report });
+  const target = new SessionTarget(machine);
   const copies = { target, keys: [pair.pem], cache, platform: process.platform, launch: launched };
   const put = (version: string, build: Target, text = "a program"): void => {
     const folder = copyFolder(cache, version, build);
@@ -213,10 +214,35 @@ test("a build that says 1 of its arguments stays the one that is used", async ()
   put("1.0.0", GLIBC);
   const ran = await ferr.run("/p", line);
   assert.ok(ran.kind === "ended" && ran.code === 1);
-  assert.equal(started.length, 2);
+  assert.deepEqual(builds(started), [`${GLIBC} config`, `${GLIBC} --version`]);
   assert.equal(target.current, GLIBC);
-  // It ran, so no later failure is the system's.
+  // It ran, so no later failure is the system's, and it is not tried again.
   assert.ok(!target.didNotStart(GLIBC));
+  await ferr.run("/p", line);
+  assert.deepEqual(builds(started).slice(2), [`${GLIBC} config`]);
+});
+
+test("a build is tried only where the system may not load it", async () => {
+  for (const code of [1, 127]) {
+    for (const [platform, build] of [
+      ["linux", MUSL],
+      ["darwin", "x86_64-apple-darwin"],
+      ["win32", "x86_64-pc-windows-msvc"],
+    ] as const) {
+      const machine = { platform, arch: "x64", report: () => undefined };
+      const { ferr, put, started } = session(() => says(code), {}, undefined, machine);
+      put("1.0.0", build);
+      const ran = await ferr.run("/p", line);
+      assert.ok(ran.kind === "ended" && ran.code === code);
+      assert.deepEqual(builds(started), [`${build} config`]);
+    }
+    // A server or a command ran a glibc build before.
+    const { ferr, put, started, target } = session(() => says(code));
+    target.opened(GLIBC);
+    put("1.0.0", GLIBC);
+    await ferr.run("/p", line);
+    assert.deepEqual(builds(started), [`${GLIBC} config`]);
+  }
 });
 
 test("a build that ran once is not given up", async () => {
