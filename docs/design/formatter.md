@@ -819,7 +819,7 @@ beside it say what is expected.
 and its output on Ferrocup's own inputs may be committed. Committing the reference keeps the default
 tests free of a JVM, and running the comparison keeps the committed files from drifting. Keeping the
 reference and the expected file apart means that an expected output is written by hand only for a
-departure, which the maintainer has approved or which the style marks as proposed.
+departure, which the maintainer has approved.
 
 ### The properties on the corpus
 
