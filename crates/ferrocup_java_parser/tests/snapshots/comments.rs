@@ -272,10 +272,10 @@ fn comments_side_by_side_stay_in_the_order_of_the_file() {
 #[test]
 fn a_comment_that_spans_lines_ends_the_line() {
     in_block(
-        " a(); /* c\n */ /* d */ b(); ",
+        " a(); /* c\n */ // d\n b(); ",
         &expect![[r#"
-        "/* c\n */" leads ExprStmt "b();" in Block, lines 0 and 0
-        "/* d */" leads ExprStmt "b();" in Block, lines 0 and 0
+        "/* c\n */" trails ExprStmt "a();" in Block, lines 0 and 0
+        "// d" leads ExprStmt "b();" in Block, lines 0 and 1
     "#]],
     );
 }

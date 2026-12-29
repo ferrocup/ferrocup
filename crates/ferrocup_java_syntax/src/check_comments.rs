@@ -77,6 +77,9 @@ pub fn check_comments(tree: &SyntaxTree) -> Result<(), MisplacedComment> {
         };
         if group.iter().filter(|other| *other == comment).count() != 1
             || !group.is_sorted_by_key(|other| other.token)
+            || group.iter().any(|other| {
+                (other.placement, other.element) != (comment.placement, comment.element)
+            })
         {
             return Err(MisplacedComment::Lookup(token.id()));
         }
