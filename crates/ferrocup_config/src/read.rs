@@ -2,6 +2,8 @@
 
 use std::borrow::Cow;
 use std::ops::{Range, RangeInclusive};
+use std::panic;
+use std::thread;
 
 use ferrocup_diagnostics::Severity;
 use ferrocup_java_version::JavaVersion;
@@ -124,7 +126,7 @@ impl Reader<'_> {
     }
 
     fn file(&mut self) -> Option<Settings> {
-        let (top_level, mistakes) = DeTable::parse_recoverable(self.source.as_str());
+        let (top_level, mistakes) = parse(self.source.as_str());
         let settings = self.settings(top_level.get_ref(), mistakes);
         let_go(top_level.into_inner());
         settings
@@ -491,6 +493,31 @@ impl Reader<'_> {
         // A `SourceText` has no more bytes than a `u32` counts.
         Offset::from_usize(at).unwrap_or(Offset::new(u32::MAX))
     }
+}
+
+/// The size of the stack, in bytes, of the thread that the parser of the `toml` crate runs on.
+///
+/// The parser lets go of a value that it does not keep, such as that of a key that is set twice, by
+/// calling itself once for each table inside another. Its limits, which [`let_go`] describes, allow
+/// some 6,500 of them. On macOS those take 3.3 MiB of stack in a build with no optimization.
+const STACK_SIZE: usize = 32 * 1024 * 1024;
+
+/// What the parser of the `toml` crate gives for `text`, and the mistakes that it found.
+///
+/// It runs on a thread of its own, because the caller's stack may be too small for it.
+fn parse(text: &str) -> (Spanned<DeTable<'_>>, Vec<toml::de::Error>) {
+    thread::scope(|scope| {
+        let parser = thread::Builder::new()
+            .stack_size(STACK_SIZE)
+            .spawn_scoped(scope, || DeTable::parse_recoverable(text));
+        match parser {
+            Ok(parser) => parser
+                .join()
+                .unwrap_or_else(|panic| panic::resume_unwind(panic)),
+            // A browser has no threads. The playground reports a stack that is too small there.
+            Err(_) => DeTable::parse_recoverable(text),
+        }
+    })
 }
 
 /// The place of each whole number that the parser gives and that TOML does not have.

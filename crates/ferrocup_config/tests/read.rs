@@ -153,23 +153,34 @@ fn a_file_with_a_mistake_sets_nothing() {
 }
 
 /// The parser limits how deep values are inside each other and how many parts one key has, and not
-/// the two together. This file has 6,480 tables inside each other.
+/// the two together. The first file has 6,480 tables inside each other. The others set a key twice,
+/// so the parser itself lets go of as many.
 #[test]
 fn tables_inside_each_other_by_the_thousand_are_read_on_a_small_stack() {
     let key = ["a"; 80].join(".");
     let open = format!("{key}={{").repeat(79);
-    let text = format!("[{key}]\n{open}{key}=1{}\n", "}".repeat(79));
-    // The first thread of a program on Windows has a megabyte.
-    let reading = std::thread::Builder::new()
-        .stack_size(1024 * 1024)
-        .spawn(move || {
-            let source = SourceText::from_string(text).unwrap();
-            let file = read(&source);
-            let codes: Vec<_> = file.problems().iter().map(Problem::code).collect();
-            (file.settings().is_some(), codes)
-        });
-    let expected = vec!["missing-key", "missing-key", "unknown-key"];
-    assert_eq!(reading.unwrap().join().unwrap(), (false, expected));
+    let deep = format!("{open}{key}=1{}\n", "}".repeat(79));
+    let missing_and_unknown = vec!["missing-key", "missing-key", "unknown-key"];
+    for (text, expected) in [
+        (format!("[{key}]\n{deep}"), missing_and_unknown),
+        (format!("[{key}]\n{deep}{deep}"), vec!["invalid-toml"]),
+        (
+            format!("a = {{ {deep} }}\na = {{ {deep} }}"),
+            vec!["invalid-toml"],
+        ),
+    ] {
+        // The first thread of a program on Windows has a megabyte. An optimized parser overflows less
+        // than that, so the stack here is smaller.
+        let reading = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                let source = SourceText::from_string(text).unwrap();
+                let file = read(&source);
+                let codes: Vec<_> = file.problems().iter().map(Problem::code).collect();
+                (file.settings().is_some(), codes)
+            });
+        assert_eq!(reading.unwrap().join().unwrap(), (false, expected));
+    }
 }
 
 /// Files where a reader with the expression alone would find another version, or none.
