@@ -675,6 +675,10 @@ fn strings_may_be_cut_at_other_places_while_the_option_is_on() {
         ("\"§d83d\" + \"\" + \"\\\\u0074\"", "\"§d83d\\\\u0074\""),
         ("\"§d83d\\\\\" + \"\\\\u0074\"", "\"§d83d\\\\\\\\u0074\""),
         ("\"§d83d§005c\\\" + \"\\n\"", "\"§d83d§005c\\\\n\""),
+        (
+            "\"a\" + \"b§d83d\" + \"\" + \"\\\\u0074\"",
+            "\"ab§d83d\\\\u0074\"",
+        ),
         // What binds tighter, or has something else on its left.
         ("\"a b\".c()", "\"a\" + \" b\".c()"),
         ("(A) \"a b\"", "(A) \"a\" + \" b\""),

@@ -75,13 +75,16 @@ fn join_in(entries: &mut [Entry<'_>], node: usize, gone: &mut [bool]) {
             continue;
         }
         let mut next = after;
+        // Of all that is joined so far. It is carried along, because a chain can be very long.
+        let mut is_after_half = entries
+            .get(index + 1)
+            .is_some_and(|first| ends_in_half(&first.text, false));
         while next < end
             && crate::items::is_kind(entries, next, SyntaxKind::Plus)
             && let Some((text, range)) = literal(entries, next + 1)
-            && !entries
-                .get(index + 1)
-                .is_some_and(|first| can_be_misread(&first.text, &text))
+            && !(is_after_half && text.starts_with('\\'))
         {
+            is_after_half = ends_in_half(&text, is_after_half);
             if let Some(first) = entries.get_mut(index + 1) {
                 first.text.to_mut().push_str(&text);
                 first.range = TextRange::new(first.range.start(), range.end()).unwrap_or(range);
@@ -104,19 +107,22 @@ fn join_in(entries: &mut [Entry<'_>], node: usize, gone: &mut [bool]) {
     }
 }
 
-/// Whether two texts of elements could be read as others in one literal, by a compiler that does not
-/// follow the specification: after a Unicode escape of a high surrogate, and any escaped backslashes that
-/// follow it, javac 17 to 27 were seen to read an escaped backslash and a `u` as a Unicode escape.
-fn can_be_misread(first: &str, second: &str) -> bool {
-    let mut elements = first.lines().rev();
+/// Whether some elements end in a Unicode escape of a high surrogate and any escaped backslashes that
+/// follow it, where `before` says so of what is before them.
+///
+/// An element that starts with a backslash cannot be joined to those, because the two could be read as others
+/// by a compiler that does not follow the specification: javac 17 to 27 were seen to read an escaped backslash
+/// and a `u` there as a Unicode escape.
+fn ends_in_half(elements: &str, before: bool) -> bool {
+    let mut elements = elements.lines().rev();
     let last = elements.find(|element| !is_backslashes(element));
-    let last = last.unwrap_or_default();
-    let ends_in_half = last.starts_with("\\u")
-        && last
-            .get(last.len().saturating_sub(4)..)
-            .and_then(|digits| u16::from_str_radix(digits, 16).ok())
-            .is_some_and(|half| (0xD800..0xDC00).contains(&half));
-    ends_in_half && second.starts_with('\\')
+    last.map_or(before, |last| {
+        last.starts_with("\\u")
+            && last
+                .get(last.len().saturating_sub(4)..)
+                .and_then(|digits| u16::from_str_radix(digits, 16).ok())
+                .is_some_and(|half| (0xD800..0xDC00).contains(&half))
+    })
 }
 
 /// Whether an element has only backslashes, each written as such or as a Unicode escape.
