@@ -65,8 +65,12 @@ jobs:
           ask tags "git/matching-refs/tags/v$VERSION"
           ask runs "actions/runs?head_sha=$GITHUB_SHA&per_page=100"
           ask releases "actions/workflows/release.yml/runs?per_page=100"
+          # The tool reads the jobs of these runs alone: this one, and each release of the version. A token
+          # may ask a limited number of times in an hour, so the other runs are not asked about.
           if [ -e "$answers/releases.json" ]; then
-            for run in $(jq '.[].workflow_runs[].id' "$answers/releases.json"); do
+            for run in $(jq --arg title "Release $VERSION" --argjson this "$GITHUB_RUN_ID" \
+              '.[].workflow_runs[] | select(.id == $this or .display_title == $title) | .id' \
+              "$answers/releases.json"); do
               ask "jobs/$run" "actions/runs/$run/jobs?filter=all&per_page=100"
             done
           fi

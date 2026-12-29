@@ -11,7 +11,7 @@
 //! | `tags.json` | `git/matching-refs/tags/v<version>` |
 //! | `runs.json` | `actions/runs?head_sha=<commit>` |
 //! | `releases.json` | The runs of the release workflow |
-//! | `jobs/<run>.json` | `actions/runs/<run>/jobs?filter=all`, for each run in `releases.json` |
+//! | `jobs/<run>.json` | `actions/runs/<run>/jobs?filter=all`, for this run and each release of the version |
 //! | `environments/<name>.json` | `environments/<name>` |
 //! | `branches/<name>.json` | `environments/<name>/deployment-branch-policies` |
 //!
@@ -899,6 +899,15 @@ pub(crate) mod tests {
         let environments = format!("for name in {}; do", ENVIRONMENTS.join(" "));
         assert!(workflow.contains(&environments), "{environments}");
         assert!(workflow.contains(&format!("actions/workflows/{RELEASE}/runs")));
+        // It asks for the jobs of the runs that `never_signed` reads, by the same title. One that it left out
+        // would be an answer that is missing, and so a refusal.
+        let asked = format!(
+            "$(jq --arg title \"{}\" --argjson this \"$GITHUB_RUN_ID\" \\\n              \
+             '.[].workflow_runs[] | select(.id == $this or .display_title == $title) | .id' \\\n              \
+             \"$answers/releases.json\"); do\n              ask \"jobs/$run\" ",
+            title("$VERSION")
+        );
+        assert!(workflow.contains(&asked), "{asked}");
     }
 
     #[test]
@@ -1002,6 +1011,13 @@ pub(crate) mod tests {
         assert!(made.ready(Kind::Release).is_ok());
         made.answers.remove("jobs/5.json");
         made.refuses("jobs/5.json");
+        // This run may be a second start of one that signed.
+        made.list("jobs/5", "jobs", &[job(SIGN_JOB, 1, Some("skipped"))]);
+        made.answers.remove("jobs/9.json");
+        made.refuses("jobs/9.json");
+        made.list("jobs/9", "jobs", &[job(SIGN_JOB, 1, None)]);
+        // Nothing says that these jobs are missing: the workflow does not ask for them.
+        made.answers.remove("jobs/5.json");
         // A dry run, and a release of another version, used no key for this one.
         let others = [
             own,

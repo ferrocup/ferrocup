@@ -301,6 +301,13 @@ How Ready checks these, and what else holds for a real run:
   there is none. A dry run compares the keys too, and then checks with its own. It stops when the
   extension's manifest has another version than the root `Cargo.toml`, because there is then no
   package of the version.
+- **GitHub is asked for the jobs of two kinds of run of the release workflow:** the run that asks,
+  and each one whose title is `Release <version>` for the version typed. The jobs of another dry
+  run, or of a release of another version, say nothing about whether this version was signed. The
+  job's token may ask a limited number of times in an hour, 1,000 by GitHub's documentation, so
+  asking about every run there ever was would fail one day. The list of the runs is still asked for
+  whole. The tool picks out the runs that it needs by itself, and takes it for a problem when the
+  jobs of one are not there.
 - **An answer of GitHub's that is missing, not whole or of another form is a problem,** and never
   read as a yes.
 
