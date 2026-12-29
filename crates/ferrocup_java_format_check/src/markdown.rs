@@ -128,13 +128,30 @@ pub(crate) fn content(
 
 /// Whether a line ends in white space that is hidden from the JDK, or that is after a marker alone. It has to
 /// stay, so the style only moves such a comment. A backslash alone goes on hiding a space when its line is
-/// joined to the next.
+/// joined to the next, and at the end of the comment nothing is joined to it.
 fn has_space_that_counts(line: &str, token: SyntaxToken<'_>) -> bool {
     let text = line.trim_end_matches(BLANKS);
     text.len() < line.len()
         && (is_item_without_text(text, comment_lines_before(token))
             || text.is_empty() && follows_open_escape(token)
-            || !text.ends_with('\\') && hides_space(text))
+            || hides_space(text) && (!text.ends_with('\\') || is_last_line(token)))
+}
+
+/// Whether a `///` line is the last of its comment with anything on it.
+fn is_last_line(token: SyntaxToken<'_>) -> bool {
+    let mut is_after_line_end = false;
+    std::iter::successors(token.next(), |token| token.next())
+        .take_while(|token| match token.kind() {
+            // An empty line ends the comment.
+            SyntaxKind::LineTerminator => !std::mem::replace(&mut is_after_line_end, true),
+            SyntaxKind::DocLineComment => {
+                is_after_line_end = false;
+                true
+            }
+            kind => kind == SyntaxKind::Whitespace,
+        })
+        .filter_map(|token| token.text().strip_prefix("///"))
+        .all(|line| line.trim_matches(BLANKS).is_empty())
 }
 
 /// Marks at the start of a line that can end the first sentence. The JDK takes a `.` for one in brackets.

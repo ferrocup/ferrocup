@@ -2525,6 +2525,8 @@ fn a_markdown_comment_without_white_space_that_is_hidden_is_a_difference() {
         ),
         ("a \\* \n\n    {@code b} c", "a \\*\n\n    {@code b} c"),
         ("a \\* ", "a \\*"),
+        ("a \\ ", "a \\"),
+        ("a \\ \n", "a \\\n"),
         ("a \\*\t\nb", "a \\* b"),
         ("a {@@ \nb", "a {@@\nb"),
         ("a §005c* \nb", "a §005c*\nb"),
