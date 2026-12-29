@@ -740,8 +740,8 @@ copied, and more comments are only re-indented:
   ends in a `\` and one more character or in a `{@@`, is only re-indented, and keeps it. So is one
   with white space alone on the line after a `{@@`. Here and in the next three rules, a mark or a
   space that is a Unicode escape is the same as any other.
-- **So does white space that keeps a line from ending on the page.** The JDK looks for the two spaces
-  that end a line only where the line ends in text. A line that ends in code, a link, HTML or
+- **So does white space that keeps a line from ending on the page.** The JDK looks for the two
+  spaces that end a line only where the line ends in text. A line that ends in code, a link, HTML or
   another mark ends on the page when the last one that ended in text did, unless a space is after
   the mark, which is text. A paragraph with such a line, after one that ends in two spaces, is only
   re-indented.
@@ -1848,6 +1848,6 @@ designed in the design document for the formatter. What the style asks of them i
 
 ## Open questions
 
-| Question                                                                                            | Decided in                                                                                  | Recommendation                                                                                                                                                               |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What are the exact places each of the six rewrites that the guide asks for is made, and left alone? | Milestone 4, Formatter, for the four that have a key. For the other two, when each is built | Write them under "Rewrites the guide asks for", each with its test and its comparison of class files, before the rewrite is built. The limits known so far are there already |
+| Question                                                                                                                                         | Decided in         | Recommendation                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What are the exact places of the two rewrites that the guide asks for and that are not built, special escapes and one variable in a declaration? | When each is built | Write them under "Rewrites the guide asks for", each with its test and its comparison of class files, before the rewrite is built. The limits known so far are there already |
