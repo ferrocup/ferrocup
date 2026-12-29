@@ -1,0 +1,71 @@
+# Formats every file of the corpus and checks the results, and compares the formatter with the reference
+# formatter there, when a change touches what either is made of. It is not one of the default checks, because it needs a JVM and the network.
+name: Formatter on the corpus
+
+on:
+  # Every push to main, because a release waits for a run on its commit.
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/corpus.yml
+      - Cargo.lock
+      - Cargo.toml
+      # The crates that the tool and the test are built from.
+      - crates/ferrocup_config/**
+      - crates/ferrocup_diagnostics/**
+      - crates/ferrocup_java_doc/**
+      - crates/ferrocup_java_format/**
+      - crates/ferrocup_java_format_check/**
+      - crates/ferrocup_java_lexer/**
+      - crates/ferrocup_java_parser/**
+      - crates/ferrocup_java_syntax/**
+      - crates/ferrocup_java_version/**
+      - crates/ferrocup_text/**
+      - justfile
+      - rust-toolchain.toml
+      - tools/stable/.cargo/config.toml
+      - tools/stable/Cargo.lock
+      - tools/stable/Cargo.toml
+      - tools/stable/corpus/**
+      - tools/stable/reference/**
+  workflow_dispatch:
+
+# Each job asks for what it needs.
+permissions: {}
+
+# A new push to a pull request stops the run before it. Every other run is left to end.
+concurrency:
+  group: corpus-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  corpus:
+    name: Formatter on the corpus
+    # What is counted is a function of the corpus and the formatters, which are pinned, so one platform is
+    # enough.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain and its components are the ones rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      # The version is the one docs/agents/rust.md names.
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: just@1.36.0
+          fallback: none
+      # The Java version is the one tools/stable/reference/pin.txt names.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 27.0.1.1+4
+      - run: just format-corpus
+      - run: just compare-corpus

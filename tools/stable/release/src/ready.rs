@@ -55,14 +55,18 @@ const STAGES: [&str; 12] = [
 const WORKFLOWS: &str = ".github/workflows";
 /// The workflows that a release does not wait for. It waits for every other one, so a new check is
 /// waited for until a person says otherwise here.
-const NOT_WAITED_FOR: [&str; 3] = [
+const NOT_WAITED_FOR: [&str; 4] = [
     // It is the one that asks.
     RELEASE,
     // It checks the title of a pull request, and runs for nothing else.
     "title.yml",
     // It measures and never fails, and a person starts it when a number is asked for.
     "bench.yml",
+    // It tries other random input each time, so what it finds can be much older than the commit.
+    FUZZ,
 ];
+/// The workflow that runs the fuzz targets.
+const FUZZ: &str = "fuzz.yml";
 /// The extension's list of the public keys.
 pub(crate) const KEYS: &str = "editors/vscode/src/keys.ts";
 
@@ -1201,21 +1205,19 @@ pub(crate) mod tests {
         made.refuses("holds no check");
     }
 
-    /// The workflows that run every night and not for each push: the one on macOS, and the long checks.
-    const NIGHTLY: [&str; 2] = ["macos.yml", "nightly.yml"];
+    /// The workflow that a release waits for and that runs every night, and not for each push.
+    const NIGHTLY: &str = "macos.yml";
 
     /// The newest run of a workflow on the commit decides. So a workflow that a push starts has no job that
     /// only runs at night: its run would pass without it, and hide a nightly run in which it failed.
     #[test]
-    fn a_push_starts_every_check_but_the_nightly_ones() {
+    fn a_push_starts_every_check_but_the_nightly_one() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let waited_for = workflows(&root).unwrap();
-        for name in NIGHTLY {
-            assert!(waited_for.iter().any(|waited| waited == name), "{name}");
-        }
+        assert!(waited_for.iter().any(|name| name == NIGHTLY));
         for name in waited_for {
             let workflow = read(&root, &format!("{WORKFLOWS}/{name}")).unwrap();
-            let nightly = NIGHTLY.contains(&name.as_str());
+            let nightly = name == NIGHTLY;
             let code: Vec<&str> = workflow
                 .lines()
                 .filter(|line| !line.trim().starts_with('#'))
@@ -1231,8 +1233,10 @@ pub(crate) mod tests {
                 "{name}"
             );
             // The name of every such runner, GitHub's or Namespace's, has this in it.
-            assert_eq!(code.contains("macos-"), name == "macos.yml", "{name}");
+            assert_eq!(code.contains("macos-"), nightly, "{name}");
             assert!(!workflow.contains("-intel"), "{name}");
+            // With it, a check would write what it has to compare with.
+            assert!(!workflow.contains("UPDATE_EXPECT"), "{name}");
         }
         let macos = read(&root, &format!("{WORKFLOWS}/macos.yml")).unwrap();
         assert!(macos.contains("\n    runs-on: namespace-profile-macos-26-arm\n"));
@@ -1260,16 +1264,41 @@ pub(crate) mod tests {
         lines.collect::<Vec<_>>().join("\n")
     }
 
-    /// Every fuzz target runs for 3 minutes, and both checks of the formatter run on the corpus. Each
-    /// nightly workflow passes over a commit by the same steps, which look at its own runs.
+    /// Nothing leaves out a step of this job, or takes a failure for a pass.
+    fn runs_whole(job: &str, conditions: usize) {
+        assert!(job.contains("\n    runs-on: ubuntu-latest\n"));
+        assert_eq!(job.matches("if: ").count(), conditions);
+        for part in ["continue-on-error", "||", "exclude:", "include:"] {
+            assert!(!job.contains(part), "{part}");
+        }
+    }
+
     #[test]
-    fn every_fuzz_target_runs_at_night_and_so_do_the_checks_on_the_corpus() {
+    fn a_release_waits_for_both_checks_of_the_formatter_on_the_corpus() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let waited_for = workflows(&root).unwrap();
+        assert!(waited_for.iter().any(|name| name == "corpus.yml"));
+        let workflow = read(&root, &format!("{WORKFLOWS}/corpus.yml")).unwrap();
+        let job = job_of(&workflow, "corpus");
+        for recipe in ["format-corpus", "compare-corpus"] {
+            let step = format!("      - run: just {recipe}");
+            assert!(job.lines().any(|line| line == step), "{recipe}");
+        }
+        runs_whole(&job, 0);
+    }
+
+    /// Every fuzz target runs for 3 minutes. The workflow passes over a commit by the same steps as the
+    /// one on macOS, which look at its own runs.
+    #[test]
+    fn every_fuzz_target_runs_at_night_and_holds_up_no_release() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let of = |name: &str| read(&root, &format!("{WORKFLOWS}/{name}")).unwrap();
-        let (macos, nightly) = (of("macos.yml"), of("nightly.yml"));
+        let (macos, nightly) = (of(NIGHTLY), of(FUZZ));
+        assert!(!workflows(&root).unwrap().iter().any(|name| name == FUZZ));
+        assert!(nightly.contains("\n  schedule:\n") && !nightly.contains("push:"));
         assert_eq!(
             job_of(&nightly, "needed"),
-            job_of(&macos, "needed").replace("/macos.yml/", "/nightly.yml/")
+            job_of(&macos, "needed").replace("/macos.yml/", "/fuzz.yml/")
         );
 
         let fuzz = job_of(&nightly, "fuzz");
@@ -1288,24 +1317,11 @@ pub(crate) mod tests {
         targets.sort();
         assert_eq!(listed, targets);
         assert!(fuzz.contains("\n      - run: just fuzz ${{ matrix.target }} 180\n"));
-        let corpus = job_of(&nightly, "corpus");
-        for recipe in ["format-corpus", "compare-corpus"] {
-            let step = format!("      - run: just {recipe}");
-            assert!(corpus.lines().any(|line| line == step), "{recipe}");
-        }
         // The one step that needs a failure keeps the input of the fuzz target.
         let kept = "\n      - if: failure()\n        uses: actions/upload-artifact@";
         assert_eq!(fuzz.matches(kept).count(), 1);
-        for (job, conditions) in [(fuzz, 2), (corpus, 1)] {
-            let condition = "\n    if: needs.needed.outputs.needed == 'true'\n";
-            assert!(job.contains(condition));
-            assert!(job.contains("\n    runs-on: ubuntu-latest\n"));
-            // Nothing leaves out a target or a step, or takes a failure for a pass.
-            assert_eq!(job.matches("if: ").count(), conditions);
-            for part in ["continue-on-error", "||", "exclude:", "include:"] {
-                assert!(!job.contains(part), "{part}");
-            }
-        }
+        assert!(fuzz.contains("\n    if: needs.needed.outputs.needed == 'true'\n"));
+        runs_whole(&fuzz, 2);
     }
 
     /// A file that a release does not wait for has to be there, so that a new name is noticed.

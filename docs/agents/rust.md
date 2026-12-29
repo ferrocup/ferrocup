@@ -43,9 +43,9 @@ same checks on it.
   dependencies. Change the rest of both together.
 - **A package is in a folder named for what it does,** and is named `ferrocup_tool_` and that name.
 - **A fuzz target is `tools/nightly/fuzz/fuzz_targets/<name>.rs`,** with a `[[bin]]` of that name in
-  the package's `Cargo.toml`, and a line in `.github/workflows/nightly.yml`, which runs each one.
-  What targets share is in the package's `src/lib.rs`. An input that finds a bug becomes a test of
-  the crate that has the bug, reduced by hand. The inputs themselves are not committed.
+  the package's `Cargo.toml`, and a line in `.github/workflows/fuzz.yml`, which runs each one. What
+  targets share is in the package's `src/lib.rs`. An input that finds a bug becomes a test of the
+  crate that has the bug, reduced by hand. The inputs themselves are not committed.
 
 ## Generated code
 
@@ -109,8 +109,8 @@ same checks on it.
   secret and uses no network: what only GitHub knows is given to it as files. A new check of that
   kind goes there, with a test for each thing it refuses, and not into a workflow.
 - **`NOT_WAITED_FOR` in its `ready.rs`** names the workflows that a release does not wait for. A new
-  workflow is waited for unless it is added there, with the reason. One that runs at night is in
-  `NIGHTLY` beside its tests, and runs for no push.
+  workflow is waited for unless it is added there, with the reason. One that runs at night runs for
+  no push.
 - **Its `build` command makes each build of a release,** on a machine of the target's own system and
   CPU, but for the x86-64 one for macOS, which is made on ARM64. It refuses to start when
   `RUSTFLAGS` or another variable of a list it has is set. Add one there when it turns out to change
@@ -193,7 +193,7 @@ once in each checkout, and again when `pnpm-lock.yaml` or `Cargo.lock` changes. 
 `.github/` install the same versions, so the two change together.
 
 rustup installs a pinned toolchain the first time it is used, which needs the network. Fuzzing also
-needs `cargo-fuzz` 0.13.2, which no default check does and `nightly.yml` installs.
+needs `cargo-fuzz` 0.13.2, which no default check does and `fuzz.yml` installs.
 
 For one crate, call Cargo:
 

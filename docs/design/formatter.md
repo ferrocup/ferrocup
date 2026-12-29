@@ -829,7 +829,8 @@ a wide line with an indent of four. It checks what a case is checked for: the ed
 printer wrote, the result has no syntax error, `kept` finds the same program, and formatting the
 result gives no edits. A file with a syntax error at a version is left out there and counted. The
 counts are held in a snapshot, so that a file that is left out by a mistake is seen. CI runs it on
-Linux every night when `main` has changed, with the comparison below, and by hand.
+Linux, with the comparison below, for each push to `main` and for each pull request that can change
+either.
 
 ### The comparison on the corpus
 
