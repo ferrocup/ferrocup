@@ -597,11 +597,13 @@ The rest are places. The JDK gives a place that is not where the node is written
 out of every node, and Ferrocup's tree has each byte where it is: `QuotedAttributeEnd`,
 `DoctypeStart`, `EmptySpace`, `SpaceAfterTheFirstSentence`, `TextAfterAnEscapedTag`,
 `SpaceInALabel`, `AsteriskAtTheStart`, `AsteriskAfterANode`, `BraceAtTheStart`, `BraceAtTheEnd`,
-`SpaceBeforeTheEnd`, `InsideAUnicodeEscape`, `CarriageReturn` and `CodeInPre`. The list in the tests
-says what each is. `CodeInPre` was found in the corpus, and the maintainer accepted it. From 25 the
-JDK ends a `{@code}` before its `}` when it is the first thing in a `<pre>` and a line ends right
-after its name or after one space there, as in `<pre>{@code`. So the `}` is in no node, and neither
-is white space between the two.
+`SpaceBeforeTheEnd`, `InsideAUnicodeEscape`, `CarriageReturn`, `CodeInPre` and `LineAfterCodeInPre`.
+The list in the tests says what each is. `CodeInPre` was found in the corpus, and the maintainer
+accepted it. From 25 the JDK ends a `{@code}` before its `}` when it is the first thing in a `<pre>`
+and a line ends right after its name or after one space there, as in `<pre>{@code`. So the `}` is in
+no node, and neither is white space between the two. `LineAfterCodeInPre` is the same reading of a
+`<code>` that is the first thing in a `<pre>`, as in `<pre><code>` at the end of a line: from 25 the
+end of that line, with the margin after it, is in no node when a `</pre>` follows.
 
 **Some readings of the JDK are not followed and not listed.** The maintainer accepted each. They
 were seen when Ferrocup was compared with the JDK on comments made at random from the parts of tags.

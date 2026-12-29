@@ -32,7 +32,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use expect_test::expect_file;
-use ferrocup_java_doc::{DocComment, DocError, check, parse_markdown, parse_traditional};
+use ferrocup_java_doc::{
+    DocComment, DocError, DocNode, PieceKind, check, parse_markdown, parse_traditional,
+};
 use ferrocup_java_lexer::{TokenKind, lex};
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
@@ -191,7 +193,12 @@ fn compare(
             report.markdown += 1;
             applied
         } else {
-            differences::compare(ours, nodes, version, text.as_str())?
+            let pieces = comment.root().descendants().flat_map(DocNode::pieces);
+            let margins = pieces.filter(|piece| piece.kind() == PieceKind::Margin);
+            let margins = margins
+                .map(|piece| records::offsets(piece.range()).1)
+                .collect();
+            differences::compare(ours, nodes, version, text.as_str(), &margins)?
         };
         report.compared += 1;
         for difference in applied {

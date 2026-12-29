@@ -3,6 +3,8 @@
 //! A new entry needs the maintainer's yes. Each has a rule, which recognizes the difference from what
 //! the two sides say and what is written there, never from the name of a file.
 
+use std::collections::BTreeSet;
+
 use crate::answers::Record;
 
 /// A known difference from the JDK.
@@ -71,6 +73,10 @@ pub(crate) enum Difference {
     /// after its name or after one space there, ends before its `}`, which is in no node. Its text starts
     /// after the end of that line, and white space before the tag is in no node either.
     CodeInPre,
+    /// From 25, when a `<code>` comes first in a `<pre>` and has the end of a line right after it, that end and
+    /// the margin after it are in no node. Neither is white space between the two elements. A `</pre>` has to
+    /// follow.
+    LineAfterCodeInPre,
     /// In a Markdown comment the text after the name of a tag, or at the start of the comment, may start
     /// with the end of the line and what is taken off the next one. After empty lines at the start of a
     /// comment, it and the comment start too early. Text may end with the white space before a block tag,
@@ -105,6 +111,7 @@ impl Difference {
         Self::InsideAUnicodeEscape,
         Self::CarriageReturn,
         Self::CodeInPre,
+        Self::LineAfterCodeInPre,
         Self::SpaceAroundMarkdown,
         Self::ContainerOfALazyLine,
         Self::PlaceAfterAPipe,
@@ -127,12 +134,13 @@ const INLINE_ONLY: &[&str] = &[
 ];
 
 /// Compares the records of one comment. Gives the differences that applied, each as often as it did,
-/// or says where the two part.
+/// or says where the two part. `margins` has where each margin of the comment ends.
 pub(crate) fn compare(
     ours: Vec<Record<'_>>,
     theirs: Vec<Record<'_>>,
     version: u8,
     text: &str,
+    margins: &BTreeSet<usize>,
 ) -> Result<Vec<Difference>, String> {
     let mut applied = Vec::new();
     let mut ours = join(ours, text);
@@ -146,7 +154,11 @@ pub(crate) fn compare(
         }
     }
 
-    let context = Context { version, text };
+    let context = Context {
+        version,
+        text,
+        margins,
+    };
     let mut at = 0;
     while at < ours.len().max(theirs.len()) {
         let (our, their) = (ours.get(at).copied(), theirs.get(at).copied());
@@ -248,6 +260,7 @@ impl<'a> Around<'a> {
 struct Context<'a> {
     version: u8,
     text: &'a str,
+    margins: &'a BTreeSet<usize>,
 }
 
 impl Context<'_> {
@@ -296,19 +309,44 @@ impl Context<'_> {
     /// Whether a tag is the first thing in a `<pre>`, and has the end of a line right after its name.
     fn is_code_in_pre(&self, tag: Record<'_>) -> bool {
         let start = tag.start.unwrap_or_default();
-        let before = self.slice(0, start).trim_end_matches([' ', '\t']);
-        let element = before.rfind('<').map_or("", |start| &before[start..]);
-        let name = element.get(1..4).unwrap_or_default();
-        let rest = element.get(4..).unwrap_or_default();
         let written = self.text.get(start..).unwrap_or_default();
         let after = written.trim_start_matches(|c: char| c.is_alphabetic() || c == '{' || c == '@');
         let after = after.strip_prefix(' ').unwrap_or(after);
         self.version >= 25
             && matches!(tag.kind, "CODE" | "LITERAL")
-            && name.eq_ignore_ascii_case("pre")
-            && rest.starts_with(|c: char| c == '>' || c.is_whitespace())
-            && rest.find('>') == Some(rest.len() - 1)
+            && self.last_element(start, "pre").is_some()
             && after.starts_with(['\r', '\n'])
+    }
+
+    /// Where the start tag of an element begins that has only blanks between it and `end`.
+    fn last_element(&self, end: usize, name: &str) -> Option<usize> {
+        let before = self.slice(0, end).trim_end_matches([' ', '\t']);
+        let start = before.rfind('<')?;
+        let (written, rest) = before[start + 1..].split_at_checked(name.len())?;
+        let is_it = written.eq_ignore_ascii_case(name)
+            && rest.starts_with(|c: char| c == '>' || c.is_whitespace())
+            && rest.find('>') == Some(rest.len() - 1);
+        is_it.then_some(start)
+    }
+
+    /// Whether a margin of the comment starts at a place.
+    fn is_before_a_margin(&self, place: usize) -> bool {
+        let next = self.margins.range(place + 1..).next();
+        next.is_some_and(|&end| {
+            self.slice(place, end)
+                .trim_matches([' ', '\t', '*'])
+                .is_empty()
+        })
+    }
+
+    /// Whether a `<code>` that ends at `end` is the first thing in a `<pre>`, and ends its line.
+    fn is_line_after_code_in_pre(&self, end: usize) -> bool {
+        self.version >= 25
+            && self.text[..end].ends_with('>')
+            && self.text[end..].starts_with(['\r', '\n'])
+            && self
+                .last_element(end, "code")
+                .is_some_and(|start| self.last_element(start, "pre").is_some())
     }
 
     /// What is before the end of a node of the JDK's. Before 16 the carriage return of the end of a
@@ -352,6 +390,12 @@ impl Context<'_> {
             && around.next.is_some_and(|tag| self.is_code_in_pre(tag))
         {
             return Some(Difference::CodeInPre);
+        }
+        if written.chars().all(|c| matches!(c, ' ' | '\t'))
+            && let Some(next) = around.next.filter(|next| next.kind == "START_ELEMENT")
+            && self.is_line_after_code_in_pre(next.end?)
+        {
+            return Some(Difference::LineAfterCodeInPre);
         }
         let is_all_space = is_space(written);
         if self.version >= 21 && self.slice(0, our.start?).ends_with("{@@") {
@@ -478,9 +522,14 @@ impl Context<'_> {
             return None;
         }
         // The rest of the line's end is what the form takes off the next line.
-        let is_line_end = between.trim_matches([' ', '\t', '\r', '*']) == "\n";
+        let is_line_end = between.trim_matches([' ', '\t', '\r', '*']) == "\n"
+            && (self.margins.contains(&other)
+                || (between.ends_with('\n') && !self.is_before_a_margin(other)));
         if is_line_end && around.parent.is_some_and(|tag| self.is_code_in_pre(tag)) {
             return Some(Difference::CodeInPre);
+        }
+        if is_line_end && self.is_line_after_code_in_pre(start) {
+            return Some(Difference::LineAfterCodeInPre);
         }
         let before = self.slice(0, start);
         if self.version >= 21 {
