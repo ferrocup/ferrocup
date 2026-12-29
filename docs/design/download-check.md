@@ -97,7 +97,8 @@ The rest of what the offer does:
 - **After an answer everything is asked again:** the settings, and whether open files still wait for
   that build. So nothing is downloaded that the settings forbid by then, or that no file needs.
 - **A version that no open file needs is neither offered nor downloaded,** whatever the setting. It
-  is when the next file that needs it is opened. The maintainer approved this.
+  is when the next file that needs it is opened. The maintainer approved this. A command that a
+  person runs counts as such a file until it ends.
 - **An offer that waits is shown again when its version is needed again,** such as by Restart
   Server, because VS Code hides a notification after a while. VS Code closes the older of two equal
   notifications, and that is not taken for an answer.
@@ -135,7 +136,11 @@ On Linux the extension has to pick the glibc build or the musl build:
   the server: a build that the system cannot load ends at once, before the opening exchange. Once a
   glibc build of any version opened a session, also after another one did not start, the system can
   load them, and a later one that ends at once has another reason. No binary is run to ask for its
-  version, as the maintainer decided.
+  version before the server starts, as the maintainer decided.
+- A command of the extension can run a build before any server did. When its `ferr` ends with 1 or
+  127, which is also how a build ends that the system can't load, the extension runs
+  `ferr --version` once, after the check that comes before each start. It only looks at whether that
+  works, and uses the musl build when it does not. Proposed; not yet approved by the maintainer.
 
 **Why both conditions:** an editor's runtime can run on a glibc of its own that is not the system's.
 The version it reports is the one `ferr` would get only when both were started by the same loader.
