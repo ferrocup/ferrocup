@@ -238,6 +238,26 @@ fn a_line_comment_before_a_comma_leaves_no_rows_in_a_call() {
     }
 }
 
+/// The same for the values of an array.
+#[test]
+fn a_line_comment_before_a_comma_leaves_no_rows_in_an_array() {
+    let settings = FormatterSettings {
+        line_width: 12,
+        ..FormatterSettings::default()
+    };
+    for (start, end) in [("int[] a = ", ";"), ("@A(", ")\n  int a;")] {
+        let array = |values: &str| format!("class A {{\n  {start}{{{values}}}{end}\n}}\n");
+        let result = "\n    xx // ccc\n    , xxxx,\n    x, xx,\n    x, xxx\n  ";
+        for values in ["xx // ccc\n,\nxxxx,\nx, xx, x, xxx", result] {
+            let text = formatted_with(&array(values), &settings);
+            assert!(
+                text.contains(&format!("{{{result}}}")),
+                "{values:?}: {text}"
+            );
+        }
+    }
+}
+
 /// A comment of several lines beside an item splits rows of arrays. With another comment right after it, it
 /// comes to be on a line of its own, where it is beside none.
 #[test]

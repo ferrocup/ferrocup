@@ -35,4 +35,48 @@ class CommentBeforeAComma {
     26,
     27
   };
+
+  int[] a = {
+    1, 2,
+    3 // b
+        , 4
+  };
+
+  int[] a = {
+    1, 2,
+    3, 4 // b
+        ,
+  };
+
+  int[] a = {
+    1, 2, // b
+    3, 4
+  };
+
+  String[] a = {
+    "aaaaaaaaaa", "bbbbbbbbbb",
+    "cccccccccc" // b
+        , "dddddddddd"
+  };
+
+  int[][] a = {
+    {1}, {2},
+    {3} // b
+    , {4}
+  };
+
+  int[][] a = {
+    {
+      1, 2 // b
+      , 3
+    },
+    {4, 5}
+  };
+
+  @A({
+    1, 2,
+    3 // b
+        , 4
+  })
+  int a;
 }

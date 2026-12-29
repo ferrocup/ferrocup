@@ -49,10 +49,9 @@ pub(super) fn rows_of<'t>(f: &Formatter<'t>, list: SyntaxNode<'t>) -> Option<Row
         return None;
     }
     let mut commas = children(list).filter(|part| part.kind() == SyntaxKind::Comma);
-    // Rows start a line after an item whose comment passes the longest line, and filled arguments do not.
-    // So those can look like rows, and would change the next time. The rows of an array stay all the same,
-    // as the style says.
-    let ends_rows = |comma| follows_escape(comma) || (is_call && follows_line_comment(comma));
+    // Rows start a line after an item whose comment passes the longest line, and a filled list does not. So
+    // one with such a comment can look like rows, and would change the next time.
+    let ends_rows = |comma| follows_escape(comma) || follows_line_comment(comma);
     if commas.any(|comma| ends_rows(first_token(comma))) {
         return None;
     }
