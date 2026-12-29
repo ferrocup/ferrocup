@@ -5,6 +5,9 @@ use crate::{runs, traces};
 
 const WORKFLOW: &str = include_str!("../../../../.github/workflows/release.yml");
 
+/// The Mac with ARM64, which is one of Namespace's.
+const MAC: &str = "namespace-profile-macos-26-arm";
+
 /// The lines of one job. A long value is on lines of its own.
 fn job(name: &str) -> Vec<&'static str> {
     let (_, job) = WORKFLOW.split_once(&format!("\n  {name}:\n")).unwrap();
@@ -26,18 +29,60 @@ fn code<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
 /// The job that builds has every target once, and hands on the hash of each file.
 #[test]
 fn every_target_is_built() {
-    let job = job("build");
-    let mut targets: Vec<&str> = job
+    let jobs = ["build-others", "build-macos"].map(job);
+    let mut targets: Vec<&str> = jobs
         .iter()
+        .flatten()
         .filter_map(|line| line.trim().strip_prefix("- { target: ")?.split(',').next())
         .collect();
     targets.sort_unstable();
     assert_eq!(targets, TARGETS);
-    let words = words(&job);
-    for (output, _) in files::of_builds() {
-        let output = format!("{output}: ${{{{ steps.build.outputs.{output} }}}}");
-        assert!(words.contains(&output), "{output}");
+    let outputs = files::of_builds().map(|(output, _)| output);
+    handed_on("build", &outputs.collect::<Vec<_>>());
+}
+
+/// A job may set any output that it declares, and a program that it runs may too. So the one that makes or
+/// runs what is made on Namespace's machines declares the hashes for that and no other, and the later jobs
+/// take each hash from the job that made the file.
+fn handed_on(stage: &str, outputs: &[String]) {
+    let declared = |name: &str| {
+        let words = words(&job(name));
+        let (_, rest) = words.split_once(" outputs: ").unwrap();
+        let (rest, _) = rest.split_once(" steps: ").unwrap();
+        let (outputs, _) = rest.split_once(" defaults: ").unwrap_or((rest, ""));
+        outputs.to_owned()
+    };
+    let (mut others, mut macos, mut all) = (Vec::new(), Vec::new(), Vec::new());
+    for output in outputs {
+        let (made, by) = if output.ends_with("-apple-darwin") {
+            (&mut macos, "macos")
+        } else {
+            (&mut others, "others")
+        };
+        made.push(format!(
+            "{output}: ${{{{ steps.{stage}.outputs.{output} }}}}"
+        ));
+        all.push(format!(
+            "{output}: ${{{{ needs.{stage}-{by}.outputs.{output} }}}}"
+        ));
     }
+    for (job, mut expected) in [
+        (format!("{stage}-others"), others),
+        (format!("{stage}-macos"), macos),
+        (stage.to_owned(), all),
+    ] {
+        let declared = declared(&job).replace(" }} ", " }}\n");
+        let mut declared: Vec<&str> = declared.lines().collect();
+        declared.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(declared, expected, "{job}");
+    }
+    let hashes = words(&job(stage));
+    assert!(hashes.contains(&format!(
+        " needs: [{stage}-others, {stage}-macos] runs-on: ubuntu-24.04 "
+    )));
+    assert!(!hashes.contains(" if: "));
+    assert!(words(&job(&format!("{stage}-macos"))).ends_with(&format!(" steps: *{stage}")));
 }
 
 /// The Run stage has the twelve runs, each on the runner that built, but for macOS on x86-64: that build
@@ -45,22 +90,30 @@ fn every_target_is_built() {
 /// the archives wait for that, and what signs waits for the archives.
 #[test]
 fn every_run_is_made() {
-    let build = words(&job("build"));
-    let job = words(&job("run"));
-    let (_, matrix) = job.split_once(" include: ").unwrap();
-    let (matrix, _) = matrix.split_once(" runs-on: ").unwrap();
+    let both =
+        |stage: &str| ["others", "macos"].map(|part| words(&job(&format!("{stage}-{part}"))));
+    let build = both("build").join(" ");
+    let jobs = both("run");
+    let matrix = jobs.each_ref().map(|job| {
+        let (_, matrix) = job.split_once(" include: ").unwrap();
+        matrix.split_once(" runs-on: ").unwrap().0
+    });
+    let matrix = matrix.join(" ");
+    let job = &jobs[0];
     let mut made = Vec::new();
     for entry in matrix.split("- ").skip(1) {
         let entry = entry.trim().trim_start_matches("{ ").trim_end_matches(" }");
         let value = |key: &str| {
             let (_, rest) = entry.split_once(&format!("{key}: "))?;
-            rest.split([',', ' ']).next()
+            rest.split([',', ' '])
+                .next()
+                .filter(|&value| value != "\"\"")
         };
         let target = value("target").unwrap();
         let runner = value("runner").unwrap();
         let built_on = if target == "x86_64-apple-darwin" {
             assert_eq!(runner, "macos-26-intel");
-            "macos-26"
+            MAC
         } else {
             runner
         };
@@ -78,14 +131,15 @@ fn every_run_is_made() {
                 name == "almalinux"
             );
         }
-        let output = format!("run-{run}: ${{{{ steps.run.outputs.run-{run} }}}}");
-        assert!(job.contains(&output), "{output}");
         made.push(run);
     }
     made.sort_unstable();
     let mut runs: Vec<String> = runs::names().collect();
     runs.sort_unstable();
     assert_eq!(made, runs);
+    let traces = traces::targets().map(|target| format!("trace-{target}"));
+    let outputs = runs.iter().map(|run| format!("run-{run}")).chain(traces);
+    handed_on("run", &outputs.collect::<Vec<_>>());
     assert!(job.contains(" run=(docker run --rm --network none "));
     assert!(job.contains(" include-hidden-files: true "));
     let check = words(&self::job("check"));
@@ -104,25 +158,41 @@ fn every_run_is_made() {
     }
 }
 
-/// A Mac with x86-64 is asked for only where the build for it runs.
+/// The only Mac of GitHub's is the one with x86-64, where the build for it runs. GitHub often has none with
+/// ARM64 to give. No job that Namespace runs can sign or publish: each may only read the repository.
 #[test]
-fn one_job_needs_a_mac_with_x86_64() {
-    assert_eq!(words(&job("run")).matches("-intel").count(), 1);
-    assert_eq!(
-        code(WORKFLOW.lines()).join("\n").matches("-intel").count(),
-        1
-    );
+fn one_job_needs_a_mac_of_githubs() {
+    // The first two hold everything for macOS, and `handed_on` says what they declare.
+    let on_namespace = ["build-macos", "run-macos", "check-builds", "verify"];
+    let all = code(WORKFLOW.lines()).join("\n");
+    let asked = |label: &str| all.matches(label).count();
+    assert_eq!(asked(MAC), 5);
+    assert_eq!(asked("namespace-profile"), 5);
+    assert_eq!(asked(" macos-26-intel\n"), 1);
+    assert_eq!(asked("macos-"), 6);
+    let in_these = on_namespace.map(|name| words(&job(name)).matches("namespace-profile").count());
+    assert_eq!(in_these.iter().sum::<usize>(), 5);
+    assert!(words(&job("run-macos")).contains(" runner: macos-26-intel "));
+    for name in on_namespace {
+        let job = words(&job(name));
+        assert!(job.contains(MAC), "{name}");
+        assert_eq!(
+            job.contains(" outputs: "),
+            name.ends_with("-macos"),
+            "{name}"
+        );
+        assert!(job.contains(" permissions: contents: read "), "{name}");
+        for part in ["secrets.", ": write", "environment:"] {
+            assert!(!job.contains(part), "{name}: {part}");
+        }
+    }
 }
 
 /// Each native run on Linux is traced, with the calls that the check knows, and the archives wait for the
 /// check of the traces.
 #[test]
 fn no_run_uses_the_network() {
-    let run = words(&job("run"));
-    for target in traces::targets() {
-        let output = format!("trace-{target}: ${{{{ steps.run.outputs.trace-{target} }}}}");
-        assert!(run.contains(&output), "{output}");
-    }
+    let run = words(&job("run-others"));
     let in_order = [
         "if [ -z \"$IMAGE\" ] && [[ \"$TARGET\" == *-linux-* ]]; then if ! command -v strace; then ",
         " sudo apt-get install --yes strace=6.8-0ubuntu2 fi strace --version mkdir traces run=(strace --follow-forks \

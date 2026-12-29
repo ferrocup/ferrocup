@@ -1203,11 +1203,12 @@ pub(crate) mod tests {
             assert_eq!(every_push, !on_macos, "{name}");
             assert_eq!(code.contains("push:"), !on_macos, "{name}");
             assert_eq!(code.contains("\n  schedule:\n"), on_macos, "{name}");
-            // Every name of such a runner starts so.
+            // The name of every such runner, GitHub's or Namespace's, has this in it.
             assert_eq!(code.contains("macos-"), on_macos, "{name}");
             assert!(!workflow.contains("-intel"), "{name}");
         }
         let macos = read(&root, &format!("{WORKFLOWS}/macos.yml")).unwrap();
+        assert!(macos.contains("\n    runs-on: namespace-profile-macos-26-arm\n"));
         for recipe in [
             "check",
             "test-in-editor",

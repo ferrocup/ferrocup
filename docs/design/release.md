@@ -165,8 +165,8 @@ Rules that hold for every stage:
   but it can get a credential, so it keeps the same rule with one exception: it runs the publishing
   tool for that registry, at a pinned version: `@vscode/vsce` for the VS Code Marketplace and `ovsx`
   for the Open VSX Registry, as the maintainer decided. Each file passes from job to job with its
-  SHA-256 as an output of the job that made it, and the receiving job checks the hash before it uses
-  the file.
+  SHA-256, which is an output of the job that made it and may be handed on by another, and the
+  receiving job checks the hash before it uses the file.
 - **Every action is pinned to a full commit, and every container image to a digest,** with a comment
   that says how it is raised.
 - **The workflow's own permissions are none,** and each job asks for only what it needs.
@@ -211,11 +211,35 @@ How Ready checks these, and what else holds for a real run:
   default checks, the test in a real editor, the parser's limits and the playground's page. It runs
   every night when `main` has changed, and by hand. Every other workflow that is waited for runs on
   Linux or Windows, for each push to `main` and for each pull request that can change what it
-  checks. The maintainer decided this, because GitHub's Macs often come late or not at all. The
-  newest run of a workflow is the one that counts, so a workflow that did both would pass on a push
-  with nothing run on macOS. A test of the tool holds this.
+  checks. The maintainer decided this, because GitHub's Macs often came late or not at all, and the
+  ones that are used now are paid for by the minute. The newest run of a workflow is the one that
+  counts, so a workflow that did both would pass on a push with nothing run on macOS. A test of the
+  tool holds this.
 - **A Mac has an ARM64 CPU, but where x86-64 is needed,** as the maintainer decided. That is one
-  job, the run of the x86-64 build.
+  job, the run of the x86-64 build, and it is on GitHub's Mac.
+- **The Macs with ARM64 are Namespace's,** a paid service, as the maintainer decided. They run the
+  checks in `macos.yml`, and in a release both builds for macOS, the check of what those need, the
+  run of the ARM64 one, and Verify. GitHub's own came late or not at all: from 27 to 29 December
+  2026, about a third of the jobs that asked for one were cancelled without it. Every other runner
+  is GitHub's. None of the jobs that Namespace runs holds a secret, may write to the repository or
+  names a protected environment, and a test of the tool holds that for the release. The label is the
+  name of a profile in Namespace's settings, which holds the version of macOS and the size of the
+  machine, so a change of either there is not seen in the repository. The profile is to have no
+  cache, so that a build takes in nothing that an earlier job left. **What it costs in trust:**
+  Namespace's machines make the two builds for macOS that are then signed, so a build that was
+  changed there would be signed too. The runs would show it only if it behaved otherwise on the
+  fixed set of files. No other build can be changed there unseen: a job can set every output that it
+  declares, and so can a program that it runs. So the builds for macOS are made in a job of their
+  own and run in another, on GitHub's Mac too. Neither declares a hash for another system, and a
+  test holds that. A check that runs there could report a pass that is false.
+- **What Namespace's GitHub app may do is part of that trust.** Its documentation says that it asks
+  to write to actions, to the organization's runners and to the repository's administration, and
+  that runners for the whole organization need fewer permissions, which its support sets up. As far
+  as is known, the right to administer reaches the environments that guard signing and publishing.
+- **A pull request from outside starts nothing until the maintainer approves it,** by a setting of
+  the repository. No workflow sends a pull request to a Mac, but a pull request can change a
+  workflow to ask for one. GitHub advises against runners other than its own for a public repository
+  for that reason, and by default a runner group of an organization refuses one.
 - **Security advisories are looked for here and nowhere else, and only for what ships:** the crates
   that are built into `ferr`, and the packages under `dependencies` in the extension's manifest. No
   tool that builds, tests or signs is looked at. Any advisory stops a real run. The maintainer
@@ -231,9 +255,9 @@ How Ready checks these, and what else holds for a real run:
   before the ones it waits for are done.
 - **Ready checks twice: when the run starts, and again right before Sign,** by the same steps, in a
   job of its own. The first saves a run that could not end in a release. The second is the one that
-  Sign goes by, because the jobs between them can take hours, and may be started again. GitHub's
-  runners for macOS on ARM64 are often busy, and a job that gets none in 15 minutes fails. The first
-  real run failed that way three times in a row.
+  Sign goes by, because the jobs between them can take hours, and may be started again. A job that
+  gets no runner fails too: the first real run failed three times in a row because GitHub had no Mac
+  with ARM64 to give.
 - **A run that failed is started again with GitHub's "Re-run failed jobs",** at any stage but Sign,
   and but for a Publish job that had already made the release public. The jobs that passed are kept,
   and the failed ones and all that follow them run. Before Sign, the second check is among those
@@ -336,7 +360,7 @@ repository is set up, and the Ready stage's check of them is the test.
 - **Each target is built on a runner of its own architecture and system,** with two exceptions. A
   musl build is made on the glibc Linux runner of the same CPU. The x86-64 build for macOS is made
   on the ARM64 macOS runner, because GitHub's x86-64 one can be far slower: in the first dry run its
-  build had not ended after 30 minutes, and the ARM64 one took less than one. Apple's linker and SDK
+  build had not ended after 30 minutes, and one on ARM64 took less than one. Apple's linker and SDK
   make both. The maintainer decided this. Nothing is emulated, and that build is still run on an
   x86-64 runner. The build refuses to start when the compiler's host is not the one expected.
 - **All eight run the same build command,** with the locked dependencies and the release profile.
@@ -364,11 +388,12 @@ repository is set up, and the Ready stage's check of them is the test.
   files. Ferrocup does not promise that building the commit again gives the same bytes.
 
 GitHub's list of the runners it hosts has a standard runner for each of the six pairs of system and
-CPU, macOS on x86-64 among them, for public and for private repositories. So no pair is dropped. The
-job names each label with its version, never `-latest`, so that a new system arrives in a change of
-its own. The maintainer decided that a pair with no runner of its own is dropped. No build for it is
-made, and none is run under emulation. [The product document](../product.md#releases) says so, and
-its list of builds changes in the change that drops the pair.
+CPU, macOS on x86-64 among them, for public and for private repositories. So no pair is dropped.
+Macs with ARM64 are taken from Namespace all the same, for the reason given above. The job names
+each label with its version, never `-latest`, so that a new system arrives in a change of its own.
+The maintainer decided that a pair with no runner of its own is dropped. No build for it is made,
+and none is run under emulation. [The product document](../product.md#releases) says so, and its
+list of builds changes in the change that drops the pair.
 
 ### A build says its version, and nothing of how it was made
 
@@ -914,6 +939,8 @@ relies on it.
   `ubuntu-24.04-arm` and others on ARM64; for macOS, `macos-15-intel` and `macos-26-intel` on x86-64
   and `macos-15` and `macos-26` on ARM64; for Windows, `windows-2025` and others on x86-64 and
   `windows-11-arm` on ARM64. The page marks none of them as a preview or as deprecated.
+- Namespace's documentation of its Macs, its runner labels, what its GitHub app may do, and its
+  prices. It does not say what is installed on them, nor whether a program can open a window.
 - The image of AlmaLinux 8.10 for both CPUs, run: its glibc is 2.28, it holds `ld` from binutils
   2.30, and neither a C compiler nor glibc's start files. `dnf` said what `gcc` brings on each CPU.
   On ARM64, `ferr` was built there with the pinned toolchain, and ran in the image as it is.

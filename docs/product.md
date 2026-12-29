@@ -250,8 +250,8 @@ A release has eight builds, all made from one commit:
 The musl build links nothing from the system when it runs, so it runs on any Linux. The glibc build
 is the one most Linux systems use.
 
-Each build is run on a GitHub runner of its own system and CPU, and made on one too, but for the
-x86-64 build for macOS, which is made on ARM64. If GitHub offers no runner for one of those pairs,
+Each build is run in CI on a machine of its own system and CPU, and made on one too, but for the
+x86-64 build for macOS, which is made on ARM64. If there is no such machine for one of those pairs,
 the pair is dropped: its builds are not made, and this list changes to say so.
 
 Before a release, every build is run and the runs are compared:

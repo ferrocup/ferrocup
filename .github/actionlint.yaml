@@ -1,0 +1,4 @@
+# The runners that are not GitHub's own, so that actionlint knows their names.
+self-hosted-runner:
+  labels:
+    - namespace-profile-macos-26-arm

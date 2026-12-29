@@ -97,19 +97,16 @@ jobs:
         continue-on-error: ${{ inputs.dry-run }}
         run: just advisories
 
-  build:
+  build-others:
     name: Build (${{ matrix.target }})
     needs: ready
     strategy:
       matrix:
-        # Each target has a runner of its own system and CPU, but for macOS on x86-64. That runner can be far slower, so
-        # the build is made on ARM64. It still runs on its own CPU, in the next stage.
+        # Each target has a runner of its own system and CPU.
         include:
-          - { target: aarch64-apple-darwin, runner: macos-26 }
           - { target: aarch64-pc-windows-msvc, runner: windows-11-arm }
           - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm }
           - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
-          - { target: x86_64-apple-darwin, runner: macos-26 }
           - { target: x86_64-pc-windows-msvc, runner: windows-2025 }
           - { target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04 }
           - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04 }
@@ -119,12 +116,10 @@ jobs:
       contents: read
     # Each job of the matrix sets the hash of its own build alone.
     outputs:
-      sha256-aarch64-apple-darwin: ${{ steps.build.outputs.sha256-aarch64-apple-darwin }}
       sha256-aarch64-pc-windows-msvc: ${{ steps.build.outputs.sha256-aarch64-pc-windows-msvc }}
       sha256-aarch64-unknown-linux-gnu: ${{ steps.build.outputs.sha256-aarch64-unknown-linux-gnu }}
       sha256-aarch64-unknown-linux-musl:
         ${{ steps.build.outputs.sha256-aarch64-unknown-linux-musl }}
-      sha256-x86_64-apple-darwin: ${{ steps.build.outputs.sha256-x86_64-apple-darwin }}
       sha256-x86_64-pc-windows-msvc: ${{ steps.build.outputs.sha256-x86_64-pc-windows-msvc }}
       sha256-x86_64-unknown-linux-gnu: ${{ steps.build.outputs.sha256-x86_64-unknown-linux-gnu }}
       sha256-x86_64-unknown-linux-musl: ${{ steps.build.outputs.sha256-x86_64-unknown-linux-musl }}
@@ -133,7 +128,7 @@ jobs:
         shell: bash
     env:
       TARGET: ${{ matrix.target }}
-    steps:
+    steps: &build
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -181,9 +176,59 @@ jobs:
           if-no-files-found: error
           retention-days: 35
 
+  # A job sets any output that it declares, and later jobs trust these hashes. So what is made on a Mac of
+  # Namespace's is in a job of its own, which declares the hashes of that alone. Both builds
+  # for macOS are made on ARM64. The one for x86-64 still runs on its own CPU, in the next stage.
+  build-macos:
+    name: Build (${{ matrix.target }})
+    needs: ready
+    strategy:
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, runner: namespace-profile-macos-26-arm }
+          - { target: x86_64-apple-darwin, runner: namespace-profile-macos-26-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    # Each job of the matrix sets the hash of its own build alone.
+    outputs:
+      sha256-aarch64-apple-darwin: ${{ steps.build.outputs.sha256-aarch64-apple-darwin }}
+      sha256-x86_64-apple-darwin: ${{ steps.build.outputs.sha256-x86_64-apple-darwin }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps: *build
+
+  # What the later jobs take the hashes from.
+  build:
+    name: Build (hashes)
+    needs: [build-others, build-macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      sha256-aarch64-apple-darwin: ${{ needs.build-macos.outputs.sha256-aarch64-apple-darwin }}
+      sha256-aarch64-pc-windows-msvc:
+        ${{ needs.build-others.outputs.sha256-aarch64-pc-windows-msvc }}
+      sha256-aarch64-unknown-linux-gnu:
+        ${{ needs.build-others.outputs.sha256-aarch64-unknown-linux-gnu }}
+      sha256-aarch64-unknown-linux-musl:
+        ${{ needs.build-others.outputs.sha256-aarch64-unknown-linux-musl }}
+      sha256-x86_64-apple-darwin: ${{ needs.build-macos.outputs.sha256-x86_64-apple-darwin }}
+      sha256-x86_64-pc-windows-msvc: ${{ needs.build-others.outputs.sha256-x86_64-pc-windows-msvc }}
+      sha256-x86_64-unknown-linux-gnu:
+        ${{ needs.build-others.outputs.sha256-x86_64-unknown-linux-gnu }}
+      sha256-x86_64-unknown-linux-musl:
+        ${{ needs.build-others.outputs.sha256-x86_64-unknown-linux-musl }}
+    steps:
+      - run: echo "The hashes are the outputs of this job."
+
   # Each build on its own system, and each one for Linux again in a container of another. A run is made
   # by `tools/release-run/run.sh`, on the project beside it.
-  run:
+  run-others:
     name: Run (${{ matrix.target }}${{ matrix.system }})
     needs: build
     strategy:
@@ -193,11 +238,9 @@ jobs:
         # that Docker Hub gives for the tag, and covers both CPUs. To raise one, pull the tag and take
         # the new digest.
         include:
-          - { target: aarch64-apple-darwin, runner: macos-26 }
           - { target: aarch64-pc-windows-msvc, runner: windows-11-arm }
           - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm }
           - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
-          - { target: x86_64-apple-darwin, runner: macos-26-intel }
           - { target: x86_64-pc-windows-msvc, runner: windows-2025 }
           - { target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04 }
           - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04 }
@@ -223,7 +266,6 @@ jobs:
       contents: read
     # Each job of the matrix sets the hash of its own run alone.
     outputs:
-      run-aarch64-apple-darwin: ${{ steps.run.outputs.run-aarch64-apple-darwin }}
       run-aarch64-pc-windows-msvc: ${{ steps.run.outputs.run-aarch64-pc-windows-msvc }}
       run-aarch64-unknown-linux-gnu: ${{ steps.run.outputs.run-aarch64-unknown-linux-gnu }}
       run-aarch64-unknown-linux-gnu-almalinux:
@@ -231,7 +273,6 @@ jobs:
       run-aarch64-unknown-linux-musl: ${{ steps.run.outputs.run-aarch64-unknown-linux-musl }}
       run-aarch64-unknown-linux-musl-alpine:
         ${{ steps.run.outputs.run-aarch64-unknown-linux-musl-alpine }}
-      run-x86_64-apple-darwin: ${{ steps.run.outputs.run-x86_64-apple-darwin }}
       run-x86_64-pc-windows-msvc: ${{ steps.run.outputs.run-x86_64-pc-windows-msvc }}
       run-x86_64-unknown-linux-gnu: ${{ steps.run.outputs.run-x86_64-unknown-linux-gnu }}
       run-x86_64-unknown-linux-gnu-almalinux:
@@ -251,7 +292,7 @@ jobs:
       IMAGE: ${{ matrix.image }}
       RUN: ${{ matrix.target }}${{ matrix.system }}
       TARGET: ${{ matrix.target }}
-    steps:
+    steps: &run
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -305,6 +346,74 @@ jobs:
           path: traces/
           if-no-files-found: error
           retention-days: 35
+
+  # In a job of its own, as the builds are, on GitHub's Mac too: what runs is a program that was made on
+  # Namespace's.
+  run-macos:
+    name: Run (${{ matrix.target }})
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: namespace-profile-macos-26-arm
+            # A run on macOS is in no container. The steps ask for both.
+            system: ""
+            image: ""
+          - target: x86_64-apple-darwin
+            runner: macos-26-intel
+            system: ""
+            image: ""
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    # Each job of the matrix sets the hash of its own run alone.
+    outputs:
+      run-aarch64-apple-darwin: ${{ steps.run.outputs.run-aarch64-apple-darwin }}
+      run-x86_64-apple-darwin: ${{ steps.run.outputs.run-x86_64-apple-darwin }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMAGE: ${{ matrix.image }}
+      RUN: ${{ matrix.target }}${{ matrix.system }}
+      TARGET: ${{ matrix.target }}
+    steps: *run
+
+  # What the later jobs take the hashes from.
+  run:
+    name: Run (hashes)
+    needs: [run-others, run-macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      run-aarch64-apple-darwin: ${{ needs.run-macos.outputs.run-aarch64-apple-darwin }}
+      run-aarch64-pc-windows-msvc: ${{ needs.run-others.outputs.run-aarch64-pc-windows-msvc }}
+      run-aarch64-unknown-linux-gnu: ${{ needs.run-others.outputs.run-aarch64-unknown-linux-gnu }}
+      run-aarch64-unknown-linux-gnu-almalinux:
+        ${{ needs.run-others.outputs.run-aarch64-unknown-linux-gnu-almalinux }}
+      run-aarch64-unknown-linux-musl: ${{ needs.run-others.outputs.run-aarch64-unknown-linux-musl }}
+      run-aarch64-unknown-linux-musl-alpine:
+        ${{ needs.run-others.outputs.run-aarch64-unknown-linux-musl-alpine }}
+      run-x86_64-apple-darwin: ${{ needs.run-macos.outputs.run-x86_64-apple-darwin }}
+      run-x86_64-pc-windows-msvc: ${{ needs.run-others.outputs.run-x86_64-pc-windows-msvc }}
+      run-x86_64-unknown-linux-gnu: ${{ needs.run-others.outputs.run-x86_64-unknown-linux-gnu }}
+      run-x86_64-unknown-linux-gnu-almalinux:
+        ${{ needs.run-others.outputs.run-x86_64-unknown-linux-gnu-almalinux }}
+      run-x86_64-unknown-linux-musl: ${{ needs.run-others.outputs.run-x86_64-unknown-linux-musl }}
+      run-x86_64-unknown-linux-musl-alpine:
+        ${{ needs.run-others.outputs.run-x86_64-unknown-linux-musl-alpine }}
+      trace-aarch64-unknown-linux-gnu:
+        ${{ needs.run-others.outputs.trace-aarch64-unknown-linux-gnu }}
+      trace-aarch64-unknown-linux-musl:
+        ${{ needs.run-others.outputs.trace-aarch64-unknown-linux-musl }}
+      trace-x86_64-unknown-linux-gnu: ${{ needs.run-others.outputs.trace-x86_64-unknown-linux-gnu }}
+      trace-x86_64-unknown-linux-musl:
+        ${{ needs.run-others.outputs.trace-x86_64-unknown-linux-musl }}
+    steps:
+      - run: echo "The hashes are the outputs of this job."
 
   check:
     name: Check (runs)
@@ -379,7 +488,7 @@ jobs:
             runner: ubuntu-24.04
             targets: aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
           - system: macOS
-            runner: macos-26
+            runner: namespace-profile-macos-26-arm
             targets: aarch64-apple-darwin x86_64-apple-darwin
           - system: Windows
             runner: ubuntu-24.04
@@ -730,7 +839,7 @@ jobs:
       matrix:
         # The files and the checker are the same on each, so macOS on x86-64 is left out.
         runner:
-          - macos-26
+          - namespace-profile-macos-26-arm
           - ubuntu-24.04
           - ubuntu-24.04-arm
           - windows-2025

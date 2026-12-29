@@ -1,6 +1,6 @@
 # Runs every check that is made on macOS: every night when the newest commit on main has not passed them
-# yet, and by hand on any branch. Nothing for a change waits for it, because GitHub's Macs can take too long
-# to start. On Linux and Windows, ci.yml, editor.yml, parser-limits.yml and playground.yml run the same
+# yet, and by hand on any branch. Nothing for a change waits for it, because these Macs are paid for by the
+# minute. On Linux and Windows, ci.yml, editor.yml, parser-limits.yml and playground.yml run the same
 # recipes for each change. No other workflow but the release has a job on macOS: a release takes the newest
 # run of each on its commit, and one that left macOS out would hide one that failed there.
 name: macOS
@@ -61,8 +61,8 @@ jobs:
           - { name: VS Code, recipe: test-in-editor }
           - { name: Parser limits, recipe: parser-limits }
           - { name: Browsers, recipe: test-playground }
-    # Its CPU is ARM64.
-    runs-on: macos-latest
+    # A Mac of Namespace, with macOS 26 on ARM64.
+    runs-on: namespace-profile-macos-26-arm
     timeout-minutes: 30
     permissions:
       contents: read

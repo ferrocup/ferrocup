@@ -52,7 +52,8 @@ docs/guide/           the user guide, for the people who use Ferrocup
 docs/agents/          agent guidance: provenance, high-risk areas, Rust, verification
 .agents/skills/       task playbooks any agent can follow (see "Skills" below)
 .claude/              Claude Code settings and hooks (other agents: ignore)
-.github/              the pull request template, the workflows, the check of a title
+.github/              the pull request template, the workflows, the check of a title, the
+                      settings of actionlint
 ```
 
 Update this map in the change that adds, moves or removes something it lists.
