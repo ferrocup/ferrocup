@@ -633,9 +633,8 @@ fn has_member_of_no_class(reference: &str) -> bool {
     let is_part = |character: char| character.is_alphanumeric() || matches!(character, '_' | '$');
     reference.match_indices('.').any(|(dot, _)| {
         let before = reference[..dot].trim_end();
-        let word = before
-            .rfind(|c| !is_part(c))
-            .map_or(before, |at| &before[at + 1..]);
+        let word = before.trim_end_matches(is_part).len();
+        let word = &before[word..];
         let is_member = reference[dot + 1..].trim_start().starts_with(is_part);
         is_member && (before.ends_with(']') || PRIMITIVE_TYPES.contains(&word))
     })

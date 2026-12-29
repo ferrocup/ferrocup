@@ -4,4 +4,7 @@ interface A {
 
     /** {@link A#b(int.c) l &amp; m} z */
     int a2 = 0;
+
+    /** {@link A#b(€.B, int.c)} */
+    int a3 = 0;
 }

@@ -10,7 +10,7 @@ AnnotatedParameter
   annotated-parameter-references: 8x1 10x1 12x1 14x1 16x1
   carriage-returns-in-tags: 8x2 12x2 16x2
 MemberOfNoClass
-  members-of-no-class: 8x3 11x3 17x3 21x3 25x3 27x3
+  members-of-no-class: 8x4 11x4 17x4 21x4 25x4 27x4
 CommentInAReference
   comments-in-references: 8x2 11x2 14x2
 QuotedAttributeEnd
