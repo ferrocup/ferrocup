@@ -1,5 +1,7 @@
 //! What a document reads of a file's tokens.
 
+use std::borrow::Cow;
+
 use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_text::{SourceText, TextRange};
 
@@ -94,30 +96,89 @@ pub(crate) fn trim_end(text: &str) -> &str {
 pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> &str {
     let text = token_text(tokens, token);
     let trimmed = trim_end(text);
-    let is_markdown_break = tokens.kind(token) == Some(SyntaxKind::DocLineComment)
-        && text.ends_with("  ")
-        && trimmed != "///";
     // To Markdown a form feed is text, and `***` with one after it is no line across the page.
-    let has_form_feed = tokens.kind(token) == Some(SyntaxKind::DocLineComment)
-        && text
-            .strip_prefix(trimmed)
-            .is_some_and(|end| end.contains('\u{C}'));
-    let has_hidden = tokens.kind(token) == Some(SyntaxKind::DocLineComment)
-        && (hides_space(trimmed)
-            || trimmed.len() < text.len()
-                && trimmed.strip_prefix("///").is_some_and(|line| {
-                    is_marker_alone(line, lines_before(tokens, token))
-                        || is_after_break(line, lines_before(tokens, token))
-                        || line.is_empty() && follows_hidden(lines_before(tokens, token))
-                }));
-    if is_markdown_break
-        || has_hidden
-        || has_form_feed
-        || role(tokens, token.saturating_add(1)) == Role::Escaped
-    {
+    let has_form_feed = |end: &str| end.contains('\u{C}');
+    let counts = tokens.kind(token) == Some(SyntaxKind::DocLineComment)
+        && trimmed.len() < text.len()
+        && (text.strip_prefix(trimmed).is_some_and(has_form_feed)
+            || has_space_that_counts(tokens, token, text));
+    if counts || role(tokens, token.saturating_add(1)) == Role::Escaped {
         text
     } else {
         trimmed
+    }
+}
+
+/// Whether the JDK reads a line of a Markdown documentation comment in another way without the white space that
+/// ends it.
+fn has_space_that_counts(tokens: &(impl Tokens + ?Sized), token: u32, text: &str) -> bool {
+    let text = decoded(text.strip_prefix("///").unwrap_or(text));
+    let line = trim_end(&text);
+    let before = || lines_before(tokens, token);
+    text.ends_with("  ") && !line.is_empty()
+        || hides_space(line)
+        || is_marker_alone(line, before())
+        || is_after_break(line, before())
+        || line.is_empty() && follows_hidden(before())
+        // At the end of the comment the JDK takes the end for a character without it. An import that is removed
+        // can put another comment there, so it stays on each line.
+        || line.ends_with('{')
+}
+
+/// The text of a comment with a character for each Unicode escape (JLS 3.3), but for one of a line terminator.
+pub(crate) fn decoded(text: &str) -> Cow<'_, str> {
+    if !text.contains("\\u") {
+        return Cow::Borrowed(text);
+    }
+    let mut result = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('\\') {
+        let (before, from) = rest.split_at(start);
+        result.push_str(before);
+        if let Some((character, after)) = escape_at_start(from) {
+            result.push(character);
+            rest = after;
+            // The JDK takes a backslash after an escaped one for the second of two, unless it starts an
+            // escape itself.
+            let is_second = character == '\\' && !rest.starts_with("\\u");
+            if let Some(after) = rest.strip_prefix('\\').filter(|_| is_second) {
+                result.push('\\');
+                rest = after;
+            }
+        } else {
+            // A backslash after another one starts no escape.
+            let len = if from.starts_with("\\\\") { 2 } else { 1 };
+            let (backslashes, after) = from.split_at(len);
+            result.push_str(backslashes);
+            rest = after;
+        }
+    }
+    result.push_str(rest);
+    Cow::Owned(result)
+}
+
+/// The character of the Unicode escape that a text starts with, and what is after that. Half of a pair is a
+/// replacement character.
+fn escape_at_start(text: &str) -> Option<(char, &str)> {
+    let after = text.strip_prefix("\\u")?.trim_start_matches('u');
+    let (digits, after) = after.split_at_checked(4)?;
+    if !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    let character = char::from_u32(value).unwrap_or(char::REPLACEMENT_CHARACTER);
+    (!matches!(character, '\n' | '\r')).then_some((character, after))
+}
+
+/// Whether a line of a Markdown documentation comment is sure to end in text for the JDK. A character after a
+/// backslash is none.
+pub(crate) fn ends_in_text(line: &str) -> bool {
+    let line = decoded(line);
+    let is_mark = |mark: &char| matches!(mark, '.' | ',');
+    let mut last = line.chars().rev();
+    match last.next() {
+        Some(mark) if is_mark(&mark) => last.next() != Some('\\'),
+        last => last.is_some_and(char::is_alphanumeric),
     }
 }
 
@@ -125,31 +186,10 @@ pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> 
 ///
 /// A backslash hides the two characters after it, and a `{@@` the one after it. Without white space there
 /// the end of the line would be hidden. A tag or an empty line on the next line is none then, and after a
-/// backslash alone the line would end on the page. A backslash can be written as a Unicode escape.
+/// backslash alone the line would end on the page.
 pub(crate) fn hides_space(text: &str) -> bool {
-    let mut rest = text;
-    for _ in 0..2 {
-        let escape = without_escape(rest);
-        // After another backslash it may be no escape, which only keeps white space that need not stay.
-        let is_backslash = escape.is_some_and(|(_, digits)| digits.eq_ignore_ascii_case("005c"));
-        if is_backslash || rest.ends_with('\\') {
-            return true;
-        }
-        let last = rest.char_indices().next_back();
-        let before = last.and_then(|(at, _)| rest.get(..at)).unwrap_or_default();
-        rest = escape.map_or(before, |(before, _)| before);
-    }
-    text.ends_with("{@@")
-}
-
-/// The text before what can be a Unicode escape at its end, and the four digits of that.
-fn without_escape(text: &str) -> Option<(&str, &str)> {
-    let (before, digits) = text.split_at_checked(text.len().checked_sub(4)?)?;
-    let start = before.trim_end_matches('u');
-    let is_escape =
-        start.len() < before.len() && digits.chars().all(|digit| digit.is_ascii_hexdigit());
-    let before = start.strip_suffix('\\').filter(|_| is_escape)?;
-    Some((before, digits))
+    let mut last = text.chars().rev();
+    last.next() == Some('\\') || last.next() == Some('\\') || text.ends_with("{@@")
 }
 
 /// Whether a line of a Markdown documentation comment, without its `///`, has the marker of an item last, but
@@ -159,7 +199,7 @@ fn without_escape(text: &str) -> Option<(&str, &str)> {
 /// The JDK leaves the marker out when white space is after it and the description ends there. Without the
 /// white space it is on the page. The tag can also be on one of the few lines before, which are given from the
 /// last to the first.
-pub(crate) fn is_marker_alone<'t>(line: &str, before: impl Iterator<Item = &'t str>) -> bool {
+pub(crate) fn is_marker_alone<'t>(line: &str, before: impl Iterator<Item = Cow<'t, str>>) -> bool {
     if !line.ends_with(['+', '*', '.', ')']) {
         return false;
     }
@@ -169,7 +209,7 @@ pub(crate) fn is_marker_alone<'t>(line: &str, before: impl Iterator<Item = &'t s
     let mut text = line.to_owned();
     for line in before.take(LINES_OF_TAG) {
         text = format!("{line} {text}");
-        if trim_start(line).starts_with('@') {
+        if trim_start(&line).starts_with('@') {
             return ends_in_marker_alone(&text);
         }
     }
@@ -181,32 +221,41 @@ const LINES_OF_TAG: usize = 8;
 
 /// Whether the line before one with only white space ends in a `{@@`, which hides the end of its line from the
 /// JDK. With no white space after that, a tag on the next line is text.
-fn follows_hidden<'t>(mut before: impl Iterator<Item = &'t str>) -> bool {
+fn follows_hidden<'t>(mut before: impl Iterator<Item = Cow<'t, str>>) -> bool {
     before.next().is_some_and(|line| line.ends_with("{@@"))
 }
 
 /// Whether a line of a Markdown documentation comment, without its `///`, ends in one of some marks and is
-/// after a line that ends in two spaces, or after others that end in a mark or a `\` and are after one.
+/// below a line that ends in two spaces, with no empty line between them.
 ///
 /// The JDK looks for the two spaces only where a line ends in text. So it ends a line in code, a link or HTML
-/// on the page as the last line of text did, and a space after it is such text.
-fn is_after_break<'t>(line: &str, before: impl Iterator<Item = &'t str>) -> bool {
+/// on the page as the last line of text did, and a space after it is such text. Whether a line between the
+/// two ends in text can depend on all that is around it, as in code of several lines, so that is not asked.
+fn is_after_break<'t>(line: &str, before: impl Iterator<Item = Cow<'t, str>>) -> bool {
     const MARKS: [char; 9] = ['`', '*', '_', ']', '[', ')', '>', ';', '!'];
     if !line.ends_with(MARKS) {
         return false;
     }
-    let mut before = before.take(LINES_AFTER_BREAK);
-    let goes_on = |line: &str| line.ends_with(MARKS) || line.ends_with('\\');
-    let last_of_text = before.find(|line| line.ends_with("  ") || !goes_on(line));
-    last_of_text.is_some_and(|line| line.ends_with("  ") && !trim_end(line).is_empty())
+    let mut count = 0;
+    for line in before.take(LINES_AFTER_BREAK) {
+        if trim_end(&line).is_empty() {
+            return false;
+        }
+        if line.ends_with("  ") {
+            return true;
+        }
+        count += 1;
+    }
+    count == LINES_AFTER_BREAK
 }
 
-/// How many lines before one are searched for the one that ends in two spaces.
-const LINES_AFTER_BREAK: usize = 8;
+/// How many lines before one are searched for the one that ends in two spaces. After as many without an empty
+/// one, white space stays.
+const LINES_AFTER_BREAK: usize = 64;
 
 /// The lines of a Markdown documentation comment before a token of it, from the last to the first, without
-/// their `///`.
-fn lines_before(tokens: &(impl Tokens + ?Sized), token: u32) -> impl Iterator<Item = &str> {
+/// their `///` and with their Unicode escapes read.
+fn lines_before(tokens: &(impl Tokens + ?Sized), token: u32) -> impl Iterator<Item = Cow<'_, str>> {
     let mut line_ends = 0;
     let before = (0..token).rev().take_while(move |token| {
         match tokens.kind(*token) {
@@ -217,7 +266,8 @@ fn lines_before(tokens: &(impl Tokens + ?Sized), token: u32) -> impl Iterator<It
         }
         line_ends < 2
     });
-    before.filter_map(|token| token_text(tokens, token).strip_prefix("///"))
+    let lines = before.filter_map(|token| token_text(tokens, token).strip_prefix("///"));
+    lines.map(decoded)
 }
 
 fn ends_in_marker_alone(line: &str) -> bool {

@@ -11,6 +11,7 @@ use super::super::{Glue, Word, WordText, slice};
 use super::lines::CommentLines;
 use super::readings::is_alone_on_line;
 use super::summary::{Summary, starts_with_mark};
+use crate::tokens::ends_in_text;
 
 /// Words up to the end of a paragraph, or up to a place in it where the line has to end.
 #[derive(Debug, Default)]
@@ -446,8 +447,7 @@ impl Reader<'_, '_> {
             || is_in_summary && (starts_with_mark(first) || self.quotes > 0);
         let is_first = self.is_first();
         if !self.after_break.is_empty() {
-            let is_letter = |last: char| last.is_alphanumeric() || matches!(last, '.' | ',');
-            self.after_break.push(!last.ends_with(is_letter));
+            self.after_break.push(!ends_in_text(last));
         }
         let starts_line = match self.next_line {
             NextLine::WhenFull => false,

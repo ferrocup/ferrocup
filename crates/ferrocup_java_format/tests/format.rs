@@ -442,13 +442,27 @@ fn white_space_that_is_hidden_from_the_jdk_leaves_a_markdown_comment_as_it_is() 
         "/// One  {@@ \n/// two\n",
         "/// One  §005c* \n/// two\n",
         "/// One.\n///\n/// @param a  b §uu005C§002a\t\n/// @return c\n",
-        "/// One  \\§002a \n/// two\n",
         "/// One  §005c \n/// two\n",
         "/// One  é§005c日 \n/// two\n",
         "/// One  {@@\n///  \n/// @return b\n",
+        "/// One  {@§0040 \n/// two\n",
+        "/// One  §007b@@ \n/// two\n",
+        "/// One  { \n",
+        "/// One  §007b \n",
     ] {
         let text = format!("{text}class A {{}}\n");
         assert_eq!(formatted(&text, LineEnding::Lf), text);
+    }
+    // After another backslash a Unicode escape is none (JLS 3.3).
+    let text = "/// One  \\§002a \n/// two  is\\§0020\nclass A {}\n";
+    let result = "/// One \\§002a two is\\§0020\nclass A {}\n";
+    assert_eq!(formatted(text, LineEnding::Lf), result);
+    // The import that is removed leaves the two comments beside each other.
+    for between in ["\n/// b\n", "/// b\n", "import q.B;\n/// b\n"] {
+        let text =
+            format!("/// a\nimport q.C;\n/// {{ \n{between}import q.A;\nclass X {{\n  A a;\n}}\n");
+        let result = formatted(&text, LineEnding::Lf);
+        assert!(result.contains("/// { \n"), "{result}");
     }
     // In a comment that is no documentation it goes.
     let text = "// One \\* \nclass A {}\n";
@@ -465,13 +479,23 @@ fn white_space_that_stops_a_line_break_on_the_page_stays() {
         "/// One  \n/// [b](c)\n/// <b> \n/// two\n",
         "/// One  \n/// b\\\n/// c &amp; \n/// two\n",
         "/// One\n///\n/// - a  \n///   `b` \n///   c\n",
+        "/// One  \n/// `b\n/// c` \n/// two\n",
+        "/// One  \n/// <b\n/// c> \n/// two\n",
+        "/// One  \n/// b \\.\n/// `c` \n/// two\n",
+        "/// One  \n/// §0060b§0060 \n/// two\n",
+        "/// One§0020 \n/// `b` \n/// two\n",
+        "/// One  \n/// b§2014\n/// two  three\n",
+        "/// One§005c\\§0020 \n/// two\n",
+        "/// One  \n/// §005c\\§0060 \n/// two\n",
+        "/// One  \n/// b§d83d§de00\n/// two  three\n",
+        "/// One  \n/// b \\.\n/// two\n",
+        "/// One  \n/// b \\,\n/// two  three\n",
     ] {
         let text = format!("{text}class A {{}}\n");
         assert_eq!(formatted(&text, LineEnding::Lf), text);
     }
     for text in [
         "/// One\n/// `b`   c `d`# \n/// two\n",
-        "/// One  \n/// `b`   c \n/// `d` \n/// two\n",
         "/// One  \n/// `b`   {@code c} \n/// two\n",
         "/// One  \n///\n/// `b` \n/// `#c\n",
     ] {
@@ -520,6 +544,10 @@ fn white_space_after_a_marker_alone_leaves_a_markdown_comment_as_it_is() {
         "@param\n/// a 1. ",
         "@throws\n/// B\n/// + ",
         "@see A#b(\n/// int\n/// ) + ",
+        "10§002e ",
+        "§0031. ",
+        "§0040return + ",
+        "@return §002b\t",
     ] {
         for end in ["", "\n///\n/// @since 1"] {
             let text = format!("/// One  two\n///\n/// {line}{end}\nclass A {{}}\n");

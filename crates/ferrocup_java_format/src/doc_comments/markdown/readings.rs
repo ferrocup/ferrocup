@@ -14,7 +14,7 @@ use super::super::structure::name;
 use super::lines::CommentLines;
 use super::words::{PREFORMATTED, starts_html};
 use super::{CODE_INDENT, TAG_INDENT};
-use crate::tokens::{hides_space, is_marker_alone};
+use crate::tokens::{decoded, hides_space, is_marker_alone};
 
 /// What stands for code or an inline tag in the text that is searched.
 const LEFT_OUT: char = '\u{FFFC}';
@@ -103,7 +103,8 @@ fn has_hidden_line_end(text: &str) -> bool {
 fn has_hidden_space(lines: &CommentLines<'_>) -> bool {
     lines
         .all()
-        .any(|(line, text)| text.len() < line.len() && !text.ends_with('\\') && hides_space(text))
+        .filter(|(line, text)| text.len() < line.len())
+        .any(|(_, text)| !text.ends_with('\\') && hides_space(&decoded(text)))
 }
 
 /// Whether white space is on a line after the marker of an item with nothing else. The JDK leaves out the
@@ -111,8 +112,12 @@ fn has_hidden_space(lines: &CommentLines<'_>) -> bool {
 fn has_marker_alone(lines: &CommentLines<'_>) -> bool {
     let lines: Vec<_> = lines.all().collect();
     lines.iter().enumerate().any(|(index, (line, text))| {
-        let before = lines.iter().take(index).rev().map(|(_, text)| *text);
-        text.len() < line.len() && is_marker_alone(text, before)
+        let before = lines
+            .iter()
+            .take(index)
+            .rev()
+            .map(|(_, text)| decoded(text));
+        text.len() < line.len() && is_marker_alone(&decoded(text), before)
     })
 }
 

@@ -24,7 +24,7 @@ use crate::doc_comments::{
 };
 use crate::entries::{
     comment_lines_before, ends_with_a_break_before, follows_open_escape, hides_space,
-    is_item_without_text, is_layout,
+    is_item_without_text, is_last_line, is_layout, with_escapes_read,
 };
 
 /// The runs of `///` lines that each count as one comment, in the order of the file: those that document a
@@ -130,28 +130,13 @@ pub(crate) fn content(
 /// stay, so the style only moves such a comment. A backslash alone goes on hiding a space when its line is
 /// joined to the next, and at the end of the comment nothing is joined to it.
 fn has_space_that_counts(line: &str, token: SyntaxToken<'_>) -> bool {
+    let line = with_escapes_read(line);
     let text = line.trim_end_matches(BLANKS);
     text.len() < line.len()
         && (is_item_without_text(text, comment_lines_before(token))
             || text.is_empty() && follows_open_escape(token)
-            || hides_space(text) && (!text.ends_with('\\') || is_last_line(token)))
-}
-
-/// Whether a `///` line is the last of its comment with anything on it.
-fn is_last_line(token: SyntaxToken<'_>) -> bool {
-    let mut is_after_line_end = false;
-    std::iter::successors(token.next(), |token| token.next())
-        .take_while(|token| match token.kind() {
-            // An empty line ends the comment.
-            SyntaxKind::LineTerminator => !std::mem::replace(&mut is_after_line_end, true),
-            SyntaxKind::DocLineComment => {
-                is_after_line_end = false;
-                true
-            }
-            kind => kind == SyntaxKind::Whitespace,
-        })
-        .filter_map(|token| token.text().strip_prefix("///"))
-        .all(|line| line.trim_matches(BLANKS).is_empty())
+            || hides_space(text) && !text.ends_with('\\')
+            || text.ends_with(['\\', '{']) && is_last_line(token))
 }
 
 /// Marks at the start of a line that can end the first sentence. The JDK takes a `.` for one in brackets.
@@ -513,13 +498,33 @@ impl<'t> Said<'t> {
         let mut before = 0;
         let mut at = self.line_at(range.start);
         let mut ends = String::from("\nends");
+        // The end of a line in one of these is no end of a line of the paragraph.
+        let span = |node: DocNode<'_>| match node.kind() {
+            NodeKind::CodeSpan | NodeKind::HtmlInline | NodeKind::InlineTag => {
+                Some(node.range().to_usize())
+            }
+            _ => address(node),
+        };
+        let mut spans: Vec<_> = paragraph.descendants().filter_map(span).collect();
+        // What is in the brackets of a link comes after the link, and before its address.
+        spans.sort_unstable_by_key(|span| span.start);
+        let mut spans = spans.into_iter().peekable();
+        let mut span_end = 0;
         let mut lines = self.kept_lines(&range, Keeps::Text).into_iter().peekable();
         while let Some(line) = lines.next() {
             before += line.split(BLANKS).map(str::len).sum::<usize>();
             let is_letter = |last: char| last.is_alphanumeric() || matches!(last, '.' | ',');
-            if lines.peek().is_some() && !line.is_empty() && !line.ends_with(is_letter) {
+            let read = with_escapes_read(&line);
+            // After a backslash a character is no text to the JDK.
+            let ends_in_text =
+                read.ends_with(is_letter) && !read.ends_with("\\.") && !read.ends_with("\\,");
+            if lines.peek().is_some() && !line.is_empty() && !ends_in_text {
                 let _ = write!(ends, " {before}");
-                if self.has_space_after_break(at) {
+                let line_end = self.lines.get(at).map_or(0, |line| line.end);
+                while let Some(span) = spans.next_if(|span| span.start < line_end) {
+                    span_end = span_end.max(span.end);
+                }
+                if span_end <= line_end && self.has_space_after_break(at) {
                     ends.push('s');
                 }
             }
@@ -530,7 +535,10 @@ impl<'t> Said<'t> {
 
     /// Whether white space after the last mark of a line keeps the JDK from ending the line on the page.
     fn has_space_after_break(&self, at: usize) -> bool {
-        let text = |line: &Range<usize>| self.comment.source().as_str().get(line.clone());
+        let text = |line: &Range<usize>| {
+            let line = self.comment.source().as_str().get(line.clone());
+            line.map(with_escapes_read)
+        };
         let before = self.lines.get(..at).unwrap_or_default();
         let before = before.iter().rev().filter_map(text);
         self.lines.get(at).and_then(text).is_some_and(|line| {
@@ -793,14 +801,9 @@ impl<'t> Said<'t> {
         if !is_block(kind) {
             self.before = Before::Start;
         }
-        if matches!(kind, NodeKind::Link | NodeKind::Image) {
-            // The white space in a title shows.
-            let mut pieces = node.pieces();
-            let address = pieces.find(|piece| piece.text() == "](");
-            if let Some(address) = address {
-                let address = address.range().to_usize().start..range.end;
-                self.write_lines(&address, Keeps::Text);
-            }
+        // The white space in a title shows.
+        if let Some(address) = address(node) {
+            self.write_lines(&address, Keeps::Text);
         }
         true
     }
@@ -1090,4 +1093,20 @@ fn is_block(kind: NodeKind) -> bool {
             | NodeKind::TableRow
             | NodeKind::LinkDefinition
     )
+}
+
+/// Where the address and the title of a link or an image are, from the end of the text in its brackets on.
+fn address(node: DocNode<'_>) -> Option<Range<usize>> {
+    if !matches!(node.kind(), NodeKind::Link | NodeKind::Image) {
+        return None;
+    }
+    // An image in the brackets has its own.
+    let children = node.children().map(|child| child.range().to_usize());
+    let mut children = children.peekable();
+    let start = node.pieces().find(|piece| {
+        let at = piece.range().to_usize().start;
+        while children.next_if(|child| child.end <= at).is_some() {}
+        piece.text() == "](" && children.peek().is_none_or(|child| at < child.start)
+    })?;
+    Some(start.range().to_usize().start..node.range().to_usize().end)
 }

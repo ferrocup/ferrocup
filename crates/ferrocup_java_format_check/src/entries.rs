@@ -192,54 +192,99 @@ fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str
         SyntaxKind::BlockComment | SyntaxKind::DocComment => moved(lines(token)),
         SyntaxKind::LineComment => spaced(without_end(token), settings),
         SyntaxKind::DocLineComment => {
-            // Two spaces are a line break of the documentation, where text is before them.
-            let text = without_end(token);
-            let is_break = token.text().ends_with("  ") && text != "///";
-            Cow::Borrowed(
-                if is_break
-                    || hides_space(text)
-                    || text.len() < token.text().len()
-                        && text.strip_prefix("///").is_some_and(|line| {
-                            is_item_without_text(line, comment_lines_before(token))
-                                || ends_with_a_break_before(line, comment_lines_before(token))
-                                || line.is_empty() && follows_open_escape(token)
-                        })
-                {
-                    token.text()
-                } else {
-                    text
-                },
-            )
+            let is_blank = |end: &str| end.is_empty();
+            let end = token.text().strip_prefix(without_end(token));
+            Cow::Borrowed(if end.is_none_or(is_blank) || !space_counts(token) {
+                without_end(token)
+            } else {
+                token.text()
+            })
         }
         _ => Cow::Borrowed(token.text()),
     }
 }
 
+/// Whether the JDK reads a line of a Markdown comment in another way without the white space that ends it.
+fn space_counts(token: SyntaxToken<'_>) -> bool {
+    let text = token.text().strip_prefix("///").unwrap_or(token.text());
+    let text = with_escapes_read(text);
+    let line = text.trim_end_matches(SPACES);
+    let before = || comment_lines_before(token);
+    if line.is_empty() {
+        return follows_open_escape(token);
+    }
+    // Two spaces are a line break of the documentation, where text is before them.
+    text.ends_with("  ")
+        || hides_space(line)
+        || is_item_without_text(line, before())
+        || ends_with_a_break_before(line, before())
+        // Only on the last line, but which one is that can change with an import that is removed.
+        || line.ends_with('{')
+}
+
+/// Whether a `///` line is the last with anything on it, of its comment and of any that is right after that. An
+/// import between two that is removed joins them.
+pub(crate) fn is_last_line(token: SyntaxToken<'_>) -> bool {
+    successors(token.next(), |token| token.next())
+        .take_while(|token| {
+            matches!(
+                token.kind(),
+                SyntaxKind::LineTerminator | SyntaxKind::Whitespace | SyntaxKind::DocLineComment
+            )
+        })
+        .filter_map(|token| token.text().strip_prefix("///"))
+        .all(|line| line.trim_matches(SPACES).is_empty())
+}
+
+/// A text with each Unicode escape read (JLS 3.3), but for those of a line terminator.
+pub(crate) fn with_escapes_read(text: &str) -> Cow<'_, str> {
+    if !text.contains("\\u") {
+        return Cow::Borrowed(text);
+    }
+    let mut read = String::with_capacity(text.len());
+    let mut rest = text.chars();
+    while let Some(next) = rest.next() {
+        if next != '\\' {
+            read.push(next);
+            continue;
+        }
+        let digits = rest.as_str().trim_start_matches('u');
+        let is_marked = digits.len() < rest.as_str().len();
+        let four = digits
+            .get(..4)
+            .filter(|four| is_marked && four.chars().all(|digit| digit.is_ascii_hexdigit()));
+        // Half of a pair is no mark and no white space.
+        let value = four.and_then(|four| u32::from_str_radix(four, 16).ok());
+        match value.map(|value| char::from_u32(value).unwrap_or('?')) {
+            Some(character) if !['\n', '\r'].contains(&character) => {
+                read.push(character);
+                rest = digits.get(4..).unwrap_or_default().chars();
+                // To the JDK an escaped backslash is the first of two as well, but before another escape.
+                if character == '\\'
+                    && rest.as_str().starts_with('\\')
+                    && !rest.as_str().starts_with("\\u")
+                {
+                    read.extend(rest.next());
+                }
+            }
+            _ => {
+                read.push('\\');
+                // The second of two backslashes starts no escape.
+                if rest.as_str().starts_with('\\') {
+                    read.extend(rest.next());
+                }
+            }
+        }
+    }
+    Cow::Owned(read)
+}
+
 /// Whether the JDK does not see what is right after some text of a Markdown comment: the two characters after
 /// a backslash, and the one after a `{@@`. Without white space there, that would be the end of the line.
 pub(crate) fn hides_space(text: &str) -> bool {
-    let (last, rest) = last_of(text);
-    let (second, _) = last_of(rest);
-    [last, second].contains(&Some('\\')) || text.ends_with("{@@")
-}
-
-/// The last character of a text and what is before it. What looks like a Unicode escape is one character.
-fn last_of(text: &str) -> (Option<char>, &str) {
-    let mut before = text.chars();
-    let last = before.next_back();
-    let escape = text.rfind('\\').and_then(|start| {
-        let digits = text
-            .get(start + 1..)?
-            .strip_prefix('u')?
-            .trim_start_matches('u');
-        let is_whole = digits.len() == 4 && digits.chars().all(|digit| digit.is_ascii_hexdigit());
-        let value = u32::from_str_radix(digits, 16).ok().filter(|_| is_whole)?;
-        Some((char::from_u32(value).unwrap_or('?'), text.get(..start)?))
-    });
-    match escape {
-        Some((character, before)) => (Some(character), before),
-        None => (last, before.as_str()),
-    }
+    let mut last = text.chars().rev();
+    let last = [last.next(), last.next()];
+    last.contains(&Some('\\')) || text.ends_with("{@@")
 }
 
 /// Whether a line of a Markdown comment, without its `///`, ends in the marker of an item, but for a `-`, after
@@ -247,7 +292,7 @@ fn last_of(text: &str) -> (Option<char>, &str) {
 /// marker out. The tag can be on an earlier line, and `before` gives those, the nearest first.
 pub(crate) fn is_item_without_text<'t>(
     line: &str,
-    before: impl IntoIterator<Item = &'t str>,
+    before: impl IntoIterator<Item = Cow<'t, str>>,
 ) -> bool {
     if !line.ends_with(['+', '*', '.', ')']) {
         return false;
@@ -256,36 +301,38 @@ pub(crate) fn is_item_without_text<'t>(
         return true;
     }
     // More of them than any tag needs would only cost time.
-    let mut lines = vec![line];
+    let mut lines = vec![Cow::Borrowed(line)];
     for line in before.into_iter().take(8) {
+        let has_tag = line.trim_start_matches(SPACES).starts_with('@');
         lines.insert(0, line);
-        if line.trim_start_matches(SPACES).starts_with('@') {
+        if has_tag {
             return is_marker_after_markers(&lines.join(" "));
         }
     }
     false
 }
 
-/// Whether the JDK ends a line of a Markdown comment on the page only because no white space is after it: it
-/// ends in a mark, and so does each line between it and one that ends in two spaces, or in a `\`. White space is text, and
-/// only after text the JDK looks again whether two spaces are there.
+/// Whether the JDK may end a line of a Markdown comment on the page only because no white space is after it: it
+/// ends in a mark, and a line above it in the same paragraph ends in two spaces. White space is text, and only
+/// after text the JDK looks again whether two spaces are there.
 pub(crate) fn ends_with_a_break_before<'t>(
     line: &str,
-    before: impl IntoIterator<Item = &'t str>,
+    before: impl IntoIterator<Item = Cow<'t, str>>,
 ) -> bool {
-    let ends_in_mark = |line: &str| line.ends_with(|last: char| "`*_[]);>!".contains(last));
-    if !ends_in_mark(line) {
+    if !line.ends_with(|last: char| "`*_[]);>!".contains(last)) {
         return false;
     }
-    for line in before.into_iter().take(8) {
-        if line.ends_with("  ") {
-            return !line.trim_matches(SPACES).is_empty();
-        }
-        if !ends_in_mark(line) && !line.ends_with('\\') {
+    let mut lines = before.into_iter();
+    for line in lines.by_ref().take(64) {
+        if line.trim_matches(SPACES).is_empty() {
             return false;
         }
+        if line.ends_with("  ") {
+            return true;
+        }
     }
-    false
+    // Further up, the formatter does not look, and leaves the white space.
+    lines.next().is_some()
 }
 
 /// Whether the line before a `///` line ends in a `{@@`, which hides the end of that line from the JDK. White
@@ -295,8 +342,8 @@ pub(crate) fn follows_open_escape(token: SyntaxToken<'_>) -> bool {
     before.next().is_some_and(|line| line.ends_with("{@@"))
 }
 
-/// The texts of the `///` lines that are right before one, the nearest first.
-pub(crate) fn comment_lines_before(token: SyntaxToken<'_>) -> impl Iterator<Item = &str> {
+/// The texts of the `///` lines that are right before one, the nearest first, with their Unicode escapes read.
+pub(crate) fn comment_lines_before(token: SyntaxToken<'_>) -> impl Iterator<Item = Cow<'_, str>> {
     let mut is_after_line_end = false;
     let before = successors(token.previous(), |token| token.previous());
     let before = before.take_while(move |token| match token.kind() {
@@ -308,7 +355,8 @@ pub(crate) fn comment_lines_before(token: SyntaxToken<'_>) -> impl Iterator<Item
         }
         kind => kind == SyntaxKind::Whitespace,
     });
-    before.filter_map(|token| token.text().strip_prefix("///"))
+    let lines = before.filter_map(|token| token.text().strip_prefix("///"));
+    lines.map(with_escapes_read)
 }
 
 fn is_marker_after_markers(line: &str) -> bool {

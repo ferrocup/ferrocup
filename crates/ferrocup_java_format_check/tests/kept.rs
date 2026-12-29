@@ -2527,11 +2527,12 @@ fn a_markdown_comment_without_white_space_that_is_hidden_is_a_difference() {
         ("a \\* ", "a \\*"),
         ("a \\ ", "a \\"),
         ("a \\ \n", "a \\\n"),
+        ("a { ", "a {"),
+        ("a §007b@@ \nb", "a §007b@@\nb"),
         ("a \\*\t\nb", "a \\* b"),
         ("a {@@ \nb", "a {@@\nb"),
         ("a §005c* \nb", "a §005c*\nb"),
         ("a §uu005C§002a \nb", "a §uu005C§002a\nb"),
-        ("a \\§002a \nb", "a \\§002a b"),
         ("a §005c \nb", "a §005c\nb"),
         ("a {@@\n \n@return b", "a {@@\n\n@return b"),
     ] {
@@ -2550,11 +2551,34 @@ fn a_markdown_comment_without_white_space_that_stops_a_line_break_is_a_differenc
         ("a  \nb\\\n&amp; \nd", "a  \nb\\\n&amp;\nd"),
         ("- a  \n  `b` \n  c", "- a  \n  `b`\n  c"),
         ("a  \n b `b` \nc", "a  \nb `b`\nc"),
+        ("a  \n`b\nc` \nd", "a  \n`b\nc`\nd"),
+        ("a  \n[x `b` \nd](y)", "a  \n[x `b`\nd](y)"),
+        ("a  \n[x ![i](j) \nc](y) d", "a  \n[x ![i](j)\nc](y) d"),
+        ("a  \nb \\.\n`c` \nd", "a  \nb \\.\n`c`\nd"),
+        ("a§005c\\§0020 \nb", "a§005c\\§0020\nb"),
+        ("a  \n§005c\\§0060 \nb", "a  \n§005c\\§0060\nb"),
+        ("a  \n§0060b§0060 \nc", "a  \n§0060b§0060\nc"),
+        ("a§0020 \n`b` \nc", "a§0020 \n`b`\nc"),
+        ("a§0020 \nb", "a§0020\nb"),
     ] {
         assert!(!takes_lines(before, after, &settings), "{before}");
         assert!(takes_lines(before, before, &settings), "{before}");
     }
+    // Nothing in a line above says whether two spaces are further up than the formatter looks.
+    let [before, after] = [" ", ""].map(|end| format!("a  \n{}`c`{end}\nd", "`b`\n".repeat(70)));
+    assert!(!takes_lines(&before, &after, &settings));
+    assert!(!takes_lines("a  \nb \\.\nc", "a  \nb \\. c", &settings));
     for (before, after) in [
+        ("a  \nb  §0063\nd", "a  \nb §0063 d"),
+        ("a  \n` \n`b\nc", "a  \n`\n`b\nc"),
+        ("a  \n[x](y 'c] \nd')", "a  \n[x](y 'c]\nd')"),
+        (
+            "a  \n![x `b`](y 'c] \nd')\ne",
+            "a  \n![x `b`](y 'c]\nd')\ne",
+        ),
+        ("a  \n`c* \nd`b\ne", "a  \n`c*\nd`b\ne"),
+        ("a \\§002a \nb", "a \\§002a b"),
+        ("a\nis\\§0020", "a is\\§0020"),
         ("a  \nb  c \nd", "a  \nb c\nd"),
         ("a  \n{@code b} \nc", "a  \n{@code b}\nc"),
         ("a\n`b` \nc", "a\n`b`\nc"),
@@ -2573,6 +2597,9 @@ fn a_markdown_comment_without_the_white_space_after_a_marker_alone_is_a_differen
         ("a\n10. ", "a\n10."),
         ("a\n10. ", "a 10."),
         ("a\n+ ", "a\n+"),
+        ("a\n10§002e ", "a\n10§002e"),
+        ("a\n§0031. ", "a\n§0031."),
+        ("a\n\n§0040return + ", "a\n\n§0040return +"),
         ("a\n\n@return b\n* ", "a\n\n@return b\n*"),
         ("a\n\n@return 1)\t\n@since 2", "a\n\n@return 1)\n@since 2"),
         ("> - + ", "> - +"),
