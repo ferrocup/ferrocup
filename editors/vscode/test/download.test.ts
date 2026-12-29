@@ -269,7 +269,10 @@ test("a file in very small parts costs no more memory than its size", async () =
   const watch = setInterval(() => {
     most = Math.max(most, process.memoryUsage().heapUsed - before);
   }, 5);
-  const result = await get(server, { limits: { ...limits, binary: 2 * 1024 * 1024 } });
+  // It is work for the CPU, and busy runners in CI have taken more than 20 seconds.
+  const result = await get(server, {
+    limits: { ...limits, binary: 2 * 1024 * 1024, total: 120_000 },
+  });
   clearInterval(watch);
   failed(result, /larger than 2097152 bytes/);
   // To keep two million parts would take several times this.
