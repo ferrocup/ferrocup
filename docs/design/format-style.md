@@ -813,8 +813,10 @@ somebody writes:
 - **A `<p>`, a heading or a `<pre>` that comes to start a line, or a `<p>` that is written for an
   empty line,** can end the first sentence, which `javadoc` shows as the summary. That of
   `/** a<p>b c. d */` is `ab c.` before and `a` after. With an empty line in the place of that
-  `<p>`, it is `a b c.` before and `a` after. From Java 20, `/** a<p>b {@return x} */` also loses
-  its "Returns:", because `javadoc` makes that from a `{@return}` in the first sentence alone.
+  `<p>`, it is `a b c.` before and `a` after. A first paragraph whose last character is a full stop
+  has the same summary either way. The maintainer accepted this limit: the `<p>` is written all the
+  same, as the tool does (§7.1.2). From Java 20, `/** a<p>b {@return x} */` also loses its
+  "Returns:", because `javadoc` makes that from a `{@return}` in the first sentence alone.
 - **A `</p>` that is left out** can have ended the first sentence. For `<p>a</p>` with a list, a
   table or a block quote after it and then `c. d`, the summary is `a` before, and goes on to the
   `c.` after.
