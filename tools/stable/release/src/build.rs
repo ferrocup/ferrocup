@@ -187,6 +187,39 @@ mod tests {
     }
 
     #[test]
+    fn a_build_uses_its_own_host_and_the_lock_file_that_is_committed() {
+        let folder = Folder::new();
+        let build = |target| build(target, folder.path(), &folder.path().join("out"), []);
+        let host = output(Command::new("rustc").args(["--print", "host-tuple"])).unwrap();
+        let host = host.trim();
+        for target in TARGETS
+            .iter()
+            .filter(|target| right_host(target, host).is_err())
+        {
+            let error = build(target).unwrap_err();
+            assert!(error.contains("is built by the compiler of"), "{error}");
+        }
+        if !TARGETS.contains(&host) || right_host(host, host).is_err() {
+            return;
+        }
+        // It needs nothing from another project, so Cargo asks no registry.
+        folder.file(
+            "Cargo.toml",
+            "[package]\nname = \"ferrocup_cli\"\nversion = \"0.0.1\"\nedition = \"2024\"\n\
+             [[bin]]\nname = \"ferr\"\npath = \"main.rs\"\n[workspace]\n",
+        );
+        folder.file("main.rs", "fn main() {}");
+        build(host).unwrap_err();
+        assert!(!folder.path().join("Cargo.lock").exists());
+        folder.file(
+            "Cargo.lock",
+            "version = 4\n\n[[package]]\nname = \"ferrocup_cli\"\nversion = \"0.0.1\"\n",
+        );
+        let line = build(host).unwrap();
+        assert!(line.starts_with(&format!("sha256-{host}=")), "{line}");
+    }
+
+    #[test]
     fn a_target_is_built_on_the_one_host_that_the_job_has_for_it() {
         for target in TARGETS {
             for host in TARGETS {

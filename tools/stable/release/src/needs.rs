@@ -803,6 +803,20 @@ Import {
         assert_eq!(extension.matches("/ld-").count(), LOADERS.len());
     }
 
+    #[test]
+    fn a_program_that_fails_is_a_failure_whatever_it_printed() {
+        let build = Path::new("a-build");
+        // Cargo is there wherever this test runs. It prints its help and ends well, or refuses the option.
+        let cargo = env!("CARGO");
+        let error = printed(cargo, &["--no-such-option"], build).unwrap_err();
+        assert!(error.contains("failed for a-build: "), "{error}");
+        assert!(
+            printed(cargo, &["--help"], build)
+                .unwrap()
+                .contains("Usage")
+        );
+    }
+
     /// Each check is made for the targets that it is for.
     #[test]
     fn every_check_is_made() {
@@ -851,7 +865,10 @@ Import {
         ];
         for (target, outputs, changes) in cases {
             for (from, to) in [("", "")].iter().chain(*changes) {
-                let problems = found(target, |program, _| {
+                let problems = found(target, |program, options| {
+                    // Without it, `otool` reads one of several builds in a file.
+                    let every = options.windows(2).any(|pair| pair == ["-arch", "all"]);
+                    assert_eq!(every, program == "otool");
                     let output = outputs.iter().find(|(name, _)| *name == program);
                     Ok(output.unwrap().1.replace(from, to))
                 });

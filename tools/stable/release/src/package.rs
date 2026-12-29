@@ -479,7 +479,9 @@ mod tests {
             let root = made.root.path();
             assert!(check(Kind::Release, VERSION, root, &package).is_ok());
             assert!(check(Kind::Release, "1.2.1", root, &package).is_err());
-            assert!(check(Kind::Release, "1.2", root, &package).is_err());
+            let error = check(Kind::Release, "1.2", root, &package).unwrap_err();
+            let problem = "\"1.2\" is not three numbers".to_owned();
+            assert_eq!(error, Failure::Refused(vec![problem]));
         }
 
         #[test]
