@@ -1,0 +1,260 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F error deprecated-in-a-comment-before-a-package.java
+E 22 22 22 compiler.err.mod.not.allowed.here
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+J 9.0.7.1+1 Azul Systems, Inc.
+V 9
+F error deprecated-in-a-comment-before-a-package.java
+E 22 22 22 compiler.err.mod.not.allowed.here
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+J 10.0.2+13 Azul Systems, Inc.
+V 10
+F error deprecated-in-a-comment-before-a-package.java
+E 22 22 22 compiler.err.mod.not.allowed.here
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error deprecated-in-a-comment-before-a-package.java
+E 22 22 22 compiler.err.mod.not.allowed.here
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+J 12.0.2+3 Azul Systems, Inc.
+V 12
+F error deprecated-in-a-comment-before-a-package.java
+E 22 22 22 compiler.err.mod.not.allowed.here
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+J 13.0.14+5-MTS Azul Systems, Inc.
+V 13
+F error deprecated-in-a-comment-before-a-package.java
+E 22 22 22 compiler.err.mod.not.allowed.here
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+J 14.0.2+12 Azul Systems, Inc.
+V 14
+F error deprecated-in-a-comment-before-a-package.java
+E 22 22 22 compiler.err.mod.not.allowed.here
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F error deprecated-in-a-comment-before-a-package.java
+E 22 22 22 compiler.err.mod.not.allowed.here
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+J 16.0.2+7 Azul Systems, Inc.
+V 16
+F ok deprecated-in-a-comment-before-a-package.java
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F ok deprecated-in-a-comment-before-a-package.java
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 18.0.2.1+1 Eclipse Adoptium
+V 18
+F ok deprecated-in-a-comment-before-a-package.java
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 19.0.2+7 Eclipse Adoptium
+V 19
+F ok deprecated-in-a-comment-before-a-package.java
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 20.0.2+9 Eclipse Adoptium
+V 20
+F ok deprecated-in-a-comment-before-a-package.java
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F ok deprecated-in-a-comment-before-a-package.java
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 22.0.2+9 Eclipse Adoptium
+V 22
+F ok deprecated-in-a-comment-before-a-package.java
+C - - JAVADOC
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 23.0.2+7 Eclipse Adoptium
+V 23
+F ok deprecated-in-a-comment-before-a-package.java
+C 0 18 JAVADOC_BLOCK
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 24.0.2+12 Eclipse Adoptium
+V 24
+F ok deprecated-in-a-comment-before-a-package.java
+C 0 18 JAVADOC_BLOCK
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F ok deprecated-in-a-comment-before-a-package.java
+C 0 18 JAVADOC_BLOCK
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 26.0.2.1+1 Eclipse Adoptium
+V 26
+F ok deprecated-in-a-comment-before-a-package.java
+C 0 18 JAVADOC_BLOCK
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F ok deprecated-in-a-comment-before-a-package.java
+C 0 18 JAVADOC_BLOCK
+T 19 20 MONKEYS_AT
+T 20 21 IDENTIFIER
+T 22 29 PACKAGE
+T 30 31 IDENTIFIER
+T 31 32 SEMI
+N 0 19 32 COMPILATION_UNIT
+N 1 19 32 PACKAGE
+N 2 19 21 ANNOTATION
+N 3 20 21 IDENTIFIER
+N 2 30 31 IDENTIFIER
+D 19 4

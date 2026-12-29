@@ -36,10 +36,10 @@ use ferrocup_java_lexer::{LexErrorKind, lex};
 use ferrocup_java_parser::{
     Construct, Expected, Parsed, PreviewConstruct, Rule, SyntaxError, SyntaxErrorKind, parse,
 };
-use ferrocup_java_syntax::ast::{FieldDecl, TypedNode as _};
+use ferrocup_java_syntax::ast::{FieldDecl, Modifiers, RecordPattern, TypedNode as _};
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 use ferrocup_java_version::JavaVersion;
-use ferrocup_text::{SourceText, TextRange};
+use ferrocup_text::{Offset, SourceText, TextRange};
 
 use answers::{Answer, Status, Token, Tree};
 use differences::Difference;
@@ -180,13 +180,15 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
 /// of javac has to be in the label. Those after it depend on where javac goes on.
 fn in_a_label(text: &SourceText, tree: &SyntaxTree, answer: &Answer<'_>) -> Option<Difference> {
     let first_error = answer.first_error?;
-    let mut labels = tree.root().descendants();
-    let label = labels.find(|node| {
+    let first_code = answer.errors.first()?;
+    let labels = tree.root().descendants().filter(|node| {
         let (start, end) = javac_range(text, node.range(), answer.version);
         node.kind() == SyntaxKind::SwitchLabel && (start..=end).contains(&first_error)
-    })?;
+    });
+    // A `switch` in a constant has labels of its own.
+    let label = labels.last()?;
     let number = answer.version.number();
-    label.children().find_map(|item| match item.kind() {
+    let of_an_item = label.children().find_map(|item| match item.kind() {
         SyntaxKind::Guard => None,
         SyntaxKind::TypePattern | SyntaxKind::RecordPattern => {
             let mut types = item.descendants();
@@ -197,13 +199,80 @@ fn in_a_label(text: &SourceText, tree: &SyntaxTree, answer: &Answer<'_>) -> Opti
         _ => {
             let tokens: Vec<_> = item.tokens().map(SyntaxToken::text).collect();
             let has = |word: &str| tokens.contains(&word);
+            let codes = [
+                "compiler.err.expected",
+                "compiler.err.expected2",
+                "compiler.err.illegal.start.of.type",
+                "compiler.err.preview.feature.disabled.plural",
+            ];
             // Type arguments of a call, or two comparisons with a `?` between them.
             let from_17 = tokens.windows(2).any(|pair| pair == [".", "<"])
                 || (has("<") && has("?") && has(">"));
-            (number >= if from_17 { 17 } else { 19 } && (from_17 || has("(")))
+            let from = if from_17 { 17 } else { 19 };
+            // What is inside a call, a lambda, a `switch` or a body is read there as anywhere else.
+            let is_inside = item.descendants().any(|node| {
+                let (start, end) = javac_range(text, node.range(), answer.version);
+                let has_own = matches!(
+                    node.kind(),
+                    SyntaxKind::Arguments
+                        | SyntaxKind::LambdaExpr
+                        | SyntaxKind::SwitchExpr
+                        | SyntaxKind::ClassBody
+                );
+                has_own && start < first_error && first_error < end
+            });
+            let is_it = codes.contains(first_code) && !is_inside;
+            (number >= from && (from_17 || has("(")) && is_it)
                 .then_some(Difference::ConstantLikeAPattern)
         }
-    })
+    });
+    if of_an_item.is_some() {
+        return of_an_item;
+    }
+    if matches!(number, 21 | 22)
+        && let Some(pattern) = label.children().find_map(RecordPattern::cast)
+        && let Some(guard) = label
+            .children()
+            .find(|item| item.kind() == SyntaxKind::Guard)
+        // Which of these guards javac refuses is a matter of what it looks for in them. The place is narrow.
+        && guard.tokens().filter(|token| !token.kind().is_skipped()).nth(1).map(SyntaxToken::text)
+            == Some("(")
+        && let Some(places) = places_of_a_call(text, pattern, answer.version)
+        && places.contains(&(*first_code, first_error))
+    {
+        return Some(Difference::GuardAfterARecordPattern);
+    }
+    None
+}
+
+/// The errors, one of which is the first when javac takes a record pattern for a call: at the end of the first
+/// type that has a name after it, at the name after a primitive type or after a qualified one with an
+/// annotation, or at the start of the first component.
+fn places_of_a_call(
+    text: &SourceText,
+    pattern: RecordPattern<'_>,
+    version: JavaVersion,
+) -> Option<[(&'static str, u32); 4]> {
+    let mut patterns = pattern.syntax().descendants();
+    let component = patterns.find(|node| node.kind() == SyntaxKind::TypePattern)?;
+    let mut parts = component.children();
+    let type_ = parts.find(|node| node.kind() != SyntaxKind::Modifiers)?;
+    let (name, _) = javac_range(text, component.last_token().range(), version);
+    let (_, end) = javac_range(text, type_.range(), version);
+    let (start, _) = javac_range(text, component.range(), version);
+    Some([
+        ("compiler.err.expected2", end),
+        ("compiler.err.dot.class.expected", name),
+        ("compiler.err.illegal.start.of.expr", start),
+        ("compiler.err.illegal.start.of.expr", name),
+    ])
+}
+
+/// Whether modifiers hold a word, and not annotations alone.
+fn has_word(modifiers: SyntaxNode<'_>) -> bool {
+    modifiers
+        .children_with_tokens()
+        .any(|part| matches!(part, SyntaxElement::Token(token) if !token.kind().is_skipped()))
 }
 
 /// Whether the first error of javac is at the type of a field outside every class which declares several, at
@@ -227,9 +296,14 @@ fn fields_outside_a_class(text: &SourceText, tree: &SyntaxTree, answer: &Answer<
 
 /// The last version whose javac refuses a type in a pattern without a modifier, or 0.
 fn last_that_refuses(type_: SyntaxNode<'_>) -> u8 {
-    let mut before = type_.parent().into_iter().flat_map(SyntaxNode::children);
-    if before.any(|node| node.kind() == SyntaxKind::Modifiers) {
-        return 0;
+    let pattern = type_.parent();
+    let modifiers = pattern.and_then(|pattern| pattern.children().find_map(Modifiers::cast));
+    if let Some(modifiers) = modifiers {
+        // Inside a record pattern an annotation alone changes nothing.
+        let around = pattern.and_then(SyntaxNode::parent).map(SyntaxNode::kind);
+        if around == Some(SyntaxKind::SwitchLabel) || has_word(modifiers.syntax()) {
+            return 0;
+        }
     }
     let mut parts: Vec<_> = type_.children().collect();
     if type_.kind() == SyntaxKind::ClassType {
@@ -244,34 +318,43 @@ fn last_that_refuses(type_: SyntaxNode<'_>) -> u8 {
     }
 }
 
-/// Whether the first parameter of a lambda has type arguments right before its name, and brackets after
-/// it, as in `(A<B> c[]) -> d`.
-fn has_late_brackets(parameters: SyntaxNode<'_>) -> bool {
+/// The first parameter of a lambda, when it has type arguments right before its name and brackets after
+/// it, as in `(A<B> c[]) -> d`: the range of its type.
+fn type_before_late_brackets(parameters: SyntaxNode<'_>) -> Option<TextRange> {
     let first = parameters
         .children()
         .next()
         .filter(|first| first.kind() == SyntaxKind::Parameter);
-    first.is_some_and(|first| {
-        let mut parts = first.children();
-        let has_arguments = parts.next().is_some_and(|type_| {
-            type_.kind() == SyntaxKind::ClassType && type_.last_token().text() == ">"
-        });
-        has_arguments && parts.any(|part| part.kind() == SyntaxKind::Dimension)
-    })
+    // An annotation alone changes nothing.
+    let is_left_out =
+        |part: &SyntaxNode<'_>| part.kind() == SyntaxKind::Modifiers && !has_word(*part);
+    let mut parts = first?.children().filter(|part| !is_left_out(part));
+    let type_ = parts.next()?;
+    let has_arguments = type_.kind() == SyntaxKind::ClassType && type_.last_token().text() == ">";
+    (has_arguments && parts.any(|part| part.kind() == SyntaxKind::Dimension)).then(|| type_.range())
 }
 
-/// Whether the first declaration of a file is a record with a `;` before it, and the only error of javac is at
-/// the first such `;`. When an import comes after that `;`, the error is about the import, and is right.
-fn is_record_after_a_semicolon(text: &SourceText, tree: &SyntaxTree, answer: &Answer<'_>) -> bool {
+/// The difference of a file whose first declaration has a `;` before it, when it is a record, or from Java 25
+/// a field or a method, and the only error of javac is at the first such `;`. When an import comes after that
+/// `;`, the error is about the import, and is right.
+fn declared_after_a_semicolon(
+    text: &SourceText,
+    tree: &SyntaxTree,
+    answer: &Answer<'_>,
+) -> Option<Difference> {
     let is_import = |kind| matches!(kind, SyntaxKind::PackageDecl | SyntaxKind::ImportDecl);
     let mut children = tree.root().children().peekable();
     let mut last_import = None;
     while let Some(import) = children.next_if(|node| is_import(node.kind())) {
         last_import = Some(import);
     }
-    let first = children.next();
-    let Some(record) = first.filter(|node| node.kind() == SyntaxKind::RecordDecl) else {
-        return false;
+    let declaration = children.next()?;
+    let (difference, from) = match declaration.kind() {
+        SyntaxKind::RecordDecl => (Difference::RecordAfterASemicolon, JavaVersion::JAVA_21),
+        SyntaxKind::FieldDecl | SyntaxKind::MethodDecl => {
+            (Difference::MemberAfterASemicolon, JavaVersion::JAVA_25)
+        }
+        _ => return None,
     };
     let mut tokens = tree
         .root()
@@ -280,16 +363,22 @@ fn is_record_after_a_semicolon(text: &SourceText, tree: &SyntaxTree, answer: &An
             SyntaxElement::Token(token) if token.kind() == SyntaxKind::Semi => Some(token.range()),
             _ => None,
         });
-    let first = tokens.find(|semicolon| semicolon.start() < record.range().start());
-    answer.version >= JavaVersion::JAVA_21
-        && answer.errors == ["compiler.err.extraneous.semicolon"]
+    let first = tokens.find(|semicolon| semicolon.start() < declaration.range().start());
+    let mut codes = answer.errors.iter();
+    // A file with a member outside a class needs a name that can be that of a class.
+    let codes = codes
+        .by_ref()
+        .filter(|&&code| code != "compiler.err.bad.file.name");
+    let is_it = answer.version >= from
+        && codes.eq(&["compiler.err.extraneous.semicolon"])
         && first.is_some_and(|semicolon| {
             if last_import.is_some_and(|import| import.range().start() > semicolon.start()) {
                 return false;
             }
             let (start, _) = javac_range(text, semicolon, answer.version);
             answer.first_error == Some(start)
-        })
+        });
+    is_it.then_some(difference)
 }
 
 /// Whether an error is about brackets after the first parameter of a lambda, where all are names and
@@ -339,6 +428,77 @@ fn is_brackets_without_a_name(tree: &SyntaxTree, error: &SyntaxError) -> bool {
     })
 }
 
+/// Whether what starts at a place has a `/** */` comment before it with a line that starts with
+/// `@deprecated`.
+fn is_deprecated_by_a_comment(tree: &SyntaxTree, start: Offset) -> bool {
+    let before: Vec<_> = tree
+        .tokens()
+        .take_while(|token| token.range().start() < start)
+        .collect();
+    let mut comments = before
+        .iter()
+        .rev()
+        .take_while(|token| token.kind().is_skipped());
+    comments.any(|comment| {
+        comment.text().strip_prefix("/**").is_some_and(|content| {
+            let mut lines = content.split(['\n', '\r', '\u{C}']);
+            lines.any(|line| {
+                let tag = line.trim_start_matches([' ', '\t', '*']);
+                let after = tag.strip_prefix("@deprecated");
+                after.is_some_and(|after| !after.starts_with(char::is_alphanumeric))
+            })
+        })
+    })
+}
+
+/// Whether javac refuses a file for the modifier that it makes of `@deprecated` in a comment, where no
+/// modifier may be.
+fn is_refused_for_a_comment(text: &SourceText, tree: &SyntaxTree, answer: &Answer<'_>) -> bool {
+    let is_deprecated =
+        |node: SyntaxNode<'_>| is_deprecated_by_a_comment(tree, node.range().start());
+    let range = |range| javac_range(text, range, answer.version);
+    let has_only = |code| answer.errors.iter().all(|&error| error == code);
+    let mut nodes = tree.root().descendants();
+    match answer.version.number() {
+        ..=15 if has_only("compiler.err.mod.not.allowed.here") => nodes.any(|node| {
+            let mut tokens = node.tokens();
+            let word = tokens.find(|token| token.kind() == SyntaxKind::PackageKw);
+            node.kind() == SyntaxKind::PackageDecl
+                && is_deprecated(node)
+                && word.map(|word| range(word.range()).0) == answer.first_error
+        }),
+        16..=26 if has_only("compiler.err.record.cant.declare.field.modifiers") => {
+            nodes.any(|node| node.kind() == SyntaxKind::RecordComponent && is_deprecated(node))
+        }
+        17.. => nodes.any(|node| {
+            let is_constant = node.parent().map(SyntaxNode::kind) == Some(SyntaxKind::SwitchLabel)
+                && !matches!(
+                    node.kind(),
+                    SyntaxKind::Guard | SyntaxKind::TypePattern | SyntaxKind::RecordPattern
+                );
+            // It reads a type there: the error is where that should start, or after a name.
+            let words = node.tokens().filter(|token| !token.kind().is_skipped());
+            let name = words.take_while(|token| {
+                matches!(token.kind(), SyntaxKind::Dot | SyntaxKind::Identifier)
+            });
+            let (start, _) = range(node.range());
+            let end = name.last().map(|name| range(name.range()).1);
+            let place = match answer.errors.first() {
+                Some(
+                    &("compiler.err.preview.feature.disabled.plural"
+                    | "compiler.err.illegal.start.of.type"
+                    | "compiler.err.restricted.type.not.allowed.here"),
+                ) => Some(start),
+                Some(&"compiler.err.expected") => end,
+                _ => None,
+            };
+            let is_place = place.is_some() && answer.first_error == place;
+            is_constant && is_place && is_deprecated(node)
+        }),
+        _ => false,
+    }
+}
+
 /// The difference that makes javac refuse a file which Ferrocup accepts.
 fn refused_by_javac_alone(
     text: &SourceText,
@@ -372,25 +532,31 @@ fn refused_by_javac_alone(
         }
         _ => {}
     }
+    if is_refused_for_a_comment(source, tree, answer) {
+        return Some(Difference::DeprecatedInAComment);
+    }
     if let Some(difference) = in_a_label(source, tree, answer) {
         return Some(difference);
     }
     if fields_outside_a_class(source, tree, answer) {
         return Some(Difference::FieldsOutsideAClass);
     }
-    if is_record_after_a_semicolon(source, tree, answer) {
-        return Some(Difference::RecordAfterASemicolon);
+    if let Some(difference) = declared_after_a_semicolon(source, tree, answer) {
+        return Some(difference);
     }
-    let codes = [
-        "compiler.err.expected",
-        "compiler.err.dot.class.expected",
-        "compiler.err.illegal.start.of.type",
-    ];
-    if has_only(&codes) {
-        let mut nodes = tree.root().descendants();
-        return nodes
-            .any(|node| node.kind() == SyntaxKind::LambdaParameters && has_late_brackets(node))
-            .then_some(Difference::BracketsAfterALambdaParameter);
+    let mut types = tree
+        .root()
+        .descendants()
+        .filter(|node| node.kind() == SyntaxKind::LambdaParameters);
+    if answer.errors.first() == Some(&"compiler.err.expected")
+        && types.any(|parameters| {
+            type_before_late_brackets(parameters).is_some_and(|type_| {
+                let (_, end) = javac_range(source, type_, answer.version);
+                answer.first_error == Some(end)
+            })
+        })
+    {
+        return Some(Difference::BracketsAfterALambdaParameter);
     }
     let codes = [
         "compiler.err.illegal.esc.char",
@@ -978,11 +1144,11 @@ fn every_input_is_read_as_the_javac_of_each_version_reads_it() {
 /// The error of javac is the same for both, and Ferrocup has to report the one before an import.
 #[test]
 fn a_semicolon_before_an_import_is_not_the_one_before_a_record() {
-    let is_listed = |text: &str| {
+    let listed = |text: &str, version: JavaVersion| {
         let at = text.find(" ;").expect("a `;` with a space before it") + 1;
         let answer = Answer {
             jdk: "",
-            version: JavaVersion::JAVA_21,
+            version,
             status: Status::Error,
             errors: vec!["compiler.err.extraneous.semicolon"],
             first_error: u32::try_from(at).ok(),
@@ -992,14 +1158,19 @@ fn a_semicolon_before_an_import_is_not_the_one_before_a_record() {
         };
         let source = Arc::new(SourceText::from_string(text.to_owned()).expect("a short text"));
         let parsed = parse(&source, answer.version).expect("a tree");
-        is_record_after_a_semicolon(&source, &parsed.tree, &answer)
+        declared_after_a_semicolon(&source, &parsed.tree, &answer)
     };
     for text in [
         " ; record A() {}",
         "import a.B; ; record A() {}",
         "package a; ; ; record A() {}",
     ] {
-        assert!(is_listed(text), "{text}");
+        let difference = listed(text, JavaVersion::JAVA_21);
+        assert_eq!(
+            difference,
+            Some(Difference::RecordAfterASemicolon),
+            "{text}"
+        );
     }
     for text in [
         " ; import c.D; record A() {}",
@@ -1008,7 +1179,93 @@ fn a_semicolon_before_an_import_is_not_the_one_before_a_record() {
         "package a; ; import c.D; record A() {}",
         " ; class A {}",
     ] {
-        assert!(!is_listed(text), "{text}");
+        assert_eq!(listed(text, JavaVersion::JAVA_21), None, "{text}");
+        assert_eq!(listed(text, JavaVersion::JAVA_25), None, "{text}");
+    }
+    let member = " ; A b;";
+    assert_eq!(
+        listed(member, JavaVersion::JAVA_25),
+        Some(Difference::MemberAfterASemicolon)
+    );
+    assert_eq!(listed(member, JavaVersion::JAVA_21), None);
+}
+
+/// Each error is one that could be a mistake of Ferrocup's, near what a listed difference is about.
+#[test]
+fn an_error_elsewhere_in_a_label_is_no_known_difference() {
+    let known = |label: &str, code: &'static str| {
+        // The error is at the `|`.
+        let text = format!("class A {{ {{ switch (a) {{ {label} b(); }} }} }}");
+        let at = text.find('|').expect("a place");
+        let answer = Answer {
+            jdk: "",
+            version: JavaVersion::JAVA_21,
+            status: Status::Error,
+            errors: vec![code],
+            first_error: u32::try_from(at).ok(),
+            tokens: Vec::new(),
+            trees: Vec::new(),
+            documented: Vec::new(),
+        };
+        let text = SourceText::from_string(text.replace('|', "")).expect("a short text");
+        let text = Arc::new(text);
+        let parsed = parse(&text, answer.version).expect("a tree");
+        assert_eq!(parsed.errors, [], "{label}");
+        refused_by_javac_alone(&text, &parsed.tree, &answer)
+    };
+    let expected = "compiler.err.expected";
+    let expected2 = "compiler.err.expected2";
+    for (label, code, difference) in [
+        (
+            "case c()| + 1:",
+            expected2,
+            Difference::ConstantLikeAPattern,
+        ),
+        (
+            "case /** @deprecated */ C|:",
+            expected,
+            Difference::DeprecatedInAComment,
+        ),
+        (
+            "case C(D| d) when (E) e ->",
+            expected2,
+            Difference::GuardAfterARecordPattern,
+        ),
+        (
+            "case C(@D e.F |f) when (e) ->",
+            "compiler.err.illegal.start.of.expr",
+            Difference::GuardAfterARecordPattern,
+        ),
+        (
+            "case C(int d, D<E>[]| f) when (e) ->",
+            expected2,
+            Difference::TypeOfAPatternInALabel,
+        ),
+        (
+            "case C(D| d) when (e > 1):",
+            expected2,
+            Difference::GuardAfterARecordPattern,
+        ),
+    ] {
+        assert_eq!(known(label, code), Some(difference), "{label}");
+    }
+    for (label, code) in [
+        ("case c(d| + e) + 1:", expected),
+        ("case new C() { int d| = (1); }:", expected),
+        ("case C c /** @deprecated */ when d| ->", expected),
+        ("case /** @deprecated */ C c| ->", expected),
+        ("case /** @deprecatedly */ C|:", expected),
+        (
+            "case (switch (c) { case C(D| d) when e -> 1; }) + 1:",
+            expected2,
+        ),
+        ("case (switch (c) { case d -> e| + 1; }) + 1:", expected2),
+        ("case C(D d) when (E) e| ->", expected2),
+        ("case C(D| d) when e && (f > 1) ->", expected2),
+        ("case C(D| d) when (e > 1) ->", expected),
+        ("case C(D d, E| e) when (e > 1) ->", expected2),
+    ] {
+        assert_eq!(known(label, code), None, "{label}");
     }
 }
 

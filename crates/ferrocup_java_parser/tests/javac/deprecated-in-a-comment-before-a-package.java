@@ -1,0 +1,3 @@
+/** @deprecated */
+@A
+package b;

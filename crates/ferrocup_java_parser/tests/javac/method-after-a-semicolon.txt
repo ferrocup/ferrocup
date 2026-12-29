@@ -1,0 +1,228 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 9.0.7.1+1 Azul Systems, Inc.
+V 9
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 10.0.2+13 Azul Systems, Inc.
+V 10
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 12.0.2+3 Azul Systems, Inc.
+V 12
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 13.0.14+5-MTS Azul Systems, Inc.
+V 13
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 14.0.2+12 Azul Systems, Inc.
+V 14
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 15.0.10+5-MTS Azul Systems, Inc.
+V 15
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected3
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 16.0.2+7 Azul Systems, Inc.
+V 16
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected4
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error method-after-a-semicolon.java
+E - 4 2 compiler.err.expected4
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 18.0.2.1+1 Eclipse Adoptium
+V 18
+F error method-after-a-semicolon.java
+E 2 4 2 compiler.err.expected4
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 19.0.2+7 Eclipse Adoptium
+V 19
+F error method-after-a-semicolon.java
+E 2 4 2 compiler.err.expected4
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 20.0.2+9 Eclipse Adoptium
+V 20
+F error method-after-a-semicolon.java
+E 2 4 2 compiler.err.expected4
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error method-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+E 2 2 2 compiler.err.preview.feature.disabled.plural
+E 4 4 4 compiler.err.bad.file.name
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 22.0.2+9 Eclipse Adoptium
+V 22
+F error method-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+E 2 2 2 compiler.err.preview.feature.disabled.plural
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 23.0.2+7 Eclipse Adoptium
+V 23
+F error method-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+E 2 2 2 compiler.err.preview.feature.disabled.plural
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 24.0.2+12 Eclipse Adoptium
+V 24
+F error method-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+E 2 2 2 compiler.err.preview.feature.disabled.plural
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error method-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+E 2 2 2 compiler.err.bad.file.name
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 26.0.2.1+1 Eclipse Adoptium
+V 26
+F error method-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+E 2 2 2 compiler.err.bad.file.name
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error method-after-a-semicolon.java
+E 0 0 0 compiler.err.extraneous.semicolon
+E 2 2 2 compiler.err.bad.file.name
+T 0 1 SEMI
+T 2 3 IDENTIFIER
+T 4 5 IDENTIFIER
+T 5 6 LPAREN
+T 6 7 RPAREN
+T 8 9 LBRACE
+T 9 10 RBRACE

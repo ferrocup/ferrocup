@@ -95,7 +95,8 @@ pub(crate) enum Difference {
     ConstantLikeAPattern,
     /// A type pattern or a record pattern whose type has a `.` or brackets after type arguments, as in
     /// `case a<b>[] c:`. JLS 14.30.1 has both. The javac of Java 21 to 23 refuses the first, and that of
-    /// Java 21 to 26 the second, unless a modifier comes before the type.
+    /// Java 21 to 26 the second, unless a modifier comes before the type. Inside a record pattern, an
+    /// annotation alone does not help.
     TypeOfAPatternInALabel,
     /// A primitive type after `instanceof`, which is the syntax of a preview feature (JEP 532). javac's parser
     /// reads it at every version, or from Java 16 with a name after it, and refuses it later.
@@ -137,6 +138,18 @@ pub(crate) enum Difference {
     /// The javac of Java 21 to 27 refuses a file whose first declaration is a record with a `;` before it, as
     /// in `; record A() {}`. JLS 7.3 and 7.6 have it, and javac takes a class there, and a record later.
     RecordAfterASemicolon,
+    /// The javac of Java 25 to 27 refuses the same of a field or a method, when its type is a class and no
+    /// type parameters come first, as in `; A b;` (JLS 7.3, 8.3 and 8.4). It takes one with a primitive type
+    /// there, and one after a class.
+    MemberAfterASemicolon,
+    /// javac makes a modifier of `@deprecated` in a `/** */` comment, and refuses it where no modifier
+    /// may be: before an annotated `package` at Java 8 to 15, a component of a record at Java 16 to 26,
+    /// and a constant of a label from Java 17 on. A comment changes no program (JLS 3.7).
+    DeprecatedInAComment,
+    /// The javac of Java 21 and 22 refuses a guard after a record pattern that starts with parentheses
+    /// when it finds what may be a lambda or type arguments there, as in `case A(B b) when (c > 1) -> d;`,
+    /// because it takes the pattern for a call. JLS 14.11.1 has any expression there.
+    GuardAfterARecordPattern,
     /// Three runs of backslashes that some versions of javac count in another way to find where a
     /// Unicode escape starts (JLS 3.3). `docs/design/lexer.md` has which, and Ferrocup counts as the
     /// newest edition says. The maintainer decided it.
@@ -196,6 +209,9 @@ impl Difference {
         Self::BracketsAfterALambdaParameter,
         Self::BracketsWithoutAName,
         Self::RecordAfterASemicolon,
+        Self::MemberAfterASemicolon,
+        Self::DeprecatedInAComment,
+        Self::GuardAfterARecordPattern,
         Self::CountOfBackslashes,
         Self::LargeCharacterLiteral,
         Self::EmptyStringWithEscapedQuote,
@@ -244,6 +260,9 @@ impl Difference {
             Self::BracketsAfterALambdaParameter => "brackets-after-a-lambda-parameter",
             Self::BracketsWithoutAName => "brackets-without-a-name",
             Self::RecordAfterASemicolon => "record-after-a-semicolon",
+            Self::MemberAfterASemicolon => "member-after-a-semicolon",
+            Self::DeprecatedInAComment => "deprecated-in-a-comment",
+            Self::GuardAfterARecordPattern => "guard-after-a-record-pattern",
             Self::CountOfBackslashes => "count-of-backslashes",
             Self::LargeCharacterLiteral => "large-character-literal",
             Self::EmptyStringWithEscapedQuote => "empty-string-with-an-escaped-quote",
@@ -310,9 +329,12 @@ impl Difference {
                 ("lambda-with-var-and-annotated-brackets", 11..=27, 1),
                 ("lambda-with-var-and-annotated-dots", 11..=27, 1),
             ],
-            Self::BracketsAfterALambdaParameter => {
-                &[("lambda-with-type-arguments-and-later-brackets", 8..=27, 1)]
-            }
+            Self::BracketsAfterALambdaParameter => &[
+                ("lambda-with-type-arguments-and-later-brackets", 8..=27, 1),
+                ("lambda-with-late-brackets-in-an-argument", 8..=27, 1),
+                ("annotated-lambda-parameter-with-late-brackets", 8..=27, 1),
+                ("lambda-with-late-brackets-after-a-colon", 8..=27, 1),
+            ],
             Self::CountOfBackslashes => &[
                 ("backslashes-after-a-surrogate", 16..=27, 1),
                 ("backslashes-after-an-escaped-one", 16..=16, 1),
@@ -344,7 +366,10 @@ impl Difference {
             | Self::PrimitiveTypeTest
             | Self::PrimitivePatternInSwitch
             | Self::BracketsWithoutAName
-            | Self::RecordAfterASemicolon => self.shown_by_its_reading(),
+            | Self::RecordAfterASemicolon
+            | Self::MemberAfterASemicolon
+            | Self::DeprecatedInAComment
+            | Self::GuardAfterARecordPattern => self.shown_by_its_reading(),
             Self::ExponentAlone => &[("large-exponent-of-a-small-number", 8..=8, 1)],
         }
     }
@@ -415,6 +440,7 @@ impl Difference {
             ],
             Self::TypeOfAPatternInALabel => &[
                 ("pattern-of-an-array-with-type-arguments", 21..=26, 1),
+                ("annotated-array-in-a-record-pattern", 21..=26, 1),
                 ("pattern-of-an-inner-class-with-type-arguments", 21..=23, 1),
             ],
             Self::CaseNull => &[("null-in-a-label", 8..=20, 1)],
@@ -469,6 +495,49 @@ impl Difference {
                 ("record-after-a-semicolon", 21..=27, 1),
                 ("record-after-an-import-and-semicolons", 21..=27, 1),
                 ("record-after-a-package-and-a-semicolon", 21..=27, 1),
+            ],
+            _ => self.shown_by_its_place(),
+        }
+    }
+
+    /// The same for what javac refuses because of what is before it.
+    fn shown_by_its_place(self) -> &'static [Shown] {
+        match self {
+            Self::MemberAfterASemicolon => &[
+                ("field-after-a-semicolon", 25..=27, 1),
+                ("method-after-a-semicolon", 25..=27, 1),
+            ],
+            Self::DeprecatedInAComment => &[
+                ("deprecated-in-a-comment-before-a-package", 8..=15, 1),
+                ("deprecated-in-a-comment-before-a-component", 16..=26, 1),
+                ("deprecated-in-a-comment-before-a-constant", 17..=27, 1),
+                ("deprecated-in-a-comment-before-a-name", 17..=27, 1),
+            ],
+            Self::GuardAfterARecordPattern => &[
+                ("guard-that-starts-with-a-cast", 21..=22, 1),
+                (
+                    "guard-that-starts-with-a-cast-after-a-primitive-type",
+                    21..=22,
+                    1,
+                ),
+                (
+                    "guard-that-starts-with-a-cast-after-an-annotation",
+                    21..=22,
+                    1,
+                ),
+                (
+                    "guard-that-starts-with-a-cast-before-a-comparison",
+                    21..=22,
+                    1,
+                ),
+                ("guard-that-starts-with-a-cast-of-a-field", 21..=22, 1),
+                (
+                    "guard-that-starts-with-a-cast-to-a-type-with-arguments",
+                    21..=22,
+                    1,
+                ),
+                ("guard-with-a-comparison-in-parentheses", 21..=22, 1),
+                ("guard-with-a-lambda-after-a-record-pattern", 21..=22, 1),
             ],
             _ => &[],
         }
