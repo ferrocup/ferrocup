@@ -41,11 +41,14 @@ export async function evaluate<T>(user: string, expression: string): Promise<T> 
   }
 }
 
+/** Where VS Code shows notifications: by themselves, or in their list while it is open. */
+const PLACES = ":is(.notifications-toasts, .notifications-center.visible)";
+
 /** The text of each notification that is shown. */
 export function notifications(user: string): Promise<string[]> {
   return evaluate(
     user,
-    "[...document.querySelectorAll('.notifications-toasts .notification-list-item-message')].map((e) => e.textContent)",
+    `[...document.querySelectorAll('${PLACES} .notification-list-item-message')].map((e) => e.textContent)`,
   );
 }
 
@@ -54,7 +57,7 @@ export function press(user: string, button: string): Promise<boolean> {
   return evaluate(
     user,
     `(() => {
-      const all = [...document.querySelectorAll('.notifications-toasts .monaco-button')];
+      const all = [...document.querySelectorAll('${PLACES} .monaco-button')];
       const button = all.find((e) => e.textContent === ${JSON.stringify(button)});
       button?.click();
       return button !== undefined;

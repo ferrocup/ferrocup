@@ -113,6 +113,34 @@ async function shown(): Promise<string[]> {
   return all.filter((text) => !/extensions are temporarily disabled|as root user/.test(text));
 }
 
+/** After how many milliseconds without a notification the list of them is opened. */
+const LIST_AFTER = 3000;
+
+/**
+ * Waits for what a notification gives. VS Code shows one that comes right after some others in the list of
+ * notifications alone, so that is opened when nothing comes for a while. It closes once it is cleared, as
+ * each test does at its start.
+ */
+function untilShown<T>(what: string, get: () => Promise<T | undefined>): Promise<T> {
+  const start = Date.now();
+  let isListOpen = false;
+  return until(what, async () => {
+    const value = await get();
+    if (!value && !isListOpen && Date.now() - start > LIST_AFTER) {
+      isListOpen = true;
+      await vscode.commands.executeCommand("notifications.showList");
+    }
+    return value;
+  });
+}
+
+/** VS Code may show a notification that comes right after some others in their list alone. */
+const calm = (): Promise<void> => sleep(1000);
+
+/** Whether a file is in front. On Windows VS Code writes the letter of a drive its own way. */
+const isInFront = (file: string): boolean =>
+  vscode.window.activeTextEditor?.document.fileName === vscode.Uri.file(file).fsPath;
+
 const setPath = (value: string | undefined): Thenable<void> =>
   vscode.workspace
     .getConfiguration("ferrocup")
@@ -216,7 +244,7 @@ async function main(): Promise<number> {
   write("ferrocup.toml", settings());
   await test("without a path and without a key a person is told once, and no server starts", async () => {
     await open(first);
-    await until("the message", async () => (await shown()).length > 0);
+    await untilShown("the message", async () => (await shown()).length > 0);
     const texts = await shown();
     assert.equal(texts.length, 1, texts.join("\n"));
     assert.match(texts[0] ?? "", /^This build of the Ferrocup extension carries no key/);
@@ -457,7 +485,7 @@ async function main(): Promise<number> {
     }
     assert.deepEqual(await shown(), []);
     process.kill(server, "SIGKILL");
-    await until("the message", async () => (await shown()).length > 0);
+    await untilShown("the message", async () => (await shown()).length > 0);
     await sleep(1000);
     assert.match((await shown()).join("\n"), /^The Ferrocup server at ".*" keeps stopping.*$/);
     assert.equal(started().at(-1), server);
@@ -535,7 +563,7 @@ async function withFakeServer(before: number): Promise<number> {
     plan({ log: "a fake log message", show: "a fake message" });
     await format();
     assert.ok(!document.isDirty);
-    await until("the message", async () => (await shown()).length > 0);
+    await untilShown("the message", async () => (await shown()).length > 0);
     await until("the log message", () => log().includes("a fake log message"));
     assert.deepEqual(await shown(), ["a fake message"]);
     await close();
@@ -578,7 +606,7 @@ async function withFakeServer(before: number): Promise<number> {
       assert.equal(sent(), options);
     }
     await setWorkers(1.5);
-    await until("the message", async () => (await shown()).length > 0);
+    await untilShown("the message", async () => (await shown()).length > 0);
     assert.match((await shown()).join("\n"), /^ferrocup\.workers must be a whole number.* 1\.5\.$/);
     await until("its end", () => log().includes(`process ${server}, ended`));
     assert.equal(started().at(-1), server);
@@ -596,7 +624,7 @@ async function other(): Promise<undefined> {
     write("ferrocup.toml", settings('line-ending = "crlf"\n'));
     const file = write("A.java", "class A {\n}\n");
     await open(file);
-    await until("the message", async () => (await shown()).length > 0);
+    await untilShown("the message", async () => (await shown()).length > 0);
     await until("its end", () => /ended with exit code 0/.test(log()));
     assert.equal(await formatAndSave(file), "class A {\n}\n");
     await open(write("B.java", "class B {\n}\n"));
@@ -749,7 +777,7 @@ async function versions(): Promise<number> {
     // 0 would stand for every process of this run.
     assert.ok(fake > 0, "the fake server runs");
     process.kill(fake, "SIGKILL");
-    await until("the messages", async () => (await shown()).length === 2);
+    await untilShown("the messages", async () => (await shown()).length === 2);
     const texts = (await shown()).join("\n");
     assert.match(texts, /^The installed copy of .* is not the one that was/m);
     assert.match(texts, /is not installed, and ferrocup\.download says never to download it/);
@@ -826,7 +854,7 @@ async function commands(): Promise<undefined> {
     await open(file);
     await showSettings();
     assert.match(page?.getText() ?? "", /^indent-width = 4$/m);
-    await until("the message", async () => (await count()) === 1);
+    await untilShown("the message", async () => (await count()) === 1);
     await toml.document.save();
     await vscode.commands.executeCommand("notifications.clearAll");
     await open(file);
@@ -839,13 +867,15 @@ async function commands(): Promise<undefined> {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     write("bad/ferrocup.toml", `${settings()}nonsense = 1\n`);
     await open(write("bad/A.java", "class A {}\n"));
+    await calm();
     await showSettings();
-    await until("the message", async () =>
+    await untilShown("the message", async () =>
       (await shown()).some((text) => /^There are no settings to show for .*error: /.test(text)),
     );
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: "x" }));
+    await calm();
     await showSettings();
-    await until("the other message", async () =>
+    await untilShown("the other message", async () =>
       (await shown()).some((text) => /not a file on the disk/.test(text)),
     );
     await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
@@ -854,7 +884,7 @@ async function commands(): Promise<undefined> {
 
   /** Waits for a notification. */
   const told = (what: RegExp): Promise<string> =>
-    until(`${what}`, async () => (await shown()).find((message) => what.test(message))).catch(
+    untilShown(`${what}`, async () => (await shown()).find((message) => what.test(message))).catch(
       async (error) => {
         throw new Error(
           `${what}, and shown is ${JSON.stringify(await shown())}\n${log().slice(-3000)}`,
@@ -868,12 +898,11 @@ async function commands(): Promise<undefined> {
     if (button !== "Cancel") {
       await sleep(1500);
     }
-    await until(`the button ${button}`, find);
+    await untilShown(`the button ${button}`, find);
   };
-  /** Starts the command. VS Code does not show a notification that comes right after some others, which
-   * a person who answers is too slow for. */
+  /** Starts the command, after the time that a person who answers would take. */
   const formatProject = async (): Promise<{ readonly over: Thenable<unknown> }> => {
-    await sleep(1000);
+    await calm();
     const over = vscode.commands.executeCommand("ferrocup.formatProject");
     over.then(undefined, (error: unknown) =>
       tests.push({ name: "Format Project", error: `${error}` }),
@@ -973,7 +1002,7 @@ async function commands(): Promise<undefined> {
     await open(inner);
     const run = await formatProject();
     // The closest is the first, and a press of Enter takes it.
-    await until("the list", async () => {
+    await untilShown("the question", async () => {
       await sleep(300);
       await vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
       return (await shown()).some((text) => /^1 file in ".*in" would change/.test(text));
@@ -1000,6 +1029,8 @@ async function commands(): Promise<undefined> {
       const run = await formatProject();
       await answer("Format");
       await told(/^Formatting ".*many"/);
+      // One that is cancelled before `ferr` starts writes nothing, and ends with no message.
+      await until("the run", () => /Started ".*" fmt (?!--check).*many, process/.test(log()));
       await answer("Cancel");
       await told(/^Stopped before all of ".*many" was formatted: /);
       await vscode.commands.executeCommand("notifications.clearAll");
@@ -1034,11 +1065,13 @@ async function commands(): Promise<undefined> {
   await test("the message that no `ferrocup.toml` applies creates one, which works", async () => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     const file = write("none/A.java", "class A{}\n");
+    // The message comes as the file is opened.
+    await calm();
     await open(file);
     await told(/^No ferrocup\.toml applies to the files in /);
     await answer("Create ferrocup.toml");
     assert.equal(await takeJava(), lines);
-    await until("the file in front", () => front()?.fileName === created);
+    await until("the file in front", () => isInFront(created));
     assert.match(config(created), /^java-version = 25$/m);
     // The extension sees the new file by itself.
     await openServed(file);
@@ -1051,7 +1084,7 @@ async function commands(): Promise<undefined> {
     writeFileSync(created, `${lines}# mine\n`);
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     await vscode.commands.executeCommand("ferrocup.createConfig");
-    assert.equal(front()?.fileName, created);
+    assert.ok(isInFront(created), front()?.fileName);
     assert.equal(readFileSync(created, "utf8"), `${lines}# mine\n`);
   });
 
@@ -1105,18 +1138,16 @@ async function downloads(): Promise<number> {
     vscode.workspace.getConfiguration("ferrocup");
   const setDownload = (value: string | undefined): Thenable<void> =>
     setting().update("download", value, vscode.ConfigurationTarget.Global);
-  /** VS Code does not show a notification that comes right after some others. */
-  const calm = (): Promise<void> => sleep(1000);
   const restart = async (): Promise<void> => {
     await calm();
     await vscode.commands.executeCommand("ferrocup.restartServer");
   };
   /** Waits for a notification. */
   const told = (what: RegExp): Promise<string> =>
-    until(`${what}`, async () => (await shown()).find((message) => what.test(message)));
+    untilShown(`${what}`, async () => (await shown()).find((message) => what.test(message)));
   const answer = async (button: string): Promise<void> => {
     await calm();
-    await until(`the button ${button}`, () => press(task.user, button));
+    await untilShown(`the button ${button}`, () => press(task.user, button));
   };
   const offer = (version: string): RegExp =>
     new RegExp(`^Ferrocup ${version}, which the project names, is not installed\\. Download it`);
