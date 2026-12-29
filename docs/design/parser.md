@@ -306,9 +306,11 @@ Outside arguments, array values and bodies it reads one that has no parameters, 
 type, `var` or a modifier, and Ferrocup reads the same. It refuses one whose parameters are names
 alone, as in `((C) d -> e).f()` and `((C) (d) -> e).f()`, though no section forbids it. Ferrocup
 follows it there, with the error `LambdaInLabel`. That was found with a type pattern before the
-guard. After a record pattern the javac of Java 21 and 22 refuses some guards that start with a `(`
-and have a lambda in those parentheses, such as `case B(C c) when ((D) () -> e).f() -> g();`, and
-that of 23 to 27 reads them. Ferrocup reads them from Java 21, as section 14.11.1 has them.
+guard. After a record pattern the javac of Java 21 and 22 refuses some guards that start with a `(`:
+one with a lambda in those parentheses, such as `case B(C c) when ((D) () -> e).f() -> g();`, and
+one that has what may be a lambda or type arguments, such as `case B(C c) when (d > 1) -> e();` and
+`when (D) e`. That of 23 to 27 reads them. Ferrocup reads them from Java 21, as section 14.11.1 has
+them.
 
 A label is read in one way at every version, though before Java 21 no pattern can be in it. The
 javac of Java 8 to 18 reads `case a():` as a call, and that of 8 to 16 reads `case a<b> c:` as two
@@ -743,10 +745,10 @@ chain of `else if`, and a chain of calls and selections are each one node, as th
 document says, and the design document for the syntax tree says what the children of each are. So a
 chain of any length adds one level to the tree.
 
-The limit is a difference from javac, and is written down as one. Run on one machine, javac
-27.0.1.1's parser read 10,000 chained calls and a chain of 10,000 `+`, which Ferrocup reads too,
-because a chain is not deep. It read 2,000 nested blocks and 1,000 nested lambdas, and overflowed
-its own stack at 3,000 blocks and at 2,000 lambdas.
+The limit is a difference from javac, and the design document for the comparison says so. Run on one
+machine, javac 27.0.1.1's parser read 10,000 chained calls and a chain of 10,000 `+`, which Ferrocup
+reads too, because a chain is not deep. It read 2,000 nested blocks and 1,000 nested lambdas, and
+overflowed its own stack at 3,000 blocks and at 2,000 lambdas.
 
 ### The caller gives the thread
 

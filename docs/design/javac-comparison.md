@@ -107,10 +107,10 @@ that the comparison runs each version's own javac for all that it compares: whet
 accepted or rejected, its tokens, its tree and the documentation comment of each declaration. No
 javac is run with `--release`, `--source` or `--target`.
 
-- **A JDK of each compared version is pinned** in `tools/jdks.txt`, as the JDKs of the check of the
-  identifier tables are, and by the same order of builds. A hand-written input that carries answers
-  at a version between two of the six needs a JDK of that version too. The check of the identifier
-  tables already needs one of every version from 8 to the newest.
+- **A JDK of each version from 8 to the newest is pinned** in `tools/jdks.txt`, as the JDKs of the
+  check of the identifier tables are, and by the same order of builds. A hand-written input that
+  carries answers at a version between two of the six needs a JDK of that version too. The check of
+  the identifier tables already needs one of every version from 8 to the newest.
 - **One program serves every JDK.** It is written in the Java of version 8, so each JDK's own
   `javac` compiles the same source. A trial for this document compiled and ran such a program on JDK
   1.8.0_502, 11.0.32, 17.0.17, 21.0.11, 23.0.2, 25.0.1 and 27.0.1.1, each acting as itself.
@@ -168,7 +168,9 @@ the JDK's own.
   the depth of Ferrocup's limit on nesting, so the stack stays at 1 GiB.
 - **A file that makes javac throw gets no answer.** The program catches what javac throws for one
   file, says so in that file's record, and goes on to the next file. A mistake of the program's own
-  stops it. No hand-written input may be without an answer for this reason.
+  stops it. One hand-written input is without an answer for this reason, at Java 27, and the test
+  that compares them allows no other. The javac of Java 26 was seen to throw on such text too, as on
+  `@A b.C::<D>e`.
 - **It asks javac for a tree's start only where it must.** javac 27 was seen to take time that grows
   with the square of the length of a chain of operators when it is asked for the start of every tree
   in the chain: 1, 3 and 11 seconds for chains of 10,000, 20,000 and 40,000 operands. The start of
@@ -603,7 +605,6 @@ The first entries this document expects, each to be confirmed when it is built:
 
 | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Why Ferrocup differs                                                                                                                                                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Nesting deeper than Ferrocup's limit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Ferrocup reports the limit as an error. javac goes on until its stack ends                                                                                                                                                                                            |
 | `/**/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | The maintainer decided that it is an empty `/* */` comment. javac gives it as a documentation comment                                                                                                                                                                 |
 | The documentation comment of the first declaration of a file, when a stray `;` starts the file, from Java 21. The javac of JDK 8 to 20 agrees with Ferrocup, so the entry does not apply there.                                                                                                                                                                                                                                                                                                                                                                                         | javac gives the declaration the comment before the `;`, and one after it only to a field or a method without modifiers. The maintainer decided that Ferrocup treats the `;` as it does in a class body, where a comment before it documents nothing                   |
 | A documentation comment between the modifiers of a field or a method outside every class and what follows them, from Java 25.                                                                                                                                                                                                                                                                                                                                                                                                                                                           | javac gives it to the declaration, when no documentation comment is before the modifiers. In a class it gives none, and the maintainer decided that Ferrocup treats the two alike                                                                                     |
@@ -633,6 +634,31 @@ The first entries this document expects, each to be confirmed when it is built:
 | A guard after a record pattern, at Java 21 and 22, when it starts with parentheses and javac finds what may be a lambda or type arguments there, as in `case A(B b) when (c > 1) -> d;`, `when (C) d` and `when ((C) () -> d).e()`. It takes the pattern for a call and refuses it, and Ferrocup reads it. It is recognized by the `(` that the guard starts with, and by the code and the place of javac's first error, which is at the first component of the pattern. javac reads some of these guards, such as `when (c < 1)`, and the rule does not tell them apart.               | Section 14.11.1 has any expression there, and javac reads it from Java 23                                                                                                                                                                                             |
 | Four differences in what a token is, which the design document for the lexer describes: runs of backslashes counted another way, a character literal outside the Basic Multilingual Plane at JDK 16 to 24, an empty string whose opening quote is an escape at JDK 13 and 14, and a decimal number that JDK 8 refuses for its exponent alone. Each is recognized by the version, javac's error and what the file holds                                                                                                                                                                  | The maintainer decided each, and the lexer's design document has the reasons                                                                                                                                                                                          |
 | A construct that javac's parser accepts and Ferrocup's rejects: one entry for each row of the parser's version table whose last column says "Accepts", one for private methods of interfaces, which javac 8's own parser accepts, one for local enums, which the javac of Java 8 to 15 accepts after a modifier, and one for each of the two places where a file's text shows a preview feature                                                                                                                                                                                         | The maintainer decided that Ferrocup's parser reports it wherever the file's text alone shows it. Each entry is recognized by the construct that Ferrocup's error names, and applies only when every error Ferrocup gives for the input is the error of such an entry |
+
+No input shows some differences, because an entry for each would be one for every odd text. None was
+found to be a mistake of Ferrocup's, and a file that has one fails the comparison:
+
+- **Nesting deeper than Ferrocup's limit.** Ferrocup reports it, and javac goes on until its stack
+  ends.
+- **Two listed differences in one place,** as in `; A b[];` and `; A b, c;`, where javac reports
+  both.
+- **Rare forms of a listed difference,** where javac's first error is at another place: a comment
+  with `@deprecated` before a constant that starts with a comparison, as in `a < b ? 1 : 2`, and an
+  annotation after a `.` in the first component, as in `case A(b.@B C c) when (D) e -> f();`, or
+  brackets before the `(` of the pattern, which never compile.
+- **Text that javac's parser accepts and that never compiles.** Its types: `A<B> @C(1) .D a;`,
+  `extends record [] <C>`, `var[] @B [] a` at Java 8 and 9, `a instanceof B<C>[] < d`. Its members:
+  `sealed static {}` and a first parameter `B.this c`. Its statements: `a.@B c();`,
+  `try (a<b>.c) {}` and `-1++;`. Its labels, at some versions: a type pattern in parentheses,
+  `case (final A b) -> c:`, and an annotation first in a constant, `case @A B::new:`. At Java 8 also
+  `try (int.A _ = b) {}` and a declaration after a label.
+- **Text that Ferrocup accepts, javac's parser refuses, and that never compiles:** a pattern and a
+  constant in one label of a `switch`, and comparisons of a truth value there, as in
+  `case (a < b > c):` at Java 17 and 18. At Java 8 also `(A<void>) a`.
+- **Trees of such text,** as for `a instanceof var @B [] c`.
+- **Forms of a guard that the specification has and every javac from 21 on refuses.** Ferrocup
+  refuses them too, as the design document for the parser says, so nothing in the comparison shows
+  them.
 
 Three readings are not on the list, though a newer javac that acts as an older version differs on
 each: the Unicode version a name is read by, a `///` line before Java 23, and `_` as the name of a
@@ -690,10 +716,10 @@ and U+180E, which is the kind of difference the check exists to find.
 | Recipe              | What it does                                                                                                       | Needs                                               |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
 | `just corpus`       | Runs the fetch tool's tests that need `git`, then fetches the corpus into the ignored folder                       | `git`, the network                                  |
-| `just javac`        | Compiles the program, runs it on the hand-written inputs, and compares with the recorded files, then with Ferrocup | The pinned JDK of each compared version             |
+| `just javac`        | Compiles the program, runs it on the hand-written inputs, and compares with the recorded files, then with Ferrocup | A pinned JDK of each version                        |
 | `just javac-corpus` | Runs the comparison on the corpus, then makes the broken files and runs it on them                                 | The pinned JDK of each compared version, the corpus |
 | `just identifiers`  | Runs the check of the identifier tables                                                                            | A pinned JDK of each version                        |
-| `just doc-comments` | Runs the comparison of the documentation comment parsers with the JDK, which their design document describes       | The pinned JDK of each compared version, the corpus |
+| `just doc-comments` | Runs the comparison of the documentation comment parsers with the JDK, which their design document describes       | A pinned JDK of each version, the corpus            |
 
 `just record-javac` writes the recorded files. The recipes find each JDK in the environment, where
 GitHub's Java setup action leaves it: `JAVA_HOME_21_X64` or `JAVA_HOME_21_ARM64` has the folder of

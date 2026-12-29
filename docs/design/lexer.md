@@ -176,7 +176,7 @@ A unit is one of:
   a low one, which make one unit;
 - a surrogate written as an escape with no partner. It is not a character. A string, a character
   literal or a comment may hold one, as javac was seen to accept, and anywhere else it starts no
-  token.
+  token. The javac of JDK 8 alone accepts a file that ends in an escaped high surrogate.
 
 What an escape makes is never read again as the start of another escape.
 
@@ -252,10 +252,12 @@ difference or a rule here.
 ### A malformed escape is reported once, and then read as written
 
 An eligible backslash and `u` that four hexadecimal digits do not follow is an error, as javac was
-seen to report, in a comment as much as anywhere else. The lexer reports it once, over the
-backslash, the `u`s and the digits that were there. It then reads those characters as themselves,
-and the backslash is marked so that it is not reported again. Outside a literal or a comment that
-backslash starts no token, so it is an `ErrorToken`.
+seen to report, in a comment as much as anywhere else. The digits are those of ASCII, as section 3.3
+has them. The javac of JDK 16 to 27 also takes a digit of another script, such as a fullwidth one,
+and that of JDK 8 to 15 refuses it. The lexer reports it once, over the backslash, the `u`s and the
+digits that were there. It then reads those characters as themselves, and the backslash is marked so
+that it is not reported again. Outside a literal or a comment that backslash starts no token, so it
+is an `ErrorToken`.
 
 **Why:** the bytes must be in some token, and reading them as written needs no special rule for
 which token that is.
