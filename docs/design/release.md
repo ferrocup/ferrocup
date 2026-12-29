@@ -517,6 +517,10 @@ the files that the script makes for the fixed set and no other, and each command
 right exit code. That is 3 for the commands on the whole set and for each of the two files that are
 reported, and 0 for every other.
 
+Nothing more is asked of what the runs print. Twelve runs whose output is wrong in one same way,
+with the right exit codes, pass. The maintainer decided to leave it so: the default tests compare
+that output, on each of the three systems.
+
 **Why sorted lines:** the order files are reported in is not fixed. Sorting the lines takes the
 order away and still shows any byte that differs. The exact form of one file's report is already
 compared by command 3.
