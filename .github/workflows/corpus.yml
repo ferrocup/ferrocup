@@ -1,5 +1,6 @@
 # Formats every file of the corpus and checks the results, and compares the formatter with the reference
-# formatter there, when a change touches what either is made of. It is not one of the default checks, because it needs a JVM and the network.
+# formatter there, when a change touches what either is made of. Both fail when a count is not the one that
+# is committed. It is not one of the default checks, because it needs a JVM and the network.
 name: Formatter on the corpus
 
 on:
@@ -45,8 +46,7 @@ env:
 jobs:
   corpus:
     name: Formatter on the corpus
-    # What is counted is a function of the corpus and the formatters, which are pinned, so one platform is
-    # enough.
+    # The formatters give the same on every platform, so one is enough.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

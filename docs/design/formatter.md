@@ -840,41 +840,27 @@ what each formatter gave, and the differences, in the build folder. Ferrocup has
 with the rewrites that the tool does not make turned off, and both read a file as the newest Java.
 Files that the tool refuses, files that Ferrocup reports, and files with a region where formatting
 is off are left out and counted apart. The tool is run on its own output until nothing changes, as
-for a case. The recipe fails when a formatter can't be run or stops at a file. It does not fail on a
-count, so a run that passed in CI does not say that the counts below still hold.
+for a case. The recipe fails when a formatter can't be run or stops at a file, and when a count is
+not the one that is committed, whether it is higher or lower.
+
+The counts are in `tools/stable/reference/corpus.txt`, one on each line, and are given nowhere else.
+`UPDATE_EXPECT=1 just compare-corpus` writes the file, and refuses to in CI. The file holds counts
+alone, and nothing of a file of the corpus. **Why:** a change of the layout that nobody meant shows
+as a changed count, and the diff of the change says what it did to the corpus.
+
+Git counts the lines, and which Git is there is not pinned. Two versions, 2.43.3 and 2.54.0, gave
+the same counts. A version that finds other runs of changed lines would change the two counts of
+lines and nothing else, so the recipe names its version when it fails.
 
 A line that differs is a departure the style lists, a mistake in Ferrocup, or a new question for the
 maintainer. The milestone is not done while one is left that no departure explains. A difference
 that a test needs is reduced first to a case that does not come from the file it was found in, as
 the architecture document says.
 
-With google-java-format 2.0.0, on the corpus as it is pinned now:
-
-| What was counted                      | Count |
-| ------------------------------------- | ----- |
-| Files that are the same               | 468   |
-| Files that differ                     | 133   |
-| Files left out because of a region    | 37    |
-| Files that the tool refuses           | 0     |
-| Files that Ferrocup reports           | 0     |
-| Lines that only the tool's output has | 1,315 |
-| Lines that only Ferrocup's output has | 1,348 |
-
-The lines that differ are in 568 runs of changed lines, with no line that is the same in between.
-Each run was tied to a departure, and three of them to two:
-
-| Departure                    | Runs |
-| ---------------------------- | ---- |
-| `doc-comment-code`           | 355  |
-| `long-line-comment`          | 132  |
-| `doc-comment-moved`          | 50   |
-| `doc-comment-end-tag`        | 28   |
-| `comment-beside-a-brace`     | 1    |
-| `comment-mark`               | 1    |
-| `doc-comment-margin`         | 1    |
-| `doc-comment-spaces`         | 1    |
-| `doc-comment-type-parameter` | 1    |
-| `line-unit`                  | 1    |
+Each run of changed lines was tied to a departure when the comparison was made. Most are
+`doc-comment-code`, then `long-line-comment`, `doc-comment-moved` and `doc-comment-end-tag`. Of the
+others there was one each: `comment-beside-a-brace`, `comment-mark`, `doc-comment-margin`,
+`doc-comment-spaces`, `doc-comment-type-parameter` and `line-unit`.
 
 ### The fuzz target
 

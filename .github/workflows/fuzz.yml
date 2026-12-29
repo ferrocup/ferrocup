@@ -1,6 +1,7 @@
 # Runs each fuzz target for 3 minutes on Linux, every night when the newest commit on main has not passed
 # them yet, and by hand on any branch. A release does not wait for it: a target starts from other random
-# input each time, so what it finds can be much older than the commit. A run that fails keeps the input that did it.
+# input each time, so what it finds can be much older than the commit. A run that fails keeps the input
+# that did it.
 name: Fuzz targets
 
 on:

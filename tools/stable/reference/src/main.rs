@@ -8,8 +8,9 @@
 //!   those of a folder with an option that it has no flag for. It writes nothing, and fails when a
 //!   reference file is not what the formatter gives.
 //! - With `--record` it writes the reference files.
-//! - With `--corpus` it runs both formatters on every file of the fetched corpus, and prints how many
-//!   files are the same and how many lines differ.
+//! - With `--corpus` it runs both formatters on every file of the fetched corpus, counts how many files
+//!   are the same and how many lines differ, and fails when a count is not the one in `corpus.txt`.
+//!   With `UPDATE_EXPECT` set it writes that file, which it refuses to do in CI.
 //!
 //! All but the first run the fetched file on the JDK that `JAVA_HOME` names.
 #![expect(
@@ -22,6 +23,7 @@
 mod cases;
 mod compare;
 mod corpus;
+mod counts;
 mod folder;
 mod jar;
 mod pin;
@@ -73,8 +75,12 @@ fn start() -> Result<(PathBuf, Pin), String> {
     Ok((root, pin))
 }
 
-/// Compares the two formatters on the corpus, and says where the differences are.
+/// Compares the two formatters on the corpus, says where the differences are, and holds the counts to the
+/// ones that are committed.
 fn compare_corpus() -> Result<(), String> {
+    let is_set = |name| env::var_os(name).is_some();
+    // It is asked first, because the comparison takes a while.
+    let writes = counts::writes(is_set("UPDATE_EXPECT"), is_set("CI"))?;
     let (root, pin) = start()?;
     let jar = jar::pinned(&root, &pin)?;
     let formatter = Formatter::new(&pin, &jar)?;
@@ -82,7 +88,13 @@ fn compare_corpus() -> Result<(), String> {
     let counts = corpus::compare(&formatter, &root.join("target/corpus"), &out)?;
     eprint!("{counts}");
     eprintln!("the differences are in target/reference-corpus/differences.diff");
-    Ok(())
+    // The version of Git is not pinned, and another could find other runs of changed lines.
+    counts::hold(&root, &counts, writes).map_err(|error| {
+        format!(
+            "{error}\nThe lines were counted by {}.",
+            corpus::git_version()
+        )
+    })
 }
 
 fn fetch() -> Result<(), String> {

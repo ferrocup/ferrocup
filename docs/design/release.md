@@ -217,8 +217,8 @@ How Ready checks these, and what else holds for a real run:
   tool holds this.
 - **The formatter is checked on the corpus by a workflow of its own, `corpus.yml`,** which runs
   `just format-corpus` and `just compare-corpus` on Linux. It runs for each push to `main`, so a
-  release waits for it on its commit. It does not run at night too: the corpus and the tools are
-  pinned, so a second run on the same commit would give the same counts.
+  release waits for it on its commit. It does not run at night too: the corpus and the formatters
+  are pinned, so a second run on the same commit would show nothing new.
 - **The fuzz targets run in `fuzz.yml`, and no release waits for it.** Each runs for 3 minutes on
   Linux, in a job of its own, every night when `main` has changed, and by hand. A run that fails is
   red, and keeps the input that did it for as long as GitHub keeps such files. It is tried again the

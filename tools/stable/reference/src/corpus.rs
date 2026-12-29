@@ -3,7 +3,7 @@
 //!
 //! Ferrocup is run with the rewrites that the guide asks for turned off, because the reference formatter
 //! makes none of them. What each gave is left in the build folder with the differences, for a person to
-//! read. None of it is committed.
+//! read. None of it is committed but the counts.
 
 use std::path::Path;
 use std::process::Command;
@@ -61,6 +61,7 @@ struct Counts {
 }
 
 impl Counts {
+    /// A line for each count, which is its name and the number.
     fn text(&self) -> String {
         let Self {
             same,
@@ -73,11 +74,14 @@ impl Counts {
             with_region,
         } = self;
         format!(
-            "{same} files are the same, and {different} are not\n\
-             {missing} lines are the reference formatter's alone, and {added} are Ferrocup's alone\n\
-             {settled} files were settled by more than one run of the reference formatter\n\
-             left out: {refused} files that it refuses, {reported} that Ferrocup reports, and \
-             {with_region} with a region\n"
+            "files that are the same: {same}\n\
+             files that differ: {different}\n\
+             lines that only the reference formatter gives: {missing}\n\
+             lines that only Ferrocup gives: {added}\n\
+             files that took the reference formatter more than one run: {settled}\n\
+             files left out because the reference formatter refuses them: {refused}\n\
+             files left out because Ferrocup reports them: {reported}\n\
+             files left out because of a region: {with_region}\n"
         )
     }
 }
@@ -142,6 +146,15 @@ fn differences(out: &Path, option: &str) -> Result<String, String> {
         return Err(String::from_utf8_lossy(&output.stderr).into_owned());
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// What Git says of its version.
+pub(crate) fn git_version() -> String {
+    let output = Command::new("git").arg("--version").output();
+    output.map_or_else(
+        |error| format!("a Git that cannot be run: {error}"),
+        |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+    )
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
