@@ -7,7 +7,7 @@ use ferrocup_text::text_width;
 use super::{add, children, first_token};
 use crate::document::IndentKind;
 use crate::formatter::Formatter;
-use crate::tokens::{Role, is_doc_block, role};
+use crate::tokens::{Role, is_doc_block, is_line_comment, role};
 
 /// How many tokens before an item are read to find its column. Lists in each other on one line would
 /// each read all of it.
@@ -49,7 +49,11 @@ pub(super) fn rows_of<'t>(f: &Formatter<'t>, list: SyntaxNode<'t>) -> Option<Row
         return None;
     }
     let mut commas = children(list).filter(|part| part.kind() == SyntaxKind::Comma);
-    if commas.any(|comma| follows_escape(first_token(comma))) {
+    // Rows start a line after an item whose comment passes the longest line, and filled arguments do not.
+    // So those can look like rows, and would change the next time. The rows of an array stay all the same,
+    // as the style says.
+    let ends_rows = |comma| follows_escape(comma) || (is_call && follows_line_comment(comma));
+    if commas.any(|comma| ends_rows(first_token(comma))) {
         return None;
     }
     // The column of the first item, which is only needed once a line starts with another.
@@ -200,6 +204,14 @@ fn add_rows_of_arrays<'t>(
 fn follows_escape(token: SyntaxToken<'_>) -> bool {
     let before = std::iter::successors(token.previous(), |token| token.previous());
     before.take_while(|token| token.is_skipped()).any(is_escape)
+}
+
+/// Whether a line comment is between a token and the code before it.
+fn follows_line_comment(token: SyntaxToken<'_>) -> bool {
+    let before = std::iter::successors(token.previous(), |token| token.previous());
+    before
+        .take_while(|token| token.is_skipped())
+        .any(|token| is_line_comment(Some(token.kind())))
 }
 
 /// What is before a token on its line.

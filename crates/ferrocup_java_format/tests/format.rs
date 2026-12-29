@@ -29,14 +29,18 @@ fn formatted(text: &str, line_ending: LineEnding) -> String {
         line_ending,
         ..FormatterSettings::default()
     };
+    formatted_with(text, &settings)
+}
+
+fn formatted_with(text: &str, settings: &FormatterSettings) -> String {
     let before = tree(text);
-    let edits = format(&before, &settings).unwrap();
+    let edits = format(&before, settings).unwrap();
     let result = apply_edits(before.text().as_str(), &edits).unwrap();
-    let printed = print_tree(&before, &settings).unwrap();
+    let printed = print_tree(&before, settings).unwrap();
     assert_eq!(result, printed.text());
     let after = tree(&result);
-    assert_eq!(kept(&before, &after, &settings), Ok(()), "{text:?}");
-    assert_eq!(format(&after, &settings), Ok(Vec::new()), "{text:?}");
+    assert_eq!(kept(&before, &after, settings), Ok(()), "{text:?}");
+    assert_eq!(format(&after, settings), Ok(Vec::new()), "{text:?}");
     result.replace("\\u", "§")
 }
 
@@ -215,6 +219,22 @@ fn an_escape_between_values_leaves_no_rows() {
     ] {
         let text = formatted(&array(values), LineEnding::Lf);
         assert_eq!(text, array(result), "{values:?}");
+    }
+}
+
+/// Filled arguments with a line comment before a comma can look like rows, which the next run would lay out in
+/// another way where the line is narrow.
+#[test]
+fn a_line_comment_before_a_comma_leaves_no_rows_in_a_call() {
+    let call = |arguments: &str| format!("class A {{\n  {{\n    f({arguments});\n  }}\n}}\n");
+    let result = call("\n        a, b,\n        this // a\n        , c");
+    let settings = FormatterSettings {
+        line_width: 16,
+        ..FormatterSettings::default()
+    };
+    for arguments in ["a, b, this // a\n, c", "\na, b,\nthis // a\n, c"] {
+        let text = formatted_with(&call(arguments), &settings);
+        assert_eq!(text, result, "{arguments:?}");
     }
 }
 

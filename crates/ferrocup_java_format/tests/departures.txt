@@ -61,6 +61,7 @@ index-after-an-expression      calls-and-chains/index-after-an-expression
 type-before-class              calls-and-chains/type-before-class
 type-after-an-expression       calls-and-chains/type-after-an-expression
 comment-before-a-dot           calls-and-chains/comment-before-a-dot
+comment-before-a-comma         calls-and-chains/comment-before-a-comma
 array-brackets                 arrays/brackets-after-a-name
 index-after-an-expression      arrays/index-after-an-array
 comment-beside-a-brace         arrays/comment-beside-a-brace
