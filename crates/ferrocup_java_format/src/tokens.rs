@@ -105,9 +105,11 @@ pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> 
     let has_hidden = tokens.kind(token) == Some(SyntaxKind::DocLineComment)
         && (hides_space(trimmed)
             || trimmed.len() < text.len()
-                && trimmed
-                    .strip_prefix("///")
-                    .is_some_and(|line| is_marker_alone(line, lines_before(tokens, token))));
+                && trimmed.strip_prefix("///").is_some_and(|line| {
+                    is_marker_alone(line, lines_before(tokens, token))
+                        || is_after_break(line, lines_before(tokens, token))
+                        || line.is_empty() && follows_hidden(lines_before(tokens, token))
+                }));
     if is_markdown_break
         || has_hidden
         || has_form_feed
@@ -176,6 +178,31 @@ pub(crate) fn is_marker_alone<'t>(line: &str, before: impl Iterator<Item = &'t s
 
 /// How many lines before a marker are searched for the tag that takes what is before the marker.
 const LINES_OF_TAG: usize = 8;
+
+/// Whether the line before one with only white space ends in a `{@@`, which hides the end of its line from the
+/// JDK. With no white space after that, a tag on the next line is text.
+fn follows_hidden<'t>(mut before: impl Iterator<Item = &'t str>) -> bool {
+    before.next().is_some_and(|line| line.ends_with("{@@"))
+}
+
+/// Whether a line of a Markdown documentation comment, without its `///`, ends in one of some marks and is
+/// after a line that ends in two spaces, or after others that end in a mark or a `\` and are after one.
+///
+/// The JDK looks for the two spaces only where a line ends in text. So it ends a line in code, a link or HTML
+/// on the page as the last line of text did, and a space after it is such text.
+fn is_after_break<'t>(line: &str, before: impl Iterator<Item = &'t str>) -> bool {
+    const MARKS: [char; 9] = ['`', '*', '_', ']', '[', ')', '>', ';', '!'];
+    if !line.ends_with(MARKS) {
+        return false;
+    }
+    let mut before = before.take(LINES_AFTER_BREAK);
+    let goes_on = |line: &str| line.ends_with(MARKS) || line.ends_with('\\');
+    let last_of_text = before.find(|line| line.ends_with("  ") || !goes_on(line));
+    last_of_text.is_some_and(|line| line.ends_with("  ") && !trim_end(line).is_empty())
+}
+
+/// How many lines before one are searched for the one that ends in two spaces.
+const LINES_AFTER_BREAK: usize = 8;
 
 /// The lines of a Markdown documentation comment before a token of it, from the last to the first, without
 /// their `///`.

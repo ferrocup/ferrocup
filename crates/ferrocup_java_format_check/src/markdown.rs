@@ -22,7 +22,10 @@ use ferrocup_text::TextRange;
 use crate::doc_comments::{
     BLANKS, Part, TagSpace, has_changing_space, is_exact, name, sort, text_of,
 };
-use crate::entries::{comment_lines_before, hides_space, is_item_without_text, is_layout};
+use crate::entries::{
+    comment_lines_before, ends_with_a_break_before, follows_open_escape, hides_space,
+    is_item_without_text, is_layout,
+};
 
 /// The runs of `///` lines that each count as one comment, in the order of the file: those that document a
 /// declaration.
@@ -130,6 +133,7 @@ fn has_space_that_counts(line: &str, token: SyntaxToken<'_>) -> bool {
     let text = line.trim_end_matches(BLANKS);
     text.len() < line.len()
         && (is_item_without_text(text, comment_lines_before(token))
+            || text.is_empty() && follows_open_escape(token)
             || !text.ends_with('\\') && hides_space(text))
 }
 
@@ -490,6 +494,7 @@ impl<'t> Said<'t> {
         };
         let range = first.range().to_usize().end..paragraph.range().to_usize().end;
         let mut before = 0;
+        let mut at = self.line_at(range.start);
         let mut ends = String::from("\nends");
         let mut lines = self.kept_lines(&range, Keeps::Text).into_iter().peekable();
         while let Some(line) = lines.next() {
@@ -497,9 +502,24 @@ impl<'t> Said<'t> {
             let is_letter = |last: char| last.is_alphanumeric() || matches!(last, '.' | ',');
             if lines.peek().is_some() && !line.is_empty() && !line.ends_with(is_letter) {
                 let _ = write!(ends, " {before}");
+                if self.has_space_after_break(at) {
+                    ends.push('s');
+                }
             }
+            at += 1;
         }
         self.write(&ends);
+    }
+
+    /// Whether white space after the last mark of a line keeps the JDK from ending the line on the page.
+    fn has_space_after_break(&self, at: usize) -> bool {
+        let text = |line: &Range<usize>| self.comment.source().as_str().get(line.clone());
+        let before = self.lines.get(..at).unwrap_or_default();
+        let before = before.iter().rev().filter_map(text);
+        self.lines.get(at).and_then(text).is_some_and(|line| {
+            let end = line.trim_end_matches(BLANKS);
+            end.len() < line.len() && ends_with_a_break_before(end, before)
+        })
     }
 
     /// Whether a place is in an inline tag, with text before it on its line. How far in it is says where the

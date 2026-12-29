@@ -445,6 +445,7 @@ fn white_space_that_is_hidden_from_the_jdk_leaves_a_markdown_comment_as_it_is() 
         "/// One  \\§002a \n/// two\n",
         "/// One  §005c \n/// two\n",
         "/// One  é§005c日 \n/// two\n",
+        "/// One  {@@\n///  \n/// @return b\n",
     ] {
         let text = format!("{text}class A {{}}\n");
         assert_eq!(formatted(&text, LineEnding::Lf), text);
@@ -452,6 +453,32 @@ fn white_space_that_is_hidden_from_the_jdk_leaves_a_markdown_comment_as_it_is() 
     // In a comment that is no documentation it goes.
     let text = "// One \\* \nclass A {}\n";
     assert_eq!(formatted(text, LineEnding::Lf), "// One \\*\nclass A {}\n");
+}
+
+/// The JDK looks for the two spaces that end a line on the page only where the line ends in text, and else goes
+/// by the last one that did. White space after a mark is such text.
+#[test]
+fn white_space_that_stops_a_line_break_on_the_page_stays() {
+    for text in [
+        "/// One  \n/// `b` \n/// two\n",
+        "/// One  \n/// *b*\t\n/// two\n",
+        "/// One  \n/// [b](c)\n/// <b> \n/// two\n",
+        "/// One  \n/// b\\\n/// c &amp; \n/// two\n",
+        "/// One\n///\n/// - a  \n///   `b` \n///   c\n",
+    ] {
+        let text = format!("{text}class A {{}}\n");
+        assert_eq!(formatted(&text, LineEnding::Lf), text);
+    }
+    for text in [
+        "/// One\n/// `b`   c `d`# \n/// two\n",
+        "/// One  \n/// `b`   c \n/// `d` \n/// two\n",
+        "/// One  \n/// `b`   {@code c} \n/// two\n",
+        "/// One  \n///\n/// `b` \n/// `#c\n",
+    ] {
+        let text = format!("{text}class A {{}}\n");
+        let result = formatted(&text, LineEnding::Lf);
+        assert!(!result.replace("  \n", "").contains(" \n"), "{result}");
+    }
 }
 
 /// The white space before the `///` of a line is layout. In the text of a line a form feed is text.

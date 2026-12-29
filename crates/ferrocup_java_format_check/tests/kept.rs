@@ -2531,9 +2531,34 @@ fn a_markdown_comment_without_white_space_that_is_hidden_is_a_difference() {
         ("a §uu005C§002a \nb", "a §uu005C§002a\nb"),
         ("a \\§002a \nb", "a \\§002a b"),
         ("a §005c \nb", "a §005c\nb"),
+        ("a {@@\n \n@return b", "a {@@\n\n@return b"),
     ] {
         assert!(!takes_lines(before, after, &settings), "{before}");
         assert!(takes_lines(before, before, &settings), "{before}");
+    }
+}
+
+/// The JDK ends a line on the page as the last line that ended in text did. White space after a mark is text.
+#[test]
+fn a_markdown_comment_without_white_space_that_stops_a_line_break_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        ("a  \n`b` \nc", "a  \n`b`\nc"),
+        ("a  \n`b`\n<c>\t\nd", "a  \n`b`\n<c>\nd"),
+        ("a  \nb\\\n&amp; \nd", "a  \nb\\\n&amp;\nd"),
+        ("- a  \n  `b` \n  c", "- a  \n  `b`\n  c"),
+        ("a  \n b `b` \nc", "a  \nb `b`\nc"),
+    ] {
+        assert!(!takes_lines(before, after, &settings), "{before}");
+        assert!(takes_lines(before, before, &settings), "{before}");
+    }
+    for (before, after) in [
+        ("a  \nb  c \nd", "a  \nb c\nd"),
+        ("a  \n{@code b} \nc", "a  \n{@code b}\nc"),
+        ("a\n`b` \nc", "a\n`b`\nc"),
+        ("a  \n`b` \n\nc", "a  \n`b`\n\nc"),
+    ] {
+        assert!(takes_lines(before, after, &settings), "{before}");
     }
 }
 

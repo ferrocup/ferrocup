@@ -201,6 +201,8 @@ fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str
                     || text.len() < token.text().len()
                         && text.strip_prefix("///").is_some_and(|line| {
                             is_item_without_text(line, comment_lines_before(token))
+                                || ends_with_a_break_before(line, comment_lines_before(token))
+                                || line.is_empty() && follows_open_escape(token)
                         })
                 {
                     token.text()
@@ -262,6 +264,35 @@ pub(crate) fn is_item_without_text<'t>(
         }
     }
     false
+}
+
+/// Whether the JDK ends a line of a Markdown comment on the page only because no white space is after it: it
+/// ends in a mark, and so does each line between it and one that ends in two spaces, or in a `\`. White space is text, and
+/// only after text the JDK looks again whether two spaces are there.
+pub(crate) fn ends_with_a_break_before<'t>(
+    line: &str,
+    before: impl IntoIterator<Item = &'t str>,
+) -> bool {
+    let ends_in_mark = |line: &str| line.ends_with(|last: char| "`*_[]);>!".contains(last));
+    if !ends_in_mark(line) {
+        return false;
+    }
+    for line in before.into_iter().take(8) {
+        if line.ends_with("  ") {
+            return !line.trim_matches(SPACES).is_empty();
+        }
+        if !ends_in_mark(line) && !line.ends_with('\\') {
+            return false;
+        }
+    }
+    false
+}
+
+/// Whether the line before a `///` line ends in a `{@@`, which hides the end of that line from the JDK. White
+/// space alone on the next line keeps it from being empty then.
+pub(crate) fn follows_open_escape(token: SyntaxToken<'_>) -> bool {
+    let mut before = comment_lines_before(token);
+    before.next().is_some_and(|line| line.ends_with("{@@"))
 }
 
 /// The texts of the `///` lines that are right before one, the nearest first.
