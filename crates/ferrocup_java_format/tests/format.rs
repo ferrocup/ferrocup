@@ -206,6 +206,12 @@ fn an_escape_between_values_leaves_no_rows() {
         ("\n1, 2,\n§0009 3, 4", "1, 2,§0009 3, 4"),
         ("\n1, 2,§0009\n§0009\n3, 4", "1, 2,§0009\n    §00093, 4"),
         ("§0009\n§0009\n1, 2,\n3, 4", "§0009\n  §00091, 2, 3, 4"),
+        ("\n1, 2,\n3§0009, 4", "1, 2, 3§0009, 4"),
+        ("\n1, 2,\n3, 4§0009,\n", "\n    1, 2, 3, 4§0009,\n  "),
+        (
+            "1 // b\n§000a, 2, // c\n3, 4",
+            "\n    1 // b\n    §000a, 2, // c\n    3, 4\n  ",
+        ),
     ] {
         let text = formatted(&array(values), LineEnding::Lf);
         assert_eq!(text, array(result), "{values:?}");

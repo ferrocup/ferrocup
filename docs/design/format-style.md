@@ -1525,7 +1525,8 @@ rule here covers, the tool is run, and the rule is written here in the change th
     and in each other column more than half of the rows have one kind. A sign does not count. While
     long strings are split, strings joined by `+` count both as a sum and as a string, because a
     string that is split in a row becomes such a sum. That is a listed departure.
-  - No whitespace that is written as a Unicode escape is before the first value or between two.
+  - No whitespace that is written as a Unicode escape is before the first value, between two or
+    before the comma after the last.
 - The arguments of a call or an object creation keep their rows too, if each has exactly two (tool).
 - An item that does not fit in its row starts a line, and so does one after an item that takes
   several lines. Such lines are at a continuation, those of the first item included (tool).

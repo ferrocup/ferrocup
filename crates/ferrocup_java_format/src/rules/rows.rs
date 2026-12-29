@@ -48,6 +48,10 @@ pub(super) fn rows_of<'t>(f: &Formatter<'t>, list: SyntaxNode<'t>) -> Option<Row
     if matches!(line_start(first), LineStart::Unknown) {
         return None;
     }
+    let mut commas = children(list).filter(|part| part.kind() == SyntaxKind::Comma);
+    if commas.any(|comma| follows_escape(first_token(comma))) {
+        return None;
+    }
     // The column of the first item, which is only needed once a line starts with another.
     let mut start = None;
     let mut count = None;
@@ -190,6 +194,12 @@ fn add_rows_of_arrays<'t>(
             }
         }
     });
+}
+
+/// Whether whitespace that is an escape is between a token and the code before it.
+fn follows_escape(token: SyntaxToken<'_>) -> bool {
+    let before = std::iter::successors(token.previous(), |token| token.previous());
+    before.take_while(|token| token.is_skipped()).any(is_escape)
 }
 
 /// What is before a token on its line.
