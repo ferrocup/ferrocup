@@ -633,6 +633,15 @@ impl<'t> Said<'t> {
         if kind == NodeKind::Heading && hides_tags(node) {
             self.write_far_line();
         }
+        // The JDK reads the tags in code right after these, and not after an empty line.
+        let next = self.lines.get(self.line_at(range.end) + 1);
+        let next = next.and_then(|line| self.comment.source().as_str().get(line.clone()));
+        let is_before_code = next.is_some_and(|line| is_far(line.trim_start_matches('>')));
+        if is_before_code
+            && (kind == NodeKind::Table || kind == NodeKind::Heading && hides_tags(node))
+        {
+            self.write(" before code");
+        }
         let is_node = |next| matches!(next, DocElement::Node(_));
         if kind == NodeKind::Paragraph
             && self.count(NodeKind::BlockTag) > 0

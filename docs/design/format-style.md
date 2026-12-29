@@ -783,12 +783,14 @@ copied, and more comments are only re-indented:
   with, unless the text of the tag is two columns in and no line of the code is less far in than its
   fence; one where the fence that ends code in a tag would come to be four or more columns in, which
   is text of the code; one with a heading in an item that starts with a `#` and has a `{@link}` or
-  another such tag in it, with anything after it; one where a line in what counts as the summary
-  would start with another mark or with none, or a mark there that is four or more columns in would
-  be less far in, as in a list in a list; one with an item that starts with nothing, with code or
-  with another item; one with a list on the line of a tag that is more than one item of one
-  paragraph; one with a line in a tag that starts as an item does and is text, with more after its
-  paragraph; and one with a white space that is a Unicode escape next to its lines.
+  another such tag in it, with anything after it; one with code right after a table, or right after
+  a heading with such a tag, because the JDK reads the tags in it only while no empty line is
+  between the two; one where a line in what counts as the summary would start with another mark or
+  with none, or a mark there that is four or more columns in would be less far in, as in a list in a
+  list; one with an item that starts with nothing, with code or with another item; one with a list
+  on the line of a tag that is more than one item of one paragraph; one with a line in a tag that
+  starts as an item does and is text, with more after its paragraph; and one with a white space that
+  is a Unicode escape next to its lines.
 - **So is one that the JDK may read in another way than Ferrocup,** as the maintainer decided. The
   design document for the documentation comment parser lists those readings, such as that of a
   backtick that starts no code or of a pair of brackets in another one. Each is found by what it

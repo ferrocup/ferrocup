@@ -2388,6 +2388,23 @@ fn text_after_a_heading_in_an_item_that_comes_to_be_far_in_is_a_difference() {
     assert!(!takes_lines(&before, &after, &settings));
 }
 
+/// Right after a table, or a heading with a tag, the JDK reads the tags in code. After an empty line it does not.
+#[test]
+fn an_empty_line_before_code_in_which_the_jdk_reads_tags_is_a_difference() {
+    let settings = FormatterSettings::default();
+    for block in ["| a |\n|---|\n| b |", "# b {@link A}"] {
+        let [before, after] =
+            ["\n", "\n\n"].map(|end| format!("a\n\n{block}{end}    c {{@link A}}"));
+        assert!(!takes_lines(&before, &after, &settings), "{block}");
+        assert!(takes_lines(&before, &before, &settings), "{block}");
+    }
+    assert!(takes_lines(
+        "a\n\n# b\n    c",
+        "a\n\n# b\n\n    c",
+        &settings
+    ));
+}
+
 /// A fence that is four columns in is one of the lines of the code.
 #[test]
 fn code_whose_end_is_text_is_a_difference() {

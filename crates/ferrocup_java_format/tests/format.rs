@@ -512,6 +512,14 @@ fn code_whose_end_would_be_text_leaves_a_markdown_comment_as_it_is() {
     assert_eq!(formatted(text, LineEnding::Lf), result);
 }
 
+/// White space alone is no code after a table.
+#[test]
+fn white_space_after_the_last_line_of_a_markdown_comment_changes_no_layout() {
+    let text = "/// a  b\n///\n/// | c |\n/// |---|\n///      \nclass A {}\n";
+    let result = "/// a b\n///\n/// | c |\n/// |---|\nclass A {}\n";
+    assert_eq!(formatted(text, LineEnding::Lf), result);
+}
+
 /// A `///` in the text of a line starts no line, so what is before it is not at the end of one.
 #[test]
 fn a_tab_before_slashes_in_a_line_leaves_a_markdown_comment_as_it_is() {

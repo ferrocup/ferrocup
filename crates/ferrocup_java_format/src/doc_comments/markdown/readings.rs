@@ -241,7 +241,12 @@ fn is_unfollowed(node: DocNode<'_>, lines: &CommentLines<'_>, starts: &[usize]) 
         NodeKind::Heading | NodeKind::Table => {
             let tags = node.descendants();
             let tags = tags.filter(|node| node.kind() == NodeKind::HtmlInline);
+            // Code right after it, where an empty line would hide the tags in it from the JDK.
+            let after = lines.line_after(node.range().to_usize().end);
+            let after = after.trim_start_matches('>');
+            let is_before_code = after.starts_with("    ") && !after.trim().is_empty();
             has_open_text(&tags.map(DocNode::text).collect::<String>())
+                || is_before_code && (node.kind() == NodeKind::Table || has_tag_in_heading(node))
                 || is_in(NodeKind::ListItem)
                     && has_tag_in_heading(node)
                     && starts
@@ -368,7 +373,8 @@ fn has_empty_line(node: DocNode<'_>) -> bool {
 }
 
 /// Whether a heading that starts with a `#` has an inline tag in it. In an item, the JDK then reads no tag in
-/// what is after an empty line and four or more columns in, and the layout can move that to there.
+/// what is after an empty line and four or more columns in, and the layout can move that to there. Outside of
+/// one it reads a tag there while no empty line is between the two, and the layout adds one.
 ///
 /// It does not do so for the tags whose page is sure to have a word or two, or for a link in brackets.
 fn has_tag_in_heading(heading: DocNode<'_>) -> bool {

@@ -377,6 +377,15 @@ const UNFOLLOWED: &[(&str, &str)] = &[
         "1.  # k {@index a b}\n\n    c {@link A}",
         "1.  # k {@value a}\n\n    c {@link A}",
     ),
+    // Code right after a table, or after a heading with a tag.
+    (
+        "| a |\n|---|\n| b |\n    c {@link A}",
+        "| a |\n|---|\n| b |\n\n    c {@link A}",
+    ),
+    (
+        "a\n\n# b {@link A}\n    c {@link A}",
+        "a\n\n# b\n    c {@link A}",
+    ),
     // A list that is text.
     (
         "@param b a:\n    - one\n    - two",
