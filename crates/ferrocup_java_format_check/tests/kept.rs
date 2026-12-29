@@ -297,6 +297,8 @@ fn a_space_after_the_slashes_of_a_comment_that_the_style_gives_none_is_a_differe
     for (before, after) in [
         ("//\ta", "// \ta"),
         ("//\u{C}a", "// \u{C}a"),
+        ("/§002fa", "// u002fa"),
+        ("§002f/a", "// 002f/a"),
         (
             "//@formatter:on\nclass A { }",
             "// @formatter:on\nclass A { }",

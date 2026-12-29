@@ -423,7 +423,8 @@ fn without_end(token: SyntaxToken<'_>) -> &str {
 
 /// The text of a `//` comment, with a space after its `//` where the style puts one.
 fn spaced<'t>(comment: &'t str, settings: &FormatterSettings) -> Cow<'t, str> {
-    match comment.get(2..) {
+    // Slashes that are Unicode escapes get no space.
+    match comment.strip_prefix("//") {
         Some(text) if lacks_space(comment, settings) => Cow::Owned(format!("// {text}")),
         _ => Cow::Borrowed(comment),
     }
@@ -432,7 +433,9 @@ fn spaced<'t>(comment: &'t str, settings: &FormatterSettings) -> Cow<'t, str> {
 /// Whether the style puts a space after the `//` of a comment: before text that follows directly and is no
 /// further `/`, no marker, and nothing that an editor reads.
 fn lacks_space(comment: &str, settings: &FormatterSettings) -> bool {
-    let text = comment.get(2..).unwrap_or_default();
+    let Some(text) = comment.strip_prefix("//") else {
+        return false;
+    };
     let markers = [&settings.off_marker, &settings.on_marker];
     let mut after_nls = text
         .strip_prefix("$NON-NLS-")
