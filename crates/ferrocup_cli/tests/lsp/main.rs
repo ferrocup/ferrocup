@@ -23,6 +23,7 @@ mod project;
 mod same_as_fmt;
 
 use std::fmt::Write as _;
+use std::time::Duration;
 
 use expect_test::{Expect, expect};
 use ferrocup_lsp::write_message;
@@ -42,6 +43,14 @@ fn the_exit_code_says_how_the_server_was_stopped() {
         );
         assert_eq!(client.stop(sends_exit), 0);
     }
+}
+
+#[test]
+#[should_panic(expected = "the server wrote nothing for")]
+fn a_server_that_does_not_answer_is_not_waited_for_without_end() {
+    let mut client = Client::start(&json!({}));
+    // Nothing was asked, so nothing comes.
+    client.next(Duration::from_millis(100));
 }
 
 /// Compares the exit code and what was written of a run on this input.

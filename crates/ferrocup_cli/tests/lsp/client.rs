@@ -1,9 +1,12 @@
 //! An editor that starts the built `ferr lsp` and speaks the protocol to it.
 
 use std::fmt::Write as _;
-use std::io::{BufReader, Read};
+use std::io::BufReader;
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::thread;
+use std::time::Duration;
 
 use ferrocup_lsp::{read_message, write_message};
 use serde_json::{Value, json};
@@ -13,6 +16,9 @@ use crate::project::Project;
 
 /// The first and the last of some lines, counted from 1, as `ferr fmt --lines` takes them.
 pub(crate) type Lines = (usize, usize);
+
+/// How long a test waits for the server. It is far more than any answer takes on a slow machine.
+const LIMIT: Duration = Duration::from_mins(2);
 
 /// The built `ferr lsp` with these arguments. Its standard streams are pipes.
 fn command(arguments: &[&str]) -> Command {
@@ -44,8 +50,10 @@ pub(crate) fn run(arguments: &[&str], input: &[u8]) -> (i32, Vec<u8>, String) {
 /// A running server.
 pub(crate) struct Client {
     server: Child,
-    input: ChildStdin,
-    output: BufReader<ChildStdout>,
+    /// It is there until the end of the input.
+    input: Option<ChildStdin>,
+    /// What a thread read of its output, so that a test can stop waiting for more.
+    output: Receiver<Result<Vec<u8>, String>>,
     last_id: u32,
     /// What it counts in.
     unit: Unit,
@@ -55,8 +63,21 @@ impl Client {
     /// Starts a server, and sends it `initialize` with these parameters.
     pub(crate) fn start(params: &Value) -> Self {
         let mut server = command(&[]).spawn().unwrap();
-        let input = server.stdin.take().unwrap();
-        let output = BufReader::new(server.stdout.take().unwrap());
+        let input = server.stdin.take();
+        let mut stdout = BufReader::new(server.stdout.take().unwrap());
+        let (sender, output) = channel();
+        thread::spawn(move || {
+            loop {
+                let body = match read_message(&mut stdout) {
+                    Ok(Some(body)) => Ok(body),
+                    Ok(None) => break,
+                    Err(error) => Err(format!("{error:?}")),
+                };
+                if sender.send(body).is_err() {
+                    break;
+                }
+            }
+        });
         let mut client = Self {
             server,
             input,
@@ -71,7 +92,12 @@ impl Client {
 
     pub(crate) fn notify(&mut self, method: &str, params: &Value) {
         let message = json!({ "jsonrpc": "2.0", "method": method, "params": params });
-        write_message(&mut self.input, message.to_string().as_bytes()).unwrap();
+        self.write(&message);
+    }
+
+    fn write(&mut self, message: &Value) {
+        let input = self.input.as_mut().unwrap();
+        write_message(input, message.to_string().as_bytes()).unwrap();
     }
 
     /// Sends a request, and gives the result with the notices that came before it.
@@ -79,16 +105,29 @@ impl Client {
         self.last_id += 1;
         let id = self.last_id;
         let message = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-        write_message(&mut self.input, message.to_string().as_bytes()).unwrap();
+        self.write(&message);
         let mut notices = Vec::new();
         loop {
-            let body = read_message(&mut self.output).unwrap().unwrap();
+            let body = self.next(LIMIT).unwrap();
             let mut message: Value = serde_json::from_slice(&body).unwrap();
             if message["id"] == id {
                 assert_eq!(message.get("error"), None, "{message}");
                 return (message["result"].take(), notices);
             }
             notices.push(message);
+        }
+    }
+
+    /// The next body that the server writes, or `None` once its output has ended. The server is stopped
+    /// when it takes longer than `limit`.
+    pub(crate) fn next(&mut self, limit: Duration) -> Option<Vec<u8>> {
+        match self.output.recv_timeout(limit) {
+            Ok(body) => Some(body.unwrap()),
+            Err(RecvTimeoutError::Disconnected) => None,
+            Err(RecvTimeoutError::Timeout) => {
+                self.server.kill().unwrap();
+                panic!("the server wrote nothing for {limit:?}");
+            }
         }
     }
 
@@ -99,15 +138,9 @@ impl Client {
             self.notify("exit", &Value::Null);
         }
         // With `exit`, the input stays open until the server has ended, as an editor may leave it.
-        let input = if sends_exit {
-            Some(self.input)
-        } else {
-            drop(self.input);
-            None
-        };
-        let mut rest = Vec::new();
-        self.output.read_to_end(&mut rest).unwrap();
-        assert_eq!(rest.escape_ascii().to_string(), "");
+        let input = self.input.take_if(|_| sends_exit);
+        self.input = None;
+        assert_eq!(self.next(LIMIT), None);
         let output = self.server.wait_with_output().unwrap();
         drop(input);
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
