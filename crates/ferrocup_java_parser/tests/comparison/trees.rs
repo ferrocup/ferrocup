@@ -44,7 +44,7 @@ pub(crate) struct Declared {
 }
 
 pub(crate) struct Writer<'t> {
-    text: &'t SourceText,
+    pub(crate) text: &'t SourceText,
     pub(crate) version: JavaVersion,
     /// How many trees are around the next one.
     pub(crate) depth: u32,
@@ -364,6 +364,19 @@ impl Writer<'_> {
         for copied in &mut self.records[first..without_ends] {
             copied.end = None;
         }
+        // The variable and its modifiers start at the last annotation there.
+        let annotations = component
+            .modifiers()
+            .into_iter()
+            .flat_map(Modifiers::annotations);
+        if self.version >= JavaVersion::JAVA_27
+            && let Some(last) = annotations.last()
+        {
+            let (start, _) = self.range(last.syntax().range());
+            for copied in &mut self.records[first..first + 2] {
+                copied.start = Some(start);
+            }
+        }
     }
 
     /// `int a, b = 1;`: a variable for each, from the start of the declaration to the `,` or the `;`
@@ -467,25 +480,39 @@ impl Writer<'_> {
         parameters: Option<TypeParameters<'_>>,
         annotations: &[Annotation<'_>],
     ) {
-        let (None, Some(parameters)) = (modifiers, parameters) else {
+        let around = parameters.and_then(|parameters| parameters.syntax().parent()?.parent());
+        let is_outside = around.is_some_and(|node| node.kind() == SyntaxKind::CompilationUnit);
+        let has_ends = !is_outside || self.version >= JavaVersion::JAVA_27;
+        if let (None, Some(parameters)) = (modifiers, parameters) {
+            let (start, _) = self.range(parameters.syntax().range());
+            // JDK 25 and 26 give it no end outside a class, or that of the last annotation.
+            let last = annotations.last();
+            let end = if has_ends {
+                Some(start)
+            } else {
+                last.map(|last| self.range(last.syntax().range()).1)
+            };
+            self.tree_at("MODIFIERS", Some(start), end, |_| {});
+        } else {
             self.modifiers(modifiers, None);
-            self.depth += 1;
+        }
+        self.depth += 1;
+        if is_outside {
+            // There javac has them twice, and up to JDK 26 the first ones have no ends.
+            let first = self.records.len();
             for annotation in annotations {
                 self.annotation(*annotation);
             }
-            self.depth -= 1;
-            return;
-        };
-        let (start, _) = self.range(parameters.syntax().range());
-        // JDK 25 and 26 give it no end outside a class.
-        let around = parameters.syntax().parent().and_then(SyntaxNode::parent);
-        let is_outside = around.is_some_and(|node| node.kind() == SyntaxKind::CompilationUnit);
-        let end = (!is_outside || self.version >= JavaVersion::JAVA_27).then_some(start);
-        self.tree_at("MODIFIERS", Some(start), end, |writer| {
-            for annotation in annotations {
-                writer.annotation(*annotation);
+            if !has_ends {
+                for copied in &mut self.records[first..] {
+                    copied.end = None;
+                }
             }
-        });
+        }
+        for annotation in annotations {
+            self.annotation(*annotation);
+        }
+        self.depth -= 1;
     }
 
     fn type_parameters(&mut self, parameters: Option<TypeParameters<'_>>) {
@@ -794,21 +821,37 @@ impl Writer<'_> {
 
     /// Writes `a.b.C` as `a.b` inside it and `a` inside that. Each may have type arguments.
     pub(crate) fn class_type(&mut self, parts: &[ClassTypePart<'_>]) {
+        self.class_type_from(parts, true);
+    }
+
+    /// The same without the annotations before the first name.
+    pub(crate) fn class_type_after_annotations(&mut self, parts: &[ClassTypePart<'_>]) {
+        self.class_type_from(parts, false);
+    }
+
+    fn class_type_from(&mut self, parts: &[ClassTypePart<'_>], has_first_annotations: bool) {
         let ((first, _), (last, before)) = (
             parts.split_first().expect("a class has a name"),
             parts.split_last().expect("a class has a name"),
         );
-        let start = first.syntax().range().start();
+        let start = if has_first_annotations {
+            first.syntax().range().start()
+        } else {
+            first.name().expect("a part has a name").range().start()
+        };
         let name = last.name().expect("a part has a name").range();
         let up_to = |end| TextRange::new(start, end).expect("a type has an order");
-        let annotations: Vec<_> = last.annotations().collect();
+        let annotations: Vec<_> = last
+            .annotations()
+            .filter(|_| has_first_annotations || !before.is_empty())
+            .collect();
         let without_arguments = |writer: &mut Self| {
             writer.annotated(up_to(name.end()), &annotations, |writer| {
                 if before.is_empty() {
                     writer.tree("IDENTIFIER", name, |_| {});
                 } else {
                     writer.tree("MEMBER_SELECT", up_to(name.end()), |writer| {
-                        writer.class_type(before);
+                        writer.class_type_from(before, has_first_annotations);
                     });
                 }
             });

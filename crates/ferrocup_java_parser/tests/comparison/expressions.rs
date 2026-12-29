@@ -7,9 +7,10 @@ use ferrocup_java_syntax::ast::{
 };
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 use ferrocup_java_version::JavaVersion;
-use ferrocup_text::{Offset, TextRange};
+use ferrocup_text::{Offset, SourceText, TextRange};
 
 use crate::answers::Tree;
+use crate::tokens::translated;
 use crate::trees::Writer;
 
 impl Writer<'_> {
@@ -93,7 +94,7 @@ impl Writer<'_> {
                 });
             }
             Expr::AssignExpr(assignment) => {
-                let operator = operator(assignment.operators());
+                let operator = operator(self.text, assignment.operators());
                 self.tree(assignment_kind(&operator), range, |writer| {
                     writer.expression(assignment.target().expect("it has a target"));
                     writer.expression(assignment.value().expect("it has a value"));
@@ -144,7 +145,9 @@ impl Writer<'_> {
         for child in run.syntax().children_with_tokens() {
             match child {
                 SyntaxElement::Token(token) if token.kind().is_skipped() => {}
-                SyntaxElement::Token(token) => written.push_str(token.text()),
+                SyntaxElement::Token(token) => {
+                    written.push_str(&translated(self.text, token.range()));
+                }
                 SyntaxElement::Node(node) => {
                     if !written.is_empty() {
                         operators.push(std::mem::take(&mut written));
@@ -371,12 +374,14 @@ impl Writer<'_> {
                 let first = self.records.len();
                 self.tree("MEMBER_REFERENCE", range, |writer| {
                     writer.chain(chain, before);
-                    writer.arguments_of_types(step.type_arguments());
                 });
                 let is_annotated = chain.syntax().first_token().kind() == SyntaxKind::At;
                 if is_annotated && self.version < JavaVersion::JAVA_26 {
                     self.annotations_around_a_reference(first);
                 }
+                self.depth += 1;
+                self.arguments_of_types(step.type_arguments());
+                self.depth -= 1;
             }
             ChainStep::PostfixStep(step) => {
                 let kind = match step.operator().map(SyntaxToken::kind) {
@@ -400,12 +405,43 @@ impl Writer<'_> {
                 writer.chain(chain, before);
             }
             let created = new.created().expect("it has a class");
-            writer.class_type(&created.parts().collect::<Vec<_>>());
+            let parts: Vec<_> = created.parts().collect();
+            // Up to JDK 11 the annotations before a class with a body are the modifiers of the body,
+            // unless a `.` comes before the `new`.
+            let is_moved = outer.is_none()
+                && new.class_body().is_some()
+                && writer.version <= JavaVersion::JAVA_11;
+            let moved: Vec<_> = parts
+                .iter()
+                .take(1)
+                .filter(|_| is_moved)
+                .flat_map(|first| first.annotations())
+                .collect();
+            if moved.is_empty() {
+                writer.class_type(&parts);
+            } else {
+                writer.class_type_after_annotations(&parts);
+            }
             writer.arguments_of_types(new.type_arguments());
             writer.arguments(new.arguments());
             if let Some(body) = new.class_body() {
-                writer.tree("CLASS", body.syntax().range(), |writer| {
-                    writer.modifiers(None, None);
+                let range = body.syntax().range();
+                let start = moved.first().map_or(range.start(), |annotation| {
+                    annotation.syntax().range().start()
+                });
+                let range = TextRange::new(start, range.end()).expect("the body is last");
+                writer.tree("CLASS", range, |writer| {
+                    if let Some(last) = moved.last() {
+                        let end = last.syntax().range().end();
+                        let range = TextRange::new(start, end).expect("they have an order");
+                        writer.tree("MODIFIERS", range, |writer| {
+                            for annotation in &moved {
+                                writer.type_annotation(*annotation);
+                            }
+                        });
+                    } else {
+                        writer.modifiers(None, None);
+                    }
                     writer.members(Some(body));
                 });
             }
@@ -541,9 +577,11 @@ fn token_of(node: SyntaxNode<'_>, kind: SyntaxKind) -> SyntaxToken<'_> {
         .expect("the node has the token")
 }
 
-/// An operator, which may be several tokens.
-fn operator<'t>(tokens: impl Iterator<Item = SyntaxToken<'t>>) -> String {
-    tokens.map(SyntaxToken::text).collect()
+/// An operator, which may be several tokens, without its Unicode escapes.
+fn operator<'t>(text: &SourceText, tokens: impl Iterator<Item = SyntaxToken<'t>>) -> String {
+    tokens
+        .map(|token| translated(text, token.range()))
+        .collect()
 }
 
 fn assignment_kind(operator: &str) -> &'static str {
