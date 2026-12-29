@@ -205,8 +205,9 @@ function checks(
 
 Node 26.12.1 does all of this: it accepts a good signature, refuses the same signature for another
 version in the line, gives `false` for bytes that are not DER, and reports the curve of a key so
-that one on another curve can be skipped. That the runtime inside VS Code does the same is confirmed
-by running the same tests there.
+that one on another curve can be skipped. VS Code has a runtime of its own. The test in a real VS
+Code shows that a good signature passes there and that one for another version does not. The other
+cases are run in Node alone.
 
 A signature has a second form that also checks. It does no harm, because a signature is never used
 to name or to compare anything.
