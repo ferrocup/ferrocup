@@ -216,9 +216,28 @@ fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str
 /// Whether the JDK does not see what is right after some text of a Markdown comment: the two characters after
 /// a backslash, and the one after a `{@@`. Without white space there, that would be the end of the line.
 pub(crate) fn hides_space(text: &str) -> bool {
-    let mut last = text.chars().rev();
-    let last = [last.next(), last.next()];
-    last.contains(&Some('\\')) || text.ends_with("{@@")
+    let (last, rest) = last_of(text);
+    let (second, _) = last_of(rest);
+    [last, second].contains(&Some('\\')) || text.ends_with("{@@")
+}
+
+/// The last character of a text and what is before it. What looks like a Unicode escape is one character.
+fn last_of(text: &str) -> (Option<char>, &str) {
+    let mut before = text.chars();
+    let last = before.next_back();
+    let escape = text.rfind('\\').and_then(|start| {
+        let digits = text
+            .get(start + 1..)?
+            .strip_prefix('u')?
+            .trim_start_matches('u');
+        let is_whole = digits.len() == 4 && digits.chars().all(|digit| digit.is_ascii_hexdigit());
+        let value = u32::from_str_radix(digits, 16).ok().filter(|_| is_whole)?;
+        Some((char::from_u32(value).unwrap_or('?'), text.get(..start)?))
+    });
+    match escape {
+        Some((character, before)) => (Some(character), before),
+        None => (last, before.as_str()),
+    }
 }
 
 /// Whether a line of a Markdown comment, without its `///`, ends in the marker of an item, but for a `-`, after

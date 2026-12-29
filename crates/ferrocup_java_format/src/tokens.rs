@@ -123,10 +123,31 @@ pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> 
 ///
 /// A backslash hides the two characters after it, and a `{@@` the one after it. Without white space there
 /// the end of the line would be hidden. A tag or an empty line on the next line is none then, and after a
-/// backslash alone the line would end on the page.
+/// backslash alone the line would end on the page. A backslash can be written as a Unicode escape.
 pub(crate) fn hides_space(text: &str) -> bool {
-    let mut last = text.chars().rev();
-    last.next() == Some('\\') || last.next() == Some('\\') || text.ends_with("{@@")
+    let mut rest = text;
+    for _ in 0..2 {
+        let escape = without_escape(rest);
+        // After another backslash it may be no escape, which only keeps white space that need not stay.
+        let is_backslash = escape.is_some_and(|(_, digits)| digits.eq_ignore_ascii_case("005c"));
+        if is_backslash || rest.ends_with('\\') {
+            return true;
+        }
+        let last = rest.char_indices().next_back();
+        let before = last.and_then(|(at, _)| rest.get(..at)).unwrap_or_default();
+        rest = escape.map_or(before, |(before, _)| before);
+    }
+    text.ends_with("{@@")
+}
+
+/// The text before what can be a Unicode escape at its end, and the four digits of that.
+fn without_escape(text: &str) -> Option<(&str, &str)> {
+    let (before, digits) = text.split_at_checked(text.len().checked_sub(4)?)?;
+    let start = before.trim_end_matches('u');
+    let is_escape =
+        start.len() < before.len() && digits.chars().all(|digit| digit.is_ascii_hexdigit());
+    let before = start.strip_suffix('\\').filter(|_| is_escape)?;
+    Some((before, digits))
 }
 
 /// Whether a line of a Markdown documentation comment, without its `///`, has the marker of an item last, but

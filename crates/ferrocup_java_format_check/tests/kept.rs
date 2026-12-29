@@ -2527,6 +2527,10 @@ fn a_markdown_comment_without_white_space_that_is_hidden_is_a_difference() {
         ("a \\* ", "a \\*"),
         ("a \\*\t\nb", "a \\* b"),
         ("a {@@ \nb", "a {@@\nb"),
+        ("a §005c* \nb", "a §005c*\nb"),
+        ("a §uu005C§002a \nb", "a §uu005C§002a\nb"),
+        ("a \\§002a \nb", "a \\§002a b"),
+        ("a §005c \nb", "a §005c\nb"),
     ] {
         assert!(!takes_lines(before, after, &settings), "{before}");
         assert!(takes_lines(before, before, &settings), "{before}");

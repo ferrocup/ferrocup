@@ -440,6 +440,11 @@ fn white_space_that_is_hidden_from_the_jdk_leaves_a_markdown_comment_as_it_is() 
         "/// One  \\* \n/// two\n",
         "/// One  \\* \n",
         "/// One  {@@ \n/// two\n",
+        "/// One  §005c* \n/// two\n",
+        "/// One.\n///\n/// @param a  b §uu005C§002a\t\n/// @return c\n",
+        "/// One  \\§002a \n/// two\n",
+        "/// One  §005c \n/// two\n",
+        "/// One  é§005c日 \n/// two\n",
     ] {
         let text = format!("{text}class A {{}}\n");
         assert_eq!(formatted(&text, LineEnding::Lf), text);
