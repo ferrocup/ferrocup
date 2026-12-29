@@ -828,7 +828,8 @@ version, and at each with four sets of options: the defaults, every rewrite off,
 a wide line with an indent of four. It checks what a case is checked for: the edits give what the
 printer wrote, the result has no syntax error, `kept` finds the same program, and formatting the
 result gives no edits. A file with a syntax error at a version is left out there and counted. The
-counts are held in a snapshot, so that a file that is left out by a mistake is seen.
+counts are held in a snapshot, so that a file that is left out by a mistake is seen. CI runs it on
+Linux every night when `main` has changed, with the comparison below, and by hand.
 
 ### The comparison on the corpus
 
@@ -838,7 +839,8 @@ what each formatter gave, and the differences, in the build folder. Ferrocup has
 with the rewrites that the tool does not make turned off, and both read a file as the newest Java.
 Files that the tool refuses, files that Ferrocup reports, and files with a region where formatting
 is off are left out and counted apart. The tool is run on its own output until nothing changes, as
-for a case.
+for a case. The recipe fails when a formatter can't be run or stops at a file. It does not fail on a
+count, so a run that passed in CI does not say that the counts below still hold.
 
 A line that differs is a departure the style lists, a mistake in Ferrocup, or a new question for the
 maintainer. The milestone is not done while one is left that no departure explains. A difference

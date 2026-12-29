@@ -222,12 +222,13 @@ check-tools workspace:
     cd tools/{{ workspace }} && cargo doc --workspace --no-deps --locked
     cd tools/{{ workspace }} && cargo deny --locked check bans licenses sources
 
-# cargo-fuzz has no `--locked`, so the lock file is checked first.
+# cargo-fuzz has no `--locked`, so the lock file is checked first. An input that takes a minute has failed:
+# libFuzzer would wait for 20 or more, and the limit on a job in CI could come first and lose the input.
 
 # Run one fuzz target, which needs cargo-fuzz, for 30 seconds or the number given
 fuzz target seconds="30":
     cd tools/nightly && cargo metadata --locked --format-version 1 > /dev/null
-    cd tools/nightly && cargo fuzz run --fuzz-dir fuzz --debug-assertions {{ target }} -- -max_total_time={{ seconds }}
+    cd tools/nightly && cargo fuzz run --fuzz-dir fuzz --debug-assertions {{ target }} -- -max_total_time={{ seconds }} -timeout=60
 
 # Format two copies of a folder of Java files, at one thread and at many, and compare them. The copies
 # are made in the system's folder for temporary files, and the folder itself is only read.

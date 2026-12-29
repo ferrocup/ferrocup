@@ -212,7 +212,7 @@ They are in the workspace for nightly Rust under `tools/`, so the crates that sh
 Rust. Each fuzz target that covers a feature runs for 30 seconds while the feature is first written
 or is changed, and for 3 minutes, without a finding, before the feature or the change is called
 done. A fuzz target arrives in the first change of what it covers, so that it is there while the
-feature is first written.
+feature is first written. CI runs every target for 3 minutes each night when `main` has changed.
 
 ## How speed is measured
 

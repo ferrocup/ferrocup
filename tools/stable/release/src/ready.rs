@@ -1201,14 +1201,21 @@ pub(crate) mod tests {
         made.refuses("holds no check");
     }
 
-    /// The newest run of a workflow on the commit decides. So a workflow that a push starts has no job on
-    /// macOS: its run would pass without one, and hide a nightly run in which macOS failed.
+    /// The workflows that run every night and not for each push: the one on macOS, and the long checks.
+    const NIGHTLY: [&str; 2] = ["macos.yml", "nightly.yml"];
+
+    /// The newest run of a workflow on the commit decides. So a workflow that a push starts has no job that
+    /// only runs at night: its run would pass without it, and hide a nightly run in which it failed.
     #[test]
-    fn a_push_starts_every_check_but_the_one_on_macos() {
+    fn a_push_starts_every_check_but_the_nightly_ones() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        for name in workflows(&root).unwrap() {
+        let waited_for = workflows(&root).unwrap();
+        for name in NIGHTLY {
+            assert!(waited_for.iter().any(|waited| waited == name), "{name}");
+        }
+        for name in waited_for {
             let workflow = read(&root, &format!("{WORKFLOWS}/{name}")).unwrap();
-            let on_macos = name == "macos.yml";
+            let nightly = NIGHTLY.contains(&name.as_str());
             let code: Vec<&str> = workflow
                 .lines()
                 .filter(|line| !line.trim().starts_with('#'))
@@ -1216,11 +1223,15 @@ pub(crate) mod tests {
             let code = code.join("\n");
             // What follows is another trigger, and not a filter that would leave a push out.
             let every_push = code.contains("\n  push:\n    branches: [main]\n  pull_request:\n");
-            assert_eq!(every_push, !on_macos, "{name}");
-            assert_eq!(code.contains("push:"), !on_macos, "{name}");
-            assert_eq!(code.contains("\n  schedule:\n"), on_macos, "{name}");
+            assert_eq!(every_push, !nightly, "{name}");
+            assert_eq!(code.contains("push:"), !nightly, "{name}");
+            assert_eq!(code.contains("\n  schedule:\n"), nightly, "{name}");
+            assert!(
+                code.contains("\n  workflow_dispatch:\n") || name == "ci.yml",
+                "{name}"
+            );
             // The name of every such runner, GitHub's or Namespace's, has this in it.
-            assert_eq!(code.contains("macos-"), on_macos, "{name}");
+            assert_eq!(code.contains("macos-"), name == "macos.yml", "{name}");
             assert!(!workflow.contains("-intel"), "{name}");
         }
         let macos = read(&root, &format!("{WORKFLOWS}/macos.yml")).unwrap();
@@ -1236,6 +1247,64 @@ pub(crate) mod tests {
                 line.starts_with("- {") && line.ends_with(&format!(", recipe: {recipe} }}"))
             };
             assert!(macos.lines().any(row), "{recipe}");
+        }
+    }
+
+    /// A job of a workflow, without the comments in it.
+    fn job_of(workflow: &str, name: &str) -> String {
+        let (_, job) = workflow.split_once(&format!("\n  {name}:\n")).unwrap();
+        let lines = job
+            .lines()
+            .take_while(|line| line.is_empty() || line.starts_with("   "))
+            .filter(|line| !line.trim().starts_with('#'));
+        lines.collect::<Vec<_>>().join("\n")
+    }
+
+    /// Every fuzz target runs for 3 minutes, and both checks of the formatter run on the corpus. Each
+    /// nightly workflow passes over a commit by the same steps, which look at its own runs.
+    #[test]
+    fn every_fuzz_target_runs_at_night_and_so_do_the_checks_on_the_corpus() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let of = |name: &str| read(&root, &format!("{WORKFLOWS}/{name}")).unwrap();
+        let (macos, nightly) = (of("macos.yml"), of("nightly.yml"));
+        assert_eq!(
+            job_of(&nightly, "needed"),
+            job_of(&macos, "needed").replace("/macos.yml/", "/nightly.yml/")
+        );
+
+        let fuzz = job_of(&nightly, "fuzz");
+        let (_, listed) = fuzz.split_once("\n        target:\n").unwrap();
+        let listed: Vec<String> = listed
+            .lines()
+            .map_while(|line| line.strip_prefix("          - "))
+            .map(str::to_owned)
+            .collect();
+        let folder = root.join("tools/nightly/fuzz/fuzz_targets");
+        let mut targets: Vec<String> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .map(|name| name.strip_suffix(".rs").unwrap().to_owned())
+            .collect();
+        targets.sort();
+        assert_eq!(listed, targets);
+        assert!(fuzz.contains("\n      - run: just fuzz ${{ matrix.target }} 180\n"));
+        let corpus = job_of(&nightly, "corpus");
+        for recipe in ["format-corpus", "compare-corpus"] {
+            let step = format!("      - run: just {recipe}");
+            assert!(corpus.lines().any(|line| line == step), "{recipe}");
+        }
+        // The one step that needs a failure keeps the input of the fuzz target.
+        let kept = "\n      - if: failure()\n        uses: actions/upload-artifact@";
+        assert_eq!(fuzz.matches(kept).count(), 1);
+        for (job, conditions) in [(fuzz, 2), (corpus, 1)] {
+            let condition = "\n    if: needs.needed.outputs.needed == 'true'\n";
+            assert!(job.contains(condition));
+            assert!(job.contains("\n    runs-on: ubuntu-latest\n"));
+            // Nothing leaves out a target or a step, or takes a failure for a pass.
+            assert_eq!(job.matches("if: ").count(), conditions);
+            for part in ["continue-on-error", "||", "exclude:", "include:"] {
+                assert!(!job.contains(part), "{part}");
+            }
         }
     }
 

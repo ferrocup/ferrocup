@@ -55,8 +55,9 @@ Each has three parts:
 - CI on GitHub Actions that runs that command on Linux and Windows for every pull request and every
   push to `main`, and on macOS by hand, and every night when the newest commit on `main` has not
   passed there yet. The checks that are not default ones run at the same times: on Linux or Windows
-  for changes, and those that are made on macOS too in the nightly run there. A custom action checks
-  a pull request's title.
+  for changes, and those that are made on macOS too in the nightly run there. The fuzz targets and
+  the checks of the formatter on the corpus run on Linux, at night as on macOS. A custom action
+  checks a pull request's title.
 - `oxfmt` for the files that aren't Rust, with its settings in a JSON file at the root of the
   repository. It is pinned in a `package.json` file and installed with `pnpm`.
 - `ferrocup_text`, `ferrocup_java_version` and `ferrocup_diagnostics`. Snapshot tests use

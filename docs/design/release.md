@@ -205,16 +205,30 @@ How Ready checks these, and what else holds for a real run:
   with a reason, so a new check is waited for until a person decides otherwise. The newest run of
   each on the commit must have passed. It has to be a run on `main` that a push, the schedule or a
   person started. A run for a pull request does not count, because it checks what a merge would
-  give. The nightly run on macOS stops early when the newest finished run on the same commit passed,
-  and that counts: the checks have passed on that commit.
+  give. A nightly run stops early when the newest finished run on the same commit passed, and that
+  counts: the checks have passed on that commit.
 - **Everything on macOS is in one workflow, `macos.yml`,** but for the jobs of a release: the
   default checks, the test in a real editor, the parser's limits and the playground's page. It runs
   every night when `main` has changed, and by hand. Every other workflow that is waited for runs on
-  Linux or Windows, for each push to `main` and for each pull request that can change what it
-  checks. The maintainer decided this, because GitHub's Macs often came late or not at all, and the
-  ones that are used now are paid for by the minute. The newest run of a workflow is the one that
-  counts, so a workflow that did both would pass on a push with nothing run on macOS. A test of the
-  tool holds this.
+  Linux or Windows, and all but one of them for each push to `main` and for each pull request that
+  can change what it checks. The maintainer decided this, because GitHub's Macs often came late or
+  not at all, and the ones that are used now are paid for by the minute. The newest run of a
+  workflow is the one that counts, so a workflow that did both would pass on a push with nothing run
+  on macOS. A test of the tool holds this.
+- **The long checks on Linux are in one workflow, `nightly.yml`:** each fuzz target for 3 minutes,
+  in a job of its own, and `just format-corpus` and `just compare-corpus`. It runs every night when
+  `main` has changed, and by hand, as `macos.yml` does and for no push, for the same reason. The
+  maintainer decided this. A test of the tool holds its list of targets to the ones that are there.
+  The comparison with the reference formatter on the corpus fails when a formatter can't be run or
+  stops at a file, and not on how many lines differ: a person reads that.
+- **A nightly run that failed can pass the next night with nothing changed,** and Ready then takes
+  it, because the newest run counts. For most checks that is right: they give the same answer each
+  time, so what changed was the runner. A fuzz target starts from other random input each time, so
+  it can miss what it found the night before. A failed fuzz run has to be looked at, and its input
+  is kept with that run for as long as GitHub keeps such files. Once a later run has passed, nothing
+  holds a release back for it.
+- **Before a real release the maintainer starts `macos.yml` and `nightly.yml` by hand,** or waits
+  for the night, because neither has run on a commit that has just landed.
 - **A Mac has an ARM64 CPU, but where x86-64 is needed,** as the maintainer decided. That is one
   job, the run of the x86-64 build, and it is on GitHub's Mac.
 - **The Macs with ARM64 are Namespace's,** a paid service, as the maintainer decided. They run the
