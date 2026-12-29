@@ -328,6 +328,10 @@ and that folder's target. Only then does it start the binary.
 - **A folder that can't be moved aside stays,** as may happen on Windows while a `ferr` in it runs.
   Nothing is started from it. The person is told which folder it is and to close what uses it, and
   no download is offered, because a new copy could not take its place.
+- **A copy that is gone when it is to be started, just after its check,** was moved by another
+  window. The check is run once more, and its answer counts. On Linux the system gives the same
+  error for a build whose loader is missing, so without this the session would turn to the other
+  build.
 - **A file that can't be read is not a failed check.** Something else may hold it for a moment, so
   the copy stays for the next try.
 - **What was moved aside is checked too.** Between the check and the move, another window can move

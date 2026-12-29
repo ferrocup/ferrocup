@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 
@@ -9,7 +9,7 @@ import type { Process } from "../src/launch.ts";
 import type { Target } from "../src/signature.ts";
 import { NoCopy, Starter } from "../src/starter.ts";
 import { SessionTarget } from "../src/target.ts";
-import { list, newPlace } from "./folders.ts";
+import { list, newPlace, systemError } from "./folders.ts";
 import { keyPair, signed } from "./release.ts";
 
 const pair = keyPair();
@@ -155,6 +155,65 @@ test("a build that the system can't load is not told of, and another one is trie
   const error = await starter.launch(wanted).catch((reason: unknown) => reason);
   const outcome = await versionFailure("1.0.0", { kind: "notLaunched", error }, starter);
   assert.deepEqual(outcome, { next: "get" });
+});
+
+test("a copy that is gone between its check and its start says nothing of the build", async () => {
+  // The system gives the same error for a build whose loader it does not have.
+  for (const [isGone, next, target] of [
+    [true, "get", GLIBC],
+    [false, "tryOther", MUSL],
+  ] as const) {
+    const { copies, put, cache } = session();
+    put("1.0.0", GLIBC);
+    const launch = async (): Promise<Process> => {
+      if (isGone) {
+        rmSync(copyFolder(cache, "1.0.0", GLIBC), { recursive: true });
+      }
+      throw systemError("ENOENT");
+    };
+    const starter = new Starter("1.0.0", { ...copies, launch });
+    const error = await starter.launch(wanted).catch((reason: unknown) => reason);
+    const outcome = await versionFailure("1.0.0", { kind: "notLaunched", error }, starter);
+    assert.deepEqual(outcome, { next });
+    // Also when it is asked with no regard to the error.
+    assert.equal(starter.didNotStart(), !isGone);
+    assert.equal(copies.target.current, target);
+  }
+});
+
+test("a copy that is there again is started, and one that keeps going is tried twice", async () => {
+  for (const [failures, isStarted] of [
+    [1, true],
+    [Infinity, false],
+  ] as const) {
+    const { copies, put, cache } = session();
+    put("1.0.0", GLIBC);
+    let starts = 0;
+    const launch = async (): Promise<Process> => {
+      starts += 1;
+      if (starts > failures || starts > 5) {
+        return {} as Process;
+      }
+      rmSync(copyFolder(cache, "1.0.0", GLIBC), { recursive: true });
+      throw systemError("ENOENT");
+    };
+    // Another window puts a copy there right before each check, which starts by looking at the keys.
+    const keys = new Proxy(copies.keys, {
+      get(target, name, receiver) {
+        if (name === "length") {
+          put("1.0.0", GLIBC);
+        }
+        return Reflect.get(target, name, receiver);
+      },
+    });
+    const starter = new Starter("1.0.0", { ...copies, keys, launch });
+    const outcome = await starter.launch(wanted).then(
+      () => true,
+      () => false,
+    );
+    assert.equal(outcome, isStarted);
+    assert.equal(starts, 2);
+  }
 });
 
 test("a person is told of a copy that was moved aside, and another is to be got", async () => {

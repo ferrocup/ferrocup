@@ -1,6 +1,8 @@
 // Starting the installed copy of one version of `ferr`, which is checked before each start, whatever it is
 // started for.
 
+import { existsSync } from "node:fs";
+
 import type { Place } from "./install.ts";
 import { type Copy, checkCopy } from "./installed.ts";
 import { type LaunchOptions, type Process, launch } from "./launch.ts";
@@ -83,16 +85,28 @@ export class Starter {
       throw new NoCopy({ kind: "noCache" });
     }
     const place = { cache, platform, ...(rename !== undefined && { rename }) };
-    const copy = await checkCopy(this.#version, target, keys, place);
-    if (copy.kind !== "good") {
-      throw new NoCopy(copy);
+    for (let isAgain = false; ; isAgain = true) {
+      // A copy that is gone says nothing of the build that was started before.
+      this.#last = undefined;
+      const copy = await checkCopy(this.#version, target, keys, place);
+      if (copy.kind !== "good") {
+        throw new NoCopy(copy);
+      }
+      if (!isWanted()) {
+        throw new Error("It was stopped while the copy was checked.");
+      }
+      const { binary } = copy;
+      this.#last = { target, binary };
+      try {
+        return await (this.#copies.launch ?? launch)(binary, args, options);
+      } catch (error) {
+        // Another window may have moved the copy aside since the check. That says nothing of the build,
+        // so the check says once more what is there.
+        if (isAgain || existsSync(binary)) {
+          throw error;
+        }
+      }
     }
-    if (!isWanted()) {
-      throw new Error("It was stopped while the copy was checked.");
-    }
-    const { binary } = copy;
-    this.#last = { target, binary };
-    return (this.#copies.launch ?? launch)(binary, args, options);
   }
 
   /** Called when the program that was started last opened a session, or did what it was run for. */
