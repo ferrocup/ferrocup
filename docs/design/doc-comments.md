@@ -176,8 +176,9 @@ range of each name.
 - **White space at the end of a description is after it,** in the block tag or in the comment.
 - **The letters in the name of a tag, an element, an attribute or an entity are those of Unicode as
   Rust has them,** in the Basic Multilingual Plane. The JDK was seen to take none outside it there.
-  Which characters are letters differs a little between the versions of Java, and nothing here
-  follows that.
+  Which characters are letters differs between the versions of Java, and nothing here follows that.
+  To the JDK of every version a mark that goes on with a letter, such as a combining accent, is part
+  of such a name too. Here it ends the name.
 - **A name of Java has the characters that it may have in code,** at the file's version (Java
   Language Specification, section 3.8), and the parsers ask the lexer for them. That is an
   identifier in a reference, or after `@param` or `@serialField`, in either form of comment. A
@@ -380,13 +381,14 @@ JDK 27. The maintainer accepted each:
   Brackets have a backslash before them, and those are `Mark` pieces in the reference. What is in a
   reference has no nodes of Markdown: the name in `[_a_]` is `_a_`, and there is no emphasis, though
   `javadoc` prints the text of the link with some. An image takes a reference too, though `javadoc`
-  has no use for that and prints it as it is written. It takes none when an address or a defined
-  label is right after it, as `javadoc` has a link there: in `![t][A](d)` the link is `[A](d)`, and
-  `![t]` is text. It does take it when that label is itself followed by a reference, as in
-  `![t][A][x][B]` with `[x]` defined: there `[x][B]` is the link. A link that is a reference may be
-  in another link that has an address or a definition, as `javadoc` has it: in `[a [B] c](d)` both
-  are links. The specification has no link in a link (section 6.3). It may not be in another link to
-  a program element, but an image with a reference may: `[![A] b][C]` is a link.
+  has no use for that and prints it as text, with its emphasis: `![_a_]` comes out as
+  `![<em>a</em>]`. It takes none when an address or a defined label is right after it, as `javadoc`
+  has a link there: in `![t][A](d)` the link is `[A](d)`, and `![t]` is text. It does take it when
+  that label is itself followed by a reference, as in `![t][A][x][B]` with `[x]` defined: there
+  `[x][B]` is the link. A link that is a reference may be in another link that has an address or a
+  definition, as `javadoc` has it: in `[a [B] c](d)` both are links. The specification has no link
+  in a link (section 6.3). It may not be in another link to a program element, but an image with a
+  reference may: `[![A] b][C]` is a link.
 - **A table** is read as the JDK's parser does. The specification has none. Its header is a
   paragraph of one line with a `|`, which may come after definitions, and the line under it has at
   least as many columns, and a `|` too. That line may be indented by any width. White space after
@@ -576,11 +578,12 @@ for any more is seen.
 
 **The check has a recipe and a CI job of its own.** The recipe, `just doc-comments`, compiles the
 program, runs it on the hand-written comments and compares with the recorded answers, and then runs
-the comparison on the corpus. It needs the pinned JDK of each compared version and the fetched
-corpus. The CI job runs on Linux alone. It runs on a pull request that changes `ferrocup_java_doc`,
-a crate it uses, the comparing code, the programs, the list of known differences, the list of the
-corpus or a pinned JDK, on every push to `main`, and when it is started by hand. The code that says
-which comments are documentation is no part of it: the comparison with javac checks that.
+the comparison on the corpus. It needs the pinned JDK of every version from 8 to 27, since some
+comments have answers at a version between two of the six, and the fetched corpus. The CI job runs
+on Linux alone. It runs on a pull request that changes `ferrocup_java_doc`, a crate it uses, the
+comparing code, the programs, the list of known differences, the list of the corpus or a pinned JDK,
+on every push to `main`, and when it is started by hand. The code that says which comments are
+documentation is no part of it: the comparison with javac checks that.
 
 **These differences from the JDK are listed** for traditional comments. The maintainer accepted each
 entry. In the first five Ferrocup reads something else:
@@ -608,8 +611,8 @@ end of that line, with the margin after it, is in no node when a `</pre>` follow
 **Some readings of the JDK are not followed and not listed.** The maintainer accepted each. They
 were seen when Ferrocup was compared with the JDK on comments made at random from the parts of tags.
 In one run of 15,000 comments, each at six of 16 versions, 22 of the 89,686 comparisons parted, each
-time in one of these. The last two were found in other comments. The list may not be complete. No
-hand-written comment has one, and one in the corpus would be found:
+time in one of these. Those from the one about elements in a label on were found in other comments.
+The list may not be complete. No hand-written comment has one, and one in the corpus would be found:
 
 - Before 21, when a `<!--`, a `<!doctype` or the quote of an attribute is not closed in the label of
   a tag, and the search for its end passes the end of a line, the next `@` of the label ends the
@@ -622,11 +625,30 @@ hand-written comment has one, and one in the corpus would be found:
 - Before 16, an asterisk that starts the text after the first sentence is in no node, and neither is
   one that starts a line of a `<!doctype`.
 - Before 21, an `{@` in the term of an `{@index}` changes which `}` ends the tag.
-- At 25 and 27, a `<pre>` that is not closed in the label of a tag is left out, and in some cases so
-  is all that the label has, as in `{@return a <pre>}` with text after it.
+- From 25, elements in the label of a tag are sometimes left out, and text beside them too. That was
+  seen when the tag is in a `<pre>`, as in `<pre>{@link A <i>b</i>}</pre>`, and when the label has a
+  `<pre>` that is not closed, as in `{@return a <pre>}` with text after it.
 - White space of Unicode, such as an em space, is text to Ferrocup, except in the indentation
   from 25. The JDK leaves it out of the text that starts with it in some tags, and takes it as the
   end of a name in some.
+- A form feed is white space to Ferrocup at every version. The JDK of 8 to 20 takes one after the
+  name of a tag as part of the name, that of 21 and 22 finds a block tag after one in the middle of
+  a line, and that of 23 to 27 finds none after one at the start of a line, unless that is part of
+  the white space that every line starts with, from 25. From 23 one after the name of a tag is text
+  of the tag. In a Markdown comment the JDK's parser has it as text at the start of a line and after
+  a `#` or a `-`.
+- Text that the JDK takes in a reference or a tag, and that is erroneous to Ferrocup: `@param < T>`,
+  `@throws } b`, `{@link A#b(int...[])}`, `{@link var<X>}` and other names like `var` from the
+  version that refuses them alone, `{@value m/A//}` from 15, and at 8 half of a surrogate pair in a
+  name.
+- A Unicode escape at the end of a line in rarer places: from 21 an escaped full stop that ends the
+  first sentence, and a tag, an element or an entity that ends in an escape, with a `<p>` on a later
+  line, and at every version an escaped blank before a `<p>`.
+- At 21 and 22, `@@` and `@*` anywhere in a later line of a label are escapes.
+- After a snippet with no body, as in `{@snippet` and then `:@since a` on the next line, the `@` is
+  text to the JDK.
+- From 9 to 15, text that starts with two backslashes starts after the first. At 9 a backslash at
+  the end of a line hides a block tag on the next.
 
 **One more difference is listed for Markdown comments,** and `LostAfterAnInlineTag` applies to them
 too. The maintainer accepted it:
@@ -661,8 +683,9 @@ complete. No hand-written comment has one:
   `# ``` `, it has raw text for `    a ``` {@code x}`, but reads the tags in a fenced code block
   that is next. Ferrocup has raw text for all three.
 - In an item in an item whose markers take as many columns, as in `- - @param a`, the JDK reads no
-  tag, and Ferrocup does not either. What else the JDK makes of such a line, and of the lines after
-  it, is not followed.
+  tag, and Ferrocup does not either. The JDK reads none for some markers of unequal width too, as in
+  `1. 10. @return a` and `100. - @return a`, where Ferrocup has a tag. What else the JDK makes of
+  such a line, and of the lines after it, is not followed.
 - A fence in an item in a quote, as in `>- ``` `, is closed to the JDK by the next line of the
   quote.
 - A line of `>` alone, and after it four spaces and another `>`, is code to the JDK in some places.
@@ -670,6 +693,19 @@ complete. No hand-written comment has one:
   description ends there. Ferrocup keeps it: no byte may be lost.
 - A `@spec` with no title is erroneous to the JDK when the next tag is in an item of a list.
   Ferrocup reads the tag.
+- Indented code after a line of backticks that ends a code span is code to the JDK, as after
+  `a ```a` and a line of three backticks. Ferrocup reads a tag there.
+- A U+FFFC that is written in the comment, as in `[A##` with one after it, is a character of the
+  reference to the JDK. Ferrocup takes it for a tag, and has no link.
+- One empty line at the end of the comment is in the JDK's text and not in Ferrocup's when it is
+  after an unclosed fence, or after a line that ends in a backslash and one more character, as in
+  `a \b`. After two such lines at the end the first is in it too, when a backslash is before them.
+- After a paragraph whose last line ends in a Unicode escape, the JDK's text ends inside the escape
+  and the rest is a text of its own, when another block follows. After a tag that ends so, the next
+  text starts inside it. The place of a block that ends in a surrogate pair written as two escapes,
+  or in an escape inside a tag, is cut inside them. The JDK's text also starts early before a line
+  that ends in an escape, after an empty line at the start of the comment and after the name of a
+  tag.
 - The JDK stops with an exception on some comments, such as one that ends in a backslash or a `{`,
   and does not come to an end on some, such as `- - -   - abc - `. Ferrocup reads them.
 
@@ -757,22 +793,26 @@ the parts of Markdown, of which fewer than 1 in 200 parted. The list may not be 
 - The last line of a quote, with nothing but white space after its `>`, is in the place of an item
   or of code in the quote.
 - `[A]: x\]` at the end of a comment gives a link to `A`.
+- In `[__a_] [_a__]` it has emphasis from the first link to the second. `javadoc` has two links, as
+  Ferrocup does.
 - After a `{@@` at the end of a line the JDK loses the end of the line, so the lines after it may be
   read otherwise: a fence there starts no code.
 - A tag may be in what is after a `##`, as in `[A##{@code b}]`. Ferrocup departs from the JDK on
   purpose: it has no tag in a reference.
 
 **These readings of `javadoc` 27 are not followed either.** The JDK's parser alone knows nothing of
-program elements, and it reads the first three as Ferrocup does, so the comparison does not see
-them. They were found by comparing Ferrocup's links with the HTML that `javadoc` writes. In each,
-`[x]` has a definition, and `A`, `B` and `C` are program elements. Ferrocup follows the
-specification in these three, and the maintainer accepted each:
+program elements, and it reads the first four as Ferrocup does, so the comparison does not see them.
+They were found by comparing Ferrocup's links with the HTML that `javadoc` writes. In each, `[x]`
+has a definition, and `A`, `B` and `C` are program elements. Ferrocup follows the specification in
+these four, and the maintainer accepted each:
 
 - `[x][1[A]]`: `[x]` is text to `javadoc`, and a link to Ferrocup, as no label is after it.
 - `[[B]][x][A]`: `javadoc` has the outer brackets of `[[B]]` as text, and then `[x][A]` as a link to
   `A`. Ferrocup has `[[B]][x]` as a link with one to `B` in it, and then the link `[A]`.
 - `[![1][x]][A]`: `javadoc` prints `![1][x]` as it is written in the link to `A`. Ferrocup has an
   image there.
+- `[x][1][A]`, where `[1]` is neither defined nor a program element: `javadoc` has a link for `[x]`,
+  and then the link `[1][A]`. Ferrocup has `[x]` as text.
 
 These differ too, and the maintainer accepted each:
 
