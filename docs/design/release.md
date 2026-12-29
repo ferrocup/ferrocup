@@ -587,16 +587,14 @@ one of the C runtime's, the message says so and names `crt-static`.
 what is allowed fails closed, where a list of the C runtime's names would pass a DLL nobody thought
 of.
 
-Until there is a real build to read, the list holds four of the DLLs that Rust's standard library
-takes functions from: `kernel32.dll`, `ntdll.dll`, `bcryptprimitives.dll` and
-`api-ms-win-core-synch-l1-2-0.dll`. The library also takes the folder of a user from `userenv.dll`
-and the network from `ws2_32.dll`, and `ferr` uses neither. It is compared with the output for the
-first real builds, which is then kept as an input of the tool's tests in the place of a text written
-by hand. The names of the C runtime's DLLs are from Microsoft's documentation. Rust 1.88.0 has an
-`llvm-tools` component, and as installed with Rust 1.100.1 on macOS for ARM64 that component holds
-`llvm-readobj`. The form of its output was seen for a Windows program that is not Ferrocup's. How it
-prints a DLL whose loading is delayed, and a function that is imported by its number, is to be
-confirmed by running.
+The list holds four of the DLLs that Rust's standard library takes functions from: `kernel32.dll`,
+`ntdll.dll`, `bcryptprimitives.dll` and `api-ms-win-core-synch-l1-2-0.dll`. The library also takes
+the folder of a user from `userenv.dll` and the network from `ws2_32.dll`, and `ferr` uses neither.
+The two builds of 0.0.1 import these four and nothing else, and the output for them is an input of
+the tool's tests. The names of the C runtime's DLLs are from Microsoft's documentation. Rust 1.88.0
+has an `llvm-tools` component, and as installed with Rust 1.100.1 on macOS for ARM64 that component
+holds `llvm-readobj`. How it prints a DLL whose loading is delayed, and a function that is imported
+by its number, is to be confirmed by running.
 
 ### The files of a release
 
@@ -868,9 +866,9 @@ Three checks, each of a different kind:
    imports a function that opens a connection or looks up a name, such as `socket`, `connect` or
    `getaddrinfo`. The tool has the list. It also fails for a function that a Windows build imports
    by its number alone, which does not say what it is. On macOS with Rust 1.88.0, a program that
-   never uses `std::net` imports none of these and one that does imports all three. The macOS and
-   glibc builds of `ferr` import none of them. Whether the same holds for the Windows builds is to
-   be confirmed by running. A musl build imports nothing, so this check does not cover it.
+   never uses `std::net` imports none of these and one that does imports all three. The macOS, glibc
+   and Windows builds of `ferr` import none of them. A musl build imports nothing, so this check
+   does not cover it.
 3. **The runs.** On Linux, each of the four native runs is made under a tracer of system calls, and
    the job fails if `ferr` makes any network call. The four runs in containers are made with the
    network off and must still give the same results.
@@ -925,7 +923,7 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 | The fixed set holds a file of each kind, and its `ferrocup.toml` files have the version of the root `Cargo.toml`            | The list above, and each other                                                                                                             | Default test                                                                                                                        |
 | The script of a run keeps what each command of the built `ferr` says, and the copy that the commands leave                  | The commands above, and the formatted files of commands 3 and 5 against each other                                                         | Default test                                                                                                                        |
 | The comparison finds a missing run, an extra run and a run that differs in one byte                                         | Made-up runs in a temporary folder                                                                                                         | Default test                                                                                                                        |
-| The three checks of what a build needs refuse a newer glibc, an unknown library and a C runtime DLL                         | Output kept from real builds, and changed copies of it. For Windows, a text written by hand until there is a real build                    | Default test                                                                                                                        |
+| The three checks of what a build needs refuse a newer glibc, an unknown library and a C runtime DLL                         | Output kept from real builds, and changed copies of it. For a Windows build, also a text written by hand                                   | Default test                                                                                                                        |
 | The same input gives the same archive, and the package check refuses a missing or extra file                                | Made-up files                                                                                                                              | Default test. The archives are made and compared on Linux alone, where the Pack stage runs, because macOS's `tar` lacks the options |
 | The whole job up to Verify                                                                                                  | A dry run on GitHub, started by the maintainer                                                                                             | Asked for                                                                                                                           |
 | The file names the extension asks for are the names the release job gives its files                                         | Each other                                                                                                                                 | Default test                                                                                                                        |
@@ -933,7 +931,7 @@ platform, and command 6 of a run carries property 4 there: it names no file that
 | An advisory against what ships stops the recipe                                                                             | The databases of RustSec and npm                                                                                                           | By hand, once so that it passes and once so that it must fail, when the recipe changes                                              |
 | The loader the extension expects for each CPU is the one the tool expects of a glibc build                                  | Each other                                                                                                                                 | Default test                                                                                                                        |
 | No crate that ships uses `std::net`, and no dependency is on the list of crates that open connections                       | The lint, and the check of dependencies                                                                                                    | Default check                                                                                                                       |
-| The check of imports refuses a build that imports a function that opens a connection or looks up a name                     | Output kept from real builds, and changed copies of it. For Windows, a text written by hand until there is a real build                    | Default test                                                                                                                        |
+| The check of imports refuses a build that imports a function that opens a connection or looks up a name                     | Output kept from real builds, and changed copies of it. For a Windows build, also a text written by hand                                   | Default test                                                                                                                        |
 | The check of a traced run refuses a run that made a network call                                                            | Output kept from real traced runs, and changed copies of it                                                                                | Default test                                                                                                                        |
 | The check of the ARM64 macOS build refuses a build with no ad hoc signature                                                 | Output kept from a real build, and a changed copy of it                                                                                    | Default test                                                                                                                        |
 
@@ -941,8 +939,7 @@ No test of any stage uses the real key, and none publishes.
 
 Still to be confirmed by running, each named where it is used above: GitHub's environments; `strace`
 on GitHub's runners; the output of `readelf` and of `llvm-readobj`; what each registry's trusted
-publishing accepts; what macOS and Windows do with a marked build; and what the Windows builds
-import.
+publishing accepts; and what macOS and Windows do with a marked build.
 
 Rust 1.88.0, which most of what was run for this document used, is older than the toolchain the
 workspace pins. Each thing seen with it is seen again with the pinned toolchain in the change that

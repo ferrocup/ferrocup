@@ -1,0 +1,131 @@
+
+File: ferr-x86_64-pc-windows-msvc.exe
+Format: COFF-x86-64
+Arch: x86_64
+AddressSize: 64bit
+Import {
+  Name: bcryptprimitives.dll
+  ImportLookupTableRVA: 0x3CDFB8
+  ImportAddressTableRVA: 0x318338
+  Symbol: ProcessPrng (0)
+}
+Import {
+  Name: KERNEL32.dll
+  ImportLookupTableRVA: 0x3CDC80
+  ImportAddressTableRVA: 0x318000
+  Symbol: QueryDosDeviceW (1149)
+  Symbol: SwitchToThread (1496)
+  Symbol: QueryPerformanceCounter (1158)
+  Symbol: GetProcessHeap (745)
+  Symbol: HeapFree (901)
+  Symbol: GetLastError (658)
+  Symbol: CloseHandle (162)
+  Symbol: GetStdHandle (776)
+  Symbol: GetFileInformationByHandleEx (632)
+  Symbol: GetCommandLineW (517)
+  Symbol: SetLastError (1405)
+  Symbol: GetModuleFileNameW (678)
+  Symbol: HeapReAlloc (904)
+  Symbol: AddVectoredExceptionHandler (20)
+  Symbol: SetThreadStackGuarantee (1456)
+  Symbol: GetCurrentThread (586)
+  Symbol: GetSystemInfo (793)
+  Symbol: SetConsoleCtrlHandler (1332)
+  Symbol: WaitForSingleObject (1578)
+  Symbol: FindFirstFileExW (424)
+  Symbol: FindNextFileW (441)
+  Symbol: FindClose (418)
+  Symbol: SetFilePointerEx (1390)
+  Symbol: GetCurrentThreadId (587)
+  Symbol: RtlCaptureContext (1294)
+  Symbol: RtlLookupFunctionEntry (1302)
+  Symbol: RtlVirtualUnwind (1309)
+  Symbol: GetCurrentDirectoryW (575)
+  Symbol: WaitForSingleObjectEx (1579)
+  Symbol: LoadLibraryA (1017)
+  Symbol: GetProcAddress (738)
+  Symbol: GetCurrentProcess (582)
+  Symbol: lstrlenW (1683)
+  Symbol: GetCurrentProcessId (583)
+  Symbol: CreateMutexA (248)
+  Symbol: WideCharToMultiByte (1617)
+  Symbol: ReleaseMutex (1259)
+  Symbol: GetModuleHandleW (682)
+  Symbol: FormatMessageW (469)
+  Symbol: HeapAlloc (897)
+  Symbol: MultiByteToWideChar (1064)
+  Symbol: WriteConsoleW (1636)
+  Symbol: FlsAlloc (455)
+  Symbol: GetModuleHandleExW (681)
+  Symbol: IsThreadAFiber (959)
+  Symbol: FlsSetValue (459)
+  Symbol: FlsFree (456)
+  Symbol: GetEnvironmentVariableW (617)
+  Symbol: QueryPerformanceFrequency (1159)
+  Symbol: CreateThread (276)
+  Symbol: GetModuleHandleA (679)
+  Symbol: GetFileInformationByHandle (631)
+  Symbol: GetFullPathNameW (650)
+  Symbol: CreateFileW (235)
+  Symbol: SetFileTime (1393)
+  Symbol: SetFileInformationByHandle (1387)
+  Symbol: ReadConsoleW (1195)
+  Symbol: ExitProcess (395)
+  Symbol: GetFinalPathNameByHandleW (641)
+  Symbol: GetLogicalDrives (665)
+  Symbol: GetConsoleMode (554)
+  Symbol: GetConsoleOutputCP (558)
+  Symbol: FlushFileBuffers (461)
+  Symbol: HeapSize (906)
+  Symbol: GetStringTypeW (781)
+  Symbol: SetStdHandle (1432)
+  Symbol: GetFileType (639)
+  Symbol: SetUnhandledExceptionFilter (1469)
+  Symbol: GetStartupInfoW (774)
+  Symbol: GetSystemTimeAsFileTime (799)
+  Symbol: InitializeSListHead (927)
+  Symbol: IsProcessorFeaturePresent (957)
+  Symbol: RtlUnwindEx (1308)
+  Symbol: RtlPcToFileHeader (1304)
+  Symbol: RaiseException (1181)
+  Symbol: FlsGetValue (457)
+  Symbol: EncodePointer (344)
+  Symbol: EnterCriticalSection (348)
+  Symbol: LeaveCriticalSection (1013)
+  Symbol: InitializeCriticalSectionEx (924)
+  Symbol: DeleteCriticalSection (308)
+  Symbol: TerminateProcess (1501)
+  Symbol: FreeLibrary (473)
+  Symbol: WriteFile (1637)
+  Symbol: GetCommandLineA (516)
+  Symbol: IsDebuggerPresent (949)
+  Symbol: UnhandledExceptionFilter (1536)
+  Symbol: IsValidCodePage (963)
+  Symbol: GetACP (480)
+  Symbol: GetOEMCP (715)
+  Symbol: GetCPInfo (495)
+  Symbol: GetEnvironmentStringsW (615)
+  Symbol: FreeEnvironmentStringsW (472)
+  Symbol: SetEnvironmentVariableW (1375)
+  Symbol: VirtualProtect (1567)
+  Symbol: LoadLibraryExW (1019)
+  Symbol: CompareStringW (184)
+  Symbol: LCMapStringW (1001)
+}
+Import {
+  Name: ntdll.dll
+  ImportLookupTableRVA: 0x3CDFC8
+  ImportAddressTableRVA: 0x318348
+  Symbol: NtQueryVolumeInformationFile (528)
+  Symbol: RtlNtStatusToDosError (1324)
+  Symbol: NtWriteFile (679)
+  Symbol: NtReadFile (536)
+}
+Import {
+  Name: api-ms-win-core-synch-l1-2-0.dll
+  ImportLookupTableRVA: 0x3CDF98
+  ImportAddressTableRVA: 0x318318
+  Symbol: WaitOnAddress (56)
+  Symbol: WakeByAddressSingle (59)
+  Symbol: WakeByAddressAll (58)
+}

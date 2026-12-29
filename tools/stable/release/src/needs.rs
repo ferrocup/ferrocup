@@ -45,8 +45,8 @@ const REFUSED_ENTRIES: [&str; 6] = [
 /// folder is another one. This one is part of every macOS.
 const MACOS_LIBRARIES: [&str; 1] = ["/usr/lib/libSystem.B.dylib"];
 /// The DLLs that a Windows build may import, which every Windows it is for has. Rust's standard library
-/// takes functions from each of them, and `ferr` has no use for the others that it names. The list has
-/// still to be compared with a build of `ferr`.
+/// takes functions from each of them, and `ferr` has no use for the others that it names. The builds of
+/// 0.0.1 import all four and nothing else.
 const DLLS: [&str; 4] = [
     "api-ms-win-core-synch-l1-2-0.dll",
     "bcryptprimitives.dll",
@@ -474,9 +474,13 @@ mod tests {
     ];
     /// What `codesign` printed for a real build, but for the folder that the build was in.
     const SIGNATURE: &str = include_str!("../outputs/aarch64-apple-darwin.codesign.txt");
-    /// Written by hand, in the form that `llvm-readobj` of LLVM 23.1.5 prints for another program. No
-    /// build of `ferr` for Windows has been read yet, and no program that imports a function by its
-    /// number.
+    /// What `llvm-readobj` printed for the build of 0.0.1 for each target.
+    const IMPORTED: [&str; 2] = [
+        include_str!("../outputs/aarch64-pc-windows-msvc.txt"),
+        include_str!("../outputs/x86_64-pc-windows-msvc.txt"),
+    ];
+    /// Written by hand in the same form, with one DLL. No program that imports a function by its number
+    /// has been read yet.
     const WINDOWS: &str = "
 File: ferr-x86_64-pc-windows-msvc.exe
 Format: COFF-x86-64
@@ -654,6 +658,9 @@ Import {
         assert_eq!(imports_of_macos(MACOS[0]).len(), 93);
         assert_eq!(imports_of_macos(MACOS[1]).len(), 93);
         assert_eq!(imports_of_windows(WINDOWS), ["CloseHandle", "ReadFile"]);
+        for printed in IMPORTED {
+            assert_eq!(imports_of_windows(printed).len(), 106);
+        }
         // A form of `nm` that is not the one it has today.
         for line in ["U _socket", "_socket (from libSystem)"] {
             assert_eq!(
@@ -733,6 +740,9 @@ Import {
     #[test]
     fn a_dll_outside_the_list_is_refused() {
         assert_eq!(dlls(WINDOWS), [""; 0]);
+        for printed in IMPORTED {
+            assert_eq!(dlls(printed), [""; 0]);
+        }
         for name in DLLS {
             for name in [name.to_owned(), name.to_ascii_uppercase()] {
                 assert_eq!(dlls(&WINDOWS.replace("KERNEL32.dll", &name)), [""; 0]);
@@ -854,13 +864,13 @@ Import {
             ),
             (
                 "aarch64-pc-windows-msvc",
-                &[("llvm-readobj", WINDOWS)],
-                &[("ReadFile", "send"), ("KERNEL32", "ucrtbase")],
+                &[("llvm-readobj", IMPORTED[0])],
+                &[("ProcessPrng", "send"), ("KERNEL32", "ucrtbase")],
             ),
             (
                 "x86_64-pc-windows-msvc",
-                &[("llvm-readobj", WINDOWS)],
-                &[("ReadFile", "send"), ("KERNEL32", "ucrtbase")],
+                &[("llvm-readobj", IMPORTED[1])],
+                &[("ProcessPrng", "send"), ("KERNEL32", "ucrtbase")],
             ),
         ];
         for (target, outputs, changes) in cases {
