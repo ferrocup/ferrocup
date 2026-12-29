@@ -8,16 +8,16 @@ at [Create ferrocup.toml](#create-ferrocuptoml): the extension can download `fer
 Each [release](https://github.com/ferrocup/ferrocup/releases) has one archive for each kind of
 system:
 
-| System                           | File                                           |
-| -------------------------------- | ---------------------------------------------- |
-| Linux, x86-64                    | `ferr-0.0.1-x86_64-unknown-linux-gnu.tar.gz`   |
-| Linux, ARM64                     | `ferr-0.0.1-aarch64-unknown-linux-gnu.tar.gz`  |
-| Alpine or an older Linux, x86-64 | `ferr-0.0.1-x86_64-unknown-linux-musl.tar.gz`  |
-| Alpine or an older Linux, ARM64  | `ferr-0.0.1-aarch64-unknown-linux-musl.tar.gz` |
-| macOS, Apple silicon             | `ferr-0.0.1-aarch64-apple-darwin.tar.gz`       |
-| macOS, Intel                     | `ferr-0.0.1-x86_64-apple-darwin.tar.gz`        |
-| Windows, x86-64                  | `ferr-0.0.1-x86_64-pc-windows-msvc.zip`        |
-| Windows, ARM64                   | `ferr-0.0.1-aarch64-pc-windows-msvc.zip`       |
+| System                           | Name                         | File                                           |
+| -------------------------------- | ---------------------------- | ---------------------------------------------- |
+| Linux, x86-64                    | `x86_64-unknown-linux-gnu`   | `ferr-0.0.1-x86_64-unknown-linux-gnu.tar.gz`   |
+| Linux, ARM64                     | `aarch64-unknown-linux-gnu`  | `ferr-0.0.1-aarch64-unknown-linux-gnu.tar.gz`  |
+| Alpine or an older Linux, x86-64 | `x86_64-unknown-linux-musl`  | `ferr-0.0.1-x86_64-unknown-linux-musl.tar.gz`  |
+| Alpine or an older Linux, ARM64  | `aarch64-unknown-linux-musl` | `ferr-0.0.1-aarch64-unknown-linux-musl.tar.gz` |
+| macOS, Apple silicon             | `aarch64-apple-darwin`       | `ferr-0.0.1-aarch64-apple-darwin.tar.gz`       |
+| macOS, Intel                     | `x86_64-apple-darwin`        | `ferr-0.0.1-x86_64-apple-darwin.tar.gz`        |
+| Windows, x86-64                  | `x86_64-pc-windows-msvc`     | `ferr-0.0.1-x86_64-pc-windows-msvc.zip`        |
+| Windows, ARM64                   | `aarch64-pc-windows-msvc`    | `ferr-0.0.1-aarch64-pc-windows-msvc.zip`       |
 
 On Linux, the `gnu` build needs glibc 2.28 or later and the library `libgcc_s`. Most systems have
 both, but a bare container image may lack `libgcc_s`. The `musl` build needs neither, and runs on
@@ -25,7 +25,8 @@ any Linux. If you are not sure, take the `musl` build.
 
 ## Install on Linux or macOS
 
-Set the name of your system from the table, then download the archive and the list of checksums:
+Set `target` to the name of your system from the table, then download the archive and the list of
+checksums:
 
 ```sh
 version=0.0.1
@@ -71,8 +72,8 @@ xattr -d com.apple.quarantine ~/.local/bin/ferr
 
 ## Install on Windows
 
-In PowerShell, set the name of your system from the table, then download the archive and the list of
-checksums:
+In PowerShell, set `$target` to the name of your system from the table, then download the archive
+and the list of checksums:
 
 ```powershell
 $version = "0.0.1"

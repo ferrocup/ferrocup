@@ -6,7 +6,8 @@ The Ferrocup extension for VS Code formats Java files with the same `ferr`, and 
 ## Install the extension
 
 Search for **Ferrocup** in the Extensions view, and check that its identifier is
-`ferrocup.ferrocup`. It is in the VS Code Marketplace and in the Open VSX Registry.
+`ferrocup.ferrocup`. It is in the VS Code Marketplace and in the Open VSX Registry. It needs VS Code
+1.150 or later.
 
 You can also download the `.vsix` file from a
 [release](https://github.com/ferrocup/ferrocup/releases), and choose **Install from VSIX...** in the

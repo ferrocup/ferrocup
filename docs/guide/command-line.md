@@ -264,6 +264,9 @@ class Fine {}
 When more than one applies, `ferr fmt` gives the highest. So 2 means that files need formatting and
 that nothing else went wrong.
 
+A run that finds no file to format warns that there was nothing to format, and that alone does not
+change the code: it is 0.
+
 <!-- example: exits 1 -->
 
 ```console
