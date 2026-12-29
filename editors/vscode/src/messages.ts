@@ -224,13 +224,13 @@ export function copyMessage(
       };
     case "stuck":
       return {
-        text: `The installed copy of Ferrocup ${version} is not the one that was released, so it was not started. It can't be moved away: ${problem.reason}. Close what uses "${problem.folder}", then restart the server.`,
-        buttons: ["Restart Server", "Show Log"],
+        text: `The installed copy of Ferrocup ${version} is not the one that was released, so it was not started. It can't be moved away: ${problem.reason}. Close what uses "${problem.folder}", then restart the server. ${OWN_FERR}`,
+        buttons: ["Restart Server", "Open Setting", "Show Log"],
       };
     case "unreadable":
       return {
-        text: `The installed copy of Ferrocup ${version} can't be read, so it was not started: ${problem.reason}`,
-        buttons: ["Restart Server", "Show Log"],
+        text: `The installed copy of Ferrocup ${version} can't be read, so it was not started: ${problem.reason}. ${OWN_FERR}`,
+        buttons: ["Restart Server", "Open Setting", "Show Log"],
       };
   }
 }
@@ -238,7 +238,7 @@ export function copyMessage(
 /** What a person is told when the system does not run an installed copy. */
 export function copyNotRunMessage(version: string, binary: string, reason: string): Message {
   return {
-    text: `Ferrocup ${version} at "${binary}" cannot be run: ${reason}`,
+    text: `Ferrocup ${version} at "${binary}" cannot be run: ${reason}. ${OWN_FERR}`,
     buttons: ["Open Setting", "Restart Server", "Show Log"],
   };
 }
@@ -246,7 +246,7 @@ export function copyNotRunMessage(version: string, binary: string, reason: strin
 /** What a person is told when an installed copy did not open a session. */
 export function copyNoAnswerMessage(version: string, binary: string): Message {
   return {
-    text: `Ferrocup ${version} at "${binary}" did not answer as ferr lsp does.`,
+    text: `Ferrocup ${version} at "${binary}" did not answer as ferr lsp does. ${OWN_FERR}`,
     buttons: ["Open Setting", "Restart Server", "Show Log"],
   };
 }

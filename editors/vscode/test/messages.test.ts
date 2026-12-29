@@ -4,6 +4,8 @@ import { test } from "node:test";
 import type { PathProblem } from "../src/binary.ts";
 import {
   copyMessage,
+  copyNoAnswerMessage,
+  copyNotRunMessage,
   copyProtocolMessage,
   declinedMessage,
   endText,
@@ -112,7 +114,23 @@ test("each reason for not starting a copy has its words", () => {
     /not started.*"\/c\/\.bad"/,
   );
   assert.match(said({ kind: "stuck", folder, reason: "EBUSY" }), /not started.*EBUSY.*"\/c\/ferr/);
-  assert.match(said({ kind: "unreadable", folder, reason: "EACCES" }), /not started: EACCES$/);
+  assert.match(said({ kind: "unreadable", folder, reason: "EACCES" }), /not started: EACCES\. /);
+});
+
+test("each message of a copy that no download would change names the other way, with its button", () => {
+  const folder = "/c/ferr/1.2.3/t";
+  for (const { text, buttons } of [
+    copyMessage({ kind: "stuck", folder, reason: "EBUSY" }, "1.2.3"),
+    copyMessage({ kind: "unreadable", folder, reason: "EACCES" }, "1.2.3"),
+    copyNotRunMessage("1.2.3", `${folder}/ferr`, "EACCES"),
+    copyNoAnswerMessage("1.2.3", `${folder}/ferr`),
+  ]) {
+    assert.match(
+      text,
+      /Ferrocup 1\.2\.3 .* Set ferrocup\.path to use a ferr of your own instead\.$/,
+    );
+    assert.ok(buttons.includes("Open Setting"), text);
+  }
 });
 
 test("the offer, and each reason for no download, names the version and the other way", () => {
