@@ -348,7 +348,8 @@ document, and it is not formatted or checked. The extension tells the person whi
 once for each folder or `ferrocup.toml`. There is no version to fall back to, because the extension
 holds no `ferr` of its own. The message is all the person sees, as the maintainer decided: with no
 server, `ferr`'s own words for a missing or badly written `ferrocup-version` do not appear. So the
-message shows the one form of the line.
+message shows the one form of the line. When the file starts with a byte-order mark or is not UTF-8,
+and no version is found in it, the message says that instead, because `ferr` refuses such a file.
 
 **With the setting for the path set, none of this section applies.** The version is not read, and
 every Java file and every `ferrocup.toml` goes to the one server. `ferr` itself then reports a

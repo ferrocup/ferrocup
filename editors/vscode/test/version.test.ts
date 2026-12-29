@@ -83,6 +83,27 @@ test("a closest file without a version is not passed over for one above it", asy
   });
 });
 
+test("a file that is saved in another way than `ferr` reads is told of as that", async () => {
+  const at = folder("encoded");
+  const file = path.join(at, "ferrocup.toml");
+  const mark = Buffer.from([0xef, 0xbb, 0xbf]);
+  const reasonFor = async (bytes: Buffer): Promise<string | undefined> => {
+    writeFileSync(file, bytes);
+    const named = await versionFor(at);
+    return named.kind === "unreadable" ? named.reason : named.kind;
+  };
+  const text = line("1.0.0");
+  assert.match(
+    (await reasonFor(Buffer.concat([mark, Buffer.from(text)]))) ?? "",
+    /byte-order mark/,
+  );
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
+  assert.match((await reasonFor(utf16)) ?? "", /^it is not UTF-8/);
+  assert.equal(await reasonFor(Buffer.from("# é\n")), "noLine");
+  // With the line further down the version is read, and `ferr` says what is wrong itself.
+  assert.equal(await reasonFor(Buffer.concat([mark, Buffer.from(`# a\n${text}`)])), "version");
+});
+
 test(
   "a link is read, and one that leads nowhere can't be",
   { skip: process.platform === "win32" && "a link needs a right there" },
