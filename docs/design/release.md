@@ -280,8 +280,7 @@ How Ready checks these, and what else holds for a real run:
   that each of the two glibc lists has an item whose name starts with `Start files of GCC `, and
   each of the two Windows lists one whose name holds `C runtime`. That document says that those
   lists name these files, and the later stages only compare what `ferr` prints with the list that is
-  committed. The part on GCC's files and the C runtime is proposed; not yet approved by the
-  maintainer.
+  committed. The maintainer approved the part on GCC's files and the C runtime.
 - **While a real run is not over, no change to a file in `.github/workflows` lands on `main`.**
   GitHub's documentation of its API for releases says that a token without the permission to change
   workflows can't make a release of a commit whose workflows differ from those of `main`, and the
@@ -368,8 +367,8 @@ repository is set up, and the Ready stage's check of them is the test.
   would replace the flags the repository's Cargo configuration gives. That holds for an empty one
   too. It also refuses the other variables that are known to change a build, such as
   `CARGO_PROFILE_RELEASE_DEBUG`, `RUSTC_WRAPPER` and `MACOSX_DEPLOYMENT_TARGET`. The tool has the
-  list, which can't be complete. `LD_RUN_PATH`, of which GNU's linker makes a run path, is on it.
-  Proposed; not yet approved by the maintainer.
+  list, which can't be complete. `LD_RUN_PATH`, of which GNU's linker makes a run path, is on it,
+  which the maintainer approved.
 - **The glibc builds are made inside a container whose glibc is 2.28,** on each architecture's own
   runner. The image is AlmaLinux 8 itself, with the pinned toolchain installed in it. A Rust build
   also needs a linker, which it starts through a C compiler. The image for AlmaLinux 8.10 holds `ld`
@@ -475,8 +474,7 @@ The comparison passes when:
   the target of the build that ran, which the design document for the license notices describes;
 - after command 5, each file of the copy that `ferr` formats has the bytes that command 3 gave for
   it in the same run, and every other file has the bytes of the committed set: the two that are
-  reported, the one that is left out, and each that is no Java file. Proposed; not yet approved by
-  the maintainer.
+  reported, the one that is left out, and each that is no Java file. The maintainer approved this.
 
 When runs differ, the output that most runs gave is taken as the reference and each run that differs
 is named, with a short difference.
@@ -505,8 +503,8 @@ here, and the roadmap names it. The build is refused when:
 - the loader it asks the system to start it with is not the path the tool expects for its CPU;
 - its dynamic section has an entry that changes which files are loaded: a run path, which is `RPATH`
   or `RUNPATH`, or one of `AUDIT`, `DEPAUDIT`, `FILTER` and `AUXILIARY`. The needed libraries are
-  compared by their names alone, and a run path decides where they are looked for. Proposed; not yet
-  approved by the maintainer;
+  compared by their names alone, and a run path decides where they are looked for. The maintainer
+  approved this;
 - the output names no needed library or no glibc version at all, which means it was not the output
   of that command for a glibc build.
 
