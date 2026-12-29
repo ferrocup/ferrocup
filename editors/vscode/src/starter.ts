@@ -46,6 +46,11 @@ export class Starter {
   /** What was started last, or was about to be. */
   #last: { readonly target: Target; readonly binary: string } | undefined;
 
+  /** The build that was started last, or was about to be. */
+  get tried(): Target | undefined {
+    return this.#last?.target;
+  }
+
   /** The build that the next start looks for. */
   get target(): Target | undefined {
     return this.#copies.target.current;
@@ -86,8 +91,6 @@ export class Starter {
     }
     const place = { cache, platform, ...(rename !== undefined && { rename }) };
     for (let isAgain = false; ; isAgain = true) {
-      // A copy that is gone says nothing of the build that was started before.
-      this.#last = undefined;
       const copy = await checkCopy(this.#version, target, keys, place);
       if (copy.kind !== "good") {
         throw new NoCopy(copy);
@@ -100,10 +103,14 @@ export class Starter {
       try {
         return await (this.#copies.launch ?? launch)(binary, args, options);
       } catch (error) {
+        if (existsSync(binary)) {
+          throw error;
+        }
         // Another window may have moved the copy aside since the check. That says nothing of the build,
         // so the check says once more what is there.
-        if (isAgain || existsSync(binary)) {
-          throw error;
+        this.#last = undefined;
+        if (isAgain) {
+          throw new NoCopy({ kind: "notInstalled" });
         }
       }
     }

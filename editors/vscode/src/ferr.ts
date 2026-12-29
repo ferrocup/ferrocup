@@ -185,17 +185,40 @@ export class Ferr {
         }
         continue;
       }
+      const build = starter.tried;
       const ended = await this.#end(child, starter.binary ?? "", args, folder, signal);
-      const isUnclear = mayBeUnloaded(ended) && starter.isInDoubt();
-      if (ended.code === null || (isUnclear && !isWanted())) {
+      if (!mayBeUnloaded(ended) || !starter.isInDoubt()) {
+        if (ended.code !== null) {
+          starter.opened();
+        }
         return ended;
       }
-      if (!isUnclear || (await this.#doesRun(starter))) {
-        starter.opened();
+      if (!isWanted()) {
         return ended;
       }
-      if (!starter.didNotStart()) {
-        return ended;
+      // Otherwise a server or another command turned to the other build meanwhile.
+      if (starter.target === build) {
+        let trial: Ended;
+        try {
+          trial = await this.#try(starter, isWanted, signal);
+        } catch (error) {
+          if (!isWanted()) {
+            return ended;
+          }
+          const next = await this.#afterFailure(version, error, starter, signal);
+          if (next !== "again") {
+            return next;
+          }
+          continue;
+        }
+        if (trial.code === 0) {
+          starter.opened();
+          return ended;
+        }
+        // One that was stopped says nothing of the build.
+        if (!mayBeUnloaded(trial) || !isWanted() || !starter.didNotStart()) {
+          return ended;
+        }
       }
       this.#info(
         `The system did not run "${starter.binary}", so another build is used from now on`,
@@ -207,20 +230,20 @@ export class Ferr {
   }
 
   /**
-   * Whether a copy runs here at all. A glibc build that Linux can't load ends with a code that `ferr`
-   * gives for arguments too, and `--version` can't be wrong. What it prints is not read.
+   * Runs a copy with `--version`, to find out whether it runs here at all. A glibc build that Linux
+   * can't load ends with a code that `ferr` gives for arguments too, and these can't be wrong. What it
+   * prints is not read.
    */
-  async #doesRun(starter: Starter): Promise<boolean> {
-    try {
-      const args = COMMAND_LINES.version;
-      // The folder of the project may be gone by now, and the copy's own was just used.
-      const folder = path.dirname(starter.binary ?? "");
-      const child = await starter.launch(() => !this.#closing.signal.aborted, args, { folder });
-      const { code } = await this.#end(child, starter.binary ?? "", args, folder, undefined);
-      return code === 0;
-    } catch {
-      return false;
-    }
+  async #try(
+    starter: Starter,
+    isWanted: () => boolean,
+    signal: AbortSignal | undefined,
+  ): Promise<Ended> {
+    const args = COMMAND_LINES.version;
+    // The folder of the project may be gone by now, and the copy's own was just used.
+    const folder = path.dirname(starter.binary ?? "");
+    const child = await starter.launch(isWanted, args, { folder });
+    return this.#end(child, starter.binary ?? "", args, folder, signal);
   }
 
   /** What follows when no copy was started: another try, once there is another copy to start. */

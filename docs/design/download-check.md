@@ -140,8 +140,8 @@ On Linux the extension has to pick the glibc build or the musl build:
 - A command of the extension can run a build before any server did. When a glibc build then ends
   with 1 or 127, which is also how one ends that the system can't load, and none is known to have
   run in the session, the extension runs `ferr --version` once, after the check that comes before
-  each start. It only looks at whether that works, and uses the musl build when it does not. The
-  maintainer approved this.
+  each start. It looks only at the exit code of that, and uses the musl build when it is 1 or 127
+  again. The maintainer approved this.
 
 **Why both conditions:** an editor's runtime can run on a glibc of its own that is not the system's.
 The version it reports is the one `ferr` would get only when both were started by the same loader.
@@ -335,9 +335,9 @@ and that folder's target. Only then does it start the binary.
   Nothing is started from it. The person is told which folder it is and to close what uses it, and
   no download is offered, because a new copy could not take its place.
 - **A copy that is gone when it is to be started, just after its check,** was moved by another
-  window. The check is run once more, and its answer counts. On Linux the system gives the same
-  error for a build whose loader is missing, so without this the session would turn to the other
-  build.
+  window. The check is run once more, and its answer counts. A copy that is then gone again counts
+  as not installed. On Linux the system gives the same error for a build whose loader is missing, so
+  without this the session would turn to the other build.
 - **A file that can't be read is not a failed check.** Something else may hold it for a moment, so
   the copy stays for the next try.
 - **What was moved aside is checked too.** Between the check and the move, another window can move

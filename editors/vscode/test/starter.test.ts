@@ -208,11 +208,16 @@ test("a copy that is there again is started, and one that keeps going is tried t
     });
     const starter = new Starter("1.0.0", { ...copies, keys, launch });
     const outcome = await starter.launch(wanted).then(
-      () => true,
-      () => false,
+      () => undefined,
+      (error: unknown) => error,
     );
-    assert.equal(outcome, isStarted);
+    assert.equal(outcome instanceof NoCopy && outcome.problem.kind === "notInstalled", !isStarted);
     assert.equal(starts, 2);
+    if (!isStarted) {
+      // Neither time says anything of the build.
+      assert.ok(!starter.didNotStart());
+      assert.equal(copies.target.current, GLIBC);
+    }
   }
 });
 

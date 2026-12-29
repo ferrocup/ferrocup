@@ -342,6 +342,131 @@ test("a build is tried in a folder of its own, because the project's may be gone
   assert.equal(probe?.folder, path.dirname(probe?.path ?? ""));
 });
 
+test("a run whose build another one gave up meanwhile goes on with the build that is used now", async () => {
+  // Before the build is tried, and while it is.
+  for (const [last, tries] of [
+    ["config", []],
+    ["--version", [`${GLIBC} --version`]],
+  ] as const) {
+    for (const trial of [0, 1]) {
+      const { ferr, put, started, target } = session(({ path: file, args }) => {
+        if (!file.includes(GLIBC)) {
+          return says(0, "ran");
+        }
+        if (args[0] === last) {
+          target.didNotStart(GLIBC);
+        }
+        return says(args[0] === "--version" ? trial : 1);
+      });
+      put("1.0.0", GLIBC);
+      put("1.0.0", MUSL);
+      const ran = await ferr.run("/p", line);
+      if (last === "--version" && trial === 0) {
+        // It does run, so what it said first counts, and it is used again.
+        assert.ok(ran.kind === "ended" && ran.code === 1);
+        assert.equal(target.current, GLIBC);
+        continue;
+      }
+      assert.ok(ran.kind === "ended" && ran.stdout === "ran");
+      assert.deepEqual(builds(started), [`${GLIBC} config`, ...tries, `${MUSL} config`]);
+    }
+  }
+});
+
+test("a trial that says nothing of the build leaves the first answer", async () => {
+  for (const kind of ["stopped", "proven"] as const) {
+    const { ferr, put, started, target } = session(({ args }) => {
+      if (args[0] !== "--version") {
+        return says(1, "", "error: no\n");
+      }
+      if (kind === "stopped") {
+        // As from a shell. Windows gives 1 for a program that ends itself by a signal.
+        return says(137);
+      }
+      // One of another version ran meanwhile.
+      target.opened(GLIBC);
+      return says(1);
+    });
+    put("1.0.0", GLIBC);
+    const ran = await ferr.run("/p", line);
+    assert.ok(ran.kind === "ended" && ran.stderr === "error: no\n");
+    assert.equal(started.length, 2);
+    assert.equal(target.current, GLIBC);
+  }
+});
+
+test("a copy that is found to be bad when it is to be tried is told of, and got again", async () => {
+  const { ferr, put, started, story } = session(({ args }) => {
+    if (args[0] === "config") {
+      put("1.0.0", GLIBC, "another program");
+    }
+    return says(1);
+  });
+  put("1.0.0", GLIBC);
+  assert.equal((await ferr.run("/p", line)).kind, "failed");
+  assert.deepEqual(builds(started), [`${GLIBC} config`]);
+  assert.deepEqual(story, [
+    "forgot version 1.0.0 ",
+    "told version 1.0.0 movedAside",
+    `get 1.0.0 ${GLIBC}`,
+  ]);
+});
+
+test("a run that is cancelled while the copy for a trial is checked keeps its answer", async () => {
+  const cancel = new AbortController();
+  const { ferr, put, started, story } = session(() => says(1), {
+    info: (text) => {
+      if (text.includes("ended with exit code 1")) {
+        // After the run is looked at, and before the files of the copy are read.
+        setImmediate(() => cancel.abort());
+      }
+    },
+  });
+  put("1.0.0", GLIBC);
+  const ran = await ferr.run("/p", line, cancel.signal);
+  assert.ok(ran.kind === "ended" && ran.code === 1);
+  assert.equal(started.length, 1);
+  assert.deepEqual(story, ["forgot version 1.0.0 "]);
+});
+
+test("a run that was stopped does not show that the build runs", async () => {
+  const cancel = new AbortController();
+  const { ferr, put, target } = session(() => "setInterval(() => {}, 1000);", {
+    info: (text) => {
+      if (text.startsWith("Started")) {
+        cancel.abort();
+      }
+    },
+  });
+  put("1.0.0", GLIBC);
+  const ran = await ferr.run("/p", line, cancel.signal);
+  assert.ok(ran.kind === "ended" && ran.code === null);
+  assert.ok(target.isInDoubt(GLIBC));
+});
+
+test("a trial is stopped with its run, and none starts once the window closed", async () => {
+  for (const end of ["cancel", "close"] as const) {
+    const cancel = new AbortController();
+    const { ferr, put, started, target } = session(
+      ({ args }) => (args[0] === "--version" ? "setInterval(() => {}, 1000);" : says(1)),
+      {
+        info: (text) => {
+          if (end === "cancel" && text.includes("--version")) {
+            cancel.abort();
+          } else if (end === "close" && text.includes("ended with exit code 1")) {
+            ferr.dispose();
+          }
+        },
+      },
+    );
+    put("1.0.0", GLIBC);
+    const ran = await ferr.run("/p", line, cancel.signal);
+    assert.ok(ran.kind === "ended" && ran.code === 1);
+    assert.equal(started.length, end === "cancel" ? 2 : 1);
+    assert.equal(target.current, GLIBC);
+  }
+});
+
 test("a build that a server showed not to load gives way, whatever came of its download", async () => {
   const { ferr, put, started, target } = session(() => says(0, "ran"), {
     get: async () => {

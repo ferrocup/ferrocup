@@ -533,7 +533,8 @@ only the extension has no simple way to do that.
 - **A build that the system can't load is found out by its exit code.** The loader of Linux ends
   such a program with 1 or 127, and `ferr` gives 1 for arguments that it can't use. After either
   code of a glibc build the extension runs `ferr --version`, whose arguments can't be wrong. When
-  that fails too, the other build for Linux is used, as for a server. It does so only until a glibc
+  that ends with 1 or 127 too, the other build for Linux is used, as for a server. When a server or
+  another command turned to that build meanwhile, it is used at once. It does so only until a glibc
   build is known to have run in the session, and never for the musl build or on macOS and Windows,
   where there is no other build to turn to. The maintainer approved this. There is no setting for
   the build: few people know which one their system needs, and `ferrocup.path` can name any `ferr`.
