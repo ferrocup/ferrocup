@@ -786,6 +786,17 @@ fn a_line_of_white_space_after_a_snippet_is_an_empty_line() {
     assert_eq!(formatted(text, LineEnding::Lf), result);
 }
 
+/// Four spaces after a mark of a quote count where they stay: before another mark, and in front of the two
+/// spaces that make a break. Before a tab at the end of a line they go, so the comment is laid out in one run.
+#[test]
+fn white_space_that_goes_after_the_marks_of_quotes_does_not_count() {
+    for space in ["    \t", "     \t"] {
+        let text = format!("/// a\n/// b > >{space}\n/// c\nclass A {{}}\n");
+        let result = "/// a b > > c\nclass A {}\n";
+        assert_eq!(formatted(&text, LineEnding::Lf), result, "{space:?}");
+    }
+}
+
 #[test]
 fn a_file_with_a_syntax_error_is_refused() {
     let text = Arc::new(SourceText::from_string("class A {".to_owned()).unwrap());

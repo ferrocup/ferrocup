@@ -135,6 +135,12 @@ fn has_quote_of_marks(text: &str) -> bool {
     let is_far = |text: &str| text.starts_with("    ") && text.trim_start().starts_with('>');
     let mut is_after_mark = false;
     text.lines().any(|line| {
+        // White space that ends a line goes, but for what two spaces make a break of.
+        let line = if line.ends_with("  ") {
+            line
+        } else {
+            trim_end(line)
+        };
         let mut after_marks = line.split('>').skip(1);
         let is_on_line =
             after_marks.any(|after| after.starts_with("    ") && after.trim().is_empty());
