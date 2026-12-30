@@ -109,3 +109,5 @@ markdown-summary               documentation-markdown/summary
 markdown-snippet               documentation-markdown/snippets
 markdown-reference             documentation-markdown/references
 markdown-several-variables     documentation-markdown/several-variables
+annotation-before-variables    annotations/type-use-several-variables
+annotation-before-varargs      annotations/type-use-varargs

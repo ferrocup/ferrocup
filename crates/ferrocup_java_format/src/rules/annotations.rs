@@ -51,6 +51,12 @@ impl<'t> Modifiers<'t> {
         }
     }
 
+    /// The annotations that are taken for a part of the type. Nothing above adds them: the declaration
+    /// adds them with its type, in [`with_type`].
+    pub(super) fn of_type(modifiers: Option<&Self>) -> &[SyntaxElement<'t>] {
+        modifiers.map_or(&[], |modifiers| &modifiers.of_type)
+    }
+
     /// Whether the declaration has annotations to place.
     pub(super) fn are_placed(&self) -> bool {
         !self.placed.is_empty()
@@ -122,8 +128,32 @@ impl<'t> Modifiers<'t> {
         } else {
             spaced(f, &self.rest, Formatter::space);
         }
-        spaced(f, &self.of_type, Formatter::space);
     }
+}
+
+/// Adds the annotations that are taken for a part of a type, and the type as `contents` adds it. A line
+/// can break between them.
+pub(super) fn with_type<'t>(
+    f: &mut Formatter<'t>,
+    of_type: &[SyntaxElement<'t>],
+    contents: impl FnOnce(&mut Formatter<'t>),
+) {
+    if of_type.is_empty() {
+        return contents(f);
+    }
+    f.group(|f| {
+        joined(f, of_type, Formatter::space);
+        f.line();
+        contents(f);
+    });
+}
+
+/// The first token of a type with the annotations that are taken for a part of it.
+pub(super) fn first_of_type<'t>(
+    of_type: &[SyntaxElement<'t>],
+    declared_type: SyntaxElement<'t>,
+) -> SyntaxToken<'t> {
+    first_token(*of_type.first().unwrap_or(&declared_type))
 }
 
 /// Adds modifiers with a space after each, or what `after_annotation` adds after an annotation.
@@ -292,7 +322,7 @@ fn is_name(name: SyntaxNode<'_>, known: &str) -> bool {
 }
 
 /// Whether an annotation is taken for a part of the type after it.
-fn is_of_type(f: &Formatter<'_>, annotation: SyntaxElement<'_>) -> bool {
+pub(super) fn is_of_type(f: &Formatter<'_>, annotation: SyntaxElement<'_>) -> bool {
     let name = annotation.node().and_then(|node| node.children().next());
     let mut parts = name.into_iter().flat_map(children);
     match (parts.next(), parts.next()) {

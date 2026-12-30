@@ -21,6 +21,6 @@ pub(super) fn typed<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     if let [name] = rest {
         add(f, *name);
     } else {
-        type_and_variable(f, rest);
+        type_and_variable(f, &[], rest);
     }
 }

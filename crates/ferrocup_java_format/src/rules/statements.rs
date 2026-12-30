@@ -121,12 +121,15 @@ pub(super) fn local_variables<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let Some((declared_type, declarators)) = rest.split_first() else {
         return;
     };
-    let rest = |f: &mut Formatter<'t>| variables(f, *declared_type, declarators, Some(semicolon));
     let Some(modifiers) = modifiers else {
-        return rest(f);
+        return variables(f, &[], *declared_type, declarators, Some(semicolon));
     };
     let is_one = has_one_annotation(modifiers);
     let modifiers = Modifiers::before_type(f, modifiers);
+    let of_type = Modifiers::of_type(Some(&modifiers));
+    let rest = |f: &mut Formatter<'t>| {
+        variables(f, of_type, *declared_type, declarators, Some(semicolon));
+    };
     if modifiers.are_placed() && is_one && !modifiers.have_arguments() {
         f.comments_before(node.first_token());
         f.group(|f| {

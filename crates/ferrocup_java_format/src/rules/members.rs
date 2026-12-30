@@ -3,7 +3,7 @@
 
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
-use super::annotations::Modifiers;
+use super::annotations::{Modifiers, first_of_type, is_of_type, with_type};
 use super::lists::parameters;
 use super::variables::{part_of_name, value_after, variables};
 use super::{add, add_continued, children, comments_continued, first_token};
@@ -28,10 +28,11 @@ pub(super) fn field<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let [declared_type, declarators @ .., semicolon] = rest else {
         return;
     };
-    let rest = |f: &mut Formatter<'t>| {
-        variables(f, *declared_type, declarators, Some(*semicolon));
-    };
     let modifiers = modifiers.map(|modifiers| Modifiers::before_type(f, modifiers));
+    let of_type = Modifiers::of_type(modifiers.as_ref());
+    let rest = |f: &mut Formatter<'t>| {
+        variables(f, of_type, *declared_type, declarators, Some(*semicolon));
+    };
     let mut deciding = None;
     if let Some(modifiers) = &modifiers
         && modifiers.are_placed()
@@ -74,6 +75,7 @@ pub(super) fn is_apart(f: &Formatter<'_>, field: SyntaxElement<'_>) -> bool {
 pub(super) fn method<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let parts: Vec<_> = children(node).collect();
     let mut rest = parts.as_slice();
+    let mut placed = None;
     if let Some(modifiers) = take(&mut rest, SyntaxKind::Modifiers)
         && let Some(next) = rest.first()
     {
@@ -83,8 +85,18 @@ pub(super) fn method<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             Modifiers::before_name(modifiers)
         };
         modifiers.on_lines(f, first_token(*next));
+        placed = Some(modifiers);
     }
+    let mut of_type = Modifiers::of_type(placed.as_ref());
     let type_parameters = take(&mut rest, SyntaxKind::TypeParameters);
+    // Before type parameters, the annotations are not beside the type, and stay where they are.
+    if type_parameters.is_some() {
+        for annotation in of_type {
+            add(f, *annotation);
+            f.space();
+        }
+        of_type = &[];
+    }
     let is_list = |part: &SyntaxElement<'_>| part.kind() == SyntaxKind::Parameters;
     let (named, rest) = rest.split_at(rest.iter().position(is_list).unwrap_or(0));
     let is_body = |part: &SyntaxElement<'_>| {
@@ -102,13 +114,13 @@ pub(super) fn method<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             f.start_indent(IndentKind::Continuation);
             add(f, type_parameters);
             f.line();
-            let name = type_and_name(f, named);
+            let name = type_and_name(f, of_type, named);
             f.end();
             name
         });
         broken = [Some(group), name];
     } else {
-        broken[1] = type_and_name(f, named);
+        broken[1] = type_and_name(f, of_type, named);
     }
     for group in broken.into_iter().flatten() {
         f.start_indent_if_broken(group);
@@ -131,20 +143,31 @@ pub(super) fn method<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 
 /// Adds the name of a method or a constructor, with the type before it. Gives the group of the two,
 /// which is broken when the name is on a line of its own.
-fn type_and_name<'t>(f: &mut Formatter<'t>, parts: &[SyntaxElement<'t>]) -> Option<GroupId> {
+fn type_and_name<'t>(
+    f: &mut Formatter<'t>,
+    of_type: &[SyntaxElement<'t>],
+    parts: &[SyntaxElement<'t>],
+) -> Option<GroupId> {
     let (name, before) = parts.split_last()?;
-    let Some((returned, annotations)) = before.split_last() else {
+    let Some((returned, mut annotations)) = before.split_last() else {
         add(f, *name);
         return None;
     };
+    // After type parameters, those that are taken for a part of the type are before it here.
+    let mut of_type = of_type;
+    if of_type.is_empty() {
+        let count = annotations.iter().rev();
+        let count = count.take_while(|part| is_of_type(f, **part)).count();
+        (annotations, of_type) = annotations.split_at(annotations.len() - count);
+    }
     for annotation in annotations {
         add(f, *annotation);
         f.space();
     }
-    f.comments_before(first_token(*returned));
+    f.comments_before(first_of_type(of_type, *returned));
     let (group, ()) = f.group(|f| {
         f.indent(IndentKind::Continuation, |f| {
-            add(f, *returned);
+            with_type(f, of_type, |f| add(f, *returned));
             f.line();
             add(f, *name);
         });
@@ -215,10 +238,11 @@ pub(super) fn parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let parts: Vec<_> = children(node).collect();
     let mut rest = parts.as_slice();
     let Some(modifiers) = take(&mut rest, SyntaxKind::Modifiers) else {
-        return type_and_variable(f, rest);
+        return type_and_variable(f, &[], rest);
     };
     f.comments_before(node.first_token());
     let modifiers = Modifiers::before_type(f, modifiers);
+    let of_type = Modifiers::of_type(Some(&modifiers));
     if modifiers.are_placed() {
         f.group(|f| {
             if is_of_lambda {
@@ -228,36 +252,42 @@ pub(super) fn parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                     }
                     _ => modifiers.before_parameter(f),
                 }
-                type_and_variable(f, rest);
+                type_and_variable(f, of_type, rest);
             } else {
                 f.start_indent(IndentKind::Continuation);
                 modifiers.before_parameter(f);
-                type_and_variable(f, rest);
+                type_and_variable(f, of_type, rest);
                 f.end();
             }
         });
     } else {
         modifiers.on_the_line(f);
-        type_and_variable(f, rest);
+        type_and_variable(f, of_type, rest);
     }
 }
 
 /// Adds the type and the name of a parameter. The name goes to the next line when it does not fit.
-pub(super) fn type_and_variable<'t>(f: &mut Formatter<'t>, parts: &[SyntaxElement<'t>]) {
+pub(super) fn type_and_variable<'t>(
+    f: &mut Formatter<'t>,
+    of_type: &[SyntaxElement<'t>],
+    parts: &[SyntaxElement<'t>],
+) {
     let Some((declared_type, mut name)) = parts.split_first() else {
         return;
     };
     let arity = take(&mut name, SyntaxKind::VariableArity);
-    f.comments_before(first_token(*declared_type));
+    f.comments_before(first_of_type(of_type, *declared_type));
     f.group(|f| {
         f.indent(IndentKind::Continuation, |f| {
-            add(f, *declared_type);
-            if let Some(arity) = arity {
-                if first_token(arity).kind() != SyntaxKind::Ellipsis {
-                    f.space();
+            with_type(f, of_type, |f| {
+                add(f, *declared_type);
+                if let Some(arity) = arity {
+                    if first_token(arity).kind() != SyntaxKind::Ellipsis {
+                        f.space();
+                    }
+                    add(f, arity);
                 }
-                add(f, arity);
-            }
+            });
             f.line();
             for part in name {
                 part_of_name(f, *part);

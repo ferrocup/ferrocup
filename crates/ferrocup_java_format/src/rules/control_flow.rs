@@ -270,11 +270,12 @@ pub(super) fn variables_in_header<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t
     };
     let modifiers = modifiers.map(|modifiers| Modifiers::before_type(f, modifiers));
     let Some(modifiers) = modifiers else {
-        return variables(f, *declared_type, declarators, None);
+        return variables(f, &[], *declared_type, declarators, None);
     };
+    let of_type = Modifiers::of_type(Some(&modifiers));
     if !modifiers.are_placed() {
         modifiers.on_the_line(f);
-        return variables(f, *declared_type, declarators, None);
+        return variables(f, of_type, *declared_type, declarators, None);
     }
     let header = node.parent().map(SyntaxNode::kind);
     let is_resource = header == Some(SyntaxKind::Resources);
@@ -290,7 +291,7 @@ pub(super) fn variables_in_header<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t
         } else {
             modifiers.on_one_line(f);
         }
-        variables(f, *declared_type, declarators, None);
+        variables(f, of_type, *declared_type, declarators, None);
         if !is_indented {
             f.end();
         }

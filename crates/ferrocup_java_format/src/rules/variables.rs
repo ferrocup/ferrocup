@@ -3,6 +3,7 @@
 
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
+use super::annotations::{first_of_type, with_type};
 use super::{add, add_continued, children, first_token, separated};
 use crate::document::IndentKind;
 use crate::formatter::Formatter;
@@ -12,17 +13,18 @@ use crate::formatter::Formatter;
 /// After a comment, the `;` is on a line of its own, which goes on with the one variable.
 pub(super) fn variables<'t>(
     f: &mut Formatter<'t>,
+    of_type: &[SyntaxElement<'t>],
     declared_type: SyntaxElement<'t>,
     declarators: &[SyntaxElement<'t>],
     semicolon: Option<SyntaxElement<'t>>,
 ) {
     if let [SyntaxElement::Node(declarator)] = declarators {
-        one_variable(f, declared_type, *declarator);
+        one_variable(f, of_type, declared_type, *declarator);
         if let Some(semicolon) = semicolon {
             add_continued(f, semicolon);
         }
     } else {
-        several_variables(f, declared_type, declarators);
+        several_variables(f, of_type, declared_type, declarators);
         if let Some(semicolon) = semicolon {
             add(f, semicolon);
         }
@@ -33,16 +35,17 @@ pub(super) fn variables<'t>(
 /// `=`, and the value is then indented from the name, but for the value of an array.
 fn one_variable<'t>(
     f: &mut Formatter<'t>,
+    of_type: &[SyntaxElement<'t>],
     declared_type: SyntaxElement<'t>,
     declarator: SyntaxNode<'t>,
 ) {
     let parts: Vec<_> = children(declarator).collect();
     let equals = parts.iter().position(|part| part.kind() == SyntaxKind::Eq);
     let (name, value) = parts.split_at(equals.unwrap_or(parts.len()));
-    f.comments_before(first_token(declared_type));
+    f.comments_before(first_of_type(of_type, declared_type));
     f.start_indent(IndentKind::Continuation);
     let (group, ()) = f.group(|f| {
-        add(f, declared_type);
+        with_type(f, of_type, |f| add(f, declared_type));
         f.line();
         for part in name {
             part_of_name(f, *part);
@@ -67,17 +70,29 @@ fn one_variable<'t>(
 /// The first stays there if it fits.
 fn several_variables<'t>(
     f: &mut Formatter<'t>,
+    of_type: &[SyntaxElement<'t>],
     declared_type: SyntaxElement<'t>,
     declarators: &[SyntaxElement<'t>],
 ) {
     let Some((first, rest)) = declarators.split_first() else {
-        return add(f, declared_type);
+        return with_type(f, of_type, |f| add(f, declared_type));
     };
-    f.comments_before(first_token(declared_type));
+    f.comments_before(first_of_type(of_type, declared_type));
+    // A comment after the annotations would break every line of the declaration, so they are added
+    // before it starts.
+    let mut of_type = of_type;
+    if !of_type.is_empty() && f.has_comments_before(first_token(declared_type)) {
+        for annotation in of_type {
+            add(f, *annotation);
+            f.space();
+        }
+        f.comments_before(first_token(declared_type));
+        of_type = &[];
+    }
     f.indent(IndentKind::Continuation, |f| {
         f.group(|f| {
             f.group(|f| {
-                add(f, declared_type);
+                with_type(f, of_type, |f| add(f, declared_type));
                 f.line();
                 add(f, *first);
             });

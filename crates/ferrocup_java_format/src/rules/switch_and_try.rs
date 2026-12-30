@@ -200,6 +200,7 @@ pub(super) fn catch_parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         return;
     };
     let modifiers = modifiers.map(|modifiers| Modifiers::before_type(f, modifiers));
+    let of_type = Modifiers::of_type(modifiers.as_ref());
     if rest.iter().any(|part| part.kind() == SyntaxKind::Pipe) {
         f.indent(IndentKind::Continuation, |f| {
             // A comment before the types does not break them.
@@ -212,7 +213,7 @@ pub(super) fn catch_parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                         modifiers.on_the_line(f);
                     }
                 }
-                several_types(f, rest);
+                several_types(f, of_type, rest);
             });
         });
         return;
@@ -231,7 +232,7 @@ pub(super) fn catch_parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                         modifiers.on_the_line(f);
                     }
                 }
-                type_and_variable(f, rest);
+                type_and_variable(f, of_type, rest);
             });
         });
     });
@@ -239,13 +240,22 @@ pub(super) fn catch_parameter<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 
 /// Adds the types of a `catch` and its name. A line can break before each `|`, and before the name when
 /// the last type and the name do not fit on one line.
-fn several_types<'t>(f: &mut Formatter<'t>, parts: &[SyntaxElement<'t>]) {
+fn several_types<'t>(
+    f: &mut Formatter<'t>,
+    of_type: &[SyntaxElement<'t>],
+    parts: &[SyntaxElement<'t>],
+) {
     let is_pipe = |part: &SyntaxElement<'t>| part.kind() == SyntaxKind::Pipe;
     let last_type = parts
         .iter()
         .rposition(is_pipe)
         .map_or(0, |last_pipe| last_pipe + 1);
     let (types, last) = parts.split_at(last_type);
+    // Those that are taken for a part of the type are before the first one.
+    for annotation in of_type {
+        add(f, *annotation);
+        f.space();
+    }
     for part in types {
         if is_pipe(part) {
             f.line();
@@ -255,5 +265,5 @@ fn several_types<'t>(f: &mut Formatter<'t>, parts: &[SyntaxElement<'t>]) {
             f.space();
         }
     }
-    type_and_variable(f, last);
+    type_and_variable(f, &[], last);
 }
