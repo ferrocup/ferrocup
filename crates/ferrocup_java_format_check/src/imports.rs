@@ -273,6 +273,70 @@ fn documentation<'e>(
     found
 }
 
+/// The first declaration of the file and that of the result, when a JDK reads other documentation for the
+/// two.
+///
+/// The JDK looks right before the declaration when a package or an import is above it. When neither is,
+/// JDK 21 and later look before the first token of the file, which can be a `;`. They read the files of
+/// older versions too, so this holds at each version. A `///` still counts from Java 23 only.
+pub(crate) fn first_documentation_changed(
+    version: JavaVersion,
+    before: &[Entry<'_>],
+    after: &[Entry<'_>],
+) -> Option<(TextRange, TextRange)> {
+    let (file, result) = (
+        FirstDeclaration::of(version, before)?,
+        FirstDeclaration::of(version, after)?,
+    );
+    (file.comments != result.comments).then_some((file.range, result.range))
+}
+
+/// The first declaration of a file that is no package, no import and no `;`.
+struct FirstDeclaration<'e> {
+    range: TextRange,
+    /// The documentation comments at the place where JDK 21 looks for its documentation.
+    comments: Vec<&'e str>,
+}
+
+impl<'e> FirstDeclaration<'e> {
+    fn of(version: JavaVersion, entries: &'e [Entry<'_>]) -> Option<Self> {
+        let mut has_head = false;
+        // The comments right before the item at hand, and those before the first token.
+        let mut comments = Vec::new();
+        let mut at_start = None;
+        let mut index = 1;
+        while let Some(entry) = entries.get(index) {
+            index += entry.beneath + 1;
+            let is_line = entry.kind == SyntaxKind::DocLineComment;
+            match entry.kind {
+                SyntaxKind::DocComment => comments.push(entry),
+                _ if is_line && version >= JavaVersion::JAVA_23 => comments.push(entry),
+                kind if kind.is_comment() || is_space(std::slice::from_ref(entry)) => {}
+                SyntaxKind::Eof => return None,
+                SyntaxKind::PackageDecl | SyntaxKind::ImportDecl => {
+                    has_head = true;
+                    comments.clear();
+                }
+                SyntaxKind::Semi => {
+                    let before = std::mem::take(&mut comments);
+                    at_start.get_or_insert(before);
+                }
+                _ => {
+                    comments.retain(|comment: &&Entry<'_>| {
+                        comment.kind == SyntaxKind::DocComment || comment.documents()
+                    });
+                    let read = at_start.filter(|_| !has_head).unwrap_or(comments);
+                    return Some(Self {
+                        range: entry.range,
+                        comments: read.into_iter().map(|comment| &*comment.text).collect(),
+                    });
+                }
+            }
+        }
+        None
+    }
+}
+
 /// How many of the comments before the first import go with it: those after the last empty line and the last
 /// documentation comment.
 fn goes_with_first(tree: &SyntaxTree, comments: &[&[Entry<'_>]], import: &[Entry<'_>]) -> usize {

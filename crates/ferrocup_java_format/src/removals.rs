@@ -74,7 +74,14 @@ impl Removals {
                 {
                     let semicolons = redundant_semicolons(node).into_iter();
                     let tokens = semicolons.map(|index| index..index.saturating_add(1));
-                    let outside = tokens.filter(|tokens| !regions.touch(tokens));
+                    let mut outside: Vec<_> =
+                        tokens.filter(|tokens| !regions.touch(tokens)).collect();
+                    if node.kind() == SyntaxKind::CompilationUnit
+                        && first_parts_documentation(node, &outside)
+                    {
+                        outside.remove(0);
+                    }
+                    let outside = outside.into_iter();
                     found.extend(outside.map(|tokens| (tokens, RewriteKind::Semicolon)));
                 }
                 _ => {}
@@ -263,6 +270,42 @@ fn redundant_semicolons(node: SyntaxNode<'_>) -> Vec<u32> {
     }
     found.reverse();
     found
+}
+
+/// Whether the first token of a file is one of the semicolons that would go, and keeps a documentation
+/// comment from being the one before the first token.
+///
+/// From JDK 21, the first declaration of a file with neither a package nor an import has the comment
+/// before the first token of the file, and no other. A file of an older version may be read by such a JDK,
+/// so the version does not count.
+fn first_parts_documentation(file: SyntaxNode<'_>, gone: &[Range<u32>]) -> bool {
+    let is_head = |child: SyntaxNode<'_>| {
+        matches!(
+            child.kind(),
+            SyntaxKind::PackageDecl | SyntaxKind::ImportDecl
+        )
+    };
+    if gone.is_empty() || file.children().next().is_none_or(is_head) {
+        return false;
+    }
+    let mut gone = gone.iter().peekable();
+    let mut is_first = true;
+    for token in file.tokens() {
+        if token.is_skipped() {
+            // One before the first `;` would have kept it.
+            if !is_first && can_document(token) {
+                return true;
+            }
+        } else if gone
+            .next_if(|gone| gone.start == token.id().get())
+            .is_some()
+        {
+            is_first = false;
+        } else {
+            return false;
+        }
+    }
+    false
 }
 
 /// Whether whitespace that is written as a Unicode escape is before or after a token, with nothing

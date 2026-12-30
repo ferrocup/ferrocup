@@ -318,6 +318,35 @@ a declaration that was not marked before:
 - `import java.util.Map; /** @deprecated */`, then `import java.util.List;`, then a class, with the
   two imports sorted.
 
+**The JDK's documentation tools can read another comment than javac does.** For the first
+declaration of a file, javac takes `@deprecated` from the comments right before it, as was seen on
+JDK 8, 11, 17, 20, 21, 23, 25 and 27. The documentation tools read its text there too while a
+package declaration or an import is above it. When neither is, those of JDK 21 to 27 read the
+comment before the first token of the file, also when that token is a `;`. Those of JDK 8 to 20
+still read the one before the declaration. This was seen on each JDK from 8 to 27 through
+`DocTrees`, and on the pages that the `javadoc` of seven of them wrote:
+
+| File                                 | JDK 8 to 20 | JDK 21 to 27 |
+| ------------------------------------ | ----------- | ------------ |
+| `import b.B; /** d */ ; class A { }` | None        | None         |
+| `/** d */ ; class A { }`             | None        | `d`          |
+| `import b.B; ; /** d */ class A { }` | `d`         | `d`          |
+| `; /** d */ class A { }`             | `d`         | None         |
+
+So two rewrites are left out in a file with no package declaration:
+
+- **Removing the imports,** when none would stay and the first token would then be a `;`, if a
+  documentation comment is before that `;` or right before the first declaration. All the imports
+  are then left as written.
+- **Removing the `;` that is the first token** of a file with no import, if a documentation comment
+  is between it and the next token that stays.
+
+Both hold at every Java version, because a newer JDK can read the files of an older one. A `///` is
+the exception: it counts in files for Java 23 and later only, because before that it is a `//`
+comment, as the maintainer decided. A field or a method outside every class is treated as a class
+is. The JDK does give one without modifiers its own comment after such a `;`, so there the `;` could
+go. The maintainer decided all of this.
+
 **A rewrite is made even where it makes the text longer or the tree deeper,** as the maintainer
 decided. Braces and the splitting of a string each add a level to the tree. A file nested close to
 the limit can then come out nested deeper than the parser reads. Ferrocup writes that result, and
@@ -434,7 +463,9 @@ What those leave open is decided so:
 No comment stops the imports from being sorted, but for a documentation comment that would then
 document something else, as above, and for the two kinds of `///` comment there. When that comment
 would come to do so because no import that stays is below it, all the imports are left as written.
-The comments of an import that is removed stay where they are, in the order they were written.
+So are they where a `;` would come to be the first token of the file, as "The rewrites beyond
+layout" says. The comments of an import that is removed stay where they are, in the order they were
+written.
 
 #### Removing unused imports
 
@@ -1000,6 +1031,7 @@ It stays in these places, whatever the tool does:
   semicolons and imports apart, can have one: a declaration, but not another statement, a `}` or the
   end of the file. Removing the `;` would give the comment to it. From Java 23 each `///` line
   counts as one. Before, it is a `//` comment and keeps no `;`, which the maintainer decided;
+- where it is the first token of a file, and "The rewrites beyond layout" says that it stays;
 - where whitespace that is written as a Unicode escape is right before or after it. Two of those
   would come together.
 

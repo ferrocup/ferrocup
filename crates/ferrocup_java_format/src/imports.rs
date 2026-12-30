@@ -165,6 +165,9 @@ impl<'t> Imports<'t> {
         } else {
             (Vec::new(), imports)
         };
+        if stay.is_empty() && first_semicolon_moves_documentation(tree, removals) {
+            return Self::default();
+        }
         let is_sorted = settings.sort_imports
             && members
                 .as_ref()
@@ -449,6 +452,33 @@ fn split_removed<'t>(
     stay.reverse();
     let after_last = after_last.unwrap_or_else(|| first_after_code(tree, removals, start));
     (!has_documentation(tree, after_last..end)).then_some((removed, stay))
+}
+
+/// Whether the first declaration of a file with no package would have other documentation once all of
+/// the imports are gone, because a `;` is the first token then.
+///
+/// The JDK takes the comment before the declaration while an import is there. From JDK 21, in a file with
+/// neither an import nor a package, it takes the one before the first token, also when that is a `;`. A
+/// file of an older version may be read by such a JDK, so the version does not count. No `;` is before a
+/// package.
+fn first_semicolon_moves_documentation(tree: &SyntaxTree, removals: &Removals) -> bool {
+    let file = tree.root();
+    let mut declarations = file.children();
+    let declaration = declarations.find(|child| child.kind() != SyntaxKind::ImportDecl);
+    let Some(declaration) = declaration.map(SyntaxNode::first_token) else {
+        return false;
+    };
+    let mut semicolons = file.children_with_tokens().filter_map(SyntaxElement::token);
+    let first = semicolons
+        .find(|token| token.kind() == SyntaxKind::Semi && !removals.has(tree, token.id().get()));
+    let Some(first) = first.filter(|first| first.id() < declaration.id()) else {
+        return false;
+    };
+    // The comments of the imports stay before the `;`.
+    has_documentation(tree, 0..first.id().get())
+        || std::iter::successors(declaration.previous(), |token| token.previous())
+            .take_while(|token| token.is_skipped())
+            .any(can_document)
 }
 
 /// Whether a comment that would document a declaration right after it is among some tokens.

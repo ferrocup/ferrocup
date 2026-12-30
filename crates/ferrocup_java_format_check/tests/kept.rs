@@ -1105,6 +1105,94 @@ fn a_semicolon_that_parts_documentation_or_an_escape_from_what_is_next_stays() {
     }
 }
 
+/// From JDK 21, the first declaration of a file with neither a package nor an import has the comment before
+/// the first token of the file, also when that is a `;`. Older files are read by those JDKs too.
+#[test]
+fn a_result_whose_first_declaration_has_other_documentation_is_a_difference() {
+    let default = FormatterSettings::default();
+    let keeps_semicolons = FormatterSettings {
+        remove_redundant_semicolons: false,
+        ..FormatterSettings::default()
+    };
+    let versions = [
+        JavaVersion::JAVA_8,
+        JavaVersion::JAVA_17,
+        JavaVersion::JAVA_21,
+        VERSION,
+    ];
+    let c = "class C { }";
+    for (before, after, settings, is_kept) in [
+        ("import a.A; /** d */ ;", "/** d */ ;", &default, false),
+        (
+            "import a.A; /** d */ ; /** e */",
+            "/** d */ ; /** e */",
+            &default,
+            false,
+        ),
+        (
+            "import a.A; ; /** d */",
+            "; /** d */",
+            &keeps_semicolons,
+            false,
+        ),
+        ("; /** d */", "/** d */", &default, false),
+        ("; /** d */ ;", "/** d */ ;", &default, false),
+        // An import or a package is still there, or the class has what it had.
+        (
+            "import a.A; import a.*; /** d */ ;",
+            "import a.*; /** d */ ;",
+            &default,
+            true,
+        ),
+        (
+            "package p; import a.A; /** d */ ;",
+            "package p; /** d */ ;",
+            &default,
+            true,
+        ),
+        ("import a.A; ; /** d */", "/** d */", &default, true),
+        ("import a.A; ;", ";", &keeps_semicolons, true),
+        ("import a.A; /* d */ ;", "/* d */", &default, true),
+        ("; ; /** d */", "; /** d */", &default, true),
+        ("; /** d */ ; ;", "; /** d */ ;", &default, true),
+        ("/** d */ ; ;", "/** d */ ;", &default, true),
+        (
+            "package p; ; /** d */",
+            "package p; /** d */",
+            &default,
+            true,
+        ),
+    ] {
+        let [before, after] = [before, after].map(|start| format!("{start} {c}"));
+        for version in versions {
+            assert_eq!(
+                check_at(version, &before, &after, settings),
+                is_kept,
+                "{before} at {version:?}"
+            );
+        }
+    }
+    // Nothing is after the comment that it could be of.
+    assert!(check_at(VERSION, "; /** d */", "/** d */", &default));
+    // The import is what the JDK looks above. From Java 21 the first of the two is a syntax error.
+    let [before, after] = ["; /** d */ import a.*;", "/** d */ import a.*;"];
+    assert!(check_at(
+        JavaVersion::JAVA_17,
+        &format!("{before} {c}"),
+        &format!("{after} {c}"),
+        &default
+    ));
+    // A `///` is documentation from Java 23.
+    for (before, after) in [
+        ("import a.A;\n/// d\n; class C { }", "/// d\n; class C { }"),
+        ("; /// d\nclass C { }", "/// d\nclass C { }"),
+    ] {
+        assert!(!check_at(VERSION, before, after, &default), "{before}");
+    }
+    let [before, after] = ["; /// d\nclass C { }", "/// d\nclass C { }"];
+    assert!(check_at(JavaVersion::JAVA_22, before, after, &default));
+}
+
 #[test]
 fn braces_may_be_new_around_the_body_of_a_statement_while_the_option_is_on() {
     let is_off = FormatterSettings {

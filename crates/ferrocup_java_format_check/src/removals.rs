@@ -219,7 +219,7 @@ fn semicolons(
             SyntaxKind::Block | SyntaxKind::SwitchGroup => is_declaration(*next),
             _ => !matches!(next, SyntaxKind::RBrace | SyntaxKind::Eof),
         });
-        let (stay, go): (Vec<_>, Vec<_>) = run.into_iter().partition(|item| {
+        let (mut stay, mut go): (Vec<_>, Vec<_>) = run.into_iter().partition(|item| {
             Some(item) == first
                 || before.get(item.start).is_none_or(|entry| entry.is_off)
                 || [item.start - 1, item.end]
@@ -227,11 +227,33 @@ fn semicolons(
                     .any(|&beside| is_escape(before, beside))
                 || (can_be_documented && is_after_documentation(version, before, item.start))
         });
+        if kind == SyntaxKind::CompilationUnit
+            && can_be_documented
+            && opens_the_file(before, items, &go)
+        {
+            // What the first token would be in the place of this one, and a comment that is new before it.
+            let same = items.iter().zip(&go).take_while(|(item, go)| item == go);
+            let end = items.get(same.count());
+            let end = end.map_or(before.len(), |item| item.start);
+            if is_after_documentation(version, before, end) {
+                stay.push(go.remove(0));
+            }
+        }
         if others.get(index).is_some_and(|run| run.len() == stay.len()) {
             gone.extend(go);
         }
     }
     gone
+}
+
+/// Whether the first of the semicolons that can go is the first token of a file with neither a package nor
+/// an import. From JDK 21, what is documented by the comment before that token is the first declaration.
+fn opens_the_file(entries: &[Entry<'_>], items: &[Range<usize>], go: &[Range<usize>]) -> bool {
+    let is_head = |item: &Range<usize>| {
+        is_kind(entries, item.start, SyntaxKind::PackageDecl)
+            || is_kind(entries, item.start, SyntaxKind::ImportDecl)
+    };
+    go.first().is_some_and(|first| items.first() == Some(first)) && !items.iter().any(is_head)
 }
 
 /// What each import among some items says, in order.

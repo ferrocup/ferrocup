@@ -152,6 +152,120 @@ fn a_semicolon_among_the_imports_goes_and_the_imports_are_sorted_with_it() {
     assert_eq!(formatted(&after, &settings), result);
 }
 
+/// Formats a file twice at some versions, and checks each time that the result is the same program.
+fn assert_formatted(text: &str, result: &str, settings: &FormatterSettings, versions: &[u8]) {
+    for &version in versions {
+        let version = JavaVersion::new(version).unwrap();
+        for text in [text, result] {
+            let before = tree(text.to_owned(), version).unwrap();
+            assert_eq!(formatted(&before, settings), result, "{text}");
+            let after = tree(result.to_owned(), version).unwrap();
+            assert_eq!(kept(&before, &after, settings), Ok(()), "{text}");
+        }
+    }
+}
+
+/// From JDK 21, the first declaration of a file with neither a package nor an import has the comment before
+/// the first token of the file. With the last import gone, that can be a `;` which was after it. Seen with
+/// `DocTrees` and `javadoc` of JDK 8 to 27.
+#[test]
+fn the_imports_stay_where_a_semicolon_would_come_to_open_the_file_with_documentation() {
+    let default = FormatterSettings::default();
+    let keeps_semicolons = FormatterSettings {
+        remove_redundant_semicolons: false,
+        ..FormatterSettings::default()
+    };
+    let all = [8, 17, 20, 21, 23, 26];
+    for (text, result) in [
+        (
+            "import b.B; /** d */ ; class A { }",
+            "import b.B;\n/** d */\n;\n\nclass A {}\n",
+        ),
+        (
+            "import b.C; import b.B; /** d */ ; /** e */ class A { }",
+            "import b.C;\nimport b.B;\n/** d */\n;\n\n/** e */\nclass A {}\n",
+        ),
+        // They go where a package or another import is there, and where nothing is documented.
+        (
+            "package p; import b.B; /** d */ ; class A { }",
+            "package p;\n/** d */\n;\n\nclass A {}\n",
+        ),
+        (
+            "import b.B; import b.*; /** d */ ; class A { }",
+            "import b.*;\n/** d */\n;\n\nclass A {}\n",
+        ),
+        (
+            "import b.B; ; /** d */ class A { }",
+            "/** d */\nclass A {}\n",
+        ),
+        ("import b.B; /* d */ ; class A { }", "/* d */ class A {}\n"),
+        ("import b.B; /** d */ ;", "/** d */\n"),
+    ] {
+        assert_formatted(text, result, &default, &all);
+    }
+    for (text, result) in [
+        // The class would lose its comment.
+        (
+            "import b.B; ; /** d */ class A { }",
+            "import b.B;\n;\n\n/** d */\nclass A {}\n",
+        ),
+        ("import b.B; ; class A { }", ";\n\nclass A {}\n"),
+        // One after the class is not the first token.
+        (
+            "import b.B; /** d */ class A { } ;",
+            "/** d */\nclass A {}\n;\n",
+        ),
+        (
+            "import b.B; ; /** d */ ; class A { }",
+            ";\n/** d */\n;\n\nclass A {}\n",
+        ),
+    ] {
+        assert_formatted(text, result, &keeps_semicolons, &all);
+    }
+    let text = "import b.B;\n/// d\n;\n\nclass A {}\n";
+    assert_formatted(text, text, &default, &[23, 26]);
+    // Before, it is a `//` comment, and keeps neither the import nor the `;`.
+    let text = "import b.B;\n/// d\n; class A { }";
+    assert_formatted(text, "/// d\nclass A {}\n", &default, &[8, 22]);
+}
+
+/// The same JDKs give the class nothing while a `;` without a comment before it opens the file.
+#[test]
+fn the_first_semicolon_of_a_file_stays_where_documentation_would_come_to_open_it() {
+    let settings = FormatterSettings::default();
+    let all = [8, 17, 20, 21, 23, 26];
+    for (text, result) in [
+        (";; /** d */ class A { }", ";\n\n/** d */\nclass A {}\n"),
+        ("; /** d */ ; class A { }", ";\n/** d */\n;\n\nclass A {}\n"),
+        // Nothing changes for the class in these.
+        ("; class A { }", "class A {}\n"),
+        ("; /* d */ class A { }", "/* d */ class A {}\n"),
+        ("/** d */ ; ; class A { }", "/** d */\n;\n\nclass A {}\n"),
+        (
+            "package p; ; /** d */ class A { }",
+            "package p;\n\n/** d */\nclass A {}\n",
+        ),
+        (
+            "import b.*; ; /** d */ class A { }",
+            "import b.*;\n\n/** d */\nclass A {}\n",
+        ),
+        ("; /** d */", "/** d */\n"),
+        (
+            "class A { } ; /** d */ class B { }",
+            "class A {}\n\n/** d */\nclass B {}\n",
+        ),
+    ] {
+        assert_formatted(text, result, &settings, &all);
+    }
+    // An import after it is what the JDK looks above. From Java 21 this is a syntax error.
+    let text = "; /** d */ import b.*; class A { }";
+    let result = "/** d */\nimport b.*;\n\nclass A {}\n";
+    assert_formatted(text, result, &settings, &[8, 17, 20]);
+    let text = "; /// d\nclass A { }";
+    assert_formatted(text, ";\n\n/// d\nclass A {}\n", &settings, &[23, 26]);
+    assert_formatted(text, "/// d\nclass A {}\n", &settings, &[8, 22]);
+}
+
 /// Which comments go with the first import, or are its section, is asked as if the `;` were gone.
 #[test]
 fn a_semicolon_before_the_first_import_parts_no_comment_from_it() {

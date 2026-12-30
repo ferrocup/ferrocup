@@ -308,7 +308,9 @@ version itself agrees with Ferrocup.
   has no documentation comment. The javac of JDK 21 to 27 also gives the class nothing in
   `; /** b */ class T {}`, and `a` in `/** a */ ; /** b */ class T {}`. Ferrocup gives it `b` in
   both, as JDK 8 to 20 do. A field or a method there has `a` too. When no comment is before the `;`,
-  it has `b` if it has no modifiers, and otherwise nothing.
+  it has `b` if it has no modifiers, and otherwise nothing. All of this is what `DocTrees` gives.
+  The `Deprecated` attribute goes by the comments right before the declaration. What that means for
+  the formatter's rewrites is in the design document for its style.
 - **A comment after the modifiers of a field or a method outside every class.** For
   `public static /** a */ void m() {}` as a whole file, the javac of JDK 25 to 27 gives `a` to the
   method, when no documentation comment is before the `public`. The comment has to be between the

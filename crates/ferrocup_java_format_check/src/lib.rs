@@ -83,6 +83,7 @@ impl std::error::Error for Difference {}
 /// the comments among them where they were. The suffix of a `long` literal may have become `L`.
 /// String literals next to each other in a chain of `+` may be cut at other places, or be one.
 /// Semicolons that declare and do nothing may be gone, and the empty parentheses of an annotation.
+/// Neither may give the first declaration other documentation, also as a newer JDK reads the file.
 /// The words of a documentation comment may be on other lines, with the markers of its paragraphs,
 /// lists and line breaks as the style has them, when it says the same. Then its block tags may be in the
 /// guide's order.
@@ -125,6 +126,7 @@ pub fn kept(
     strings::join(after_tree, &mut after, settings);
     // The others compare the text of comments.
     doc_comments::allow(&mut before, &mut after);
+    let documented = imports::first_documentation_changed(before_tree.version(), &before, &after);
     removals::allow(before_tree.version(), &mut before, &after, settings);
     braces::allow(before_tree, &mut before, &after, settings);
     imports::allow((before_tree, &mut before), (after_tree, &after), settings);
@@ -139,6 +141,7 @@ pub fn kept(
         .or_else(|| pairs().find(|(before, after)| before.beneath != after.beneath));
     let changed = changed
         .map(|(before, after)| (before.range, after.range))
+        .or(documented)
         .or_else(|| regions::changed(before_tree, after_tree, settings));
     match changed {
         Some((before, after)) => Err(Difference::Changed { before, after }),
