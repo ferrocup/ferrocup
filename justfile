@@ -6,7 +6,8 @@ export CARGO_BUILD_WARNINGS := "deny"
 
 # Each line below is recipes that run one after another, and the lines run side by side. Recipes that
 # build in the same folder share a line, but for `docs`, which builds while the tests run. A recipe
-# that is not on a line is not a default check.
+# that is not on a line is not a default check. ci.yml shares these lines out among its jobs, and a test
+# of the release tool fails when the two differ.
 
 # Run every default check
 check:

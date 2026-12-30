@@ -564,6 +564,8 @@ fn environment(answers: &Answers, name: &str) -> Result<Vec<String>, String> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use expect_test::expect;
+
     use serde_json::json;
 
     use super::*;
@@ -1252,6 +1254,86 @@ pub(crate) mod tests {
             };
             assert!(macos.lines().any(row), "{recipe}");
         }
+    }
+
+    /// The default checks of ci.yml are in several jobs, which name their recipes. So a recipe that joins
+    /// `just check` has to join one of them too, or no change would be checked with it.
+    #[test]
+    fn the_jobs_of_the_default_checks_run_each_line_of_just_check_once() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let justfile = read(&root, "justfile").unwrap();
+        // A recipe that `check` depended on would be on no line.
+        let (_, recipe) = justfile.split_once("\ncheck:\n").unwrap();
+        let (recipe, _) = recipe.split_once("\n# ").unwrap();
+        let (before, rest) = recipe.split_once("<<'END' || status=1\n").unwrap();
+        let (listed, after) = rest.split_once("    END\n").unwrap();
+        let mut lines: Vec<&str> = listed.lines().map(str::trim).collect();
+        // CI runs the lines alone. So a check that the recipe ran by other means would be left out there.
+        expect![[r#"
+                #!/bin/sh
+            set -eu
+            # rustup installs a toolchain that is missing when it is first used, so that is done before the rest.
+            cargo --version > /dev/null
+            (cd tools/nightly && cargo --version > /dev/null)
+            # A folder of its own for each run, because two may run in one checkout.
+            out=$(mktemp -d)
+            trap 'rm -r "$out"' EXIT
+            status=0
+            xargs -P 8 -I "{}" "{{ just_executable() }}" run-checks "$out" "{}" <the lines>
+            # The output of what failed may be far above, under that of the others.
+            for failed in "$out"/*.failed; do
+                [ -e "$failed" ] || continue
+                echo "failed: just $(cat "$failed")" >&2
+                status=1
+            done
+            exit $status
+        "#]].assert_eq(&format!("{before}<the lines>\n{after}").replace("\n    ", "\n"));
+
+        let workflow = read(&root, &format!("{WORKFLOWS}/ci.yml")).unwrap();
+        let job = job_of(&workflow, "check");
+        let (_, listed) = job.split_once("\n        checks:\n").unwrap();
+        let mut run = Vec::new();
+        for group in listed
+            .lines()
+            .map_while(|line| line.strip_prefix("          - "))
+        {
+            let mut rest = group;
+            while !rest.is_empty() {
+                let (line, after) = lines
+                    .iter()
+                    .find_map(|line| {
+                        let after = rest.strip_prefix(*line)?;
+                        let whole = after.is_empty() || after.starts_with(' ');
+                        whole.then(|| (*line, after.trim_start()))
+                    })
+                    .unwrap_or_else(|| panic!("no line of `just check` starts `{rest}`"));
+                run.push(line);
+                rest = after;
+            }
+        }
+        run.sort_unstable();
+        lines.sort_unstable();
+        assert_eq!(run, lines);
+
+        // Each job of the matrix runs what it names, on both systems.
+        for whole in [
+            "      - run: just ${{ matrix.checks }}",
+            "        os: [ubuntu-latest, windows-latest]",
+            "    runs-on: ${{ matrix.os }}",
+            "        shell: bash",
+        ] {
+            assert!(job.lines().any(|line| line == whole), "{whole}");
+        }
+        assert_eq!(job.matches("shell:").count(), 1);
+        for part in ["continue-on-error", "||", "exclude:", "include:"] {
+            assert!(!job.contains(part), "{part}");
+        }
+        assert_eq!(
+            job.matches("if: ").count(),
+            job.matches("save-if: ").count()
+        );
+        let lists = job_of(&workflow, "lists");
+        assert!(lists.contains(" the_jobs_of_the_default_checks | tee result\n"));
     }
 
     /// A job of a workflow, without the comments in it.

@@ -1,6 +1,7 @@
-# Runs the one command that runs every default check, on Linux and Windows. macos.yml runs it on macOS
-# every night, on a Mac that is paid for by the minute. The steps here are those of its default checks:
-# change them together.
+# Runs every default check on Linux and Windows, in jobs that run side by side. Each takes some of the
+# lines of `just check` in the justfile, and a test of the release tool fails unless they take each line
+# once. macos.yml runs `just check` on macOS every night, on a Mac that is paid for by the minute. The
+# steps here are those of its default checks: change them together.
 name: CI
 
 on:
@@ -21,12 +22,38 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The test that holds the matrix below to `just check` is one of the checks that the matrix shares out.
+  # So it runs here too, where a matrix that lost its group can't leave it out.
+  lists:
+    name: Lists of the default checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain and its components are the ones rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
+      # A test that was renamed would compare nothing, and pass.
+      - run: |
+          cargo test --locked --package ferrocup_tool_release the_jobs_of_the_default_checks | tee result
+          grep -q "1 passed" result
+        shell: bash
+        working-directory: tools/stable
+
   check:
-    name: Default checks (${{ matrix.os }})
+    name: Default checks (${{ matrix.os }}, ${{ matrix.checks }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # Each is made of whole lines of `just check`, so that what shares a build folder stays together.
+        checks:
+          - lint test
+          - check-tools nightly check-tools stable check-generated check-notices
+          - check-format dependencies test-title docs check-extension check-playground
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
@@ -54,6 +81,8 @@ jobs:
       # the toolchains, which are part of its key. macos.yml has no such step.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # Without it the jobs of the matrix would share one entry.
+          key: ${{ matrix.checks }}
           workspaces: |
             .
             tools/stable
@@ -68,4 +97,4 @@ jobs:
           node-version: 26.12.1
           package-manager-cache: false
       - run: just setup
-      - run: just
+      - run: just ${{ matrix.checks }}
