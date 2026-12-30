@@ -4,7 +4,7 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use super::lists::are_short;
-use super::rows::{add_rows, has_long_comment, is_split, rows_of};
+use super::rows::{add_rows, follows_line_comment, has_long_comment, is_split, rows_of};
 use super::{add, children, first_token, separated};
 use crate::document::IndentKind;
 use crate::formatter::{EmptyLine, Formatter};
@@ -75,7 +75,7 @@ pub(super) fn values<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                     f.group(add_split);
                 }
             } else if is_short {
-                f.fill(|f| separated(f, items));
+                add_filled(f, items);
             } else if is_in_annotation {
                 separated(f, items);
             } else {
@@ -90,6 +90,44 @@ pub(super) fn values<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         }
         f.token(close);
     });
+}
+
+/// Adds values and the commas between them, as many to a line as fit. One after an array that takes several
+/// lines starts a line. Beside the `}` it would look like a part of a row the next time.
+fn add_filled<'t>(f: &mut Formatter<'t>, items: impl Iterator<Item = SyntaxElement<'t>>) {
+    let mut is_first = true;
+    // The group of the value before, if that is an array.
+    let mut array = None;
+    for part in items {
+        if part.kind() == SyntaxKind::Comma {
+            // One after a line comment starts a line itself, and the values are in no rows then.
+            if follows_line_comment(first_token(part)) {
+                array = None;
+            }
+            add(f, part);
+            continue;
+        }
+        let add_value = |f: &mut Formatter<'t>| {
+            if !is_first {
+                f.line();
+            }
+            f.group(|f| add(f, part)).0
+        };
+        let (_, value) = match array {
+            Some(array) => f.group_breaking_with(array, add_value),
+            None => f.group(add_value),
+        };
+        is_first = false;
+        // Any other value ends further in than it starts when it takes several lines.
+        let is_array = matches!(
+            part.kind(),
+            SyntaxKind::ArrayInitializer | SyntaxKind::ElementArray
+        );
+        let has_values = part
+            .node()
+            .is_some_and(|value| value.children().next().is_some());
+        array = (is_array && has_values).then_some(value);
+    }
 }
 
 /// Lays out `new int[a][] {b}`. The lengths go to the next line when they do not fit, as many to a line as

@@ -206,7 +206,7 @@ fn follows_escape(token: SyntaxToken<'_>) -> bool {
 }
 
 /// Whether a line comment is between a token and the code before it.
-fn follows_line_comment(token: SyntaxToken<'_>) -> bool {
+pub(super) fn follows_line_comment(token: SyntaxToken<'_>) -> bool {
     let before = std::iter::successors(token.previous(), |token| token.previous());
     before
         .take_while(|token| token.is_skipped())

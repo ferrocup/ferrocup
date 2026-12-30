@@ -258,6 +258,48 @@ fn a_line_comment_before_a_comma_leaves_no_rows_in_an_array() {
     }
 }
 
+/// Beside the end of an array of several lines, a value would look like a part of a row, whose values go to
+/// lines of their own the next time. The results are those of the reference formatter.
+#[test]
+fn a_value_after_an_array_of_several_lines_starts_a_line() {
+    let settings = FormatterSettings {
+        line_width: 12,
+        ..FormatterSettings::default()
+    };
+    let array = |values: &str| format!("class A {{\n  int[][]\n      a = {{{values}}};\n}}\n");
+    for (values, result) in [
+        (
+            "{xx, xx}, c, {xx, xx}, aa",
+            "\n    {\n      xx, xx\n    },\n    c,\n    {\n      xx, xx\n    },\n    aa\n  ",
+        ),
+        (
+            "c, d, {xx, xx}, d, e, f",
+            "\n    c, d,\n    {\n      xx, xx\n    },\n    d, e, f\n  ",
+        ),
+        // A comma that starts a line has the next value beside it.
+        (
+            "c, {aa} // d\n, e, {}",
+            "\n    c,\n    {\n      aa\n    } // d\n    , e, {}\n  ",
+        ),
+        // Nothing breaks an empty one, however wide the comment is.
+        (
+            "{}, c, {} // ddd\n, e, f",
+            "\n    {}, c,\n    {} // ddd\n    , e, f\n  ",
+        ),
+    ] {
+        assert_eq!(formatted_with(&array(values), &settings), array(result));
+    }
+
+    // The array of an annotation is another kind of node.
+    let settings = FormatterSettings {
+        line_width: 9,
+        ..FormatterSettings::default()
+    };
+    let result = formatted_with("@B({{xx,a},b,{xx,a},c}) class A { }", &settings);
+    let lines: Vec<&str> = result.lines().map(str::trim).collect();
+    assert!(lines.contains(&"b,") && lines.contains(&"c"), "{result}");
+}
+
 /// A comment of several lines beside an item splits rows of arrays. With another comment right after it, it
 /// comes to be on a line of its own, where it is beside none.
 #[test]

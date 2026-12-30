@@ -1594,7 +1594,8 @@ rule here covers, the tool is run, and the rule is written here in the change th
   (§4.8.3.1): on one line, or as many to a line as fit when each is at most nine columns wide, or
   else one to a line (tool). In an annotation, values that are not all so short go one to a line
   right away (tool). A comma after the last value always gives the values lines of their own (tool).
-  The value of a variable's array starts on the line of the `=` (tool).
+  Among values that are filled, one after an array of several lines starts a line (tool). The value
+  of a variable's array starts on the line of the `=` (tool).
 - Short values and short arguments that do not fit on one line go one to a line, and not as many as
   fit, when a comment has a line of its own among them or before the first (tool). A `//` comment
   before a comma does not count.
