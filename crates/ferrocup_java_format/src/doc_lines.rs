@@ -2,7 +2,7 @@
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::{
-    DocCommentForm, DocCommentTokens, SyntaxKind, SyntaxToken, SyntaxTree, doc_comment,
+    DocCommentForm, DocCommentTokens, SyntaxKind, SyntaxToken, SyntaxTree, TokenId, doc_comment,
 };
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
@@ -23,6 +23,10 @@ pub(crate) struct DocLines {
     /// Those whose text may be laid out. The rest is only re-indented, as a banner is. Such a run can come
     /// to be right beside another one when an import or a semicolon goes.
     filled: Vec<DocCommentTokens>,
+    /// The first and the last of the `///` lines that follow one another with an escape between two of
+    /// them. They stay as written, with what is between them. The line ends of the layout would change
+    /// which of them are one comment.
+    copied: Vec<(u32, u32)>,
 }
 
 impl DocLines {
@@ -44,6 +48,11 @@ impl DocLines {
             all.sort_by_key(|comment| comment.first());
             are_all = has_escape(tree);
         }
+        let mut copied = Vec::new();
+        if are_all {
+            copied = lines_around_escapes(tree);
+            copied.retain(|(first, last)| !regions.touch(&(*first..last.saturating_add(1))));
+        }
         let mut filled = Vec::new();
         if settings.format_doc_comments {
             filled.clone_from(&all);
@@ -53,6 +62,7 @@ impl DocLines {
             all,
             are_all,
             filled,
+            copied,
         }
     }
 
@@ -67,6 +77,23 @@ impl DocLines {
             .partition_point(|comment| comment.first() <= token.id());
         let last = next.checked_sub(1).and_then(|last| self.all.get(last));
         self.are_all || last.is_some_and(|comment| token.id() <= comment.last())
+    }
+
+    /// The last of the lines that stay as written from the one at `first` on.
+    pub(crate) fn copied_from(&self, first: TokenId) -> Option<TokenId> {
+        let copied = &self.copied;
+        let index = copied
+            .binary_search_by_key(&first.get(), |(first, _)| *first)
+            .ok()?;
+        copied.get(index).map(|(_, last)| TokenId::new(*last))
+    }
+
+    /// Whether a token is the last of such lines.
+    pub(crate) fn ends_copied(&self, last: TokenId) -> bool {
+        let found = self
+            .copied
+            .binary_search_by_key(&last.get(), |(_, last)| *last);
+        found.is_ok()
     }
 
     /// The layout of the comment that starts at a token, with the last token of it.
@@ -91,6 +118,32 @@ impl DocLines {
 fn has_escape(tree: &SyntaxTree) -> bool {
     tree.tokens()
         .any(|token| role(tree, token.id().get()) == Role::Escaped)
+}
+
+/// The first and the last token of each run of `///` lines with only white space between them, and an escape
+/// between two of them. An empty line does not end such a run.
+fn lines_around_escapes(tree: &SyntaxTree) -> Vec<(u32, u32)> {
+    let mut runs = Vec::new();
+    // The first and the last line of the run so far, and whether an escape is between two of its lines.
+    let mut run: Option<(u32, u32, bool)> = None;
+    let mut is_after_escape = false;
+    for token in tree.tokens() {
+        let index = token.id().get();
+        if token.kind() == SyntaxKind::DocLineComment {
+            let (first, _, has_escape) = run.unwrap_or((index, index, false));
+            let is_apart = run.is_some() && is_after_escape;
+            run = Some((first, index, has_escape || is_apart));
+            is_after_escape = false;
+            continue;
+        }
+        match role(tree, index) {
+            Role::Escaped => is_after_escape = true,
+            Role::Layout if token.kind() != SyntaxKind::Eof => {}
+            _ => runs.extend(run.take().filter(|(_, _, has_escape)| *has_escape)),
+        }
+    }
+    let ends = |(first, last, _)| (first, last);
+    runs.into_iter().map(ends).collect()
 }
 
 /// Whether white space that is an escape is between the lines of a comment, or next to it. It is written

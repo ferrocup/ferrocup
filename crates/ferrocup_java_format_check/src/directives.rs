@@ -143,5 +143,5 @@ fn goes_with_first(tree: &SyntaxTree, comments: &[&[Entry<'_>]], directive: &[En
 
 /// Whether a comment is laid out as documentation: `/** */`, but not `/*** */`, or a `///` that counts as it.
 fn is_documentation(comment: &[Entry<'_>]) -> bool {
-    is_doc_block(comment) || comment.first().is_some_and(|entry| entry.documents)
+    is_doc_block(comment) || comment.first().is_some_and(Entry::documents)
 }

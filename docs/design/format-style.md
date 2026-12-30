@@ -752,9 +752,11 @@ makes" says. Nor is `/// @formatter:off` a marker at any version. Before Java 23
 differs. From Java 23 on a `;` below such a comment stays, as the same part says, and each word of
 the comment counts as a use of an import, because a `///` can be documentation there. The maintainer
 decided both, and that neither is so before Java 23. From Java 23 on, each `///` is laid out as
-documentation in a file with white space that is written as a Unicode escape, because the layout can
-bring the lines on the two sides of an escape together. An escape that is half of a line terminator
-does not count, because it is written out.
+documentation in a file with white space that is written as a Unicode escape. `///` lines that have
+only white space between them, with such an escape in it, stay as written, with that white space.
+The JDK takes two lines for one comment when exactly one line end is between them, so another line
+end beside the escape would change what it reads. The maintainer decided this too. An escape that is
+half of a line terminator does not count, because it is written out.
 
 **A Markdown comment has more ways to say something else once its lines move.** So more of it is
 copied, and more comments are only re-indented:
@@ -836,7 +838,8 @@ copied, and more comments are only re-indented:
   list; one with an item that starts with nothing, with code or with another item; one with a list
   on the line of a tag that is more than one item of one paragraph; one with a line in a tag that
   starts as an item does and is text, with more after its paragraph; and one with a white space that
-  is a Unicode escape next to its lines.
+  is a Unicode escape next to its lines. One with such a white space between two of its lines stays
+  as written, as said above.
 - **So is one that the JDK may read in another way than Ferrocup,** as the maintainer decided. The
   design document for the documentation comment parser lists those readings, such as that of a
   backtick that starts no code or of a pair of brackets in another one. Each is found by what it

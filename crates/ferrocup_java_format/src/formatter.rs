@@ -760,7 +760,12 @@ impl<'t> Formatter<'t> {
             .doc_lines
             .plan_at(self.tree, token, self.settings.sort_doc_tags)
             .filter(|(last, _)| self.part.as_ref().is_none_or(|part| *last < part.end));
+        let copied = self
+            .doc_lines
+            .copied_from(token.id())
+            .filter(|last| self.part.as_ref().is_none_or(|part| last.get() < part.end));
         let last = filled.as_ref().map(|(last, _)| TokenId::new(*last));
+        let last = last.or(copied);
         let last = last.and_then(|last| self.tree.token(last)).unwrap_or(token);
         let end = region
             .as_ref()
@@ -800,6 +805,20 @@ impl<'t> Formatter<'t> {
         match filled {
             Some((last, filled)) => {
                 self.filled(comment.token.get()..last.saturating_add(1), filled);
+            }
+            None if copied.is_some() => {
+                let lines = comment.token.get()..end;
+                self.pass_comments(lines.end);
+                // The last of them can start a line of the file where the first is after code.
+                let is_line_end = |index: u32| {
+                    let kind = self.tree.token(TokenId::new(index)).map(SyntaxToken::kind);
+                    kind == Some(SyntaxKind::LineTerminator)
+                        && role(self.tree, index) == Role::Layout
+                };
+                if lines.clone().any(is_line_end) {
+                    self.line = Line::Comments;
+                }
+                self.document().copy(lines);
             }
             None => self.comment_text(token),
         }
@@ -938,17 +957,22 @@ impl<'t> Formatter<'t> {
 
     /// Adds the layout of the documentation comment that some tokens are, and passes those.
     fn filled(&mut self, tokens: Range<u32>, comment: FilledComment) {
-        self.next = self.next.max(tokens.end);
-        while self
-            .peek_comment()
-            .is_some_and(|comment| comment.token.get() < tokens.end)
-        {
-            self.next_comment += 1;
-        }
+        self.pass_comments(tokens.end);
         self.document()
             .start_rewrite(RewriteKind::DocComment, tokens);
         self.document.filled(comment);
         self.document.end();
+    }
+
+    /// Goes on at the token at `end`, after the comments before it, which are added together.
+    fn pass_comments(&mut self, end: u32) {
+        self.next = self.next.max(end);
+        while self
+            .peek_comment()
+            .is_some_and(|comment| comment.token.get() < end)
+        {
+            self.next_comment += 1;
+        }
     }
 
     /// Adds other text for the token at `index`.
@@ -1540,7 +1564,14 @@ impl<'t> Formatter<'t> {
         if empty == EmptyLine::AsInFile && breaks == Breaks::Blank {
             self.blank_line();
         } else {
-            self.owed = self.owed.min(Breaks::Line);
+            // One of the lines that stay as written can start a line of the file. It is not the first then.
+            let before = self.next_comment.checked_sub(1);
+            let before = before.and_then(|before| self.comments.comments().get(before));
+            let is_first = self.line != Line::Comments
+                || before.is_none_or(|before| !self.doc_lines.ends_copied(before.token));
+            if is_first {
+                self.owed = self.owed.min(Breaks::Line);
+            }
             self.hard_line();
         }
         while !self.is_skipping()

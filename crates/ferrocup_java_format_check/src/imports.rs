@@ -222,7 +222,7 @@ pub(crate) fn is_space(item: &[Entry<'_>]) -> bool {
 
 /// Whether an item is a documentation comment. A `///` line is one only where it documents a declaration.
 fn is_documentation(item: &[Entry<'_>]) -> bool {
-    is_kind(item, SyntaxKind::DocComment) || item.first().is_some_and(|entry| entry.documents)
+    is_kind(item, SyntaxKind::DocComment) || item.first().is_some_and(Entry::documents)
 }
 
 /// Whether an item is a documentation comment that is laid out on lines of its own. One that starts
@@ -260,7 +260,7 @@ fn documentation<'e>(
             kind => {
                 if kind != SyntaxKind::Semi {
                     comments.retain(|comment: &&Entry<'_>| {
-                        comment.kind == SyntaxKind::DocComment || comment.documents
+                        comment.kind == SyntaxKind::DocComment || comment.documents()
                     });
                 }
                 found.push(comments.drain(..).map(|comment| &*comment.text).collect());

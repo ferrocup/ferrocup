@@ -12,6 +12,7 @@ use ferrocup_java_syntax::{SyntaxKind, SyntaxTree};
 
 use crate::entries::Entry;
 use crate::items::{is_beside, is_kind, items};
+use crate::markdown::DocLine;
 
 /// A statement of the file that is in braces in the result.
 #[derive(Debug)]
@@ -237,7 +238,7 @@ fn are_beside(tree: &SyntaxTree, entries: &[Entry<'_>], range: Range<usize>) -> 
                         | SyntaxKind::LineTerminator
                 )
                 && entry.kind != SyntaxKind::DocComment
-                && !entry.documents
+                && !entry.documents()
         })
 }
 
@@ -320,7 +321,7 @@ fn made<'t>(kind: SyntaxKind, text: &'static str, place: &Entry<'t>) -> Entry<'t
         content: None,
         written: None,
         rewritten: None,
-        documents: false,
+        line: DocLine::Other,
         lacks_space: false,
         beneath: 0,
         range: place.range,

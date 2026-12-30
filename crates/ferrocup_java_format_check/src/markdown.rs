@@ -27,6 +27,17 @@ use crate::entries::{
     is_item_without_text, is_last_line, is_layout, with_escapes_read,
 };
 
+/// What a token is to the documentation of a file, as a `///` line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DocLine {
+    /// A line of a comment that documents a declaration, which is what the JDK reads.
+    Read,
+    /// One that counts as documentation only because of an escape in the file.
+    Counted,
+    /// One that says nothing, or no such line.
+    Other,
+}
+
 /// The `///` lines of a file that count as documentation.
 pub(crate) struct Documentation {
     /// The first and the last line of each run that documents a declaration, by the first.
@@ -58,11 +69,18 @@ impl Documentation {
         Self { runs, are_all }
     }
 
-    /// Whether a token is a line that counts.
-    pub(crate) fn has(&self, token: SyntaxToken<'_>) -> bool {
+    /// What a token is as a `///` line.
+    pub(crate) fn line(&self, token: SyntaxToken<'_>) -> DocLine {
         let before = self.runs.range(..=token.id()).next_back();
-        token.kind() == SyntaxKind::DocLineComment
-            && (self.are_all || before.is_some_and(|(_, last)| token.id() <= *last))
+        if token.kind() != SyntaxKind::DocLineComment {
+            DocLine::Other
+        } else if before.is_some_and(|(_, last)| token.id() <= *last) {
+            DocLine::Read
+        } else if self.are_all {
+            DocLine::Counted
+        } else {
+            DocLine::Other
+        }
     }
 }
 

@@ -394,7 +394,8 @@ counted so.
   either end of such a token is layout. It takes part in no decision about layout. An escaped line
   terminator still ends a line comment, as the lexer has read it, and the printer's line break
   follows it. Any other escape after a line comment is written after that break, because it would be
-  read as more of the comment.
+  read as more of the comment. From Java 23 on, `///` lines with an escape between them are copied
+  with all that is between them.
 - **A Ctrl-Z that ends the file is layout,** also when it is written as an escape. It is ignored
   when it is the last character of a file and is an error anywhere else (section 3.5 of the Java
   Language Specification), and the line ending that the printer writes would come after it.

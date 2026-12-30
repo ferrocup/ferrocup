@@ -2668,6 +2668,53 @@ fn a_markdown_comment_without_white_space_that_stops_a_line_break_is_a_differenc
     }
 }
 
+/// Two `///` lines are one comment when exactly one line end is between them, written out or as an escape.
+/// So one more or less takes a line out of what the JDK reads, or adds one to it.
+#[test]
+fn a_markdown_comment_with_another_line_end_beside_an_escape_is_a_difference() {
+    let around = |lines: &str| {
+        [
+            format!("{lines}\npackage a;"),
+            format!("{lines}\nclass A {{ }}"),
+            format!("{lines}\nmodule a {{ }}"),
+            format!("class A {{\n{lines}\nint a; }}"),
+            format!("class A {{\n{lines}\nvoid a() {{ }} }}"),
+        ]
+    };
+    for (one, two) in [
+        ("/// a§000a /// b", "/// a§000a\n/// b"),
+        ("/// a§000d/// b", "/// a§000d \n/// b"),
+        ("/// a\n§0020/// b", "/// a\n§0020\n/// b"),
+        ("//// a§000a /// b", "//// a§000a\n/// b"),
+        ("/// a§0020§000a/// b", "/// a§0020§000a\n/// b"),
+    ] {
+        for (one, two) in around(one).iter().zip(around(two)) {
+            assert!(check(one, &two).is_err(), "{one}");
+            assert!(check(&two, one).is_err(), "{one}");
+            assert_eq!(check(one, one), Ok(()));
+            assert_eq!(check(&two, &two), Ok(()));
+        }
+    }
+    for (before, after) in [
+        // The lines are the same comment, or are two in both.
+        (
+            "/// a§000a /// b\nclass A { }",
+            "/// a§000a/// b\n\nclass A { }",
+        ),
+        (
+            "/// a§000a\n/// b\nclass A { }",
+            "/// a§000a\n\n/// b\nclass A { }",
+        ),
+        // They document nothing.
+        (
+            "class A { /// a§000a /// b\n}",
+            "class A {\n/// a§000a\n/// b\n}",
+        ),
+    ] {
+        assert_eq!(check(before, after), Ok(()), "{before}");
+    }
+}
+
 /// The JDK leaves out the marker of an item with white space after it, but for a `-`, at the end of a
 /// description. Without the white space it is text.
 #[test]

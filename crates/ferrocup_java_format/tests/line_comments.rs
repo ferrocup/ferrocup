@@ -265,14 +265,14 @@ fn white_space_does_not_depend_on_the_comment_above() {
     }
 }
 
-/// The layout can bring the lines on the two sides of an escape together, so that a comment that documents
-/// nothing comes to do so. In a file with one, each `///` is laid out as documentation.
+/// In a file with an escape, each `///` is laid out as documentation. The lines around the escape stay as
+/// written, because another line end there would change which of them are one comment.
 #[test]
 fn each_comment_counts_as_documentation_in_a_file_with_an_escape() {
     for (text, result) in [
         (
             "class A { ///\n§0020\n///\nint b; }\n",
-            "class A {\n  ///\n  §0020///\n  int b;\n}\n",
+            "class A {\n  ///\n§0020\n///\n  int b;\n}\n",
         ),
         (
             "class A { void b() { if (c) §0020\n/// d  \ne(); } }\n",
@@ -286,6 +286,45 @@ fn each_comment_counts_as_documentation_in_a_file_with_an_escape() {
         let formatted = formatted_at(text, JavaVersion::JAVA_23);
         assert_eq!(formatted.replace("\\u", "§"), result);
     }
+}
+
+/// The JDK takes two `///` lines for one comment when exactly one line end is between them, written out or as
+/// an escape. So the layout may neither add one beside the escape nor leave one out.
+#[test]
+fn an_escape_between_two_lines_leaves_them_as_they_are() {
+    for version in [JavaVersion::JAVA_23, JavaVersion::NEWEST] {
+        for lines in [
+            "/// t§000a /// U",
+            "/// t§000d/// U\n/// v",
+            "/// t§000a\n/// U",
+            "/// t\n§0020\n/// U",
+            "/// t\n §0020/// U",
+            "/// t\n\n/// U§000a /// v",
+            "//// t§000a /// U",
+            // The two spaces above keep the space that ends the line below them.
+            "/// c5 1.  §000a /// c6 > ",
+        ] {
+            for text in [
+                format!("{lines}\npackage a;\n"),
+                format!("{lines}\nclass A {{}}\n"),
+                format!("{lines}\nmodule a {{}}\n"),
+                format!("class A {{\n  {lines}\n  int a;\n}}\n"),
+                format!("class A {{\n  {lines}\n  void a() {{}}\n}}\n"),
+            ] {
+                let formatted = formatted_at(&text, version);
+                assert_eq!(formatted.replace("\\u", "§"), text);
+            }
+        }
+    }
+    // The empty line stays where the last of the lines starts one, as without the banner before them.
+    let banner = "class A { //// a§000a /// b\n  /// c\n\n}\n";
+    let formatted = formatted_at(banner, JavaVersion::JAVA_23);
+    assert_eq!(formatted.replace("\\u", "§"), banner);
+    // What is around the lines is laid out as ever.
+    let text = "class A { int a; /// t§000a /// U  \n\n\n int b ; }";
+    let result = "class A {\n  int a;\n\n  /// t§000a /// U  \n\n  int b;\n}\n";
+    let formatted = formatted_at(text, JavaVersion::JAVA_23);
+    assert_eq!(formatted.replace("\\u", "§"), result);
 }
 
 /// From Java 23 a `///` holds the `;` after it, and would no longer do so in the braces of the statement
