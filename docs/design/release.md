@@ -224,6 +224,11 @@ How Ready checks these, and what else holds for a real run:
   red, and keeps the input that did it for as long as GitHub keeps such files. It is tried again the
   next night, and can then pass with nothing changed, so a failed one has to be looked at. A test of
   the tool holds its list of targets to the ones that are there.
+- **The default checks and the test in a real editor start from a cache on Linux and Windows,** in
+  `ci.yml` and `editor.yml`: what an earlier run on `main` built of the crates they depend on. Only
+  a run on `main` saves it, and no job of a release restores it. **What it costs in trust:** a
+  release waits for these checks, and code that ran in any job on `main` and could write to the
+  cache could make one report a pass that is false. It could not change what is published.
 - **Before a real release the maintainer starts `macos.yml` by hand,** or waits for the night,
   because it has not run on a commit that has just landed.
 - **A Mac has an ARM64 CPU, but where x86-64 is needed,** as the maintainer decided. That is one
