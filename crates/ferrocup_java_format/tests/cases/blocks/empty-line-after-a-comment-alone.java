@@ -185,11 +185,6 @@ class EmptyLineAfterACommentAlone {
     }
     if (h) {
       m();
-    } else { /// a
-
-    }
-    if (h) {
-      m();
     } else { // a
 
     }

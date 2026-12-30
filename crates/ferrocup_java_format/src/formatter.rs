@@ -36,7 +36,8 @@ use crate::rules;
 use crate::strings::Strings;
 use crate::text_blocks::TextBlock;
 use crate::tokens::{
-    Role, is_comment, is_doc_block, is_later_part, is_line_comment, line_comment_text, role,
+    Role, is_comment, is_doc_block, is_later_part, is_line_comment, line_comment_text,
+    plain_comment_text, role,
 };
 
 /// The line breaks that the file has at a place, of which the layout can keep some.
@@ -111,7 +112,7 @@ pub(crate) struct Formatter<'t> {
     braces: Braces,
     /// Where formatting is turned off.
     regions: Regions,
-    /// The comments of `///` lines that may be laid out.
+    /// The comments of `///` lines that document something.
     doc_lines: DocLines,
     document: DocumentBuilder<'t, SyntaxTree>,
     /// The first token of any kind that is not passed yet.
@@ -160,13 +161,14 @@ impl<'t> Formatter<'t> {
     pub(crate) fn new(tree: &'t SyntaxTree, settings: &'t FormatterSettings) -> Self {
         let regions = Regions::of(tree, settings);
         let removals = Removals::plan(tree, settings, &regions);
+        let doc_lines = DocLines::of(tree, settings, &regions);
         let imports = if regions.are_before_imports(tree, &removals) {
             Imports::default()
         } else {
-            Imports::plan(tree, settings, &regions, &removals)
+            Imports::plan(tree, settings, (&regions, &removals), &doc_lines)
         };
         // The comments of an import that is left out go where the plan of the imports says.
-        let braces = Braces::plan(tree, settings, &regions, &removals);
+        let braces = Braces::plan(tree, settings, &regions, &removals, &doc_lines);
         let comments = CommentMap::without(tree, removals.tokens());
         let removals = removals.with_imports(tree, imports.removed());
         Self {
@@ -176,7 +178,7 @@ impl<'t> Formatter<'t> {
             imports,
             removals,
             braces,
-            doc_lines: DocLines::of(tree, settings, &regions),
+            doc_lines,
             regions,
             document: DocumentBuilder::new(tree),
             next: 0,
@@ -419,17 +421,27 @@ impl<'t> Formatter<'t> {
     /// nothing. Any other can break the lines of a fill, which would then not be the same the next time.
     pub(crate) fn has_only_line_comments_before(&self, token: SyntaxToken<'t>) -> bool {
         let comments = self.comments.comments().get(self.next_comment..);
-        let kind = |comment: &Comment| self.tree.token(comment.token).map(SyntaxToken::kind);
+        let of = |comment: &Comment| self.tree.token(comment.token);
         comments
             .unwrap_or_default()
             .iter()
             .take_while(|comment| comment.token < token.id())
-            .all(|comment| kind(comment) == Some(SyntaxKind::LineComment))
+            .all(|comment| of(comment).is_some_and(|token| self.is_plain_line_comment(token)))
+    }
+
+    /// Whether a token is a comment that goes on to the end of its line and documents nothing. One of `///`
+    /// that documents nothing is laid out as one of `//` is.
+    pub(crate) fn is_plain_line_comment(&self, token: SyntaxToken<'t>) -> bool {
+        is_line_comment(Some(token.kind())) && !self.doc_lines.documents(token)
     }
 
     /// The width of a line comment, as it is laid out.
     pub(crate) fn line_comment_width(&self, comment: SyntaxToken<'t>) -> usize {
-        let text = line_comment_text(self.tree, comment.id().get());
+        let text = if self.is_plain_line_comment(comment) {
+            plain_comment_text(self.tree, comment.id().get())
+        } else {
+            line_comment_text(self.tree, comment.id().get())
+        };
         let made = spaced_comment(text, self.settings);
         text_width(made.as_ref().map_or(text, MadeText::as_str))
     }
@@ -538,7 +550,8 @@ impl<'t> Formatter<'t> {
             let is_trailing = (is_beside_region
                 || comment.placement == Placement::Trailing
                     && !self.names_what_follows(comment)
-                    && self.ends_with(comment.element, token))
+                    && self.ends_with(comment.element, token)
+                || self.trails_as_plain(comment, token))
                 && self.breaks_at(comment.token.get()) == Breaks::None
                 && !self.is_documentation(comment.token);
             let last = if is_trailing {
@@ -553,6 +566,26 @@ impl<'t> Formatter<'t> {
             };
             self.pass_to(last.get().saturating_add(1));
         }
+    }
+
+    /// Whether a comment is a `///` that documents nothing, right after the code that ends with `last`. From
+    /// Java 23 the map has it lead what follows, as documentation does, where it has a `//` trail that code.
+    fn trails_as_plain(&self, comment: Comment, last: TokenId) -> bool {
+        let Some(token) = self.tree.token(comment.token) else {
+            return false;
+        };
+        if token.kind() != SyntaxKind::DocLineComment {
+            return false;
+        }
+        // One after a comment of several lines in the file does not trail, whatever that is written as.
+        let before = successors(token.previous(), |token| token.previous());
+        let code = before
+            .take_while(|token| !token.is_skipped() || !token.text().contains(['\n', '\r']))
+            .find(|token| !token.is_skipped());
+        comment.placement == Placement::Leading
+            && self.has_only_layout_to(comment.token)
+            // After an import that is left out, the plan of the imports says where it goes.
+            && code.and_then(|code| self.removals.last_kept(code.id().get())) == Some(last.get())
     }
 
     /// Whether a comment is `/* name= */` between a type and the name that is declared with it, and trails
@@ -859,7 +892,7 @@ impl<'t> Formatter<'t> {
         }
         let made = match token.kind() {
             SyntaxKind::LineComment => {
-                spaced_comment(line_comment_text(self.tree, index), self.settings)
+                spaced_comment(plain_comment_text(self.tree, index), self.settings)
                     .map(|text| (RewriteKind::LineCommentSpace, text))
             }
             SyntaxKind::BlockComment => {
@@ -871,6 +904,7 @@ impl<'t> Formatter<'t> {
         self.document();
         match made {
             Some((kind, text)) => self.made(index, kind, text),
+            None if self.is_plain_line_comment(token) => self.document.plain_comment(index),
             None => self.document.token(index),
         }
     }
@@ -1451,12 +1485,10 @@ impl<'t> Formatter<'t> {
             .filter(|comment| comment.token.get() < end);
         // A documentation comment goes on a line of its own. A banner is none.
         let is_line_comment = |comment: Comment| {
-            self.tree
-                .token(comment.token)
-                .is_some_and(|token| match token.kind() {
-                    SyntaxKind::DocLineComment => token.text().starts_with("////"),
-                    kind => is_line_comment(Some(kind)),
-                })
+            let token = self.tree.token(comment.token);
+            token.is_some_and(|token| {
+                self.is_plain_line_comment(token) || token.text().starts_with("////")
+            })
         };
         if let Some(comment) = next
             && self.breaks_at(comment.token.get()) == Breaks::None
@@ -1496,9 +1528,10 @@ impl<'t> Formatter<'t> {
         }
     }
 
-    fn is_documentation(&self, token: TokenId) -> bool {
+    /// Whether a comment is laid out as documentation: a `/** */`, or `///` lines that document something.
+    pub(crate) fn is_documentation(&self, token: TokenId) -> bool {
         self.tree.token(token).is_some_and(|token| {
-            token.kind() == SyntaxKind::DocLineComment || is_doc_block(token.kind(), token.text())
+            self.doc_lines.documents(token) || is_doc_block(token.kind(), token.text())
         })
     }
 

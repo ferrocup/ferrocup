@@ -14,7 +14,7 @@ use crate::tokens::is_doc_block;
 impl<'t> Formatter<'t> {
     /// The directives in the body of a module, when they get another order.
     pub(crate) fn directive_section(&self, body: SyntaxNode<'t>) -> Option<DirectiveSection<'t>> {
-        DirectiveSection::plan(body, self.settings, &self.regions)
+        DirectiveSection::plan(body, self.settings, &self.regions, &self.doc_lines)
     }
 
     /// Whether a comment is before the token at `index` that is not added yet.

@@ -6,6 +6,7 @@ use std::ops::Range;
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree, TokenId};
 
+use crate::doc_lines::DocLines;
 use crate::imports::comments_on_line;
 use crate::regions::{Regions, is_marker};
 use crate::removals::Removals;
@@ -42,6 +43,7 @@ impl<'t> DirectiveSection<'t> {
         body: SyntaxNode<'t>,
         settings: &FormatterSettings,
         regions: &Regions,
+        doc_lines: &DocLines,
     ) -> Option<Self> {
         let mut nodes = body.children().peekable();
         let first = *nodes.peek()?;
@@ -49,7 +51,11 @@ impl<'t> DirectiveSection<'t> {
             return None;
         }
         let tree = body.tree();
-        let mut start = section_start(body, first);
+        // One that starts with a further `*` is laid out as any block comment is.
+        let is_documentation = |token: SyntaxToken<'_>| {
+            is_doc_block(token.kind(), token.text()) || doc_lines.documents(token)
+        };
+        let mut start = section_start(body, first, is_documentation);
         let mut directives: Vec<_> = nodes
             .map(|node| {
                 let after = node.last_token().id().get().saturating_add(1);
@@ -100,7 +106,11 @@ fn can_change(body: SyntaxNode<'_>, section: Range<u32>, settings: &FormatterSet
 ///
 /// A comment on the line of the `{` does not, and neither does one that has an empty line after it. A
 /// documentation comment always does, because the layout takes the empty line after it out.
-fn section_start(body: SyntaxNode<'_>, directive: SyntaxNode<'_>) -> u32 {
+fn section_start(
+    body: SyntaxNode<'_>,
+    directive: SyntaxNode<'_>,
+    is_documentation: impl Fn(SyntaxToken<'_>) -> bool + Copy,
+) -> u32 {
     let tree: &SyntaxTree = body.tree();
     let after_brace = body.first_token().id().get().saturating_add(1);
     let floor = comments_on_line(tree, &Removals::default(), after_brace, is_documentation);
@@ -123,10 +133,4 @@ fn section_start(body: SyntaxNode<'_>, directive: SyntaxNode<'_>) -> u32 {
         }
     }
     start
-}
-
-/// Whether a token is a documentation comment. One that starts with a further `*` is laid out as any
-/// block comment is, and documents nothing in a module.
-fn is_documentation(token: SyntaxToken<'_>) -> bool {
-    token.kind() == SyntaxKind::DocLineComment || is_doc_block(token.kind(), token.text())
 }

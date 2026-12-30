@@ -42,6 +42,9 @@ doc-comment-stars       rewrites-off/doc-comment-stars
 comment-before-brace    type-declarations/comment-before-brace
 comment-before-brace    blocks/comment-before-brace
 comment-before-brace    comments/long-after-constant
+three-slashes           comments/documentation-lines-after-a-brace
+three-slashes           types/three-slashes-among-short-arguments
+three-slashes           documentation-java-17/three-slashes
 markdown-line-break     rewrites-off/markdown-line-break
 annotation-after-keyword       annotations/type-use-after-a-keyword
 annotation-argument-comment    annotations/comment-after-an-argument

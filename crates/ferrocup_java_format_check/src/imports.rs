@@ -63,7 +63,8 @@ fn allowed<'t>(
     let start = start.map_or(0, |code| code + 1);
     let end = items.iter().skip(last + 1).position(is_code)?;
     let end = last + 1 + end;
-    if documentation(&items, start) != documentation(&after_items, start) {
+    let version = before_tree.version();
+    if documentation(&items, start, version) != documentation(&after_items, start, version) {
         return None;
     }
     // The code whose line the first comments may be on. Nothing is on it after a comment that is
@@ -219,9 +220,9 @@ pub(crate) fn is_space(item: &[Entry<'_>]) -> bool {
     is_kind(item, SyntaxKind::Whitespace) || is_kind(item, SyntaxKind::LineTerminator)
 }
 
-/// Whether an item is a documentation comment.
+/// Whether an item is a documentation comment. A `///` line is one only where it documents a declaration.
 fn is_documentation(item: &[Entry<'_>]) -> bool {
-    is_kind(item, SyntaxKind::DocComment) || is_kind(item, SyntaxKind::DocLineComment)
+    is_kind(item, SyntaxKind::DocComment) || item.first().is_some_and(|entry| entry.documents)
 }
 
 /// Whether an item is a documentation comment that is laid out on lines of its own. One that starts
@@ -234,8 +235,13 @@ pub(crate) fn is_doc_block(item: &[Entry<'_>]) -> bool {
 }
 
 /// For what is in the file from the item at `start` on, up to the first declaration that is neither
-/// an import nor a `;`: the documentation comments right before each item that is no import.
-fn documentation<'e>(items: &[&'e [Entry<'_>]], start: usize) -> Vec<Vec<&'e str>> {
+/// an import nor a `;`: the documentation comments right before each item that is no import. Before a `;`,
+/// each `///` line is one from Java 23.
+fn documentation<'e>(
+    items: &[&'e [Entry<'_>]],
+    start: usize,
+    version: JavaVersion,
+) -> Vec<Vec<&'e str>> {
     let mut found = Vec::new();
     let mut comments = Vec::new();
     for item in items.iter().skip(start) {
@@ -243,13 +249,21 @@ fn documentation<'e>(items: &[&'e [Entry<'_>]], start: usize) -> Vec<Vec<&'e str
             continue;
         };
         match entry.kind {
-            SyntaxKind::DocComment | SyntaxKind::DocLineComment => comments.push(&*entry.text),
+            SyntaxKind::DocComment => comments.push(entry),
+            SyntaxKind::DocLineComment if version >= JavaVersion::JAVA_23 => {
+                comments.push(entry);
+            }
             kind if kind.is_comment() => {}
             SyntaxKind::ImportDecl => comments.clear(),
             // Nothing is documented at the end of the file.
             SyntaxKind::Eof => break,
             kind => {
-                found.push(std::mem::take(&mut comments));
+                if kind != SyntaxKind::Semi {
+                    comments.retain(|comment: &&Entry<'_>| {
+                        comment.kind == SyntaxKind::DocComment || comment.documents
+                    });
+                }
+                found.push(comments.drain(..).map(|comment| &*comment.text).collect());
                 if kind != SyntaxKind::Semi {
                     break;
                 }

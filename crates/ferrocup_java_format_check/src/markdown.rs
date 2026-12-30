@@ -14,7 +14,7 @@ use ferrocup_java_doc::{
     parse_markdown,
 };
 use ferrocup_java_syntax::{
-    DocCommentForm, DocCommentTokens, SyntaxKind, SyntaxToken, SyntaxTree, doc_comment,
+    DocCommentForm, DocCommentTokens, SyntaxKind, SyntaxToken, SyntaxTree, TokenId, doc_comment,
 };
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
@@ -26,6 +26,45 @@ use crate::entries::{
     comment_lines_before, ends_with_a_break_before, follows_open_escape, hides_space,
     is_item_without_text, is_last_line, is_layout, with_escapes_read,
 };
+
+/// The `///` lines of a file that count as documentation.
+pub(crate) struct Documentation {
+    /// The first and the last line of each run that documents a declaration, by the first.
+    runs: BTreeMap<TokenId, TokenId>,
+    /// Whether every line counts. So it is in a file with white space that is an escape, which is a part of
+    /// the program, and which the style can bring other lines beside.
+    are_all: bool,
+}
+
+impl Documentation {
+    /// Reads a file. Nothing counts before Java 23 (JEP 467).
+    pub(crate) fn of(tree: &SyntaxTree) -> Self {
+        if tree.version() < JavaVersion::JAVA_23 {
+            return Self {
+                runs: BTreeMap::new(),
+                are_all: false,
+            };
+        }
+        let runs = tree.root().descendants();
+        let runs = runs
+            .filter_map(|node| doc_comment(node.id(), tree))
+            .filter(|run| run.form() == DocCommentForm::Markdown)
+            .map(|run| (run.first(), run.last()))
+            .collect();
+        let are_all = tree.tokens().any(|token| {
+            [SyntaxKind::Whitespace, SyntaxKind::LineTerminator].contains(&token.kind())
+                && !is_layout(token)
+        });
+        Self { runs, are_all }
+    }
+
+    /// Whether a token is a line that counts.
+    pub(crate) fn has(&self, token: SyntaxToken<'_>) -> bool {
+        let before = self.runs.range(..=token.id()).next_back();
+        token.kind() == SyntaxKind::DocLineComment
+            && (self.are_all || before.is_some_and(|(_, last)| token.id() <= *last))
+    }
+}
 
 /// The runs of `///` lines that each count as one comment, in the order of the file: those that document a
 /// declaration.

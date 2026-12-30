@@ -259,7 +259,7 @@ fn has_line_comment<'t>(f: &Formatter<'t>, item: SyntaxNode<'t>) -> bool {
         #[cfg(test)]
         crate::work::add(1);
         // The one that ends a region is no comment of the list.
-        token.kind() == SyntaxKind::LineComment && !f.is_inside_region(token)
+        f.is_plain_line_comment(token) && !f.is_inside_region(token)
     })
 }
 
@@ -271,7 +271,7 @@ fn width_of_comment_after<'t>(f: &Formatter<'t>, token: SyntaxToken<'t>) -> usiz
         crate::work::add(1);
         token.is_skipped() && token.kind() != SyntaxKind::LineTerminator
     });
-    let comment = on_the_line.find(|token| token.kind() == SyntaxKind::LineComment);
+    let comment = on_the_line.find(|token| f.is_plain_line_comment(*token));
     comment
         // The one that ends a region is no comment of the list.
         .filter(|comment| !f.is_inside_region(*comment))

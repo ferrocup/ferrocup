@@ -92,7 +92,7 @@ pub(crate) fn trim_end(text: &str) -> &str {
 /// (JLS 3.3).
 ///
 /// Two spaces that end a line of a Markdown documentation comment keep it too. They are a line break
-/// of the documentation.
+/// of the documentation. For a `///` line that documents nothing, use [`plain_comment_text`].
 pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> &str {
     let text = token_text(tokens, token);
     let trimmed = trim_end(text);
@@ -106,6 +106,17 @@ pub(crate) fn line_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> 
         text
     } else {
         trimmed
+    }
+}
+
+/// The text of a line comment that documents nothing, without the whitespace at its end. One that is ended by
+/// an escape keeps it, as in [`line_comment_text`].
+pub(crate) fn plain_comment_text(tokens: &(impl Tokens + ?Sized), token: u32) -> &str {
+    let text = token_text(tokens, token);
+    if role(tokens, token.saturating_add(1)) == Role::Escaped {
+        text
+    } else {
+        trim_end(text)
     }
 }
 

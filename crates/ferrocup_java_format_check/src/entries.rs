@@ -25,6 +25,8 @@ pub(crate) struct Entry<'t> {
     pub(crate) written: Option<Cow<'t, str>>,
     /// What a rewrite can make of the token.
     pub(crate) rewritten: Option<String>,
+    /// Whether the token is a `///` line that counts as documentation.
+    pub(crate) documents: bool,
     /// Whether the token is a `//` comment without the space that `text` has after the `//`.
     pub(crate) lacks_space: bool,
     /// How many of the entries after this one are inside the node.
@@ -58,6 +60,8 @@ impl Entry<'_> {
             // A comment may get the space, and not lose it.
             && (self.lacks_space || !after.lacks_space)
             && self.says_the_same(after)
+            // A `///` line that documents nothing stays so. Its text leaves out what only Markdown reads.
+            && self.documents == after.documents
     }
 }
 
@@ -78,6 +82,7 @@ pub(crate) fn entries<'t>(
     let mut regions = Regions::new(settings);
     // One more than the index of the last token for which formatting is off.
     let mut last_off = None;
+    let documentation = markdown::Documentation::of(tree);
     let mut runs = if settings.format_doc_comments {
         markdown::runs(tree)
     } else {
@@ -96,6 +101,7 @@ pub(crate) fn entries<'t>(
                 content: None,
                 written: None,
                 rewritten: None,
+                documents: false,
                 lacks_space: false,
                 beneath: 0,
                 range: node.range(),
@@ -106,6 +112,7 @@ pub(crate) fn entries<'t>(
         if !goes_on {
             run = runs.pop_if(|run| run.first() == token.id());
         }
+        let documents = documentation.has(token);
         if goes_on {
             // The run is one comment, whose text is that of its lines.
             if let Some(entry) = entries.last_mut()
@@ -114,7 +121,7 @@ pub(crate) fn entries<'t>(
                 // The text is added to in place, because a run can have very many lines.
                 let lines = entry.text.to_mut();
                 lines.push('\n');
-                lines.push_str(&text(token, settings));
+                lines.push_str(&text(token, settings, documents));
                 entry.range =
                     TextRange::new(entry.range.start(), token.range().end()).unwrap_or(entry.range);
                 entry.is_off |= is_off;
@@ -132,7 +139,7 @@ pub(crate) fn entries<'t>(
                 {
                     Cow::Owned(crate::text_blocks::stripped(token))
                 } else {
-                    text(token, settings)
+                    text(token, settings, documents)
                 },
                 content: (settings.format_doc_comments && !is_off)
                     .then(|| match run {
@@ -144,6 +151,7 @@ pub(crate) fn entries<'t>(
                 rewritten: (!is_off)
                     .then(|| uppercase_long(token, settings).or_else(|| named(token)))
                     .flatten(),
+                documents,
                 lacks_space: token.kind() == SyntaxKind::LineComment
                     && lacks_space(without_end(token), settings),
                 beneath: 0,
@@ -191,8 +199,9 @@ fn is_end_mark(token: SyntaxToken<'_>) -> bool {
             .is_some_and(|mut units| units.all(|unit| unit.is('\u{1A}')))
 }
 
-/// The text of a token that is compared.
-fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str> {
+/// The text of a token that is compared. `documents` says whether it is a `///` line of a documentation
+/// comment.
+fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings, documents: bool) -> Cow<'t, str> {
     match token.kind() {
         // The spaces beside an escaped one are in the same token, and are layout.
         SyntaxKind::Whitespace => Cow::Borrowed(token.text().trim_matches(SPACES)),
@@ -202,11 +211,13 @@ fn text<'t>(token: SyntaxToken<'t>, settings: &FormatterSettings) -> Cow<'t, str
         SyntaxKind::DocLineComment => {
             let is_blank = |end: &str| end.is_empty();
             let end = token.text().strip_prefix(without_end(token));
-            Cow::Borrowed(if end.is_none_or(is_blank) || !space_counts(token) {
-                without_end(token)
-            } else {
-                token.text()
-            })
+            Cow::Borrowed(
+                if end.is_none_or(is_blank) || !documents || !space_counts(token) {
+                    without_end(token)
+                } else {
+                    token.text()
+                },
+            )
         }
         _ => Cow::Borrowed(token.text()),
     }

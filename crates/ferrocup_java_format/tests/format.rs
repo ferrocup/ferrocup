@@ -497,12 +497,12 @@ fn white_space_that_is_hidden_from_the_jdk_leaves_a_markdown_comment_as_it_is() 
     let text = "/// One  \\§002a \n/// two  is\\§0020\nclass A {}\n";
     let result = "/// One \\§002a two is\\§0020\nclass A {}\n";
     assert_eq!(formatted(text, LineEnding::Lf), result);
-    // The import that is removed leaves the two comments beside each other.
+    // The import that is removed leaves the two comments beside each other. They document nothing.
     for between in ["\n/// b\n", "/// b\n", "import q.B;\n/// b\n"] {
         let text =
             format!("/// a\nimport q.C;\n/// {{ \n{between}import q.A;\nclass X {{\n  A a;\n}}\n");
         let result = formatted(&text, LineEnding::Lf);
-        assert!(result.contains("/// { \n"), "{result}");
+        assert!(result.contains("/// {\n"), "{result}");
     }
     // In a comment that is no documentation it goes.
     let text = "// One \\* \nclass A {}\n";

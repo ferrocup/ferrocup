@@ -232,12 +232,12 @@ fn are_beside(tree: &SyntaxTree, entries: &[Entry<'_>], range: Range<usize>) -> 
                     .is_some_and(|between| !between.contains(['\r', '\n']))
                 && !matches!(
                     previous.kind,
-                    SyntaxKind::LineComment | SyntaxKind::LineTerminator
+                    SyntaxKind::LineComment
+                        | SyntaxKind::DocLineComment
+                        | SyntaxKind::LineTerminator
                 )
-                && !matches!(
-                    entry.kind,
-                    SyntaxKind::DocComment | SyntaxKind::DocLineComment
-                )
+                && entry.kind != SyntaxKind::DocComment
+                && !entry.documents
         })
 }
 
@@ -320,6 +320,7 @@ fn made<'t>(kind: SyntaxKind, text: &'static str, place: &Entry<'t>) -> Entry<'t
         content: None,
         written: None,
         rewritten: None,
+        documents: false,
         lacks_space: false,
         beneath: 0,
         range: place.range,

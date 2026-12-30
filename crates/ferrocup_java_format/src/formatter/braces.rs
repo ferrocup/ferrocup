@@ -41,8 +41,8 @@ impl<'t> Formatter<'t> {
         let is_documentation = self
             .peek_comment()
             .is_some_and(|comment| self.is_documentation(comment.token));
-        // An escape after the comment can start a line, which is not in the block then. A `///` comment
-        // is in it.
+        // An escape after the comment can start a line, which is not in the block then. Documentation is
+        // in it.
         let is_outside = !is_empty && !is_documentation;
         if is_outside {
             self.line_comment_after_opening(first.id().get());

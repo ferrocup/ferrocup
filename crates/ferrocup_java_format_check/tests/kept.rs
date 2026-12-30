@@ -88,6 +88,8 @@ fn a_file_is_the_same_as_itself_and_with_another_layout() {
         ("//a \t\npackage b;", "//a\npackage b;"),
         ("///a ", "///a"),
         ("///  ", "///"),
+        // Nothing reads the spaces of one that documents nothing.
+        ("///a  ", "///a"),
         (
             "class A { String a = \"\"\"\n§000a  \"\"\"; }",
             "class A { String a = \"\"\"\r §000a  \"\"\"; }",
@@ -189,7 +191,19 @@ fn a_comment_that_changed_is_a_difference() {
         ("//§0020a", "//a", "//§0020a", "//a"),
         ("//  a", "// a", "//  a", "// a"),
         ("//\ta", "// a", "//\ta", "// a"),
-        ("///a  ", "///a", "///a  ", "///a"),
+        (
+            "///a  \n///b\nclass A { }",
+            "///a\n///b\nclass A { }",
+            "///a  \n///b",
+            "///a\n///b",
+        ),
+        // A comment that documented nothing.
+        (
+            "//// a\n\n/// b\nclass A { }",
+            "//// a\n/// b\nclass A { }",
+            "//// a",
+            "//// a",
+        ),
         // What another tool reads.
         (
             "//noinspection a",
@@ -760,6 +774,11 @@ fn the_directives_of_a_module_may_be_in_the_order_of_the_guide_while_the_option_
             "\n/** a */\n\nuses a.B; requires c;",
             "requires c; /** a */ uses a.B;",
         ),
+        // A `///` documents nothing here, and is as a `//`.
+        (
+            "/// a\n\n/// b\nuses a.B; /// c\n requires d;",
+            "/// a\n\n requires d; /// b\nuses a.B; /// c\n",
+        ),
     ] {
         let [before, after] = [before, after].map(|body| format!("module m {{ {body} }}"));
         let on = FormatterSettings::default();
@@ -825,8 +844,8 @@ fn directives_in_an_order_that_moves_a_region_or_takes_documentation_along_are_a
             "requires d; uses a.B; /** c */",
         ),
         (
-            "uses a.B; /// c\n requires d;",
-            "requires d; uses a.B; /// c\n",
+            "uses a.B; /*** c */ /** d */ requires e;",
+            "requires e; uses a.B; /*** c */ /** d */",
         ),
     ] {
         let [before, after] = [before, after].map(|body| format!("module m {{ {body} }}"));
@@ -1128,6 +1147,11 @@ fn braces_may_be_new_around_the_body_of_a_statement_while_the_option_is_on() {
             "if (b) if (c) d(); // e\n",
             "if (b) { if (c) { d(); // e\n } }",
         ),
+        // A `///` that documents nothing does as well.
+        (
+            "if (b) c(); /// d\n int e;",
+            "if (b) { c(); /// d\n } int e;",
+        ),
         ("while (b) /* c */ ; // d\n", "while (b) { /* c */ // d\n }"),
         ("if (b) c();; // d\n", "if (b) { c(); // d\n }"),
         (
@@ -1259,10 +1283,15 @@ fn braces_that_only_what_is_beside_or_in_the_body_keeps_out_are_a_difference() {
             "if (b) c(); // d§000a /* e */ f();",
             "if (b) { c(); // d§000a /* e */ } f();",
         ),
-        // It can be of the declaration after it.
+        // It is of the declaration after it.
         (
-            "if (b) c(); /// d\n int e;",
-            "if (b) { c(); /// d\n } int e;",
+            "if (b) c(); /// d\n class E { }",
+            "if (b) { c(); /// d\n } class E { }",
+        ),
+        // The escaped line terminator that ends a `///` goes with it too.
+        (
+            "if (b) c(); /// d§000a e();",
+            "if (b) { c(); /// d§000a } e();",
         ),
         // javac lets the variable of the pattern out of the body of the `do`.
         (

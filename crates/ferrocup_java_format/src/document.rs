@@ -17,8 +17,8 @@ use crate::rewrites::{MadeText, RewriteKind};
 use crate::strings::Strings;
 use crate::text_blocks::TextBlock;
 use crate::tokens::{
-    Role, Tokens, is_comment, is_later_part, is_line_comment, line_comment_text, role, token_text,
-    trim_end,
+    Role, Tokens, is_comment, is_later_part, is_line_comment, line_comment_text,
+    plain_comment_text, role, token_text, trim_end,
 };
 
 /// The width that a filled comment is laid out as: that of its `/**`. What is after it is on another line.
@@ -310,7 +310,21 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             };
             return self.copied(token..token.saturating_add(1), copy);
         }
-        let text = self.without_end(token);
+        self.token_text(token, self.without_end(token));
+        if is_line_comment(kind) {
+            self.end_in_line_comment(token);
+        }
+    }
+
+    /// Adds a line comment that documents nothing. No whitespace at the end of it says anything.
+    pub(crate) fn plain_comment(&mut self, token: u32) {
+        self.count.add_token(token);
+        self.token_text(token, plain_comment_text(self.tokens, token));
+        self.end_in_line_comment(token);
+    }
+
+    /// Adds a token that is written as `text`, which it starts with.
+    fn token_text(&mut self, token: u32, text: &str) {
         let width = narrow(text_width(text) as u64);
         self.text(
             width,
@@ -320,9 +334,6 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
                 width,
             },
         );
-        if is_line_comment(kind) {
-            self.end_in_line_comment(token);
-        }
     }
 
     /// The text of a token, for a line comment without the whitespace at its end.

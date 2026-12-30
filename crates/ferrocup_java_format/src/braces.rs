@@ -8,6 +8,8 @@ use std::ops::Range;
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
+use crate::doc_lines::DocLines;
+use crate::imports::first_code_from;
 use crate::regions::Regions;
 use crate::removals::Removals;
 use crate::rules::is_copied;
@@ -37,6 +39,7 @@ impl Braces {
         settings: &FormatterSettings,
         regions: &Regions,
         removals: &Removals,
+        doc_lines: &DocLines,
     ) -> Self {
         if !settings.add_braces {
             return Self::default();
@@ -56,7 +59,7 @@ impl Braces {
             else {
                 continue;
             };
-            let tokens = start(statement)..end(statement, removals);
+            let tokens = start(statement)..end(statement, settings, removals, doc_lines);
             let is_needed_as_it_is =
                 node.kind() == SyntaxKind::DoStmt && can_introduce_a_variable(statement);
             if !is_needed_as_it_is && !regions.touch(&tokens) {
@@ -162,8 +165,14 @@ fn start(statement: SyntaxNode<'_>) -> u32 {
 /// The end of a statement with the comments after it on its line.
 ///
 /// A documentation comment is not one of them, because it can be of a declaration after it. Nor is a
-/// `//` comment that a Unicode escape ends, because the two stay together.
-fn end(statement: SyntaxNode<'_>, removals: &Removals) -> u32 {
+/// line comment that a Unicode escape ends, because the two stay together, or a `///` before a `;` that
+/// stays because of it, which would go the next time if the comment were not right before it.
+fn end(
+    statement: SyntaxNode<'_>,
+    settings: &FormatterSettings,
+    removals: &Removals,
+    doc_lines: &DocLines,
+) -> u32 {
     let tree = statement.tree();
     let last = statement.last_token();
     let mut end = last.id().get().saturating_add(1);
@@ -171,7 +180,16 @@ fn end(statement: SyntaxNode<'_>, removals: &Removals) -> u32 {
         let index = token.id().get();
         match token.kind() {
             SyntaxKind::BlockComment => end = index.saturating_add(1),
-            SyntaxKind::LineComment if role(tree, index.saturating_add(1)) != Role::Escaped => {
+            SyntaxKind::LineComment | SyntaxKind::DocLineComment
+                if role(tree, index.saturating_add(1)) != Role::Escaped
+                    && !doc_lines.documents(token) =>
+            {
+                let holds_semicolon = settings.remove_redundant_semicolons
+                    && token.kind() == SyntaxKind::DocLineComment
+                    && first_code_from(tree, removals, index) == Some(SyntaxKind::Semi);
+                if holds_semicolon {
+                    break;
+                }
                 return index.saturating_add(1);
             }
             SyntaxKind::Whitespace => {}

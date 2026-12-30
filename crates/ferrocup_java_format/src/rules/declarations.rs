@@ -24,7 +24,7 @@ impl Item {
     fn of(f: &Formatter<'_>, child: SyntaxElement<'_>) -> Self {
         match child.kind() {
             SyntaxKind::ImportDecl => Self::Import,
-            SyntaxKind::FieldDecl if has_documentation(child) => Self::Other,
+            SyntaxKind::FieldDecl if has_documentation(f, child) => Self::Other,
             SyntaxKind::FieldDecl if is_apart(f, child) => Self::AnnotatedField,
             SyntaxKind::FieldDecl => Self::Field,
             SyntaxKind::Semi => Self::Semicolon,
@@ -153,15 +153,10 @@ impl<'t> Lines<'t> {
 }
 
 /// Whether a documentation comment is before a child.
-fn has_documentation(child: SyntaxElement<'_>) -> bool {
+fn has_documentation(f: &Formatter<'_>, child: SyntaxElement<'_>) -> bool {
     std::iter::successors(first_token(child).previous(), |token| token.previous())
         .take_while(|token| token.is_skipped())
-        .any(|token| {
-            matches!(
-                token.kind(),
-                SyntaxKind::DocComment | SyntaxKind::DocLineComment
-            )
-        })
+        .any(|token| token.kind() == SyntaxKind::DocComment || f.is_documentation(token.id()))
 }
 
 /// Whether a `;` after a declaration of this kind is on its line.

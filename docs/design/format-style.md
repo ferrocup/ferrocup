@@ -418,6 +418,11 @@ What those leave open is decided so:
 - a documentation comment before the first import stays where it is, with what is above it. The
   layout removes the empty line after such a comment, so nothing else would keep one at the head of
   the file from being carried down once another import is added;
+- a `///` comment that documents nothing goes where a `//` comment goes, with two exceptions. From
+  Java 23, one after an import on its line would document the declaration after the imports if that
+  import became the last, unless that has a documentation comment of its own, or no declaration is
+  there. All the imports are then left as written. So are they when a `///` is between the last
+  import and a `;` that stays;
 - a `;` that is a declaration of its own among the imports, and that stays, goes with none of them.
   Neither does whitespace that is written as a Unicode escape, among the imports, right before them
   or right after them. The imports are then left as written: nothing is sorted and nothing is
@@ -427,9 +432,9 @@ What those leave open is decided so:
   that is removed is not in the way, and the imports are sorted in the same run.
 
 No comment stops the imports from being sorted, but for a documentation comment that would then
-document something else, as above. When that comment would come to do so because no import that
-stays is below it, all the imports are left as written. The comments of an import that is removed
-stay where they are, in the order they were written.
+document something else, as above, and for the two kinds of `///` comment there. When that comment
+would come to do so because no import that stays is below it, all the imports are left as written.
+The comments of an import that is removed stay where they are, in the order they were written.
 
 #### Removing unused imports
 
@@ -731,8 +736,19 @@ From Java 23, a run of `///` lines before a declaration is a Markdown documentat
 filled. Which comment is a declaration's documentation comment is decided by the design document for
 comments. A traditional comment that documents nothing is laid out in the same way.
 google-java-format 2.0.0 did that for the first of two before a method, one before a statement, one
-before an import and one at the end of a class body. A run of `///` lines that documents nothing is
-only re-indented, and so is one whose first line starts with `////`, which is a banner (tool).
+before an import and one at the end of a class body. A run whose first line starts with `////` is a
+banner, and is only re-indented (tool).
+
+**A `///` comment that documents nothing is laid out as the same comment with `//`.** That is each
+one before Java 23, also right before a declaration, and from then on each that is not in a run that
+documents one. The maintainer decided this. What the tool does depends on the JDK it runs on. On JDK
+21 it lays `///` out as `//`, and on JDK 25 and 27 it moves one after code to a line of its own and
+fills no list with one in it, which is a listed departure. Three things are not as for `//`, because
+they are no layout: no space is put after the slashes, as "Further rewrites the tool makes" says, a
+`;` below such a comment stays, as the same part says, and each word of the comment counts as a use
+of an import. From Java 23, each `///` is laid out as documentation in a file with white space that
+is written as a Unicode escape, because the layout can bring the lines on the two sides of an escape
+together.
 
 **A Markdown comment has more ways to say something else once its lines move.** So more of it is
 copied, and more comments are only re-indented:
@@ -888,7 +904,8 @@ comments that turn formatting off" says.
   that end a line with text in a `///` documentation comment stay: they are a line break in
   Markdown, and removing them changes what javadoc writes, as a run of it showed. A form feed there
   stays too, and so does white space after a `\`, which would be a line break without it, after a
-  `\` and one more character, after a `{@@`, and after the marker of an item alone on its line.
+  `\` and one more character, after a `{@@`, and after the marker of an item alone on its line. In a
+  `///` comment that documents nothing it is removed as in one with `//`.
 - **A space after `//`.** Where text follows `//` directly, a space is put between them (§4.6.2,
   item 7). Three kinds of comment stay without one (tool): one whose text starts with a further `/`,
   one that starts with `noinspection`, and one that starts with `$NON-NLS-` and a digit. The last
@@ -1046,9 +1063,11 @@ rewrites leave alone.
   - Every comment between the header and the body goes into the braces. One on the line of the
     header is after the `{` if it is a `//` comment, and otherwise on a line of its own.
   - A comment after the body on its line goes into the braces with it, also when code is after the
-    comment. A documentation comment does not, because it can be of a declaration after it. Nor does
-    a `//` comment that a line terminator written as a Unicode escape ends, because the two stay
-    together. Any other comment stays after the `}`, such as one on the lines before an `else`.
+    comment. A `/** */` comment does not, because it can be of a declaration after it, and neither
+    do `///` lines that are of one, or one with nothing but comments between it and a `;` that stays
+    because of it. Nor does a line comment that a line terminator written as a Unicode escape ends,
+    because the two stay together. Any other comment stays after the `}`, such as one on the lines
+    before an `else`.
 
   The body of a `do` stays as it is when it is an `if` or a loop with a pattern anywhere in its
   header, or in that of an `else if`, or has such a body under a label or another `do`. javac 17 to
@@ -1366,9 +1385,8 @@ rule here covers, the tool is run, and the rule is written here in the change th
   a value, such as `a // b` before a `+ c`, always gives them one to a line (tool). The width is
   that of the argument as it is laid out on one line, where the tool takes it as the input writes
   it, and so gives the same only when it is run again. A list with a comment in it is only filled
-  when each is a `//` comment, so that a second run changes nothing, which is a listed departure.
-  One with a `///` comment is not (tool). A comment beside a format string is not in the list after
-  it.
+  when each is a `//` comment, so that a second run changes nothing, which is a listed departure. A
+  comment beside a format string is not in the list after it.
 - When the first argument is a string with a `%` in it, or strings joined by `+` of which one has a
   `%`, the reference formatter takes it for a format string. When such arguments do not fit on one
   line, the string has a line of its own, and the others are laid out as a list after it (tool).
@@ -1586,11 +1604,10 @@ rule here covers, the tool is run, and the rule is written here in the change th
   - No whitespace that is written as a Unicode escape is before the first value, between two or
     before the comma after the last.
   - No `//` comment is before a comma. That is a listed departure: a filled list with such a comment
-    can look like rows, and at a narrow width a second run would change it. A `///` comment counts
-    as one here, though a list with one is never filled.
+    can look like rows, and at a narrow width a second run would change it.
 - The arguments of a call or an object creation keep their rows too, if each has exactly two (tool)
-  and no `//` or `///` comment is before a comma. The second is a listed departure, as for the
-  values of an array.
+  and no `//` comment is before a comma. The second is a listed departure, as for the values of an
+  array.
 - An item that does not fit in its row starts a line, and so does one after an item that takes
   several lines. Such lines are at a continuation, those of the first item included (tool).
 - Rows of an array that start with arrays stay when each of them fits on its line. When one does not
@@ -1717,6 +1734,7 @@ maintainer, and added to the table when it is approved.
 | `comment-mark`                | A comment that starts with `$NON-NLS-` and a digit, or with `noinspection`, after a field, a local variable, a parameter, an assignment or a call, on its line                                                                                                                                | A space after the `//`                                                                                                                                                                                                  | The comment as written                                                                                       | Eclipse and IntelliJ IDEA read the comment, and the tool itself leaves it as written on a line of its own and after a `return`. The maintainer decided |
 | `doc-comment-stars`           | A documentation comment between `/**` and `*/` with a line that has no star, while `format-doc-comments` is off                                                                                                                                                                               | A star put before the line, and the stars lined up                                                                                                                                                                      | The comment moved as one block, with no star added or lined up, and an empty line left empty                 | A star that is not in the file is more than whitespace, and the option is off. The maintainer decided                                                  |
 | `comment-before-brace`        | A block comment that starts a line and has a `}` after it on that line                                                                                                                                                                                                                        | The `}` on the line of the comment                                                                                                                                                                                      | The `}` on a line of its own                                                                                 | Section 4.1.2 of the guide has a line break before the `}`, and the maintainer decided to follow it                                                    |
+| `three-slashes`               | A `///` comment that documents nothing, which each does before Java 23, after code on its line, in a list or before a declaration                                                                                                                                                             | On JDK 25 and 27, the comment on a line of its own, a list with one not filled, and one before a declaration filled as documentation. On JDK 21, the layout of a `//` comment                                           | The layout of the same comment with `//`                                                                     | A `///` that is no documentation is a line comment, whatever the JDK that a tool runs on reads. The maintainer decided                                 |
 | `markdown-line-break`         | Two spaces that end a line of a `///` comment, from Java 23                                                                                                                                                                                                                                   | The spaces removed                                                                                                                                                                                                      | The spaces kept                                                                                              | They are a line break in Markdown, so javadoc would write other documentation. The maintainer decided                                                  |
 | `doc-comment-code`            | Code or preformatted text in a documentation comment, or a value of an attribute with white space                                                                                                                                                                                             | Code broken and joined as words are, also in brackets and right after the name of a `{@literal`, a `{@code` moved up to its `<pre>`, and the indentation that all its lines share taken away                            | The text as written, and a line break before code that does not fit                                          | The style copies code as written, and the documentation tool shows the white space of preformatted text.                                               |
 | `doc-comment-spaces`          | In a documentation comment, a word that ends a line with a hyphen, or a space right after `<a href="b">`                                                                                                                                                                                      | The next word joined to the first, or the space taken away                                                                                                                                                              | A space in both places                                                                                       | The page shows it.                                                                                                                                     |
@@ -1794,8 +1812,6 @@ the departure is proposed:
   found: an empty line inside an inline tag. The tool puts a `<p>` before the text after it, and one
   more each time. Ferrocup reads the empty line as white space. No case shows it, because the tool's
   side has no last form.
-- **`///` comments below Java 23.** The tool does not know the file's Java version. Ferrocup reads
-  them as line comments there.
 - **Other code that an older Java version reads differently.** The tool reads every file as the
   newest Java does. Run on inputs written for this document, it refused a file that uses a variable
   named `_`, and one that declares a class named `var`, `record`, `sealed` or `permits`, and it

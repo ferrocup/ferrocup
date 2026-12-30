@@ -1,22 +1,28 @@
-//! The runs of `///` lines that may be laid out as one documentation comment.
+//! The runs of `///` lines that are documentation, and those that may be laid out as such.
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::{
-    DocCommentForm, DocCommentTokens, SyntaxToken, SyntaxTree, doc_comment,
+    DocCommentForm, DocCommentTokens, SyntaxKind, SyntaxToken, SyntaxTree, doc_comment,
 };
+use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
 use crate::doc_comments::{FilledComment, plan_markdown};
 use crate::regions::Regions;
 use crate::tokens::{Role, role, token_text};
 
-/// The Markdown documentation comments of a file whose text may be laid out, in the order of the file.
-///
-/// They are those that document a declaration. Any other run of `///` lines is only re-indented, and so is
-/// a banner. Such a run can come to be right beside another one when an import or a semicolon goes.
+/// The Markdown documentation comments of a file, in the order of the file. They are the runs that
+/// document a declaration, of which there is none before Java 23. Any other `///` line is laid out as a
+/// `//` comment is.
 #[derive(Debug)]
 pub(crate) struct DocLines {
-    comments: Vec<DocCommentTokens>,
+    all: Vec<DocCommentTokens>,
+    /// Whether every `///` line counts as documentation, because white space that is an escape is in the file.
+    /// The layout can bring the lines on the two sides of one together.
+    are_all: bool,
+    /// Those whose text may be laid out. The rest is only re-indented, as a banner is. Such a run can come
+    /// to be right beside another one when an import or a semicolon goes.
+    filled: Vec<DocCommentTokens>,
 }
 
 impl DocLines {
@@ -25,19 +31,42 @@ impl DocLines {
             let (first, last) = (comment.first().get(), comment.last().get());
             // One that starts with a further `/` is a banner, as `/***` starts one.
             let is_banner = token_text(tree, first).starts_with("////");
-            comment.form() == DocCommentForm::Markdown
-                && !is_banner
+            !is_banner
                 && !regions.touch(&(first..last.saturating_add(1)))
                 && !is_beside_escape(tree, first, last)
         };
-        let mut comments = Vec::new();
-        if settings.format_doc_comments {
+        let mut all = Vec::new();
+        let mut are_all = false;
+        if tree.version() >= JavaVersion::JAVA_23 {
             let nodes = tree.root().descendants();
-            comments.extend(nodes.filter_map(|node| doc_comment(node.id(), tree)));
-            comments.retain(may_change);
-            comments.sort_by_key(|comment| comment.first());
+            all.extend(nodes.filter_map(|node| doc_comment(node.id(), tree)));
+            all.retain(|comment| comment.form() == DocCommentForm::Markdown);
+            all.sort_by_key(|comment| comment.first());
+            are_all = has_escape(tree);
         }
-        Self { comments }
+        let mut filled = Vec::new();
+        if settings.format_doc_comments {
+            filled.clone_from(&all);
+            filled.retain(may_change);
+        }
+        Self {
+            all,
+            are_all,
+            filled,
+        }
+    }
+
+    /// Whether a `///` line is one of a comment that documents a declaration, or counts as one because of an
+    /// escape. No other token is.
+    pub(crate) fn documents(&self, token: SyntaxToken<'_>) -> bool {
+        if token.kind() != SyntaxKind::DocLineComment {
+            return false;
+        }
+        let next = self
+            .all
+            .partition_point(|comment| comment.first() <= token.id());
+        let last = next.checked_sub(1).and_then(|last| self.all.get(last));
+        self.are_all || last.is_some_and(|comment| token.id() <= comment.last())
     }
 
     /// The layout of the comment that starts at a token, with the last token of it.
@@ -48,14 +77,20 @@ impl DocLines {
         sorts_tags: bool,
     ) -> Option<(u32, FilledComment)> {
         let index = self
-            .comments
+            .filled
             .binary_search_by_key(&token.id(), |comment| comment.first())
             .ok()?;
-        let comment = self.comments.get(index)?;
+        let comment = self.filled.get(index)?;
         let lines: Vec<TextRange> = comment.tokens(tree).map(SyntaxToken::range).collect();
         let filled = plan_markdown(tree.text(), &lines, tree.version(), sorts_tags)?;
         Some((comment.last().get(), filled))
     }
+}
+
+/// Whether white space that is an escape is in a file. It is a part of the program, and always stays.
+fn has_escape(tree: &SyntaxTree) -> bool {
+    tree.tokens()
+        .any(|token| role(tree, token.id().get()) == Role::Escaped)
 }
 
 /// Whether white space that is an escape is between the lines of a comment, or next to it. It is written
