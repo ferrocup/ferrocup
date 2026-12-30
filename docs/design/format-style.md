@@ -779,7 +779,8 @@ copied, and more comments are only re-indented:
   spaces that end a line only where the line ends in text. A line that ends in code, a link, HTML or
   another mark ends on the page when the last one that ended in text did, unless a space is after
   the mark, which is text. A paragraph with such a line, after one that ends in two spaces, is only
-  re-indented.
+  re-indented. A line that ends on the page inside an inline tag does not count for what is after
+  the tag, because the JDK reads the text of the tag apart.
 - **So does white space after a `{` that ends the comment.** Without it the JDK writes one more
   character on the page. In a comment that is only re-indented it stays after a `{` at the end of
   any line, because which line is the last changes when an import between two comments goes.

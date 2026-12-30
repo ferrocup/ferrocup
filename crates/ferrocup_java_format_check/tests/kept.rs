@@ -2445,6 +2445,28 @@ fn a_markdown_comment_that_says_something_else_is_a_difference() {
     }
 }
 
+/// The JDK reads the text of an inline tag apart. So a line that ends on the page inside one says nothing of the
+/// lines after the tag, and one outside of it does.
+#[test]
+fn a_line_break_in_an_inline_tag_makes_none_after_the_tag() {
+    let settings = FormatterSettings::default();
+    for (before, after) in [
+        ("{@index a a\\\nb}* c", "{@index a a\\\nb}*\nc"),
+        ("{@summary a  \nb}*c* d", "{@summary a  \nb}*c*\nd"),
+    ] {
+        assert!(takes_lines(before, after, &settings), "{before}");
+    }
+    for (before, after) in [
+        ("a\\\n{@index b c\\\nd}* e", "a\\\n{@index b c\\\nd}*\ne"),
+        (
+            "{@index a b\\\nc} d\\\n*e* f",
+            "{@index a b\\\nc} d\\\n*e*\nf",
+        ),
+    ] {
+        assert!(!takes_lines(before, after, &settings), "{before}");
+    }
+}
+
 /// The page has all white space after the name of the tag but one space. It shows where no other is before
 /// the tag.
 #[test]

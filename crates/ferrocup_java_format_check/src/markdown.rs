@@ -534,8 +534,17 @@ impl<'t> Said<'t> {
     /// Writes where the lines end that come after a line break in a paragraph and end in a mark. The JDK
     /// can break the line on the page there too.
     fn write_ends_after_break(&mut self, paragraph: DocNode<'t>) {
-        let mut breaks = paragraph.descendants();
-        let Some(first) = breaks.find(|node| node.kind() == NodeKind::HardBreak) else {
+        // The JDK reads the text of an inline tag apart, so a line break in one says nothing of what is after it.
+        let mut tag_end = 0;
+        let mut breaks = paragraph.descendants().filter(|node| {
+            let node_range = node.range().to_usize();
+            let is_in_tag = node_range.start < tag_end;
+            if node.kind() == NodeKind::InlineTag {
+                tag_end = tag_end.max(node_range.end);
+            }
+            node.kind() == NodeKind::HardBreak && !is_in_tag
+        });
+        let Some(first) = breaks.next() else {
             return;
         };
         let range = first.range().to_usize().end..paragraph.range().to_usize().end;
