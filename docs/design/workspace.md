@@ -128,9 +128,10 @@ A path that a person gives is made absolute by its text:
 From the absolute path come two texts:
 
 - **The path as it is shown:** relative to the current folder when it is inside it, and in full
-  otherwise, with `/` between names on every platform. The current folder itself is shown as `.`.
-  This is the text a diagnostic and `ferr config` print, so their output is the same bytes on every
-  platform.
+  otherwise, with `/` between names on every platform. The current folder itself is shown as `.`. On
+  Windows a relative path whose first name looks like a drive, such as `D:x`, is shown as `./D:x`,
+  because without the `./` it would name a path on that drive. This is the text a diagnostic and
+  `ferr config` print, so their output is the same bytes on every platform, but for such a name.
 - **The path as it is matched:** names joined by `/`, relative to a base folder, which is the form
   `ferrocup_config` takes. The base folder is the top of the file system, and on Windows the top of
   the path's drive, so every path has one matched form.

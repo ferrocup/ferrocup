@@ -100,6 +100,9 @@ impl FilePath {
 
     /// The path as it is shown to a person: below `current` it starts from there, and otherwise it is
     /// shown in full. `current` itself is `.`. The names have a `/` between them on every platform.
+    ///
+    /// On Windows, one that starts from `current` with a name such as `D:x` has a `./` before it, because
+    /// it would name a drive without.
     pub fn shown(&self, current: Option<&Self>) -> String {
         let below = current.and_then(|current| self.0.strip_prefix(&current.0).ok());
         let mut shown = String::new();
@@ -120,6 +123,10 @@ impl FilePath {
         }
         if shown.is_empty() {
             shown.push('.');
+        }
+        let first = Path::new(&shown).components().next();
+        if below.is_some() && matches!(first, Some(Component::Prefix(_))) {
+            shown.insert_str(0, "./");
         }
         shown
     }

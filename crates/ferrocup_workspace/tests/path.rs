@@ -191,6 +191,26 @@ fn a_name_that_looks_like_a_drive_stays_a_name() {
     assert_eq!(new(r"a\D:x").matched().as_str(), "work/a/D:x");
 }
 
+/// What is shown can be given to `ferr` again, and names the same path. No drive is anywhere but on Windows.
+#[test]
+fn a_shown_path_that_starts_with_a_name_like_a_drive_names_none() {
+    let current = at("work");
+    let dot = if cfg!(windows) { "./" } else { "" };
+    for (given, expected) in [
+        ("./D:x", format!("{dot}D:x")),
+        ("./D:x/A.java", format!("{dot}D:x/A.java")),
+        ("./D:", format!("{dot}D:")),
+        ("./D:/A.java", format!("{dot}D:/A.java")),
+        ("a/D:x", "a/D:x".to_owned()),
+        ("./ab:x", "ab:x".to_owned()),
+    ] {
+        let path = FilePath::new(Path::new(given), Some(&current)).unwrap();
+        let shown = path.shown(Some(&current));
+        assert_eq!(shown, expected, "{given}");
+        assert_eq!(FilePath::new(Path::new(&shown), Some(&current)), Ok(path));
+    }
+}
+
 #[test]
 fn the_current_folder_is_a_full_path() {
     // Cargo runs a test in the folder of its package.
