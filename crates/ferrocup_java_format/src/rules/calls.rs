@@ -397,10 +397,13 @@ impl<'t> Link<'t> {
     }
 
     /// Adds all of it in a group, so that it goes to the next line when it does not fit, or when `tie` is
-    /// broken. Gives the group of what follows the `.`, which is broken when that has several lines.
-    fn add_whole(&self, f: &mut Formatter<'t>, tie: Option<GroupId>) -> GroupId {
+    /// broken. With `is_joined` it stays on its line. Gives the group of what follows the `.`, which is
+    /// broken when that has several lines.
+    fn add_whole(&self, f: &mut Formatter<'t>, tie: Option<GroupId>, is_joined: bool) -> GroupId {
         let add_link = |f: &mut Formatter<'t>| {
-            self.add_line(f);
+            if !is_joined {
+                self.add_line(f);
+            }
             // One on a line of its own is not one of the lines of what follows it.
             if let Some(dot) = self.parts.first() {
                 f.comments_before(first_token(*dot));
@@ -672,13 +675,15 @@ impl<'t> Chain<'t> {
                     // One on a line of its own does not break the links.
                     f.comments_before(dot);
                 }
+                // The next time, a line break after the comment would leave the links more room.
+                let is_joined = f.is_beside_comment();
                 if let Shape::Moved { call } = self.shape {
                     f.start_group();
-                    self.finish_moved(f, call);
+                    self.finish_moved(f, call, is_joined);
                     f.end();
                 } else {
                     let staying = self.start_broken(f);
-                    self.finish_broken(f, Names::Joined(0), &staying);
+                    self.finish_broken(f, Names::Joined(usize::from(is_joined)), &staying);
                 }
                 f.end();
                 f.end();
@@ -733,13 +738,15 @@ impl<'t> Chain<'t> {
     }
 
     /// Adds the links that are on a line of their own, of which as many go to a line as fit up to the
-    /// one with the index `call`.
-    fn finish_moved(&self, f: &mut Formatter<'t>, call: usize) {
+    /// one with the index `call`. With `is_joined`, the first `.` starts no line.
+    fn finish_moved(&self, f: &mut Formatter<'t>, call: usize, is_joined: bool) {
         f.start_group();
         let (mut group, mut name, mut tie) = (None, None, None);
         for (index, link) in self.links.iter().enumerate().take(call + 1) {
             if index < call {
-                tie = Some(f.indent(IndentKind::Continuation, |f| link.add_whole(f, tie)));
+                let is_joined = is_joined && index == 0;
+                let add_whole = |f: &mut Formatter<'t>| link.add_whole(f, tie, is_joined);
+                tie = Some(f.indent(IndentKind::Continuation, add_whole));
             } else if index == 0 {
                 name = link.add_name(f);
             } else {
@@ -798,7 +805,7 @@ impl<'t> Chain<'t> {
                     let (own, name) = link.add_apart(f, tie);
                     (Some(own), name)
                 } else {
-                    (Some(link.add_whole(f, tie)), None)
+                    (Some(link.add_whole(f, tie, false)), None)
                 }
             };
             let (own, name) = if has_own_lines {

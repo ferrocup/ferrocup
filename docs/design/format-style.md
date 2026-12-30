@@ -1554,7 +1554,10 @@ rule here covers, the tool is run, and the rule is written here in the change th
 - After a literal, a cast, parentheses or an object creation without a body, such a chain goes to a
   line of its own as a whole, unless the call comes first and more follows it. Its later lines are
   at a further continuation. So does one with a call of `stream`, `parallelStream` or `toBuilder`
-  (tool).
+  (tool). Where a comment that starts that line has the first `.` right after it, the `.` stays
+  there, and the others break. After a line comment, so does the tool. After a documentation comment
+  the tool breaks before the first `.` too, which is a listed departure
+  that the maintainer decided.
 - When a chain starts with a call whose name has four letters or fewer and that has one argument,
   that argument stays after the `(`, as in `when(a.b()).c()` (tool). It does not in a chain with a
   call of `stream`, `parallelStream` or `toBuilder`, or when the name is written like a type's.

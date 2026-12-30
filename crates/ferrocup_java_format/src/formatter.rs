@@ -458,6 +458,11 @@ impl<'t> Formatter<'t> {
         matches!(self.line, Line::Empty | Line::Comments)
     }
 
+    /// Whether the last thing on the line is a comment that is at its start, or can come to be there.
+    pub(crate) fn is_beside_comment(&self) -> bool {
+        self.owed == Breaks::None && matches!(self.line, Line::Comments | Line::OpenComments)
+    }
+
     /// Adds the comments and the escapes from the next token up to the token at `end`.
     fn pass_to(&mut self, end: u32) {
         if self.is_skipping() {

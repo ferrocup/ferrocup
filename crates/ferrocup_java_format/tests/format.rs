@@ -323,6 +323,36 @@ fn a_comment_that_goes_to_a_line_of_its_own_splits_no_rows() {
     }
 }
 
+/// A `.` beside a comment that starts a line stays there. On a line of its own, the links would have more
+/// room the next time.
+#[test]
+fn links_that_do_not_fit_beside_a_comment_break_after_the_first() {
+    let settings = FormatterSettings {
+        line_width: 24,
+        ..FormatterSettings::default()
+    };
+    let chain = |links: &str| format!("class A {{\n  {{\n    ((A) b) // c\n{links};\n  }}\n}}\n");
+    for slashes in ["//", "///"] {
+        for (links, result) in [
+            (
+                "// b\n/* c */ .d().stream()",
+                "        // b\n        /* c */ .d()\n            .stream()",
+            ),
+            (
+                "/* c */ .cccccccc.d(a)",
+                "        /* c */ .cccccccc\n            .d(a)",
+            ),
+            (
+                "/* c */\n.d().stream()",
+                "        /* c */\n        .d().stream()",
+            ),
+        ] {
+            let [text, result] = [links, result].map(|links| chain(links).replace("//", slashes));
+            assert_eq!(formatted_with(&text, &settings), result);
+        }
+    }
+}
+
 #[test]
 fn the_empty_lines_around_a_body_are_those_around_its_braces() {
     for (text, result) in [
