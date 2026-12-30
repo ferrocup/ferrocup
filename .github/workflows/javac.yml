@@ -1,5 +1,6 @@
 # Compares Ferrocup with the javac of each compared Java version, when a change touches either side.
-# It is not one of the default checks, because it needs a JDK of each, and the network for the corpus.
+# It is not one of the default checks, because it needs a JDK of every version from 8 to the newest,
+# for the inputs with answers at the versions between, and the network for the corpus.
 # Those run the comparison on the hand-written inputs alone, against answers of javac that are recorded.
 name: Comparison with javac
 
