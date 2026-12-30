@@ -109,6 +109,22 @@ fn a_file_with_many_syntax_errors_shows_the_first() {
 }
 
 #[test]
+fn a_ferrocup_toml_with_very_many_problems_shows_the_first() {
+    let project = Project::new(&[("A.java", "class A {}\n")]);
+    project.file(
+        "ferrocup.toml",
+        toml(&format!("exclude = [{}]\n", "'', ".repeat(250))),
+    );
+    for args in [&["A.java"][..], &["--check", "A.java"]] {
+        let ran = project.run(args);
+        assert_eq!((ran.exit, ran.stdout.as_str()), (3, ""));
+        assert_eq!(ran.stderr.matches(": error: ").count(), 101);
+        let more = "\n\nferrocup.toml: error: 150 more problems are not shown\n\n";
+        assert!(ran.stderr.contains(more), "{}", ran.stderr);
+    }
+}
+
+#[test]
 fn a_file_that_is_refused_as_text_is_reported() {
     let project = Project::new(&[("Mark.java", "\u{FEFF}class A {}\r\n")]);
     project.check(

@@ -151,3 +151,21 @@ fn only_a_file_of_that_name_has_problems() {
         assert_eq!(shown(&[INITIALIZE, &open(uri, "foo"), "[]"]), "", "{uri}");
     }
 }
+
+#[test]
+fn a_file_with_very_many_problems_shows_the_first_of_them() {
+    let blank = toml(&format!("exclude = [{}]\n", "'', ".repeat(60_000)));
+    let shown = shown(&[INITIALIZE, &open(URI, &blank)]);
+    assert_eq!(
+        shown
+            .lines()
+            .filter(|line| line.contains("invalid-pattern"))
+            .count(),
+        100
+    );
+    let last = shown.lines().last().unwrap();
+    assert!(
+        last.ends_with("59900 more problems are not shown"),
+        "{last}"
+    );
+}

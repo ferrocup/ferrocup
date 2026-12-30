@@ -9,8 +9,8 @@
 //! - the edits that format a document or a range of it, made in the text of that model, give what the
 //!   engine makes of that text and of the bytes that the model says the range covers, so the text that
 //!   the server holds is the editor's;
-//! - the problems it shows last of a `ferrocup.toml` are those of that text, and none when the file is
-//!   closed or let go;
+//! - the problems it shows last of a `ferrocup.toml` are as many as that text has, or the first 100 and
+//!   one that says how many more there are, and none when the file is closed or let go;
 //! - it stops as the messages say it must.
 //!
 //! The first byte of an input says how the rest is read. An odd one makes it the stream itself. An
@@ -405,6 +405,8 @@ impl Session {
                 let text = SourceText::from_string(model.text());
                 // A text that is refused has one problem.
                 let count = text.map_or(1, |text| ferrocup_config::read(&text).problems().len());
+                // Of more than 100, one more says how many are not shown.
+                let count = count.min(101);
                 (Some(*version), count)
             }
             _ => (None, 0),

@@ -176,6 +176,12 @@ A marker with several mistakes is reported once for each. Two markers are compar
 right by itself. When the file sets one of them, to the default of the other, the place is the one
 it sets, and the message says that the other is a default.
 
+Of more than 100 problems of one file, the first 100 are shown, in the terminal and in an editor. A
+last message with no place says how many more there are, such as
+`ferrocup.toml: error: 150 more problems are not shown`. The maintainer decided the limit. Nobody
+reads more at once. To show a problem takes the longer the longer its line is, so without this a
+list of 60,000 blank patterns on one line of 175 KB took 8.6 seconds to show.
+
 The patterns that are reported as ones that can never match are those that the reading of a line
 finds, as "How a line becomes a pattern that `globset` can match" says. The message gives the
 reason.

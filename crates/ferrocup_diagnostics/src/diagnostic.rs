@@ -59,6 +59,7 @@ struct Code {
 // end, and `None` is before everything else.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Diagnostic {
+    is_last: bool,
     range: Option<TextRange>,
     severity: Severity,
     code: Option<Code>,
@@ -79,6 +80,7 @@ impl Diagnostic {
 
     fn new(severity: Severity, message: String) -> Self {
         Self {
+            is_last: false,
             range: None,
             severity,
             code: None,
@@ -91,6 +93,14 @@ impl Diagnostic {
     #[must_use]
     pub fn at(mut self, range: TextRange) -> Self {
         self.range = Some(range);
+        self
+    }
+
+    /// The same diagnostic, shown after every other one of its subject. It is for one that says how
+    /// many more there are.
+    #[must_use]
+    pub fn shown_last(mut self) -> Self {
+        self.is_last = true;
         self
     }
 
@@ -167,7 +177,8 @@ impl Diagnostic {
 
 /// Puts the diagnostics of one subject into the one order they are shown in.
 ///
-/// Those with no range come first, and then they go by where the range starts, by where it ends, by
+/// One that is [shown last](Diagnostic::shown_last) comes after all others. Of the others, those with
+/// no range come first, and then they go by where the range starts, by where it ends, by
 /// severity with errors first, by the code with none first, by the message and by the notes. The
 /// order depends on nothing but what each diagnostic says, and two that sort as equal are equal.
 pub fn sort(diagnostics: &mut [Diagnostic]) {
@@ -248,6 +259,7 @@ mod tests {
                 .with_code("b")
                 .with_note("a")
                 .with_help("a"),
+            Diagnostic::error("a").shown_last(),
         ];
         let mut sorted = expected.to_vec();
         sorted.reverse();

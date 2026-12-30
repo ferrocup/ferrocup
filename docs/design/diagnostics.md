@@ -33,7 +33,7 @@ The crate returns text and never prints it. It reads no file, no folder and no c
 | A line and column that a terminal or editor can open counts UTF-16 code units from 1, with a tab as one                                                                                                                                                                                                                                                  | The architecture document                                                          |
 | A line number counts the line endings in the file's bytes                                                                                                                                                                                                                                                                                                | [The product document](../product.md#files)                                        |
 | What is reported for one file stays together, and the order files are reported in is not fixed                                                                                                                                                                                                                                                           | The architecture document                                                          |
-| There is a limit on how many syntax errors are shown for one file. Past it, a note says how many more there are. A finding of the linter and a problem of a `ferrocup.toml` have no limit. The limit is 100. `ferrocup_engine` makes the cut, and `to_text` writes the note from the number it is given                                                  | Decided by the maintainer; recorded here                                           |
+| There is a limit on how many syntax errors are shown for one file. Past it, a note says how many more there are. The problems of one `ferrocup.toml` have the same limit. A finding of the linter has none. The limit is 100. For syntax errors `ferrocup_engine` makes the cut, and `to_text` writes the note from the number it is given               | Decided by the maintainer; recorded here                                           |
 | A result is the same from the command line and an editor, on every platform, at any number of threads                                                                                                                                                                                                                                                    | The architecture document, property 6                                              |
 | Library crates never panic, print or exit. They return typed errors                                                                                                                                                                                                                                                                                      | The architecture document                                                          |
 | Snapshot tests use `expect-test`                                                                                                                                                                                                                                                                                                                         | [The roadmap](../roadmap.md#1-groundwork)                                          |
@@ -58,6 +58,8 @@ impl Diagnostic {
     pub fn error(message: impl Into<String>) -> Diagnostic;
     pub fn warning(message: impl Into<String>) -> Diagnostic;
     pub fn at(self, range: TextRange) -> Diagnostic;
+    /// Shown after every other one of its subject.
+    pub fn shown_last(self) -> Diagnostic;
     pub fn with_help(self, text: impl Into<String>) -> Diagnostic;
     pub fn with_note(self, text: impl Into<String>) -> Diagnostic;
     /// The code of a problem that is no finding.
@@ -70,7 +72,8 @@ impl Diagnostic {
 A diagnostic holds a severity, a message, an optional range, a list of notes and an optional code.
 The code is a short fixed name for the kind of problem, which an editor is sent with the diagnostic.
 For a finding it is the rule's name. A diagnostic also records whether it is a finding of the
-linter, because the text form shows the code of a finding and of nothing else. The range is a
+linter, because the text form shows the code of a finding and of nothing else. And it records
+whether it is to be shown last, which is for one that says how many more there are. The range is a
 `TextRange` of `ferrocup_text`: byte offsets into the text the problem was found in. A diagnostic
 with no range is about its subject as a whole. Its fields are private, and it is read through
 getters, so the form can grow.
@@ -140,13 +143,14 @@ about what is wrong. Notes are shown in the order they were added.
 `sort` puts the diagnostics of one subject into the one order they are shown in, and `to_text` shows
 them in that order whatever order it is given:
 
-1. a diagnostic with no range, before any with one;
-2. by where the range starts;
-3. by where the range ends, the shorter first;
-4. by severity, errors first;
-5. by the code, one with none first, and of two with the same code the finding last;
-6. by the message;
-7. by the notes.
+1. one that is marked to be shown last, after all others;
+2. a diagnostic with no range, before any with one;
+3. by where the range starts;
+4. by where the range ends, the shorter first;
+5. by severity, errors first;
+6. by the code, one with none first, and of two with the same code the finding last;
+7. by the message;
+8. by the notes.
 
 Two diagnostics that sort as equal are equal. Both are still shown: removing a repeat is for whoever
 made them.
@@ -356,10 +360,14 @@ than the marks of any written language need.
 
 The maintainer decided what the limit covers and where it is applied.
 
-- **Only syntax errors have a limit:** the errors of the lexer and the parser for one file. The
-  later ones are often consequences of the first, and a file with one is left as it is anyway.
-- **A finding of the linter has none,** and neither has a problem of a `ferrocup.toml`. Each finding
-  is real by itself, and the exit code, the JSON form and a fix rest on the whole list.
+- **Syntax errors have a limit:** the errors of the lexer and the parser for one file. The later
+  ones are often consequences of the first, and a file with one is left as it is anyway.
+- **The problems of a `ferrocup.toml` have the same limit.** `ferrocup_config` makes that cut, and
+  adds a diagnostic that is marked to be shown last, such as
+  `ferrocup.toml: error: 150 more problems are not shown`. So an editor gets it too. Without the
+  limit a file could be written that takes seconds to report.
+- **A finding of the linter has none.** Each finding is real by itself, and the exit code, the JSON
+  form and a fix rest on the whole list.
 - **`ferrocup_engine` makes the cut,** where a file with errors becomes a reported file. The parser
   returns every error as a small typed value, ordered by where each starts. The engine words the
   first of them as diagnostics, up to the limit, and its result holds how many it left out. The
@@ -462,7 +470,7 @@ Every check below is a default test.
 
 ## Open questions
 
-| Question                                                                                                                                                                                                                           | Decided in          | Recommendation                                                                                                                               |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| What is the JSON form of a diagnostic, and which unit are its columns in?                                                                                                                                                          | Milestone 7, Linter | None yet. It is built from the same data, in the same order                                                                                  |
-| How is the time to show many diagnostics on one long line kept from growing with the square of their number? 10,000 on a line of 79 KB took 2.4 seconds to show in a release build, and 40,000 on a line of 349 KB took 27 seconds | Milestone 7, Linter | Find what is worked out again for each diagnostic of a line, and work it out once for the line. Where the time goes has not been looked into |
+| Question                                                                                                                                                                                                                                                                                                                 | Decided in          | Recommendation                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is the JSON form of a diagnostic, and which unit are its columns in?                                                                                                                                                                                                                                                | Milestone 7, Linter | None yet. It is built from the same data, in the same order                                                                                  |
+| How is the time to show many diagnostics on one long line kept from growing with the square of their number? 10,000 on a line of 79 KB took 2.4 seconds to show in a release build, and 40,000 on a line of 349 KB took 27 seconds. A `ferrocup.toml` cannot bring it about, since at most 100 of its problems are shown | Milestone 7, Linter | Find what is worked out again for each diagnostic of a line, and work it out once for the line. Where the time goes has not been looked into |

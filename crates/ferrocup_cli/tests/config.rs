@@ -792,6 +792,16 @@ fn a_path_with_no_settings() {
 }
 
 #[test]
+fn a_ferrocup_toml_with_very_many_problems_shows_the_first() {
+    let project = Project::new(&format!("exclude = [{}]\n", "'', ".repeat(250)));
+    let (exit, stdout, stderr) = project.run_in("", &["A.java"]);
+    assert_eq!((exit, stdout.as_str()), (2, ""));
+    assert_eq!(stderr.matches(": error: ").count(), 101);
+    let last = "\n\nferrocup.toml: error: 150 more problems are not shown\n";
+    assert!(stderr.ends_with(last), "{stderr}");
+}
+
+#[test]
 fn a_ferrocup_toml_with_mistakes_is_told_whole() {
     let project = Project::new("exclud = []\n");
     project.file(

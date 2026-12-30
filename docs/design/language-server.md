@@ -462,11 +462,12 @@ not exist before milestone 7.
 - **Which files.** Each open `ferrocup.toml`, and no other.
 - **From which text.** The text the editor holds, so a problem shows as it is typed.
 - **When.** When the file opens, and after each change to it.
-- **What is sent.** One protocol diagnostic for each problem `ferrocup_config` reports: its range in
-  the unit agreed, its severity, Ferrocup's code for it, whose form the design document for the
-  configuration gives, the source `ferrocup`, and the message the command line prints with its help
-  on the lines after. A problem with no place in the text is put at the start of the file. The
-  notice carries the document's version.
+- **What is sent.** One protocol diagnostic for each problem `ferrocup_config` shows, which is at
+  most 100 and one that says how many more there are: its range in the unit agreed, its severity,
+  Ferrocup's code for it, whose form the design document for the configuration gives, the source
+  `ferrocup`, and the message the command line prints with its help on the lines after. A problem
+  with no place in the text is put at the start of the file. The one that says how many more there
+  are has no place and no code. The notice carries the document's version.
 - **By whom.** A worker looks for the problems, as "Staying responsive" says of everything that
   parses. When the text changes before it is done, its result is dropped, so a person who types
   quickly sees the problems of the text they stop at. When Ferrocup itself fails on the text, an

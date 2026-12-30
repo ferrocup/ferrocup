@@ -98,6 +98,39 @@ fn a_ferrocup_toml_with_problems() {
 }
 
 #[test]
+fn a_ferrocup_toml_with_more_problems_than_are_shown() {
+    let shown = |unknown: usize, more: &str| {
+        let keys: Vec<String> = (1..=unknown).map(|key| format!("k{key} = 1\n")).collect();
+        let text = format!(
+            "java-version = 17\nferrocup-version = \"{FERROCUP_VERSION}\"\n{}{more}",
+            keys.concat()
+        );
+        let text = SourceText::from_string(text).unwrap();
+        let problems = read(&text).problems().to_vec();
+        let count = problems.len();
+        let reason = NoSettings::Problems {
+            path: "ferrocup.toml".to_owned(),
+            text: Arc::new(text),
+            problems,
+        };
+        let shown = to_text(reason.subject(""), &reason.to_diagnostics(), 0).unwrap();
+        let last = shown.text.lines().last().unwrap().to_owned();
+        (count, shown.text.matches(": error: ").count(), last)
+    };
+    let last = |message: &str| format!("ferrocup.toml: error: {message}");
+    let (count, headers, line) = shown(100, "");
+    assert_eq!((count, headers), (100, 100));
+    assert!(!line.contains("more problem"), "{line}");
+    let one = last("1 more problem is not shown");
+    assert_eq!(shown(101, ""), (101, 101, one.clone()));
+    let many = last("4900 more problems are not shown");
+    assert_eq!(shown(5_000, ""), (5_000, 101, many));
+    // The last one that is shown and the first that is not are at the same place.
+    let marker = "[formatter]\noff-marker = \" */ \"\n";
+    assert_eq!(shown(99, marker), (101, 101, one));
+}
+
+#[test]
 fn a_ferrocup_toml_that_is_refused() {
     for (bytes, expected) in [
         (

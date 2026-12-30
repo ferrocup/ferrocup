@@ -7,7 +7,7 @@ use ferrocup_text::{SourceText, TextError};
 
 use crate::keys::{DefaultValue, Key};
 use crate::left_out::LeftOut;
-use crate::problem::Problem;
+use crate::problem::{Problem, to_diagnostics};
 use crate::settings::Settings;
 use crate::text_path::{Kind, TextPath};
 
@@ -91,9 +91,7 @@ impl NoSettings {
                     ),
                 ]
             }
-            Self::Problems { problems, .. } => {
-                problems.iter().map(Problem::to_diagnostic).collect()
-            }
+            Self::Problems { problems, .. } => to_diagnostics(problems),
             Self::Refused { error, .. } => vec![refusal(error)],
         }
     }

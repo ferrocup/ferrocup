@@ -19,6 +19,34 @@ pub struct Problem {
     pub(crate) range: Option<TextRange>,
 }
 
+/// The most problems of one file that are shown.
+///
+/// Nobody reads more at once, and to show each takes the longer the longer its line is, so a file could
+/// otherwise be written that stalls `ferr`.
+const MOST_SHOWN: usize = 100;
+
+/// The problems of one file in the form that the command line and an editor show. Of more than 100, the
+/// first 100 are there, and one more that is shown last says how many are not.
+pub fn to_diagnostics(problems: &[Problem]) -> Vec<Diagnostic> {
+    let (shown, others) = problems.split_at(problems.len().min(MOST_SHOWN));
+    let mut diagnostics: Vec<Diagnostic> = shown.iter().map(Problem::to_diagnostic).collect();
+    let message = match others.len() {
+        0 => return diagnostics,
+        1 => "1 more problem is not shown".to_owned(),
+        more => format!("{more} more problems are not shown"),
+    };
+    let has_error = others
+        .iter()
+        .any(|problem| problem.severity() == Severity::Error);
+    let more = if has_error {
+        Diagnostic::error(message)
+    } else {
+        Diagnostic::warning(message)
+    };
+    diagnostics.push(more.shown_last());
+    diagnostics
+}
+
 /// What is wrong.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProblemKind {

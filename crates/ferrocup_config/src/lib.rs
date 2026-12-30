@@ -38,7 +38,7 @@ pub use formatter::{FormatterSettings, LineEnding, MarkerFault};
 pub use left_out::{ConfigurationHit, GitignoreHit, LeftOut, left_out};
 pub use line::PatternFault;
 pub use patterns::{Entry, Match, PatternList, find_match};
-pub use problem::{KeyAdvice, Problem, ProblemKind};
+pub use problem::{KeyAdvice, Problem, ProblemKind, to_diagnostics};
 pub use read::{ConfigFile, read};
 pub use settings::{Origin, Setting, Settings};
 pub use text_path::{Kind, TextPath};

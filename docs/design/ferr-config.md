@@ -185,8 +185,8 @@ reading every output back with the parser Ferrocup already has.
 
 - **When the path has no settings, or its facts cannot be given, standard output gets nothing.** The
   diagnostics go to standard error: no `ferrocup.toml` at or above the path, a `ferrocup.toml` with
-  problems, each of which is shown with its place, or a `ferrocup.toml`, a `.gitignore` file or a
-  folder that cannot be read.
+  problems, of which the first 100 are shown, or a `ferrocup.toml`, a `.gitignore` file or a folder
+  that cannot be read.
 - **When no `ferrocup.toml` is at or above the path and a `.gitignore` file ignores it, the error
   has a note that says so.** The note names the `.gitignore` file, the line and the pattern, as the
   header's `left-out-by-gitignore` line would. What leaves a path out is worked out without

@@ -1,6 +1,6 @@
 //! The problems of a `ferrocup.toml` as the protocol's diagnostics.
 
-use ferrocup_config::{NoSettings, Problem, read};
+use ferrocup_config::{NoSettings, read, to_diagnostics};
 use ferrocup_diagnostics::{Diagnostic, NoteKind, Severity};
 use ferrocup_text::{ColumnUnit, Offset, PositionError, SourceText, TextRange};
 use gen_lsp_types::{Code, DiagnosticSeverity, Position, Range};
@@ -14,7 +14,7 @@ pub(crate) fn problems(text: &Text, unit: ColumnUnit) -> Vec<gen_lsp_types::Diag
     let diagnostics = match SourceText::from_string(text.as_str().to_owned()) {
         Ok(source) => {
             let file = read(&source);
-            file.problems().iter().map(Problem::to_diagnostic).collect()
+            to_diagnostics(file.problems())
         }
         // The path is not used in the words.
         Err(error) => NoSettings::Refused {
