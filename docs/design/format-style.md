@@ -1271,7 +1271,8 @@ rule here covers, the tool is run, and the rule is written here in the change th
   listed departure.
 - Where the layout breaks a line, a comment that follows code on its line stays on that line, with
   what comes after it on the next (tool). Three go with what comes after: a documentation comment,
-  one right after an opening bracket, and one that names an argument, such as `/* name= */`.
+  one right after an opening bracket, and one that names an argument, such as `/* name= */`, which
+  does so also when the file ends the line after it (tool).
 - The lines of a block comment do not count as line breaks for the code around it (tool). That is
   laid out as if the comment were its first line and nothing more, so what stands beside the last
   line of the comment can pass the longest line.

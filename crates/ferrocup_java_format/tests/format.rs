@@ -661,6 +661,46 @@ fn a_file_with_a_syntax_error_is_refused() {
     assert_eq!(error.to_string(), "the file has a syntax error");
 }
 
+/// A line end after a comment that names an argument is taken out, so the comment goes with what
+/// follows it from the first run on.
+#[test]
+fn a_line_end_after_a_comment_that_names_an_argument_changes_nothing() {
+    for (line_width, file) in [
+        (
+            40,
+            "class X { private static final /* n= */ long x = /* n= */#1L; }",
+        ),
+        (
+            60,
+            "public final class /* n= */ X<T extends B & C> extends Y /* n= */#implements Z, W {}",
+        ),
+    ] {
+        let settings = FormatterSettings {
+            line_width,
+            ..FormatterSettings::default()
+        };
+        let written = formatted_with(&file.replace('#', " "), &settings);
+        let broken = formatted_with(&file.replace('#', "\n"), &settings);
+        assert_eq!(broken, written, "width {line_width}");
+    }
+}
+
+/// A comment that names an argument does not look for what follows it past a marker, which starts or
+/// ends a region.
+#[test]
+fn a_comment_that_names_an_argument_stays_before_a_marker() {
+    for off in ["/* @formatter:off */", "// @formatter:off\n"] {
+        let file = format!("sealed class A /* n= */ {off}\npermits B {{}}\n");
+        let settings = FormatterSettings {
+            line_width: 40,
+            ..FormatterSettings::default()
+        };
+        formatted_with(&file, &settings);
+    }
+    let file = "class A {\n  int d; /* n= */ /* @formatter:off */ /* @formatter:on */\n\n  /* e */ void e() {}\n}\n";
+    assert_eq!(formatted(file, LineEnding::Lf), file);
+}
+
 /// The layout goes by a comment that names an argument as it is written, so that a file is laid out the
 /// same whichever way it has the comment.
 #[test]

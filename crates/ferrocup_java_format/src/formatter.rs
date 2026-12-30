@@ -16,8 +16,8 @@ use std::ops::Range;
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_lexer::continues_name;
 use ferrocup_java_syntax::{
-    Comment, CommentMap, Element, Placement, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
-    SyntaxTree, TokenId,
+    Comment, CommentMap, Element, Placement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree,
+    TokenId,
 };
 use ferrocup_text::{TextRange, text_width};
 
@@ -149,6 +149,11 @@ pub(crate) struct Formatter<'t> {
     /// The first and the last of some block comments on one line, and whether they go with code after
     /// them.
     comment_run: Cell<Option<((u32, u32), bool)>>,
+    /// The comments from one that names an argument up to what stops [`names_what_follows`], and what
+    /// that found, which holds for each of them.
+    ///
+    /// [`names_what_follows`]: Self::names_what_follows
+    named_run: Cell<Option<((u32, u32), bool)>>,
     /// The block comment that ended a region last, and whether the first of the comments up to it is right
     /// after an opening.
     region_end: Option<(TokenId, bool)>,
@@ -197,6 +202,7 @@ impl<'t> Formatter<'t> {
             braces_end: u32::MAX,
             pieces: BTreeMap::new(),
             comment_run: Cell::new(None),
+            named_run: Cell::new(None),
             region_end: None,
             code_before: Cell::new(None),
         }
@@ -588,33 +594,49 @@ impl<'t> Formatter<'t> {
             && code.and_then(|code| self.removals.last_kept(code.id().get())) == Some(last.get())
     }
 
-    /// Whether a comment is `/* name= */` between a type and the name that is declared with it, and trails
-    /// the type only because a line ends before the name. The layout takes that line end out, and the next
-    /// time the comment leads the name.
+    /// Whether a comment is `/* name= */` with something after it that it can lead, so that it trails
+    /// what is before it only because a line ends there. The layout takes that line end out, and the
+    /// next time the comment leads what follows: code or a line comment. A sign that closes or
+    /// separates, and a marker of a region, it cannot lead.
     fn names_what_follows(&self, comment: Comment) -> bool {
-        let is_type = |element: SyntaxElement<'_>| {
-            matches!(
-                element.kind(),
-                SyntaxKind::PrimitiveType
-                    | SyntaxKind::VoidType
-                    | SyntaxKind::VarType
-                    | SyntaxKind::ClassType
-                    | SyntaxKind::ArrayType
-            )
-        };
+        let start = comment.token.get();
         let Some(token) = self.tree.token(comment.token) else {
             return false;
         };
-        if !self.names_argument(token.text()) || !comment.element.of(self.tree).is_some_and(is_type)
-        {
+        if !self.names_argument(token.text()) {
             return false;
         }
-        // The line end after any other comment stays.
-        successors(token.next(), |token| token.next())
-            .find(|token| {
-                !token.is_skipped() || is_comment(token.kind()) && !is_block_comment(*token)
-            })
-            .is_some_and(|after| after.kind() == SyntaxKind::Identifier)
+        if let Some(((first, end), names)) = self.named_run.get()
+            && (first..end).contains(&start)
+        {
+            return names;
+        }
+        let is_marker = |token: SyntaxToken<'t>| {
+            let index = token.id().get();
+            self.regions.touch(&(index..index.saturating_add(1)))
+        };
+        let after = successors(token.next(), |token| token.next()).find(|token| {
+            #[cfg(test)]
+            crate::work::add(1);
+            !token.is_skipped()
+                || is_comment(token.kind()) && (!is_block_comment(*token) || is_marker(*token))
+        });
+        let names = after.is_some_and(|after| {
+            !is_marker(after)
+                && !matches!(
+                    after.kind(),
+                    SyntaxKind::Eof
+                        | SyntaxKind::RParen
+                        | SyntaxKind::Semi
+                        | SyntaxKind::Comma
+                        | SyntaxKind::RBracket
+                        | SyntaxKind::RBrace
+                        | SyntaxKind::Gt
+                )
+        });
+        let end = after.map_or(u32::MAX, |after| after.id().get());
+        self.named_run.set(Some(((start, end), names)));
+        names
     }
 
     /// Whether a comment is right after the bracket that starts a list or a block, and is no line
@@ -1660,6 +1682,17 @@ mod tests {
                     format!("class A {{\n{start}{items}{space}{comment} {end}\n}}")
                 });
             }
+        }
+    }
+
+    /// Of many comments that name an argument, only the first looks for what follows them.
+    #[test]
+    fn the_work_grows_no_faster_with_many_comments_that_name_an_argument() {
+        for end in [")", "+ c)", "// c\n)"] {
+            assert_linear(|size| {
+                let comments = "/* n= */ ".repeat(size);
+                format!("class A {{ int a = f(b {comments}{end}; }}")
+            });
         }
     }
 
