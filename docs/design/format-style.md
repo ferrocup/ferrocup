@@ -602,10 +602,16 @@ Inside them, these are the rules:
   ends the run.
 - **A literal is cut before white space,** which starts the next piece, also before one that is
   written as `\t`, and after each `\n` or `\r`, though more would fit on the line (tool). Several of
-  those in a row stay together. Nothing else is a place to cut, and neither is white space that is
-  written as a Unicode escape or as another escape sequence (tool). So a text without white space
-  stays too long, and what is before it is still cut off, unless that is four columns or less
-  (tool).
+  those in a row stay together when they are in one literal. Where two literals meet is a place to
+  cut too, when the second starts with white space, has no place to cut at or end of a line in it,
+  or follows an empty one. The first word of any other stays with the word before it, while the two
+  fit on a line. After a `\n` or `\r` the line ends there also when the next literal starts with one
+  (tool). Nothing else is a place to cut, and neither is white space that is written as a Unicode
+  escape or as another escape sequence (tool). So a text without white space stays too long, and
+  what is before it is still cut off, unless that is four columns or less (tool).
+- **A run that stays too long is filled until it settles.** A word that is longer than the line
+  leaves a line too long, and a second run would fill the same strings again, with other literals
+  meeting. So they are filled again at once, until nothing changes.
 - **A piece takes as much as fits.** The last leaves room for the code that follows it on its line.
   A comment after the strings does not count for that, and neither does what follows such a comment,
   so that no string is cut for the sake of a comment. That is a listed departure.

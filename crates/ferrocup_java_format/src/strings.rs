@@ -5,10 +5,13 @@
 use std::ops::Range;
 
 use ferrocup_java_lexer::{Unit, UnitValue, units};
-use ferrocup_text::{SourceText, TextRange, text_width};
+use ferrocup_text::{Offset, SourceText, TextRange, text_width};
 
 /// The width of the ` + ` between two pieces on one line.
 const BETWEEN: u64 = 3;
+
+/// How often pieces are cut again at most. Each time but the last moves a word down.
+const CUTS: usize = 8;
 
 /// The width of a content that is too little for a piece of its own, but for the end of a line in it.
 const LITTLE: u64 = 4;
@@ -43,8 +46,8 @@ enum PartStart {
     Cut,
     /// Both the start of a literal and a place to cut at.
     LiteralCut,
-    /// The start of a literal, where nothing is a place to cut at. It is one only when what is before it
-    /// and after it does not fit on a line together.
+    /// The start of a literal whose first word stays with the one before it, while the two fit on a line
+    /// together.
     Literal,
 }
 
@@ -80,6 +83,7 @@ impl Strings {
             parts: Vec::new(),
         };
         let mut before = None;
+        let mut is_after_empty = false;
         // Whether the content ends in an odd number of backslashes that are written as such.
         let mut is_odd = false;
         for literal in literals {
@@ -95,7 +99,20 @@ impl Strings {
             } else {
                 PartStart::Piece
             };
-            for (index, item) in items(inside).into_iter().enumerate() {
+            let items = items(inside);
+            // A literal that has a place to cut at in it, or ends a line, gives its first word to the
+            // one before it. One that starts with white space, or has no such place, starts anew.
+            let has_place = items.iter().any(|item| item.kind != ItemKind::Other);
+            let starts_anew = !has_place
+                || is_after_empty
+                || items
+                    .first()
+                    .is_some_and(|first| first.kind == ItemKind::WhiteSpace);
+            if start == PartStart::Literal && starts_anew {
+                start = PartStart::LiteralCut;
+            }
+            is_after_empty = items.is_empty();
+            for (index, item) in items.into_iter().enumerate() {
                 let source = text.as_str().get(item.range.clone())?;
                 if index > 0 {
                     start = PartStart::Cut;
@@ -115,15 +132,10 @@ impl Strings {
         self.content.push_str(source);
         let range = from..self.content.len();
         let width = text_width(source) as u64;
+        // The ends of lines that are in a row stay together, but not those of two literals.
         let ends_line = before.is_some_and(|before| before.kind == ItemKind::LineEnd)
-            && item.kind != ItemKind::LineEnd;
-        let start = if ends_line {
-            PartStart::Piece
-        } else if item.kind == ItemKind::WhiteSpace && start == PartStart::Literal {
-            PartStart::LiteralCut
-        } else {
-            start
-        };
+            && (item.kind != ItemKind::LineEnd || start != PartStart::Cut);
+        let start = if ends_line { PartStart::Piece } else { start };
         match self.parts.last_mut() {
             Some(part) if start == PartStart::Cut && item.kind != ItemKind::WhiteSpace => {
                 part.range.end = range.end;
@@ -182,6 +194,9 @@ impl Strings {
     ///
     /// Each piece is as long as fits. One that does not fit has no place to cut at after its first few
     /// characters.
+    ///
+    /// A run that leaves a line too long is cut again the next time, and by then other literals meet.
+    /// So the pieces are cut again here until they stay as they are.
     pub(crate) fn cut(
         &self,
         first: u64,
@@ -189,6 +204,34 @@ impl Strings {
         after: u64,
         line_width: u64,
     ) -> Option<Vec<String>> {
+        let mut pieces = self.cut_once(first, later, after, line_width)?;
+        for _ in 0..CUTS {
+            let again = Strings::of_pieces(&pieces)
+                .and_then(|strings| strings.cut_once(first, later, after, line_width));
+            match again {
+                Some(again) if again != pieces => pieces = again,
+                _ => break,
+            }
+        }
+        Some(pieces)
+    }
+
+    /// The literals that pieces are read as, once they are written.
+    fn of_pieces(pieces: &[String]) -> Option<Self> {
+        let mut source = String::new();
+        let mut literals = Vec::new();
+        for piece in pieces {
+            let start = Offset::from_usize(source.len())?;
+            source.push_str(piece);
+            let end = Offset::from_usize(source.len())?;
+            literals.push(TextRange::new(start, end)?);
+            source.push('+');
+        }
+        Self::new(&SourceText::from_string(source).ok()?, 0, &literals)
+    }
+
+    /// The same for the literals as they are.
+    fn cut_once(&self, first: u64, later: u64, after: u64, line_width: u64) -> Option<Vec<String>> {
         let last = self.pieces.len().saturating_sub(1);
         let fits = |(index, piece): (usize, &String)| {
             let start = if index == 0 { first } else { later };
@@ -249,8 +292,11 @@ fn count_that_fits(parts: &[Part], room: u64) -> usize {
                 }
             }
             PartStart::Literal if width > room => {
-                // Only a literal that is too long with the one before it starts a piece of its own.
-                return if count == 0 { index } else { count };
+                // The word before goes to the next line with this one only when the two fit there.
+                // Else a second run, which sees them as two literals, would bring it back.
+                let both = parts.get(count..=index).unwrap_or_default();
+                let fits = both.iter().map(|part| part.width).sum::<u64>() <= room;
+                return if count == 0 || !fits { index } else { count };
             }
             PartStart::Literal => {}
         }
