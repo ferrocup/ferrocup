@@ -7,6 +7,7 @@ use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxKind;
+use ferrocup_java_version::JavaVersion;
 
 use crate::braces::inside;
 use crate::entries::Entry;
@@ -18,6 +19,7 @@ use crate::items::{is_beside, is_escape, is_kind, items};
 /// The nodes of the two are gone through side by side. Semicolons next to each other are all there, or
 /// just those that have to stay. Anything else leaves `before` as it is there, and unlike `after`.
 pub(crate) fn allow(
+    version: JavaVersion,
     before: &mut Vec<Entry<'_>>,
     after: &[Entry<'_>],
     settings: &FormatterSettings,
@@ -37,7 +39,7 @@ pub(crate) fn allow(
         }
         let (items, others) = (items(before, node), items(after, other));
         if settings.remove_redundant_semicolons {
-            gone.extend(semicolons(before, node, &items, after, &others));
+            gone.extend(semicolons(version, before, node, &items, after, &others));
         }
         pairs.extend(inside(before, node, after, other));
     }
@@ -145,6 +147,7 @@ fn around_a_name(
 /// The semicolons of the node at `node` that are gone from the one that it became. The items are what
 /// is right in the two.
 fn semicolons(
+    version: JavaVersion,
     before: &[Entry<'_>],
     node: usize,
     items: &[Range<usize>],
@@ -222,7 +225,7 @@ fn semicolons(
                 || [item.start - 1, item.end]
                     .iter()
                     .any(|&beside| is_escape(before, beside))
-                || (can_be_documented && is_after_documentation(before, item.start))
+                || (can_be_documented && is_after_documentation(version, before, item.start))
         });
         if others.get(index).is_some_and(|run| run.len() == stay.len()) {
             gone.extend(go);
@@ -258,14 +261,13 @@ fn is_declaration(kind: SyntaxKind) -> bool {
     )
 }
 
-/// Whether a documentation comment is before the entry at `index`, with only comments between.
-fn is_after_documentation(entries: &[Entry<'_>], index: usize) -> bool {
+/// Whether a documentation comment is before the entry at `index`, with only comments between. A `///` line
+/// is one from Java 23 (JEP 467).
+fn is_after_documentation(version: JavaVersion, entries: &[Entry<'_>], index: usize) -> bool {
     let before = entries.get(..index).unwrap_or_default().iter().rev();
     let mut beside = before.take_while(|entry| is_beside(entry));
     beside.any(|entry| {
-        matches!(
-            entry.kind,
-            SyntaxKind::DocComment | SyntaxKind::DocLineComment
-        )
+        entry.kind == SyntaxKind::DocComment
+            || entry.kind == SyntaxKind::DocLineComment && version >= JavaVersion::JAVA_23
     })
 }

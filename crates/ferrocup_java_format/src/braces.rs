@@ -13,7 +13,7 @@ use crate::imports::first_code_from;
 use crate::regions::Regions;
 use crate::removals::Removals;
 use crate::rules::is_copied;
-use crate::tokens::{Role, is_comment, role};
+use crate::tokens::{Role, can_document, is_comment, role};
 
 /// A statement that is put in braces.
 #[derive(Clone, Debug)]
@@ -185,7 +185,7 @@ fn end(
                     && !doc_lines.documents(token) =>
             {
                 let holds_semicolon = settings.remove_redundant_semicolons
-                    && token.kind() == SyntaxKind::DocLineComment
+                    && can_document(token)
                     && first_code_from(tree, removals, index) == Some(SyntaxKind::Semi);
                 if holds_semicolon {
                     break;

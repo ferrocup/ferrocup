@@ -16,7 +16,7 @@ use ferrocup_java_version::JavaVersion;
 use crate::regions::Regions;
 use crate::rewrites::RewriteKind;
 use crate::rules::is_copied;
-use crate::tokens::{Role, is_comment, role};
+use crate::tokens::{Role, can_document, is_comment, role};
 
 /// The tokens that are left out, in the order of the file. A comment among them stays.
 #[derive(Debug, Default)]
@@ -256,12 +256,7 @@ fn redundant_semicolons(node: SyntaxNode<'_>) -> Vec<u32> {
         let is_owner = is_documented
             && std::iter::successors(token.previous(), |token| token.previous())
                 .take_while(|token| token.is_skipped())
-                .any(|token| {
-                    matches!(
-                        token.kind(),
-                        SyntaxKind::DocComment | SyntaxKind::DocLineComment
-                    )
-                });
+                .any(can_document);
         if needed != Some(index) && !is_owner && !is_beside_an_escape(token) {
             found.push(token.id().get());
         }

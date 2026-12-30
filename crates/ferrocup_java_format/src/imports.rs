@@ -23,7 +23,7 @@ use crate::doc_comments::has_changing_space;
 use crate::doc_lines::DocLines;
 use crate::regions::{Regions, is_marker};
 use crate::removals::Removals;
-use crate::tokens::{Role, is_comment, is_doc_block, role};
+use crate::tokens::{Role, can_document, is_comment, is_doc_block, role};
 
 /// What the two rewrites of the imports do with a file.
 #[derive(Debug, Default)]
@@ -289,10 +289,11 @@ fn can_change(
     if regions.touch(&section) {
         return false;
     }
-    let kind = |index| tree.token(TokenId::new(index)).map(SyntaxToken::kind);
+    let is_line =
+        |token: SyntaxToken<'_>| token.kind() == SyntaxKind::DocLineComment && can_document(token);
     let holds_semicolon = first_code_from(tree, removals, section.end) == Some(SyntaxKind::Semi)
         && (first_after_code(tree, removals, section.end)..section.end)
-            .any(|index| kind(index) == Some(SyntaxKind::DocLineComment));
+            .any(|index| tree.token(TokenId::new(index)).is_some_and(is_line));
     if holds_semicolon {
         return false;
     }
@@ -454,11 +455,7 @@ fn split_removed<'t>(
 fn has_documentation(tree: &SyntaxTree, mut tokens: Range<u32>) -> bool {
     tokens.any(|index| {
         let token = tree.token(TokenId::new(index));
-        token.is_some_and(|token| match token.kind() {
-            SyntaxKind::DocComment => true,
-            SyntaxKind::DocLineComment => tree.version() >= JavaVersion::JAVA_23,
-            _ => false,
-        })
+        token.is_some_and(can_document)
     })
 }
 
@@ -498,7 +495,10 @@ fn used_names(tree: &SyntaxTree) -> Uses {
         match token.kind() {
             SyntaxKind::DocComment => add_references(token, &mut uses),
             // Nothing reads the references of a Markdown comment yet, so any word of it counts.
-            SyntaxKind::DocLineComment => add_words(token, token.range(), &mut uses.names),
+            // Before Java 23 it is no documentation, and no word of it counts.
+            SyntaxKind::DocLineComment if can_document(token) => {
+                add_words(token, token.range(), &mut uses.names);
+            }
             _ if !is_in_import && is_name(token) && is_looked_up(token) => {
                 uses.names.insert(text_of_name(token));
             }

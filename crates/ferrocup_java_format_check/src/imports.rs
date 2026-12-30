@@ -599,6 +599,8 @@ fn names(tree: &SyntaxTree) -> (HashSet<String>, BTreeSet<Vec<String>>) {
     let mut is_import = false;
     for token in tree.tokens() {
         match token.kind() {
+            // A `///` line is no documentation before Java 23, and names nothing.
+            SyntaxKind::DocLineComment if tree.version() < JavaVersion::JAVA_23 => {}
             SyntaxKind::DocComment | SyntaxKind::DocLineComment => {
                 for (range, is_reference) in naming(token) {
                     add_words(token, range, is_reference, (&mut names, &mut paths));

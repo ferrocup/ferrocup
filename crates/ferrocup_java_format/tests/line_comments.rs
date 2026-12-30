@@ -50,8 +50,16 @@ fn has_documentation(tree: &SyntaxTree) -> bool {
     })
 }
 
-/// Files with no semicolon that can be removed: before one of those a `///` counts as documentation at every
-/// version, as `docs/design/format-style.md` says.
+/// Files with semicolons that can be removed, and imports that nothing uses or only a comment names. From Java
+/// 23 a `///` counts for both.
+const FILES_BEFORE_23: [&str; 4] = [
+    "package a; import d.b; import c.C; import b.B; ; ; class E { C c; B b; } ; class F { }",
+    "import b.bb; import a.A; import a.b; ; /** c */ class D { A a; }",
+    "class A { ; int b; ; int c; ; void d() { ; int e; ; f(); if (g) h(); ; class I { } ; } ; }",
+    "enum A { B, C; ; int d; ; } interface E { int f = 1; ; void g(); ; }",
+];
+
+/// Files with none of those.
 const FILES: [&str; 12] = [
     "package a; import a.A; import b.B; class C { A a; B b; }",
     "class A { int[] a = {1, 2, 3, 4}; int[][] b = {\n{1, 2},\n{3, 4}\n}; }",
@@ -86,13 +94,23 @@ const COMMENTS: [&str; 11] = [
 #[test]
 fn a_comment_of_three_slashes_is_laid_out_as_one_of_two() {
     let plain = |text: &str| text.replace("/// b", "// bb");
-    let versions = [JavaVersion::JAVA_21, JavaVersion::JAVA_22]
-        .into_iter()
-        .chain([JavaVersion::JAVA_23, JavaVersion::NEWEST]);
+    let versions = [
+        JavaVersion::JAVA_8,
+        JavaVersion::JAVA_17,
+        JavaVersion::JAVA_22,
+    ]
+    .into_iter()
+    .chain([JavaVersion::JAVA_23, JavaVersion::NEWEST]);
     let mut count = 0;
     for version in versions {
-        for file in FILES {
-            let whole = tree(file, version).unwrap();
+        let more = FILES_BEFORE_23
+            .iter()
+            .filter(|_| version < JavaVersion::JAVA_23);
+        for file in FILES.iter().chain(more) {
+            // Java 8 has not all of it.
+            let Some(whole) = tree(file, version) else {
+                continue;
+            };
             let tokens = whole.tokens().filter(|token| !token.is_skipped());
             let places: Vec<usize> = tokens.map(|token| token.range().to_usize().start).collect();
             for (place, comment) in places
@@ -173,11 +191,6 @@ fn a_comment_among_the_imports_goes_with_its_import() {
             "/// a\n\nimport b.B;\nimport a.A; /// b\n/* c */\nimport a.D;\n",
             "/// a\n\nimport a.A; /// b\nimport b.B;\n\n/* c */\n",
         ),
-        // A `;` that stays because of the comment.
-        (
-            "import b.B;\nimport a.A; /// a\n;\n",
-            "import b.B;\nimport a.A; /// a\n;\n\n",
-        ),
     ] {
         let result = format!("{result}{class}");
         assert_eq!(
@@ -185,6 +198,9 @@ fn a_comment_among_the_imports_goes_with_its_import() {
             result
         );
     }
+    // A `;` that stays because of the comment.
+    let text = format!("import b.B;\nimport a.A; /// a\n;\n\n{class}");
+    assert_eq!(formatted_at(&text, JavaVersion::JAVA_23), text);
     // Those that are in order already stay at Java 23 too.
     let text = "import a.A; /// a\n/// b\nimport b.B;\n\nclass C {\n  A a;\n  B b;\n}\n";
     assert_eq!(formatted_at(text, JavaVersion::JAVA_23), text);
@@ -272,28 +288,62 @@ fn each_comment_counts_as_documentation_in_a_file_with_an_escape() {
     }
 }
 
-/// A `///` holds the `;` after it, and would no longer do so in the braces of the statement before it.
+/// From Java 23 a `///` holds the `;` after it, and would no longer do so in the braces of the statement
+/// before it.
 #[test]
 fn a_comment_that_holds_a_semicolon_stays_beside_it() {
     let method =
         |statements: &str| format!("class A {{\n  void a() {{\n    {statements}\n  }}\n}}\n");
-    for (text, result) in [
+    for (text, before_23, from_23) in [
         (
             "if (b) c(); /// d\n ; int e;",
+            "if (b) {\n      c(); /// d\n    }\n    int e;",
             "if (b) {\n      c();\n    } /// d\n    ;\n    int e;",
         ),
         (
             "while (b) c(); /// d\n /* e */ ; class F {}",
+            "while (b) {\n      c(); /// d\n    }\n    /* e */ class F {}",
             "while (b) {\n      c();\n    } /// d\n    /* e */ ;\n    class F {}",
         ),
         (
             "if (b) c(); /// d\n int e;",
             "if (b) {\n      c(); /// d\n    }\n    int e;",
+            "if (b) {\n      c(); /// d\n    }\n    int e;",
         ),
     ] {
-        for version in [JavaVersion::JAVA_22, JavaVersion::JAVA_23] {
-            assert_eq!(formatted_at(&method(text), version), method(result));
+        let text = method(text);
+        assert_eq!(formatted_at(&text, JavaVersion::JAVA_22), method(before_23));
+        assert_eq!(formatted_at(&text, JavaVersion::JAVA_23), method(from_23));
+    }
+}
+
+/// Before Java 23 a `///` keeps neither a `;` after it nor an import that only it names. From then on it can
+/// be documentation, and keeps both.
+#[test]
+fn a_comment_keeps_a_semicolon_and_an_import_from_java_23() {
+    for (text, before_23) in [
+        (
+            "class A {\n  int b;\n  /// c\n  ;\n\n  int d;\n}\n",
+            "class A {\n  int b;\n  /// c\n\n  int d;\n}\n",
+        ),
+        (
+            "import a.A;\n\n/// [A]\nclass B {}\n",
+            "/// [A]\nclass B {}\n",
+        ),
+        ("import a.A;\n\nclass B {} /// A\n", "class B {} /// A\n"),
+    ] {
+        for version in [JavaVersion::JAVA_8, JavaVersion::JAVA_22] {
+            assert_eq!(formatted_at(text, version), before_23);
         }
+        assert_eq!(formatted_at(text, JavaVersion::JAVA_23), text);
+        // The check refuses at Java 23 what it takes before.
+        let [before, after] = [text, before_23].map(|text| tree(text, JavaVersion::JAVA_23));
+        let is_kept = kept(
+            &before.unwrap(),
+            &after.unwrap(),
+            &FormatterSettings::default(),
+        );
+        assert!(is_kept.is_err(), "{text}");
     }
 }
 

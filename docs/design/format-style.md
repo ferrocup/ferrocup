@@ -421,8 +421,8 @@ What those leave open is decided so:
 - a `///` comment that documents nothing goes where a `//` comment goes, with two exceptions. From
   Java 23, one after an import on its line would document the declaration after the imports if that
   import became the last, unless that has a documentation comment of its own, or no declaration is
-  there. All the imports are then left as written. So are they when a `///` is between the last
-  import and a `;` that stays;
+  there. All the imports are then left as written. So are they, from Java 23, when a `///` is
+  between the last import and a `;` that stays;
 - a `;` that is a declaration of its own among the imports, and that stays, goes with none of them.
   Neither does whitespace that is written as a Unicode escape, among the imports, right before them
   or right after them. The imports are then left as written: nothing is sorted and nothing is
@@ -452,6 +452,9 @@ Four kinds of import declaration are removed:
   of a comment, by `{@code}` or by `<code>`. It also removes one whose name stands only where the
   four exceptions say: run on an input written for this document, it removed an import named only by
   a declared name, by a label, by the name after `::` or by a name after a `.`.
+
+  From Java 23, each word of a `///` line counts, also of one that documents nothing. Before Java 23
+  such a line is a `//` comment, and no word of it is a use, which the maintainer decided.
 
   In a file for Java 8, an import also stays when a reference has its full name, as
   `{@link q.Store}` has that of `import q.Store;`, because the documentation tool of JDK 8 finds the
@@ -743,12 +746,15 @@ banner, and is only re-indented (tool).
 one before Java 23, also right before a declaration, and from then on each that is not in a run that
 documents one. The maintainer decided this. What the tool does depends on the JDK it runs on. On JDK
 21 it lays `///` out as `//`, and on JDK 25 and 27 it moves one after code to a line of its own and
-fills no list with one in it, which is a listed departure. Three things are not as for `//`, because
-they are no layout: no space is put after the slashes, as "Further rewrites the tool makes" says, a
-`;` below such a comment stays, as the same part says, and each word of the comment counts as a use
-of an import. From Java 23, each `///` is laid out as documentation in a file with white space that
-is written as a Unicode escape, because the layout can bring the lines on the two sides of an escape
-together.
+fills no list with one in it, which is a listed departure. One thing is not as for `//` at any
+version, because it is no layout: no space is put after the slashes, as "Further rewrites the tool
+makes" says. Nor is `/// @formatter:off` a marker at any version. Before Java 23 nothing else
+differs. From Java 23 on a `;` below such a comment stays, as the same part says, and each word of
+the comment counts as a use of an import, because a `///` can be documentation there. The maintainer
+decided both, and that neither is so before Java 23. From Java 23 on, each `///` is laid out as
+documentation in a file with white space that is written as a Unicode escape, because the layout can
+bring the lines on the two sides of an escape together. An escape that is half of a line terminator
+does not count, because it is written out.
 
 **A Markdown comment has more ways to say something else once its lines move.** So more of it is
 copied, and more comments are only re-indented:
@@ -988,8 +994,8 @@ It stays in these places, whatever the tool does:
   fall-through from a pattern;
 - where a documentation comment is right before it, comments apart, and what comes next, other
   semicolons and imports apart, can have one: a declaration, but not another statement, a `}` or the
-  end of the file. Removing the `;` would give the comment to it. A `///` line counts as one at
-  every version, though it is one only from Java 23;
+  end of the file. Removing the `;` would give the comment to it. From Java 23 each `///` line
+  counts as one. Before, it is a `//` comment and keeps no `;`, which the maintainer decided;
 - where whitespace that is written as a Unicode escape is right before or after it. Two of those
   would come together.
 
@@ -1064,10 +1070,10 @@ rewrites leave alone.
     header is after the `{` if it is a `//` comment, and otherwise on a line of its own.
   - A comment after the body on its line goes into the braces with it, also when code is after the
     comment. A `/** */` comment does not, because it can be of a declaration after it, and neither
-    do `///` lines that are of one, or one with nothing but comments between it and a `;` that stays
-    because of it. Nor does a line comment that a line terminator written as a Unicode escape ends,
-    because the two stay together. Any other comment stays after the `}`, such as one on the lines
-    before an `else`.
+    do `///` lines that are of one, or, from Java 23, one with nothing but comments between it and a
+    `;` that stays because of it. Nor does a line comment that a line terminator written as a
+    Unicode escape ends, because the two stay together. Any other comment stays after the `}`, such
+    as one on the lines before an `else`.
 
   The body of a `do` stays as it is when it is an `if` or a loop with a pattern anywhere in its
   header, or in that of an `else if`, or has such a body under a label or another `do`. javac 17 to

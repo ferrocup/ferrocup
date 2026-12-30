@@ -125,7 +125,7 @@ pub fn kept(
     strings::join(after_tree, &mut after, settings);
     // The others compare the text of comments.
     doc_comments::allow(&mut before, &mut after);
-    removals::allow(&mut before, &after, settings);
+    removals::allow(before_tree.version(), &mut before, &after, settings);
     braces::allow(before_tree, &mut before, &after, settings);
     imports::allow((before_tree, &mut before), (after_tree, &after), settings);
     directives::allow(before_tree, &mut before, &after, settings);

@@ -2,7 +2,8 @@
 
 use std::borrow::Cow;
 
-use ferrocup_java_syntax::SyntaxKind;
+use ferrocup_java_syntax::{SyntaxKind, SyntaxToken};
+use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, TextRange};
 
 use crate::lines::escape_at_end;
@@ -302,6 +303,16 @@ fn ends_in_marker_alone(line: &str) -> bool {
 /// starts with a further `*` is a banner, and is laid out as any block comment.
 pub(crate) fn is_doc_block(kind: SyntaxKind, text: &str) -> bool {
     kind == SyntaxKind::DocComment && !text.starts_with("/***")
+}
+
+/// Whether a token is a comment of a form that documents a declaration after it. A `///` line is one from
+/// Java 23 (JEP 467).
+pub(crate) fn can_document(token: SyntaxToken<'_>) -> bool {
+    match token.kind() {
+        SyntaxKind::DocComment => true,
+        SyntaxKind::DocLineComment => token.tree().version() >= JavaVersion::JAVA_23,
+        _ => false,
+    }
 }
 
 /// Whether a token is a comment that goes on to the end of its line.
