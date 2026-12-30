@@ -359,11 +359,13 @@ pub(crate) fn ends_with_a_break_before<'t>(
     lines.next().is_some()
 }
 
-/// Whether the line before a `///` line ends in a `{@@`, which hides the end of that line from the JDK. White
-/// space alone on the next line keeps it from being empty then.
+/// Whether the line before a `///` line ends in a `\` or a `{@@`, which hides the end of that line from the
+/// JDK. White space alone on the next line keeps it from being empty then.
 pub(crate) fn follows_open_escape(token: SyntaxToken<'_>) -> bool {
     let mut before = comment_lines_before(token);
-    before.next().is_some_and(|line| line.ends_with("{@@"))
+    before
+        .next()
+        .is_some_and(|line| line.ends_with('\\') || line.ends_with("{@@"))
 }
 
 /// The texts of the `///` lines that are right before one, the nearest first, with their Unicode escapes read.

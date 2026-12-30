@@ -530,13 +530,14 @@ fn an_escape_stays() {
     }
 }
 
-/// The white space that ends the empty line says whether the JDK sees a tag after it, and goes.
+/// The white space that ends the empty line says whether the JDK sees a tag after it, so it stays, and
+/// the comment is left as it is.
 #[test]
 fn a_backslash_before_an_empty_line_leaves_a_markdown_comment_as_it_is() {
-    for end in ["", " ", "  ", " §000d"] {
-        let text = format!("///a\\\n///{end}\n/// @param  b\nclass A {{}}\n");
-        let result = "///a\\\n///\n/// @param  b\nclass A {}\n";
-        assert_eq!(formatted(&text, LineEnding::Lf), result, "{end:?}");
+    let file = |end: &str| format!("///a\\\n///{end}\n/// @param  b\nclass A {{}}\n");
+    // An escape of a line end is written as the line end.
+    for (end, kept) in [("", ""), (" ", " "), ("  ", "  "), (" §000d", " ")] {
+        assert_eq!(formatted(&file(end), LineEnding::Lf), file(kept), "{end:?}");
     }
 }
 
@@ -749,6 +750,23 @@ fn a_block_tag_after_the_end_of_an_inline_tag_starts_its_own_line() {
         let file = format!("/// {{@foo\n/// }}{before}\nclass A {{}}\n");
         let result = format!("/// {{@foo\n/// }}\n///\n/// {after}\nclass A {{}}\n");
         assert_eq!(formatted(&file, LineEnding::Lf), result, "{before:?}");
+    }
+}
+
+/// A `\` that ends a line of a `///` comment hides what is next from the JDK, so the white space of a
+/// line that has nothing else stays. Without it, the JDK stops with an error on a `{@snippet` that
+/// has no end, as in the first file.
+#[test]
+fn white_space_alone_on_the_line_after_a_backslash_stays() {
+    for text in [
+        "/// - x\n///   {@snippet : two words<br>@z\"- i_e_\\\n///   \nclass A {}\n",
+        "/// a\\\n///  \n/// b\nclass A {}\n",
+        "///\n/// {@foo  \\\n/// \n/// }\nclass A {}\n",
+        "/// ```\n/// a\\\n/// \n/// ```\nclass A {}\n",
+        "///     a\\\n///   \n/// b\nclass A {}\n",
+        "/// a§005c\n///  \n/// b\nclass A {}\n",
+    ] {
+        assert_eq!(formatted(text, LineEnding::Lf), text, "{text:?}");
     }
 }
 

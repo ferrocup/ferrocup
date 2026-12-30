@@ -807,8 +807,8 @@ copied, and more comments are only re-indented:
   `@param a b \*` and a space, the end of the line would come to be the second of those, and the tag
   on the next line would be text. So a comment with white space there, at the end of a line that
   ends in a `\` and one more character or in a `{@@`, is only re-indented, and keeps it. So is one
-  with white space alone on the line after a `{@@`. Here and in the next three rules, a mark or a
-  space that is a Unicode escape is the same as any other.
+  with white space alone on the line after a `\` or a `{@@` that ends a line. Here and in the next
+  three rules, a mark or a space that is a Unicode escape is the same as any other.
 - **So does white space that keeps a line from ending on the page.** The JDK looks for the two
   spaces that end a line only where the line ends in text. A line that ends in code, a link, HTML or
   another mark ends on the page when the last one that ended in text did, unless a space is after

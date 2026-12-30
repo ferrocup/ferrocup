@@ -231,10 +231,13 @@ pub(crate) fn is_marker_alone<'t>(line: &str, before: impl Iterator<Item = Cow<'
 /// How many lines before a marker are searched for the tag that takes what is before the marker.
 const LINES_OF_TAG: usize = 8;
 
-/// Whether the line before one with only white space ends in a `{@@`, which hides the end of its line from the
-/// JDK. With no white space after that, a tag on the next line is text.
+/// Whether the line before one with only white space ends in a `\` or a `{@@`, which hides the end of its line
+/// from the JDK. With no white space after that, a tag on the next line is text, and after a `\` in a
+/// `{@snippet` with no end the JDK stops with an error.
 fn follows_hidden<'t>(mut before: impl Iterator<Item = Cow<'t, str>>) -> bool {
-    before.next().is_some_and(|line| line.ends_with("{@@"))
+    before
+        .next()
+        .is_some_and(|line| line.ends_with('\\') || line.ends_with("{@@"))
 }
 
 /// Whether a line of a Markdown documentation comment, without its `///`, ends in one of some marks and is
