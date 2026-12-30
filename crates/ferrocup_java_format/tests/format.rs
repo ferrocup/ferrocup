@@ -770,6 +770,22 @@ fn white_space_alone_on_the_line_after_a_backslash_stays() {
     }
 }
 
+/// A line of white space is empty, also with a tab in it, so it starts no block after a tag that ends on
+/// the line before. The comment is laid out in one run.
+#[test]
+fn a_line_of_white_space_after_a_snippet_is_an_empty_line() {
+    let tag = "/// {@snippet :\n/// }\n";
+    for space in ["", " ", "\t", " \t", "  \t ", "    \t"] {
+        let text = format!("/// a\n/// b\n{tag}///{space}\nclass A {{}}\n");
+        let result = format!("/// a b\n{tag}class A {{}}\n");
+        assert_eq!(formatted(&text, LineEnding::Lf), result, "{space:?}");
+    }
+    // To Markdown a space that does not break is text, so this line is no line across the page.
+    let text = "/// a {@foo a}\n/// --\u{A0}\n/// b\nclass A {}\n";
+    let result = "/// a {@foo a}\n/// --\u{A0} b\nclass A {}\n";
+    assert_eq!(formatted(text, LineEnding::Lf), result);
+}
+
 #[test]
 fn a_file_with_a_syntax_error_is_refused() {
     let text = Arc::new(SourceText::from_string("class A {".to_owned()).unwrap());

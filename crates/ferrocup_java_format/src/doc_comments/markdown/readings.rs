@@ -14,7 +14,7 @@ use super::super::structure::name;
 use super::lines::CommentLines;
 use super::words::{PREFORMATTED, starts_html};
 use super::{CODE_INDENT, TAG_INDENT};
-use crate::tokens::{decoded, hides_space, is_marker_alone};
+use crate::tokens::{decoded, hides_space, is_marker_alone, trim_end};
 
 /// What stands for code or an inline tag in the text that is searched.
 const LEFT_OUT: char = '\u{FFFC}';
@@ -471,8 +471,10 @@ fn has_text_outside(paragraph: DocNode<'_>, lines: &CommentLines<'_>) -> bool {
 
 /// Whether a line that would be text after a paragraph could start a block where none is before it.
 fn may_start_block(line: &str) -> bool {
+    // A line of white space is empty, whatever is in it.
+    let line = trim_end(line);
     let text = line.trim_start_matches(' ');
-    let is_line = |mark| !text.is_empty() && text.trim_end().chars().all(|next| next == mark);
+    let is_line = |mark| !text.is_empty() && text.chars().all(|next| next == mark);
     line.len() - text.len() > 3 && !text.is_empty()
         || text.starts_with('<')
         || text.starts_with(|digit: char| digit.is_ascii_digit()) && is_item(text)
