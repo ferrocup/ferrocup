@@ -800,7 +800,8 @@ copied, and more comments are only re-indented:
 - **A word that could start a block at the start of a line stays on the line of the word before
   it,** such as `-`, `#`, `1986.` or a tag of HTML, also where it would be text there too.
 - **A line that ends on the page ends in the file:** two spaces or a `\` at the end of it stay, and
-  nothing after it is joined to it.
+  nothing after it is joined to it. A comment with such a line inside something that is copied, such
+  as an `{@index}` with a quote in it, is only re-indented.
 - **White space that a `\` or a `{@@` hides from the JDK stays at the end of its line.** The JDK
   does not look at the two characters after a `\`, nor at the one after a `{@@`. After
   `@param a b \*` and a space, the end of the line would come to be the second of those, and the tag

@@ -250,6 +250,14 @@ fn marks(
             | NodeKind::Paragraph => continue,
             _ => return None,
         };
+        // A copy of the lines of a node has no white space at their ends, where two spaces can end
+        // a line on the page. The check of the result takes a `\\` that ends one in the same way.
+        if node
+            .descendants()
+            .any(|node| node.kind() == NodeKind::HardBreak)
+        {
+            return None;
+        }
         done = at.end;
         let mut at = at;
         if let Some(TagStart::Joined { space }) = lines.tag_starts.get(node) {

@@ -723,6 +723,24 @@ fn a_fence_in_a_markdown_comment_has_its_end_with_any_line_ending() {
     }
 }
 
+/// Two spaces that end a line of a `///` comment can end the line on the page, as a `\` there does.
+/// What is copied from such a comment has no white space at the ends of its lines, so a comment with
+/// one of these in something that is copied stays as it is written.
+#[test]
+fn a_hard_break_in_what_is_copied_stays() {
+    for text in [
+        "{@index \"t\" `  \n/// | c}",
+        "{@index t \"  \n/// c}",
+        "{@index \"a b\" x  \n/// y} z",
+        "{@index \"t\" \\\n/// x}\n/// more",
+        "> [foo  \n/// > bar][String]",
+        "<b title=\"{@index \"t\" x  \n/// y}\">z</b>",
+    ] {
+        let file = format!("/// x\n/// {text}\nclass A {{}}\n");
+        assert_eq!(formatted(&file, LineEnding::Lf), file, "{text:?}");
+    }
+}
+
 #[test]
 fn a_file_with_a_syntax_error_is_refused() {
     let text = Arc::new(SourceText::from_string("class A {".to_owned()).unwrap());
