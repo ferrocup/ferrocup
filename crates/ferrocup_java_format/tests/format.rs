@@ -741,6 +741,17 @@ fn a_hard_break_in_what_is_copied_stays() {
     }
 }
 
+/// To the JDK a block tag can follow the `}` of an inline tag that spans lines. It is no text beside that
+/// tag, so it can start a line of its own.
+#[test]
+fn a_block_tag_after_the_end_of_an_inline_tag_starts_its_own_line() {
+    for (before, after) in [("@return y", "@return y"), ("@return", "@return")] {
+        let file = format!("/// {{@foo\n/// }}{before}\nclass A {{}}\n");
+        let result = format!("/// {{@foo\n/// }}\n///\n/// {after}\nclass A {{}}\n");
+        assert_eq!(formatted(&file, LineEnding::Lf), result, "{before:?}");
+    }
+}
+
 #[test]
 fn a_file_with_a_syntax_error_is_refused() {
     let text = Arc::new(SourceText::from_string("class A {".to_owned()).unwrap());

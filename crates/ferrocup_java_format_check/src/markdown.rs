@@ -152,6 +152,7 @@ pub(crate) fn content(
         lines,
         marks: marks_of(&comment),
         tag_ends: BTreeMap::new(),
+        block_tags: Vec::new(),
         parts: vec![Part::default()],
         open: Vec::new(),
         before: Before::Start,
@@ -161,6 +162,12 @@ pub(crate) fn content(
         is_preformatted: false,
     };
     said.find_tag_ends();
+    let block_tags = comment
+        .nodes()
+        .filter(|node| node.kind() == NodeKind::BlockTag);
+    said.block_tags = block_tags
+        .map(|node| node.range().to_usize().start)
+        .collect();
     said.read();
     let mut parts = said.parts;
     if let Some(description) = parts.first_mut() {
@@ -394,6 +401,8 @@ struct Said<'t> {
     parts: Vec<Part>,
     /// For each line on which an inline tag of several lines starts, the last one that such a tag ends on.
     tag_ends: BTreeMap<usize, usize>,
+    /// Where each block tag starts, in order.
+    block_tags: Vec<usize>,
     /// The kinds of the nodes that are open.
     open: Vec<NodeKind>,
     before: Before,
@@ -528,6 +537,12 @@ impl<'t> Said<'t> {
             last = *end;
         }
         let end = self.lines.get(last).map_or(at, |line| line.end);
+        // A block tag there is one to the JDK, and no part of the line.
+        let next = self.block_tags.partition_point(|start| *start < at);
+        let end = self
+            .block_tags
+            .get(next)
+            .map_or(end, |&start| start.min(end));
         let after = self.comment.source().as_str().get(at..end);
         let after: Vec<&str> = after
             .unwrap_or_default()
