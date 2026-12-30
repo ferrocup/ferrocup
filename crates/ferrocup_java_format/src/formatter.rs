@@ -14,6 +14,7 @@ use std::iter::successors;
 use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
+use ferrocup_java_lexer::continues_name;
 use ferrocup_java_syntax::{
     Comment, CommentMap, Element, Placement, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
     SyntaxTree, TokenId,
@@ -28,7 +29,9 @@ use crate::error::InternalError;
 use crate::imports::Imports;
 use crate::regions::Regions;
 use crate::removals::Removals;
-use crate::rewrites::{MadeText, RewriteKind, spaced_comment, uppercase_long};
+use crate::rewrites::{
+    MadeText, RewriteKind, named_comment, spaced_comment, spans_lines, uppercase_long,
+};
 use crate::rules;
 use crate::strings::Strings;
 use crate::text_blocks::TextBlock;
@@ -569,7 +572,8 @@ impl<'t> Formatter<'t> {
         let Some(token) = self.tree.token(comment.token) else {
             return false;
         };
-        if !names_argument(token.text()) || !comment.element.of(self.tree).is_some_and(is_type) {
+        if !self.names_argument(token.text()) || !comment.element.of(self.tree).is_some_and(is_type)
+        {
             return false;
         }
         // The line end after any other comment stays.
@@ -621,7 +625,7 @@ impl<'t> Formatter<'t> {
             if !is_on_line {
                 return None;
             }
-            if text.text().contains(['\n', '\r']) {
+            if self.spans_lines(text.text()) {
                 return Some(comment.token);
             }
             start = index.saturating_add(1);
@@ -652,6 +656,26 @@ impl<'t> Formatter<'t> {
                 node.is_some_and(|node| self.is_last_of(token, node))
             }
         }
+    }
+
+    /// Whether a comment is on several lines in what is written.
+    pub(crate) fn spans_lines(&self, comment: &str) -> bool {
+        spans_lines(comment, self.tree.version(), self.settings)
+    }
+
+    /// Whether a comment is written as `/* name= */`, which names the argument after it. It is asked
+    /// of the text that is written, so that a second run finds the same.
+    fn names_argument(&self, comment: &str) -> bool {
+        let version = self.tree.version();
+        let made = named_comment(comment, version, self.settings);
+        let written = made.as_ref().map_or(comment, MadeText::as_str);
+        let text = written
+            .strip_prefix("/*")
+            .and_then(|text| text.strip_suffix("*/"));
+        let name = text.and_then(|text| text.trim().strip_suffix('='));
+        name.is_some_and(|name| {
+            !name.is_empty() && name.chars().all(|part| continues_name(part, version))
+        })
     }
 
     /// Adds the next comment, with the line breaks around it that the file has, but for those that
@@ -719,7 +743,7 @@ impl<'t> Formatter<'t> {
             }
             None => self.comment_text(token),
         }
-        self.has_long_comment |= is_inside && is_block && token.text().contains(['\n', '\r']);
+        self.has_long_comment |= is_inside && is_block && self.spans_lines(token.text());
         let starts_line = matches!(self.line, Line::Empty | Line::Comments);
         self.line = match self.line {
             Line::Empty | Line::Comments => Line::Comments,
@@ -814,7 +838,8 @@ impl<'t> Formatter<'t> {
     }
 
     /// Adds the text of a comment: that of a documentation comment laid out, while the option for it is
-    /// on, and with a space after a `//` where the style has one.
+    /// on, with a space after a `//` where the style has one, and a name before an argument as the style
+    /// writes it.
     fn comment_text(&mut self, token: SyntaxToken<'t>) {
         let index = token.id().get();
         let range = index..index.saturating_add(1);
@@ -835,12 +860,17 @@ impl<'t> Formatter<'t> {
         let made = match token.kind() {
             SyntaxKind::LineComment => {
                 spaced_comment(line_comment_text(self.tree, index), self.settings)
+                    .map(|text| (RewriteKind::LineCommentSpace, text))
+            }
+            SyntaxKind::BlockComment => {
+                named_comment(token.text(), self.tree.version(), self.settings)
+                    .map(|text| (RewriteKind::NameComment, text))
             }
             _ => None,
         };
         self.document();
         match made {
-            Some(text) => self.made(index, RewriteKind::LineCommentSpace, text),
+            Some((kind, text)) => self.made(index, kind, text),
             None => self.document.token(index),
         }
     }
@@ -1144,7 +1174,7 @@ impl<'t> Formatter<'t> {
             && self.tree.token(comment.token).is_some_and(|token| {
                 !self.is_documentation(comment.token)
                     && !self.is_after_bracket(token)
-                    && !names_argument(token.text())
+                    && !self.names_argument(token.text())
             })
     }
 
@@ -1523,18 +1553,6 @@ fn is_bracket(token: SyntaxToken<'_>) -> bool {
 /// Whether a token is the `<` before type parameters or type arguments, and not the operator.
 fn starts_type_list(token: SyntaxToken<'_>) -> bool {
     token.kind() == SyntaxKind::Lt && token.parent().kind() != SyntaxKind::BinaryExpr
-}
-
-/// Whether a comment is `/* name= */`, which names the argument after it.
-fn names_argument(comment: &str) -> bool {
-    let text = comment
-        .strip_prefix("/*")
-        .and_then(|text| text.strip_suffix("*/"));
-    let name = text.and_then(|text| text.trim().strip_suffix('='));
-    name.is_some_and(|name| {
-        let is_part = |part: char| part.is_alphanumeric() || part == '_' || part == '$';
-        !name.is_empty() && name.chars().all(is_part)
-    })
 }
 
 #[cfg(test)]

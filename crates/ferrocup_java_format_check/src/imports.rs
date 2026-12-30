@@ -354,7 +354,9 @@ type Key<'e> = Vec<(SyntaxKind, &'e str)>;
 
 fn key<'e>(import: &'e [Entry<'_>]) -> Key<'e> {
     let entries = import.iter();
-    entries.map(|entry| (entry.kind, &*entry.text)).collect()
+    entries
+        .map(|entry| (entry.kind, entry.written_text()))
+        .collect()
 }
 
 /// The imports of the file in the order that `after` has them in, or `None` when that is another than

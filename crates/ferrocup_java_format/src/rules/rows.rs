@@ -174,7 +174,7 @@ fn add_rows_of_arrays<'t>(
             }
             f.comments_before(first_token(first));
             f.row(rows, |f| {
-                if is_first && has_long_comment(list) {
+                if is_first && has_long_comment(f, list) {
                     f.break_groups();
                 }
                 is_first = false;
@@ -252,7 +252,7 @@ fn line_start(token: SyntaxToken<'_>) -> LineStart {
 /// The one before the `}` counts wherever it is, because the layout can put it beside the last value. One
 /// inside a value is found when that is added. A documentation comment does not count: it always has lines
 /// of its own, and the layout can change how many.
-pub(super) fn has_long_comment(list: SyntaxNode<'_>) -> bool {
+pub(super) fn has_long_comment<'t>(f: &Formatter<'t>, list: SyntaxNode<'t>) -> bool {
     children(list).map(first_token).skip(1).any(|end| {
         let before = std::iter::successors(end.previous(), |token| token.previous());
         let mut between = Vec::new();
@@ -271,10 +271,10 @@ pub(super) fn has_long_comment(list: SyntaxNode<'_>) -> bool {
             Some(SyntaxKind::Comma | SyntaxKind::LBrace) if end.kind() == SyntaxKind::RBrace => {
                 false
             }
-            Some(SyntaxKind::Comma) => has_long_comment_beside(&between, true),
+            Some(SyntaxKind::Comma) => has_long_comment_beside(f, &between, true),
             // The first line after a `{` starts with the comment.
-            Some(SyntaxKind::LBrace) => has_long_comment_beside(&between, false),
-            _ => between.into_iter().any(is_long_comment),
+            Some(SyntaxKind::LBrace) => has_long_comment_beside(f, &between, false),
+            _ => between.into_iter().any(|token| is_long_comment(f, token)),
         }
     })
 }
@@ -283,7 +283,11 @@ pub(super) fn has_long_comment(list: SyntaxNode<'_>) -> bool {
 /// `follows_code` says whether they start on a line with code.
 ///
 /// Of comments that start a line, each comes to be on a line of its own.
-fn has_long_comment_beside(between: &[SyntaxToken<'_>], follows_code: bool) -> bool {
+fn has_long_comment_beside(
+    f: &Formatter<'_>,
+    between: &[SyntaxToken<'_>],
+    follows_code: bool,
+) -> bool {
     let is_documentation = |token: SyntaxToken<'_>| is_doc_block(token.kind(), token.text());
     let mut follows_code = follows_code;
     for (index, token) in between.iter().enumerate() {
@@ -295,7 +299,7 @@ fn has_long_comment_beside(between: &[SyntaxToken<'_>], follows_code: bool) -> b
                     || !follows_code
             }
         };
-        if is_long_comment(*token) && !ends_line {
+        if is_long_comment(f, *token) && !ends_line {
             return true;
         }
         follows_code &= token.kind() != SyntaxKind::LineTerminator && !is_documentation(*token);
@@ -305,9 +309,9 @@ fn has_long_comment_beside(between: &[SyntaxToken<'_>], follows_code: bool) -> b
 
 /// Whether a token is a comment of several lines that can have something beside it. A documentation comment
 /// cannot.
-fn is_long_comment(token: SyntaxToken<'_>) -> bool {
+fn is_long_comment(f: &Formatter<'_>, token: SyntaxToken<'_>) -> bool {
     token.kind().is_comment()
-        && token.text().contains(['\n', '\r'])
+        && f.spans_lines(token.text())
         && !is_doc_block(token.kind(), token.text())
 }
 

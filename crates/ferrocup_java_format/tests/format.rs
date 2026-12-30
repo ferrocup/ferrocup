@@ -660,3 +660,26 @@ fn a_file_with_a_syntax_error_is_refused() {
     let error = print_tree(&tree, &settings).unwrap_err();
     assert_eq!(error.to_string(), "the file has a syntax error");
 }
+
+/// The layout goes by a comment that names an argument as it is written, so that a file is laid out the
+/// same whichever way it has the comment.
+#[test]
+fn a_comment_that_names_an_argument_is_laid_out_as_it_is_written() {
+    let long = "t".repeat(53);
+    let name = "v".repeat(43);
+    let text = "s".repeat(88);
+    for file in [
+        format!("class A {{ private {long} # {name}; }}"),
+        format!("class A {{ void f({long} # {name}, int b) {{}} }}"),
+        format!("class A {{ int z;\n#\n@B int a = \"{text}\";\nint y; }}"),
+        format!("class A {{ String a = \"{}\" #; }}", "aaaa ".repeat(17)),
+        format!("class A {{ int a = /* c */ # {text}; }}"),
+    ] {
+        let written = file.replace('#', "/* n= */");
+        let written = formatted(&written, LineEnding::Lf);
+        for other in ["/*n=*/", "/* n = */", "/*n\n=*/"] {
+            let file = file.replace('#', other);
+            assert_eq!(formatted(&file, LineEnding::Lf), written, "{file:?}");
+        }
+    }
+}

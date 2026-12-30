@@ -241,7 +241,7 @@ fn imports<'e>(
         .filter(|item| is_kind(entries, item.start, SyntaxKind::ImportDecl));
     imports.map(|item| {
         let entries = entries.get(item.clone()).unwrap_or_default().iter();
-        entries.map(|entry| &*entry.text).collect()
+        entries.map(Entry::written_text).collect()
     })
 }
 

@@ -3,7 +3,9 @@
 use std::ops::Range;
 
 use ferrocup_config::FormatterSettings;
+use ferrocup_java_lexer::{continues_name, starts_name};
 use ferrocup_java_syntax::SyntaxKind;
+use ferrocup_java_version::JavaVersion;
 
 use crate::tokens::{Role, Tokens, is_comment, role};
 
@@ -36,6 +38,40 @@ pub(crate) fn spaced_comment(comment: &str, settings: &FormatterSettings) -> Opt
             .is_some_and(|number| number.starts_with(|first: char| first.is_ascii_digit()));
     let is_marker = text.trim() == settings.off_marker || text.trim() == settings.on_marker;
     (!starts_apart && !is_mark && !is_marker).then(|| MadeText::new(format!("// {text}")))
+}
+
+/// A block comment that names what follows it, written `/* name= */`, or `None` when it is no such
+/// comment or is written so already. The style says which are, under "Changes that have no option".
+pub(crate) fn named_comment(
+    comment: &str,
+    version: JavaVersion,
+    settings: &FormatterSettings,
+) -> Option<MadeText> {
+    // The white space of the language (JLS 3.6 and 3.4), and the vertical tab, which the tool takes
+    // for white space too.
+    const WHITE: [char; 6] = [' ', '\t', '\u{B}', '\u{C}', '\r', '\n'];
+    let text = comment.strip_prefix("/*")?.strip_suffix("*/")?;
+    let name = text.trim_matches(WHITE).strip_suffix('=')?;
+    let name = name.trim_end_matches(WHITE);
+    let word = name.strip_suffix("...").unwrap_or(name);
+    let is_word = word.starts_with(|first| starts_name(first, version))
+        && word.chars().all(|part| continues_name(part, version));
+    let named = format!("/* {name}= */");
+    // A marker is never changed, and no comment is made into one.
+    let now = format!("{name}=");
+    let is_marker = [&settings.off_marker, &settings.on_marker]
+        .into_iter()
+        .any(|marker| marker == text.trim() || *marker == now);
+    (is_word && !is_marker && named != comment).then(|| MadeText::new(named))
+}
+
+/// Whether a comment is on several lines in what is written. One that names what follows it is on one.
+pub(crate) fn spans_lines(
+    comment: &str,
+    version: JavaVersion,
+    settings: &FormatterSettings,
+) -> bool {
+    comment.contains(['\r', '\n']) && named_comment(comment, version, settings).is_none()
 }
 
 /// A `long` literal with the suffix `L`, or `None` when it has it. The suffix can be written as a
@@ -84,6 +120,8 @@ pub enum RewriteKind {
     LongSuffix,
     /// A space that is put after `//`.
     LineCommentSpace,
+    /// The white space of a comment that names what follows it, written as the style has it.
+    NameComment,
     /// A documentation comment whose text is laid out: one between `/**` and `*/`, or all of the lines of
     /// one with `///`.
     DocComment,
@@ -96,7 +134,10 @@ pub enum RewriteKind {
 impl RewriteKind {
     /// Whether this rewrite is of one comment, so that it can be in any other.
     pub(crate) fn is_of_comment(self) -> bool {
-        matches!(self, Self::LineCommentSpace | Self::DocComment)
+        matches!(
+            self,
+            Self::LineCommentSpace | Self::NameComment | Self::DocComment
+        )
     }
 
     /// Whether this rewrite can be of the tokens of a range, which starts and ends with text.
@@ -160,6 +201,7 @@ impl RewriteKind {
             }
             Self::LongSuffix => is_one(SyntaxKind::LongLiteral),
             Self::LineCommentSpace => is_one(SyntaxKind::LineComment),
+            Self::NameComment => is_one(SyntaxKind::BlockComment),
             Self::DocComment => {
                 let is_line = |token| match tokens.kind(token) {
                     Some(SyntaxKind::DocLineComment) => true,
@@ -194,6 +236,7 @@ impl RewriteKind {
             }
             Self::LongSuffix => kind == SyntaxKind::LongLiteral,
             Self::LineCommentSpace => kind == SyntaxKind::LineComment,
+            Self::NameComment => kind == SyntaxKind::BlockComment,
             Self::DocComment => {
                 matches!(kind, SyntaxKind::DocComment | SyntaxKind::DocLineComment)
             }
@@ -208,6 +251,7 @@ impl RewriteKind {
             Self::Braces => 2,
             Self::LongSuffix
             | Self::LineCommentSpace
+            | Self::NameComment
             | Self::DocComment
             | Self::Strings
             | Self::TextBlock => 1,
@@ -288,6 +332,47 @@ pub(crate) fn is_modifier(kind: SyntaxKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_marker_is_not_written_another_way_and_none_is_made() {
+        for (marker, comment) in [("off =", "/*off =*/"), ("off=", "/*\noff= */")] {
+            let settings = FormatterSettings {
+                off_marker: marker.to_owned(),
+                ..FormatterSettings::default()
+            };
+            let made = named_comment(comment, JavaVersion::NEWEST, &settings);
+            assert_eq!(made.as_ref().map(MadeText::as_str), None, "{comment:?}");
+        }
+    }
+
+    #[test]
+    fn a_comment_that_names_what_follows_is_written_one_way() {
+        for (comment, written) in [
+            ("/* a = */", Some("/* a= */")),
+            ("/*a=*/", Some("/* a= */")),
+            ("/*\t$_1\u{C}=\r\n*/", Some("/* $_1= */")),
+            ("/* int... = */", Some("/* int...= */")),
+            ("/* é = */", Some("/* é= */")),
+            ("/* €\u{B}= */", Some("/* €= */")),
+            ("/* a‿b = */", Some("/* a‿b= */")),
+            ("/* a² = */", None),
+            ("/* a= */", None),
+            ("/* = */", None),
+            ("/* ... = */", None),
+            ("/* a ... = */", None),
+            ("/* a.b = */", None),
+            ("/* a b = */", None),
+            ("/* 9 = */", None),
+            ("/* a == */", None),
+            ("/* a = b */", None),
+            ("/*\n * a = */", None),
+            ("// a =", None),
+        ] {
+            let settings = FormatterSettings::default();
+            let made = named_comment(comment, JavaVersion::NEWEST, &settings);
+            assert_eq!(made.as_ref().map(MadeText::as_str), written, "{comment:?}");
+        }
+    }
 
     #[test]
     fn a_long_gets_the_uppercase_suffix() {

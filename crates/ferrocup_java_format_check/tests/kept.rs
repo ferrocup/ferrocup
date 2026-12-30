@@ -232,6 +232,33 @@ fn a_comment_that_changed_is_a_difference() {
     }
 }
 
+/// The white space of a comment that names what follows may become that of the style, and no other.
+#[test]
+fn a_comment_that_names_an_argument_may_be_written_as_the_style_has_it() {
+    for (before, after) in [
+        (
+            "class A { int a = f(/*b =*/ 1); }",
+            "class A { int a = f(/* b= */ 1); }",
+        ),
+        ("/* b...\n = */ package c;", "/* b...= */ package c;"),
+        // Inside an import that is sorted.
+        (
+            "import a.B;\nimport a./*n=*/A;\nclass C { A a; B b; }",
+            "import a./* n= */ A;\nimport a.B;\nclass C { A a; B b; }",
+        ),
+    ] {
+        assert_eq!(check(before, after), Ok(()), "{before:?} and {after:?}");
+    }
+    for (before, after, left, right) in [
+        ("/* b= */", "/*b=*/", "/* b= */", "/*b=*/"),
+        ("/* b.c = */", "/* b.c= */", "/* b.c = */", "/* b.c= */"),
+        ("/* b = */", "/* c= */", "/* b = */", "/* c= */"),
+    ] {
+        let difference = Err((left.to_owned(), right.to_owned()));
+        assert_eq!(check(before, after), difference, "{before:?} and {after:?}");
+    }
+}
+
 /// The style adds the space after `//` and never takes it away.
 #[test]
 fn a_comment_may_get_the_space_after_its_slashes_and_not_lose_it() {

@@ -63,7 +63,7 @@ pub(super) fn values<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             } else if !has_region && is_split(node) {
                 let add_split = |f: &mut Formatter<'t>| {
                     separated(f, items);
-                    if has_long_comment(node) {
+                    if has_long_comment(f, node) {
                         f.break_groups();
                     } else {
                         f.break_at_long_comment();

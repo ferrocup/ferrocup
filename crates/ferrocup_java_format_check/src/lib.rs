@@ -74,7 +74,7 @@ impl std::error::Error for Difference {}
 /// Ctrl-Z that ends a file. In a comment and in a text block, the line endings may differ, and the
 /// spaces before one or between one and an escaped line feed. The later lines of a comment may have
 /// moved together, and a `//` may have got a space after it, where `docs/design/format-style.md` has
-/// one. The lines of a text block may have moved together, and its closing delimiter may be on a line of
+/// one. The white space of a comment that holds a name and `=` may be that of `/* name= */`. The lines of a text block may have moved together, and its closing delimiter may be on a line of
 /// its own, while its string is the same.
 ///
 /// While their options are on, the imports may be in another order, each with its comments, and one

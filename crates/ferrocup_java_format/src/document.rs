@@ -1056,7 +1056,7 @@ fn add_what_follows(
 fn is_comment_element(tokens: &(impl Tokens + ?Sized), element: &Element) -> bool {
     match element {
         Element::Token { token, .. } => tokens.kind(*token).is_some_and(is_comment),
-        Element::Made { text, .. } => text.as_str().starts_with("//"),
+        Element::Made { text, .. } => text.as_str().starts_with('/'),
         // A region starts with its marker.
         Element::Copied { kind, .. } => *kind != CopyKind::AsWritten,
         Element::Filled(_) => true,

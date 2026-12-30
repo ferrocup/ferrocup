@@ -299,6 +299,7 @@ removing an import of a class that does not exist. That is not a change to what 
 | Writing the configured line ending                   | Nothing                                       | Line endings inside comments and text blocks                                                                                                           |
 | Re-indenting a comment                               | Nothing                                       | Whitespace at the start and end of a comment's lines                                                                                                   |
 | Putting a space after `//`                           | Nothing                                       | One space inside a line comment                                                                                                                        |
+| Writing `/* name= */`                                | Nothing                                       | Whitespace inside a block comment                                                                                                                      |
 
 A rewrite is made only where everything it would touch is outside every region that has formatting
 turned off. Writing the configured line ending is the one exception: it reaches into a region, as
@@ -864,7 +865,7 @@ items on the page.
 
 #### Changes that have no option
 
-These three are made everywhere outside a region with formatting turned off. None has an option,
+These four are made everywhere outside a region with formatting turned off. None has an option,
 because the product document lists none for them. The first reaches into a region as well, as "The
 comments that turn formatting off" says.
 
@@ -888,6 +889,12 @@ comments that turn formatting off" says.
   two are read by IntelliJ IDEA and by Eclipse. The tool puts a space into those two in some places,
   which is a listed departure. A marker stays without one too, as "The comments that turn formatting
   off" says.
+
+- **A comment that names an argument** is written `/* name= */` (tool). It is a block comment that
+  holds, between whitespace, a name, `...` after it or not, and `=`, and no other text. The name is
+  one that the language allows (section 3.8), so a keyword is one too (tool). It is rewritten
+  wherever it is, over several lines or one. A marker is not rewritten, and no comment is rewritten
+  into one.
 
 **Why they are safe:** each changes only whitespace inside a comment that means nothing there, or a
 line terminator that the language reads the same way.

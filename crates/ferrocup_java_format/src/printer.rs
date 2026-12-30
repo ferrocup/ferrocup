@@ -394,7 +394,8 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                 {
                     column += u64::from(*width);
                 }
-                Element::Made { text, width } if text.as_str().starts_with("//") => {
+                // A comment that is made starts with a `/`, and no other made text does.
+                Element::Made { text, width } if text.as_str().starts_with('/') => {
                     column += u64::from(*width);
                 }
                 Element::Copied { tokens, kind, .. } if *kind == CopyKind::Comment => {

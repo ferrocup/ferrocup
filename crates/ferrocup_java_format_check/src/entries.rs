@@ -5,6 +5,7 @@ use std::iter::successors;
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_lexer::units;
+use ferrocup_java_lexer::{continues_name, starts_name};
 use ferrocup_java_syntax::{DocCommentTokens, SyntaxKind, SyntaxToken, SyntaxTree};
 use ferrocup_text::TextRange;
 
@@ -34,6 +35,11 @@ pub(crate) struct Entry<'t> {
 }
 
 impl Entry<'_> {
+    /// The text as the formatter writes it, where the style has another way to write it.
+    pub(crate) fn written_text(&self) -> &str {
+        self.rewritten.as_deref().unwrap_or(&self.text)
+    }
+
     /// Whether a documentation comment of the result is this one. The text of its group says less: a
     /// comment with its tags in the order of the file is in a group with the same tags in the order
     /// of the style, when both are in the file.
@@ -135,7 +141,9 @@ pub(crate) fn entries<'t>(
                     })
                     .flatten(),
                 written: None,
-                rewritten: (!is_off).then(|| uppercase_long(token, settings)).flatten(),
+                rewritten: (!is_off)
+                    .then(|| uppercase_long(token, settings).or_else(|| named(token)))
+                    .flatten(),
                 lacks_space: token.kind() == SyntaxKind::LineComment
                     && lacks_space(without_end(token), settings),
                 beneath: 0,
@@ -401,6 +409,24 @@ fn uppercase_long(token: SyntaxToken<'_>, settings: &FormatterSettings) -> Optio
         literal.rfind('\\').and_then(|escape| literal.get(..escape))
     };
     digits.map(|digits| format!("{digits}L"))
+}
+
+/// A block comment that holds a name and `=`, as the style writes it: `/* name= */`.
+fn named(token: SyntaxToken<'_>) -> Option<String> {
+    if token.kind() != SyntaxKind::BlockComment {
+        return None;
+    }
+    let white = |part: char| [' ', '\t', '\u{B}', '\u{C}', '\r', '\n'].contains(&part);
+    let inner = token.text().strip_prefix("/*")?.strip_suffix("*/")?;
+    let name = inner
+        .trim_matches(white)
+        .strip_suffix('=')?
+        .trim_end_matches(white);
+    let version = token.tree().version();
+    let mut word = name.strip_suffix("...").unwrap_or(name).chars();
+    let is_name = word.next().is_some_and(|first| starts_name(first, version))
+        && word.all(|part| continues_name(part, version));
+    is_name.then(|| format!("/* {name}= */"))
 }
 
 /// The characters of whitespace, but for those of a line terminator (JLS 3.6).
