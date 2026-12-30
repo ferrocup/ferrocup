@@ -133,7 +133,7 @@ pub(crate) fn content(
     let is_unusual = |token: SyntaxToken<'_>| {
         let text = text_of(token);
         let text = text.strip_prefix("///").unwrap_or(&text);
-        text.contains('\u{C}')
+        text.contains(['\u{B}', '\u{C}'])
             || text.trim_end_matches(BLANKS).contains('\t')
             || has_changing_space(text)
             || has_space_that_counts(text, token)

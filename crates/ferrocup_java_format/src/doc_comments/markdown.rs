@@ -150,11 +150,12 @@ pub(super) fn lay_out(
     Some(finish(builder.parts, sorts_tags))
 }
 
-/// Whether a tab is there, which can be several columns, or a form feed, which is text to Markdown. A tab at
-/// the end of a line goes, however the comment is laid out.
+/// Whether a tab is there, which can be several columns, or a form feed or a vertical tab. Those two are text
+/// to Markdown, but the JDK leaves a vertical tab out where it ends a link definition. A tab at the end of a
+/// line goes, however the comment is laid out.
 fn has_columns_unlike_bytes(text: &str) -> bool {
     let mut lines = text.split(['\r', '\n']);
-    text.contains('\u{C}') || lines.any(|line| trim_end(line).contains('\t'))
+    text.contains(['\u{B}', '\u{C}']) || lines.any(|line| trim_end(line).contains('\t'))
 }
 
 /// The description, or a block tag.

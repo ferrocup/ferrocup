@@ -247,6 +247,17 @@ fn a_comment_that_changed_is_a_difference() {
 }
 
 /// The white space of a comment that names what follows may become that of the style, and no other.
+/// The JDK leaves out a vertical tab that ends a link definition, which to Markdown is text. So the lines of
+/// a comment that has one may not be joined.
+#[test]
+fn the_lines_of_a_markdown_comment_with_a_vertical_tab_may_not_be_joined() {
+    for tab in ["\u{B}", "§000b"] {
+        let before = format!("/// [a]: b{tab}\n/// [a] c\nclass A {{ }}");
+        let after = format!("/// [a]: b{tab} [a] c\nclass A {{ }}");
+        assert!(check(&before, &after).is_err(), "{before:?}");
+    }
+}
+
 #[test]
 fn a_comment_that_names_an_argument_may_be_written_as_the_style_has_it() {
     for (before, after) in [

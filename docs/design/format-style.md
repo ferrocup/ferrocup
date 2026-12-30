@@ -846,19 +846,19 @@ copied, and more comments are only re-indented:
 - **A line is not broken in a reference,** in a link to a program element that is in a quote, in an
   inline tag that is in a quote, or right inside of a bracket. The JDK reads each of those as
   something else, or stops with an error.
-- **These comments are only re-indented:** one with a tab, a form feed, or a Unicode escape of a
-  mark or of white space; one with the white space of Unicode or the control characters that keep a
-  traditional comment as it is; one with a block tag that is wrong; one with a `<pre>` or another
-  tag in a paragraph whose text shows its white space, or in a heading, a table or a block of HTML
-  that ends before it does; one with an inline tag or a link to a program element that has anything
-  in it but text in a line, such as a `<div>`, an item or an empty line; one with a snippet, an
-  `{@inheritDoc}` or a tag that the JDK does not know in a quote, with text after it on its line, or
-  with a line after it that could start a table, code, HTML or another block; one with a line that
-  ends in a `[` or starts with a `]`; one with a line that ends in a `\` before an empty one, or
-  with a `\` right before the last character of the comment or of a tag; one with a fence that
-  nothing closes; one with the lines of a table in a paragraph, or with an item there that is four
-  or more columns in, which are text on the page; one with a snippet in an item and a later line
-  that is four or more columns in, or a line of the same paragraph that is less far in than its
+- **These comments are only re-indented:** one with a tab, a form feed, a vertical tab, or a Unicode
+  escape of a mark or of white space; one with the white space of Unicode or the control characters
+  that keep a traditional comment as it is; one with a block tag that is wrong; one with a `<pre>`
+  or another tag in a paragraph whose text shows its white space, or in a heading, a table or a
+  block of HTML that ends before it does; one with an inline tag or a link to a program element that
+  has anything in it but text in a line, such as a `<div>`, an item or an empty line; one with a
+  snippet, an `{@inheritDoc}` or a tag that the JDK does not know in a quote, with text after it on
+  its line, or with a line after it that could start a table, code, HTML or another block; one with
+  a line that ends in a `[` or starts with a `]`; one with a line that ends in a `\` before an empty
+  one, or with a `\` right before the last character of the comment or of a tag; one with a fence
+  that nothing closes; one with the lines of a table in a paragraph, or with an item there that is
+  four or more columns in, which are text on the page; one with a snippet in an item and a later
+  line that is four or more columns in, or a line of the same paragraph that is less far in than its
   first; one with code between fences right after the name of a tag, or that an item there starts
   with, unless the text of the tag is two columns in and no line of the code is less far in than its
   fence; one where the fence that ends code in a tag would come to be four or more columns in, which

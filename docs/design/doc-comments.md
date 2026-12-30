@@ -706,6 +706,9 @@ complete. No hand-written comment has one:
   or in an escape inside a tag, is cut inside them. The JDK's text also starts early before a line
   that ends in an escape, after an empty line at the start of the comment and after the name of a
   tag.
+- A vertical tab that ends a link definition, as in `[a]: b` with one after it, is white space to
+  the JDK. Ferrocup has a paragraph there, which the next line goes on. The formatter leaves a
+  comment with a vertical tab as it is, and the check does not take one that is laid out otherwise.
 - The JDK stops with an exception on some comments, such as one that ends in a backslash or a `{`,
   and does not come to an end on some, such as `- - -   - abc - `. Ferrocup reads them.
 

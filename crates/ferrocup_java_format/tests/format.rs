@@ -797,6 +797,19 @@ fn white_space_that_goes_after_the_marks_of_quotes_does_not_count() {
     }
 }
 
+/// The JDK leaves out a vertical tab that ends a link definition, which to Markdown is text. A comment that
+/// has one is left as it is, like one with a form feed.
+#[test]
+fn a_markdown_comment_with_a_vertical_tab_is_not_laid_out() {
+    for text in [
+        "/// [a]: b\u{B}\n/// [a] c\nclass A {}\n",
+        "/// [a]: b§000b\n/// [a] c\nclass A {}\n",
+        "///@e\n///>a  \n/// {@return\u{B}\n///}\nclass A {}\n",
+    ] {
+        assert_eq!(formatted(text, LineEnding::Lf), text, "{text:?}");
+    }
+}
+
 #[test]
 fn a_file_with_a_syntax_error_is_refused() {
     let text = Arc::new(SourceText::from_string("class A {".to_owned()).unwrap());
