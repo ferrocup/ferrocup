@@ -8,7 +8,7 @@ mod braces;
 mod modifiers;
 mod parts;
 
-use std::cell::Cell;
+use std::cell::{Cell, LazyCell};
 use std::collections::BTreeMap;
 use std::iter::successors;
 use std::ops::Range;
@@ -662,12 +662,15 @@ impl<'t> Formatter<'t> {
         if self.line != Line::Code {
             return None;
         }
-        // What comes after one of these is on a line of its own, or can be.
-        let ends_something = self.tree.token(token).is_some_and(|token| {
-            matches!(
-                token.kind(),
-                SyntaxKind::Comma | SyntaxKind::Semi | SyntaxKind::LBrace | SyntaxKind::RBrace
-            ) || self.ends_line(token)
+        // What comes after one of these is on a line of its own, or can be. It is asked for a comment
+        // only, because the answer goes up the tree and this is called for every token.
+        let ends_something = LazyCell::new(|| {
+            self.tree.token(token).is_some_and(|token| {
+                matches!(
+                    token.kind(),
+                    SyntaxKind::Comma | SyntaxKind::Semi | SyntaxKind::LBrace | SyntaxKind::RBrace
+                ) || self.ends_line(token)
+            })
         });
         let mut start = self.next;
         for comment in self.comments.comments().get(self.next_comment..)? {
@@ -681,7 +684,9 @@ impl<'t> Formatter<'t> {
                 return None;
             }
             let is_on_line = self.breaks_at(index) == Breaks::None
-                || (!ends_something && !self.has_long_comment && self.goes_with_what_follows(text));
+                || (!*ends_something
+                    && !self.has_long_comment
+                    && self.goes_with_what_follows(text));
             if !is_on_line {
                 return None;
             }

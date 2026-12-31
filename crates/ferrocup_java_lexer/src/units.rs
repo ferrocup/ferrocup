@@ -167,6 +167,24 @@ impl<'a> Cursor<'a> {
     /// Moves past the next unit and gives it, or gives `None` at the end of the text.
     pub(crate) fn bump(&mut self) -> Option<Unit> {
         let start = self.at;
+        // Most of a file is ASCII that is no backslash, which is the unit it is written as, whatever
+        // is before it. It needs no decoding.
+        if let Some(&byte) = self.text.as_bytes().get(start)
+            && byte.is_ascii()
+            && byte != b'\\'
+        {
+            self.at = start + 1;
+            #[cfg(test)]
+            work::add(1);
+            self.after_escape = false;
+            self.odd_backslashes = false;
+            return Some(Unit {
+                value: UnitValue::Character(char::from(byte)),
+                range: range(start, start + 1),
+                is_escape: false,
+                malformed_end: None,
+            });
+        }
         let character = self.text.get(start..)?.chars().next()?;
         // JLS 3.3. A backslash may start an escape when the run of backslashes before it is even,
         // and a backslash that an escape made counts in that run. javac reads the escape after an

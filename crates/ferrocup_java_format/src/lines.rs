@@ -9,6 +9,9 @@ use ferrocup_text::{Offset, SourceText, TextRange};
 /// feed as a byte of the file, even when its other half is a Unicode escape. One that is written
 /// only as escapes is text of its line.
 pub(crate) fn lines(text: &SourceText, range: TextRange) -> Vec<TextRange> {
+    if let Some(lines) = plain_lines(text, range) {
+        return lines;
+    }
     let mut lines = Vec::new();
     let mut start = range.start();
     let mut units = units(text, range).into_iter().flatten().peekable();
@@ -31,6 +34,29 @@ pub(crate) fn lines(text: &SourceText, range: TextRange) -> Vec<TextRange> {
     }
     lines.extend(TextRange::new(start, range.end()));
     lines
+}
+
+/// [`lines`] for a range in which no backslash is before a `u`, and so with no escape (JLS 3.3).
+/// Its ends of lines are all written out. Most are such, and their bytes say all of it.
+fn plain_lines(text: &SourceText, range: TextRange) -> Option<Vec<TextRange>> {
+    let written = text.as_str().get(range.to_usize())?;
+    if written.contains("\\u") {
+        return None;
+    }
+    let mut lines = Vec::new();
+    let mut start = range.start();
+    let mut bytes = written.bytes().enumerate().peekable();
+    while let Some((at, byte)) = bytes.next() {
+        if byte != b'\n' && byte != b'\r' {
+            continue;
+        }
+        let is_pair = byte == b'\r' && bytes.next_if(|&(_, next)| next == b'\n').is_some();
+        let at = range.start().to_usize() + at;
+        lines.extend(TextRange::new(start, Offset::from_usize(at)?));
+        start = Offset::from_usize(at + 1 + usize::from(is_pair))?;
+    }
+    lines.extend(TextRange::new(start, range.end()));
+    Some(lines)
 }
 
 /// The character that a text ends in, when that is written as a Unicode escape.
@@ -75,6 +101,13 @@ mod tests {
         assert_eq!(split("a\nb\rc\r\nd"), ["a", "b", "c", "d"]);
         assert_eq!(split("\n\r"), ["", "", ""]);
         assert_eq!(split(""), [""]);
+    }
+
+    #[test]
+    fn a_backslash_that_starts_no_escape_is_text() {
+        // Without a backslash before a `u`, and with one that another keeps from starting an escape.
+        assert_eq!(split("a\\n\r\n\\\nb"), ["a\\n", "\\", "b"]);
+        assert_eq!(split("a\\\\\rb"), ["a\\\\", "b"]);
     }
 
     #[test]

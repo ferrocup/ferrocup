@@ -28,7 +28,7 @@ pub(super) fn content(comment: &DocComment, version: JavaVersion, sorts_tags: bo
         version,
         tag_starts: TagStarts::of(comment),
         space: 0..0,
-        result: String::new(),
+        result: String::with_capacity(comment.range().to_usize().len()),
         is_spaced: false,
         line_breaks: 0,
         is_after_word: false,
@@ -432,6 +432,12 @@ fn is_joined(kind: NodeKind) -> bool {
 /// How many lines of a comment start with `@deprecated`, as javac looks for it: after white space
 /// and any run of stars, and followed by white space or by the end of the line.
 fn deprecated_lines(comment: &DocComment) -> usize {
+    // With no backslash before a `u` there is no escape (JLS 3.3), and most comments do not have the
+    // word at all.
+    let written = comment.source().as_str().get(comment.range().to_usize());
+    if written.is_some_and(|text| !text.contains("\\u") && !text.contains("@deprecated")) {
+        return 0;
+    }
     let units = units(comment.source(), comment.range())
         .into_iter()
         .flatten();

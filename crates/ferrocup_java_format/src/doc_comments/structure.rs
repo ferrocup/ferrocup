@@ -207,6 +207,12 @@ pub(super) fn stops(kind: DocProblemKind, text: &str) -> bool {
 /// Half of a line terminator can be an escape while the other half is a byte. It is written out then,
 /// so it is none of these.
 pub(super) fn translated(source: &SourceText, range: TextRange) -> Option<String> {
+    // With no backslash before a `u` there is no escape (JLS 3.3), and the characters are those
+    // that are written.
+    let written = source.as_str().get(range.to_usize())?;
+    if !written.contains("\\u") {
+        return Some(written.to_owned());
+    }
     let mut text = String::new();
     let mut units = units(source, range)?.peekable();
     let mut is_after_byte = false;
@@ -250,6 +256,11 @@ pub(super) fn has_unusual_space(comment: &str, version: JavaVersion) -> bool {
 /// Whether a comment has white space that says something else once a line starts or ends beside it, or
 /// once the comment is moved.
 pub(crate) fn has_changing_space(comment: &str) -> bool {
+    // Of ASCII, only these are white space that the rules below are about, and their bytes say so.
+    let is_one = |byte: u8| !byte.is_ascii() || matches!(byte, 0x0B | 0x0C | 0x1C..=0x1F);
+    if !comment.bytes().any(is_one) {
+        return false;
+    }
     // JDKs disagree about whether a form feed parts two words, and whether an `@` after it starts a tag.
     // One at the start or the end of a line is taken away, however the comment is laid out.
     let inside = comment.strip_suffix("*/").unwrap_or(comment);

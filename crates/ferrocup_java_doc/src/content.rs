@@ -55,7 +55,11 @@ impl Content {
         range: TextRange,
         readings: Readings,
     ) -> Option<Self> {
-        let all: Vec<Unit> = units(text, range)?.collect();
+        // A unit takes a byte or more, so this much room is enough, and it is taken at once.
+        // The range is checked first, so that none is taken for one that is not in the text.
+        let read = units(text, range)?;
+        let mut all = Vec::with_capacity(range.to_usize().len());
+        all.extend(read);
         let is = |at: usize, character| all.get(at).is_some_and(|unit| unit.is(character));
         let starts = is(0, '/') && is(1, '*') && is(2, '*');
         let last = all.len().checked_sub(2)?;

@@ -430,13 +430,18 @@ fn split_removed<'t>(
         })
         .collect();
     let end = imports.last().map_or(start, |import| import.tokens().end);
+    // The names that the uses in the file are looked through for.
+    let single: Vec<String> = imports
+        .iter()
+        .filter_map(|import| import.single_name().map(str::to_owned))
+        .collect();
     // The end of the last import that stays.
     let mut after_last = None;
     let (mut removed, mut stay) = (Vec::new(), Vec::new());
     for (import, adds_nothing) in imports.into_iter().zip(adds_nothing).rev() {
         let mut is_unused = || {
             import.single_name().is_some_and(|name| {
-                let uses: &Uses = uses.get_or_insert_with(|| used_names(tree));
+                let uses: &Uses = uses.get_or_insert_with(|| used_names(tree, &single));
                 !uses.names.contains(name) && !uses.has_full_name(&import.name)
             })
         };
@@ -510,7 +515,10 @@ impl Uses {
 
 /// The names that a file may look up in its imports: each identifier outside them that
 /// [`is_looked_up`], and those of the documentation comments, of which some are full names.
-fn used_names(tree: &SyntaxTree) -> Uses {
+///
+/// Only the names in `wanted` have to be answered for. A comment is read when the code lacks one of
+/// them, and the comment can have it.
+fn used_names(tree: &SyntaxTree, wanted: &[String]) -> Uses {
     let mut uses = Uses::default();
     let mut imports = tree
         .root()
@@ -518,24 +526,57 @@ fn used_names(tree: &SyntaxTree) -> Uses {
         .filter(|child| child.kind() == SyntaxKind::ImportDecl)
         .map(tokens_of)
         .peekable();
+    let mut comments = Vec::new();
     for token in tree.tokens() {
         let index = token.id().get();
         while imports.next_if(|import| import.end <= index).is_some() {}
         let is_in_import = imports.peek().is_some_and(|import| import.contains(&index));
         match token.kind() {
-            SyntaxKind::DocComment => add_references(token, &mut uses),
+            SyntaxKind::DocComment => comments.push(token),
             // Nothing reads the references of a Markdown comment yet, so any word of it counts.
             // Before Java 23 it is no documentation, and no word of it counts.
-            SyntaxKind::DocLineComment if can_document(token) => {
-                add_words(token, token.range(), &mut uses.names);
-            }
+            SyntaxKind::DocLineComment if can_document(token) => comments.push(token),
             _ if !is_in_import && is_name(token) && is_looked_up(token) => {
                 uses.names.insert(text_of_name(token));
             }
             _ => {}
         }
     }
+    let missing: Vec<&str> = wanted
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !uses.names.contains(*name))
+        .collect();
+    if missing.is_empty() {
+        return uses;
+    }
+    for comment in comments {
+        if !can_name(comment, &missing) {
+            continue;
+        }
+        if comment.kind() == SyntaxKind::DocComment {
+            add_references(comment, &mut uses);
+        } else {
+            add_words(comment, comment.range(), &mut uses.names);
+        }
+    }
     uses
+}
+
+/// The most names that a comment is searched for, one after another, before it is read. For more,
+/// reading it costs less.
+const MOST_SEARCHED: usize = 8;
+
+/// Whether reading a documentation comment can give one of some names. The words of a comment that
+/// is ASCII and has no backslash are parts of it as it is written. At Java 8 a full name is put
+/// together from several.
+fn can_name(comment: SyntaxToken<'_>, names: &[&str]) -> bool {
+    let text = comment.text();
+    comment.tree().version() < JavaVersion::JAVA_9
+        || names.len() > MOST_SEARCHED
+        || !text.is_ascii()
+        || text.contains('\\')
+        || names.iter().any(|name| text.contains(name))
 }
 
 /// Adds the names that the references of a traditional documentation comment look up.
@@ -917,9 +958,34 @@ mod tests {
         let text = format!("/** {{@link {}b}} */ class A {{ }}", "a.".repeat(2_000));
         let text = Arc::new(SourceText::from_string(text).unwrap());
         let tree = parse(&text, JavaVersion::JAVA_8).unwrap().tree;
-        let uses = used_names(&tree);
+        let uses = used_names(&tree, &["absent".to_owned()]);
         let names = uses.names.iter().chain(&uses.full_names);
         let held: usize = names.map(String::len).sum();
         assert!(held < 2 * text.as_str().len(), "{held}");
+    }
+
+    /// A comment is read for a name that the code does not have, also when the comment has it in
+    /// another form than the import: as an escape.
+    #[test]
+    fn a_comment_is_read_only_for_a_name_that_the_code_lacks() {
+        let newest = JavaVersion::NEWEST;
+        for (comment, version, wanted, is_read) in [
+            ("/** {@link List} */", newest, "List", true),
+            ("/** {@link List} */", newest, "Map", false),
+            ("/** {@link §004cist} */", newest, "List", true),
+            ("/** {@link List} */", newest, "A", false),
+            // A character that a name ignores, and a backslash of Markdown.
+            ("/** {@link Li\u{AD}st} */", newest, "List", true),
+            ("/// [Li\\st]\n", newest, "List", true),
+            // At Java 8 every comment is read.
+            ("/** {@link List} */", JavaVersion::JAVA_8, "Map", true),
+        ] {
+            let comment = comment.replace('§', "\\u");
+            let text = format!("{comment} class B {{ A a; }}");
+            let text = Arc::new(SourceText::from_string(text).unwrap());
+            let tree = parse(&text, version).unwrap().tree;
+            let uses = used_names(&tree, &[wanted.to_owned()]);
+            assert_eq!(uses.names.contains("List"), is_read, "{comment} {wanted}");
+        }
     }
 }
