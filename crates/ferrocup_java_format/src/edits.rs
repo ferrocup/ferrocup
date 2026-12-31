@@ -61,6 +61,17 @@ impl Printed {
         gap.is_some_and(|gap| gap.contains(LINE_ENDS))
     }
 
+    /// Whether nothing but white space is before a piece on its line of the output. Unlike
+    /// [`Self::breaks_before`], that is so on the first line too, and after what is left out.
+    pub(crate) fn starts_line(&self, piece: usize) -> bool {
+        let before = self
+            .pieces
+            .get(piece)
+            .and_then(|piece| self.text.get(..piece.output.start));
+        let before = before.map(|before| before.trim_end_matches([' ', '\t', '\u{C}']));
+        before.is_some_and(|before| before.is_empty() || before.ends_with(LINE_ENDS))
+    }
+
     /// The edits that turn `source`, the text that was formatted, into this one. They are in order,
     /// and none replaces text with the same text.
     ///

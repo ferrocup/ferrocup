@@ -318,16 +318,16 @@ const CASES: &[(&str, &str)] = &[
     // The comments of an import that is removed lead what follows.
     (
         "import  a.A ;\nimport  «/* b */»  b.B ;\nclass  A  { }",
-        "/* b */\nclass  A  { }",
+        "/* b */\nclass A {}\n",
     ),
     // Semicolons beside the imports go with them.
     (
         "«// h»\n\n;\nimport a.B;\nclass  A  {}\n",
-        "// h\n\n;\nimport a.B;\nclass  A  {}\n",
+        "// h\n\nclass A {}\n",
     ),
     (
         "// h\n\n;\nimport «a.B»;\nclass  A  {}\n",
-        "// h\n\nclass  A  {}\n",
+        "// h\n\nclass A {}\n",
     ),
     (
         "// @formatter:off\npackage p;\n// @formatter:on\n;\nimport  a.«D»;\nimport a.B;\nclass  A { B b; D d; }\n",
@@ -417,6 +417,14 @@ const CASES: &[(&str, &str)] = &[
         "class A {\n /// «a»\n /// b\n // @formatter:off\n /// c\n /// d\n int  e ;\n}",
         "class A {\n  /// a\n  /// b\n  // @formatter:off\n /// c\n /// d\n int  e ;\n}",
     ),
+    // The comments that start a file lead what follows them.
+    ("//  a\n// «b»\nclass  A  { }", "//  a\n// b\nclass A {}\n"),
+    ("//  «a»\n// b\nclass  A  { }", "//  a\n// b\nclass A {}\n"),
+    // So does one that starts the output, after an import that is removed.
+    (
+        "import a.A;\n///  «a»\n/// @return b\nclass  A  { }",
+        "/// a\n///\n/// @return b\nclass A {}\n",
+    ),
     // The directives of a module.
     (
         "module  a  {\n requires  b ;\n exports  «c» ;\n}",
@@ -434,6 +442,21 @@ fn a_range_is_formatted_as_far_as_the_units_that_it_touches() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A `///` comment that is wrapped is one rewrite, and its lines are pieces of their own when it is
+/// formatted again. What a range touches must not change with that.
+#[test]
+fn a_comment_that_starts_the_output_is_in_one_unit_with_what_follows_it() {
+    let settings = FormatterSettings {
+        line_width: 60,
+        ..FormatterSettings::default()
+    };
+    let words = "extends ".repeat(22);
+    let text =
+        format!("import «a.A;\n/// a\n/// @return {words}[a]: b\n/// *[a]: b»\nclass A {{ }}");
+    let result = marked(&text, &settings);
+    assert!(result.ends_with("\nclass A {}\n"), "{result}");
 }
 
 #[test]

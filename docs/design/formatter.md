@@ -586,7 +586,10 @@ to the ranges.
   documentation comment after them on their line, that makes the whole list one unit. The same holds
   for the comments that a removed semicolon or import was between. Semicolons next to each other are
   one unit, because which of them go is one change. Those beside the imports go with the imports,
-  because an empty line or a comment between them says which imports are sorted.
+  because an empty line or a comment between them says which imports are sorted. A comment on the
+  first line of the output leads what follows too, but no unit can start there after what is left
+  out, so both go with what is before them. So the comments that start a file are one unit with what
+  follows them.
 - **The edits kept** are those inside the widened range, the gap before it, which holds the
   indentation of its first line, and the line breaks of the gap after it.
 - **A rewrite is kept only when its whole span is inside the widened range.** The import section is

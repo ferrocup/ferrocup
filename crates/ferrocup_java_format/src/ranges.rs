@@ -87,12 +87,17 @@ fn start(tree: &SyntaxTree, printed: &Printed, item: &Item) -> Option<usize> {
     // What is left out has no line of its own in the output.
     let is_removed_import = item.is_import && is_removed(place);
     let mut start = (is_removed_import && has_break_before(tree, pieces, place)).then_some(place);
-    while place > 0 {
+    loop {
         #[cfg(test)]
         crate::work::add(1);
-        if !is_removed(place) && printed.breaks_before(place) {
-            // A comment that gets a line of its own leads what follows the next time.
-            start = has_break_before(tree, pieces, place).then_some(place);
+        if !is_removed(place) && printed.starts_line(place) {
+            // A comment that gets a line of its own leads what follows the next time. Where the output
+            // has no break to start a unit at, such as on its first line, both go with what is before.
+            let can_start = printed.breaks_before(place) && has_break_before(tree, pieces, place);
+            start = can_start.then_some(place);
+        }
+        if place == 0 {
+            break;
         }
         place -= 1;
         let leaves_comments = |it| leaves_comments(tree, printed, it);
