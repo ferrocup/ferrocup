@@ -79,4 +79,6 @@ repository and its tools joins the recipe `check` in the `justfile` too.
 - **An example of the user guide that fails is a question first.** Find out whether `ferr` or the
   page is wrong, and never change what the page shows only to make the test pass.
 - **Check each commit, not just the last one,** when a branch has more than one. Every commit must
-  stand alone (see AGENTS.md, "Commits and PRs").
+  stand alone (see AGENTS.md, "Commits and PRs"). On each commit run `just`, and no other check of
+  the table. The others that the branch needs run once, on the last commit. When one of them fails,
+  the fix goes into the commit that caused the failure.
