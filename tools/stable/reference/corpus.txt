@@ -1,8 +1,8 @@
-files that are the same: 468
-files that differ: 133
-lines that only the reference formatter gives: 1315
-lines that only Ferrocup gives: 1348
-files that took the reference formatter more than one run: 1
-files left out because the reference formatter refuses them: 0
+files that are the same: 8798
+files that differ: 1094
+lines that only the reference formatter gives: 6024
+lines that only Ferrocup gives: 4699
+files that took the reference formatter more than one run: 35
+files left out because the reference formatter refuses them: 1
 files left out because Ferrocup reports them: 0
 files left out because of a region: 37

@@ -78,7 +78,6 @@ Each has three parts:
 **Decides first**
 
 - The limit on nesting depth and the size of the stack, after measuring what they cost.
-- Which projects join the corpus after the first.
 
 How a comment is classified as leading, trailing or dangling, and which comment is a declaration's
 documentation comment, is answered in

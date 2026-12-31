@@ -490,6 +490,9 @@ and a blank line between projects.
 - **The first project is Apache Commons Lang,** at the release and commit that are the latest on the
   day of the change that adds the list. The roadmap says only "the latest release, pinned". The day
   is this document's reading of it, so that the pin is one a person can check.
+- **Three projects joined it, to bring syntax that the first lacks:** Hardwood for Markdown
+  documentation comments, Helidon for modules, and Airlift for more sealed types and records. The
+  maintainer chose them. Each is under the Apache License 2.0.
 - **Each corpus file is compared at all six versions,** whatever version its project is written for.
 - **Adding a project is a change to the list** that says, in its description, that the project's
   license allows the use and that the project is not related to lexing, parsing, formatting or
@@ -526,6 +529,18 @@ of the six versions accepted every file and threw on none. At each version its s
   `switch` as an expression, the rules, patterns and guards of a `switch`, type patterns, `_`, `///`
   comments, receiver parameters and casts to several types. Of older syntax it lacks `native`,
   `strictfp`, `*=`, `&=`, `<<=`, an empty statement, `a.new B()` and `A.super.b()`.
+
+With the three projects that joined later, the corpus has 9,930 files. Ferrocup agreed on every one
+at every version, and on every file broken by one token, but for listed differences. No file was
+left out. The run found no mistake of Ferrocup's, and two of the check's: a file for which the
+program asked javac more than it had to, and an error of javac's scanner that was not seen. What no
+file has now is `native`, `strictfp`, a receiver parameter, `a.new B()` and a cast to several types.
+
+`just javac-corpus` took 216 seconds on this corpus, in one run on a Mac with an M1 Pro and 32 GB,
+on which other work ran at the same time, so the number is rough. Its largest process had 5.7 GB in
+memory at its peak: the test that compares the files of the corpus, which reads the answers of all
+six versions at once. The one that compares the broken files had about 3.6 GB, and no JDK more than
+1.3 GB.
 
 ### The tool that fetches the corpus
 
@@ -835,6 +850,4 @@ the second review that one gets.
 
 ## Open questions
 
-| Question                                                  | Decided in               | Recommendation                                                                                                                                                                                                                                                                                                          |
-| --------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which projects join the corpus after Apache Commons Lang? | Milestone 2, Java syntax | Projects that use the newer syntax the first project lacks, which "What the comparison on the corpus gave" lists, and one that has Markdown documentation comments, which the comparison of the documentation comment parsers needs. Each is the maintainer's choice, for its license and for what the project is about |
+None.

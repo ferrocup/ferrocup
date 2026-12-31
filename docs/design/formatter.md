@@ -892,10 +892,14 @@ maintainer. The milestone is not done while one is left that no departure explai
 that a test needs is reduced first to a case that does not come from the file it was found in, as
 the architecture document says.
 
-Each run of changed lines was tied to a departure when the comparison was made. Most are
-`doc-comment-code`, then `long-line-comment`, `doc-comment-moved` and `doc-comment-end-tag`. Of the
-others there was one each: `comment-beside-a-brace`, `comment-mark`, `doc-comment-margin`,
-`doc-comment-spaces`, `doc-comment-type-parameter` and `line-unit`.
+Each run of changed lines was tied to a departure when the comparison was made, and again when
+projects were added to the corpus. More than half are `long-line-comment`, and most of the others
+`doc-comment-code`. Then come `markdown-code`, `doc-comment-moved`, `markdown-moved`,
+`doc-comment-end-tag`, `markdown-reference`, `markdown-summary` and `text-block-after-return`. There
+are few of `resource-at-the-limit`, `rows-after-an-operator`, `doc-comment-spaces` and
+`markdown-item-mark`, and one or two of `comment-beside-a-brace`, `comment-mark`,
+`doc-comment-margin`, `doc-comment-type-parameter`, `four-slashes`, `index-after-an-expression`,
+`line-unit`, `moved-empty-line` and `string-cut-early`.
 
 ### The fuzz target
 

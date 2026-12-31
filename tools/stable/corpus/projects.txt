@@ -16,3 +16,21 @@ repository https://github.com/apache/commons-lang.git
 release 3.22.0
 commit 562de6e40e0742f471adefcf05bd4b273d995028
 license Apache-2.0
+
+name hardwood
+repository https://github.com/hardwood-hq/hardwood.git
+release v1.1.0.Final
+commit 75d01203e68a3bff4cc42a53002598712dee21c9
+license Apache-2.0
+
+name helidon
+repository https://github.com/helidon-io/helidon.git
+release 27.0.3
+commit d2c062dd955136b80dd572dbc4c1b39541567da1
+license Apache-2.0
+
+name airlift
+repository https://github.com/airlift/airlift.git
+release 467
+commit b286811856e83467f7b6e9437b365a41f8de6311
+license Apache-2.0
