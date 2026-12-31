@@ -24,8 +24,8 @@ Each crate depends only on crates above it in this table.
 | `ferrocup_workspace`         | Finds, reads and writes files, and runs work in parallel                                                              | 3                     |
 | `ferrocup_java_format_check` | Checks that formatting kept the program and its comments. The formatter does not depend on it                         | 4                     |
 | `ferrocup_java_format`       | The formatter                                                                                                         | 4                     |
-| `ferrocup_java_classfile`    | Reads declarations from compiled classes                                                                              | 8                     |
-| `ferrocup_java_project`      | What a project is made of: its sources, its dependencies and its JDK, read from a model file that a build tool writes | 8                     |
+| `ferrocup_java_classfile`    | Reads declarations from compiled classes                                                                              | 9                     |
+| `ferrocup_java_project`      | What a project is made of: its sources, its dependencies and its JDK, read from a model file that a build tool writes | 9                     |
 | `ferrocup_java_semantic`     | Names and types                                                                                                       | 8                     |
 | `ferrocup_java_lint`         | Runs rules, and handles suppressions and fixes                                                                        | 7                     |
 | `ferrocup_java_rules`        | The rules                                                                                                             | 7                     |

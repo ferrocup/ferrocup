@@ -5,24 +5,25 @@ This document lists what is built, and in what order. Where it disagrees with
 and this one changes.
 
 The order is chosen to reach a working `ferr fmt` first. After that come the editor, the first
-release, the linter, and last the parts that give rules the names and types of a whole project. A
-part is built close to what first uses it: names and types wait for the rules that need them, and a
-release waits until there is a formatter to release.
+release, the linter, then the names declared in one file, and last the parts that give rules the
+names and types of a whole project. A part is built close to what first uses it: names and types
+wait for the rules that need them, and a release waits until there is a formatter to release.
 
 There are no dates.
 
 ## The milestones
 
-| No. | Milestone               | What a person can do when it is done                                                                                                       | Needs | State       |
-| --- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----- | ----------- |
-| 1   | Groundwork              | Build Ferrocup and run `ferr --version`                                                                                                    |       | In progress |
-| 2   | Java syntax             | Nothing new: the parser is checked, not yet used                                                                                           | 1     | Not started |
-| 3   | Configuration and files | See the settings Ferrocup would use for any path                                                                                           | 1     | In progress |
-| 4   | Formatter               | Format a project from the command line                                                                                                     | 2, 3  | In progress |
-| 5   | Editor                  | Format on save in VS Code                                                                                                                  | 4     | Not started |
-| 6   | First release           | Install Ferrocup and follow its guide                                                                                                      | 5     | Not started |
-| 7   | Linter                  | Lint a project with the first rules, and fix what can be fixed                                                                             | 5, 6  | Not started |
-| 8   | Project analysis        | Nothing new yet: the rules that need names and types are built and checked, and a person can use them once a build tool integration exists | 7     | Not started |
+| No. | Milestone               | What a person can do when it is done                                                                                                                          | Needs | State       |
+| --- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ----------- |
+| 1   | Groundwork              | Build Ferrocup and run `ferr --version`                                                                                                                       |       | In progress |
+| 2   | Java syntax             | Nothing new: the parser is checked, not yet used                                                                                                              | 1     | Not started |
+| 3   | Configuration and files | See the settings Ferrocup would use for any path                                                                                                              | 1     | In progress |
+| 4   | Formatter               | Format a project from the command line                                                                                                                        | 2, 3  | In progress |
+| 5   | Editor                  | Format on save in VS Code                                                                                                                                     | 4     | Not started |
+| 6   | First release           | Install Ferrocup and follow its guide                                                                                                                         | 5     | Not started |
+| 7   | Linter                  | Lint a project with the first rules, and fix what can be fixed                                                                                                | 5, 6  | Not started |
+| 8   | Names in one file       | Lint with rules that need to know what a name in a file refers to                                                                                             | 7     | Not started |
+| 9   | Project analysis        | Nothing new yet: the rules that need names and types of a whole project are built and checked, and a person can use them once a build tool integration exists | 8     | Not started |
 
 ## How a milestone is written
 
@@ -34,8 +35,8 @@ Each has three parts:
   then the code uses a value marked as not final. The list here names the main questions. Others are
   found as the milestone is worked, and each is answered in the same way.
 - **Builds:** what it adds. A crate's design document is written at the start of the milestone that
-  builds the crate, and approved before the crate's code. So the crates of milestones 7 and 8 have
-  no design document yet.
+  builds the crate, and approved before the crate's code. So the crates of milestones 7, 8 and 9
+  have no design document yet.
 - **Done when:** what must be true for it to be called done.
 
 ## 1. Groundwork
@@ -140,7 +141,7 @@ stops part way is answered in [the design document for the workspace](design/wor
   against a pattern with the `globset` crate. The keys of this milestone are `ferrocup-version`,
   `java-version`, `include` and `exclude`. Each later milestone adds its own: milestone 4 the keys
   of the `formatter` table, which [the product document](product.md#the-formatter) lists, milestone
-  7 the keys of the `linter` table, and milestone 8 the keys for a project.
+  7 the keys of the `linter` table, and milestone 9 the keys for a project.
 - `ferrocup_workspace`: finds Java files, skips the ones that `.gitignore` files ignore as
   [the product document](product.md#files) describes, reads them, writes them, and runs work in
   parallel. Each file's result is passed on as soon as it is ready. It also takes a stop flag from a
@@ -309,7 +310,29 @@ outputs are produced, and how they are compared with the reference tool, is answ
 - No fix leaves a syntax error, on the corpus or under fuzzing.
 - The speed of linting is measured and written down.
 
-## 8. Project analysis
+## 8. Names in one file
+
+A name is resolved to its declaration where the file alone shows which one it is. Where another file
+could change the answer, there is none. A project needs no model file and no new key of
+`ferrocup.toml` for this.
+
+**Decides first**
+
+- What counts as shown by one file alone.
+- The first rules that need it.
+
+**Builds**
+
+- `ferrocup_java_semantic`: the declarations and scopes of one file, and the resolving of a name to
+  one of them.
+- The rules that need only that.
+
+**Done when**
+
+- Where Ferrocup says what a name refers to, it agrees with javac on the corpus.
+- A rule stays silent where the answer is unknown.
+
+## 9. Project analysis
 
 A person can use the rules that need names and types only when two things are done: this milestone,
 and one integration with a build tool. Only a build tool writes a project's model file, and the
@@ -325,7 +348,8 @@ files.
 
 **Builds**
 
-- `ferrocup_java_classfile`, `ferrocup_java_project` and `ferrocup_java_semantic`.
+- `ferrocup_java_classfile` and `ferrocup_java_project`.
+- `ferrocup_java_semantic`, extended to the names of a whole project and to types.
 - The reading of a project's model file, which a build tool writes and which describes the project's
   sources, its dependencies and its JDK.
 - The rules that need names and types.
@@ -404,7 +428,7 @@ approved them. They need milestones 5 and 6.
 ## Later, not ordered
 
 - Integrations with build tools. Each writes a project's model file, so the rules that need names
-  and types can be used once milestone 8 is done and one integration exists. Their check of a
+  and types can be used once milestone 9 is done and one integration exists. Their check of a
   download runs on Java 8 with nothing added. Each reads the version of Ferrocup that the project's
   `ferrocup.toml` names, as an editor's extension does, so that every person and CI run the same
   one.

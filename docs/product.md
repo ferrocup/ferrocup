@@ -114,9 +114,10 @@ They are strictly ordered. When two conflict, the earlier one wins.
 
 - **A rule reports only what it can show.** When the answer depends on something Ferrocup can't see,
   such as a class it has no description of, the rule stays silent. It never guesses.
-- **Rules that need names and types need a description of the project.** A build tool writes it: a
-  model file that lists the project's sources, its dependencies and its JDK. Ferrocup runs no build
-  tool. Until Ferrocup has an integration with a build tool, those rules can't be used.
+- **A rule may resolve a name from one file alone,** where no other file could change the answer.
+- **Rules that need other names, or types, need a description of the project.** A build tool writes
+  it: a model file that lists the project's sources, its dependencies and its JDK. Ferrocup runs no
+  build tool. Until Ferrocup has an integration with a build tool, those rules can't be used.
 - **A file that can't be linted is skipped and reported.** A file with a syntax error is one: no
   rule runs on it. So is a file that is refused for another reason, such as one that isn't UTF-8.
   Each skipped file is reported, and by default it changes the exit code. A file that a `.gitignore`
@@ -329,4 +330,4 @@ written into this document and the question is deleted.
 | ------------------------------------------------- | ----------- |
 | Which exit codes does `ferr lint` use?            | Milestone 7 |
 | How are rules named, and which are on by default? | Milestone 7 |
-| How far does type analysis go?                    | Milestone 8 |
+| How far does type analysis go?                    | Milestone 9 |
