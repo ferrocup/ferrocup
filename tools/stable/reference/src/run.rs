@@ -14,6 +14,12 @@ const MOST_RUNS: usize = 5;
 /// The variables from which a JVM takes options that nobody sees.
 const JVM_OPTIONS: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
 
+/// The one exception that says something of a copy: how the formatter writes it, and a place that it goes
+/// through. The JDK's reader of Markdown comments throws it for some links, such as one with a line break
+/// right after its `[`.
+const CRASH: [&str; 2] = ["error: null", "java.util.NoSuchElementException"];
+const CRASH_PLACE: &str = "jdk.internal.markdown.MarkdownTransformer$";
+
 /// What the formatter makes of one input.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
@@ -26,6 +32,34 @@ pub(crate) enum Outcome {
 
 /// What one run of the formatter gives for each text: its output, or the error it refused it with.
 pub(crate) type Results = Vec<Result<String, String>>;
+
+/// What a run gave that ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Run {
+    /// A result for each text.
+    Whole(Results),
+    /// The formatter crashed on some of the texts, and did not say on which.
+    Crashed,
+}
+
+/// The result for each text, from runs that can crash. Texts with one that crashes the formatter are run
+/// again in halves, until it is alone. It is refused then.
+fn results(
+    texts: &[&str],
+    run: &mut impl FnMut(&[&str]) -> Result<Run, String>,
+) -> Result<Results, String> {
+    if let Run::Whole(results) = run(texts)? {
+        return Ok(results);
+    }
+    if texts.len() < 2 {
+        let error = format!("error: the formatter crashed: {}", CRASH[1]);
+        return Ok(vec![Err(error); texts.len()]);
+    }
+    let (first, second) = texts.split_at(texts.len() / 2);
+    let mut given = results(first, run)?;
+    given.extend(results(second, run)?);
+    Ok(given)
+}
 
 /// Runs the formatter on each input, and again on what it gave, until nothing changes. `run` is one
 /// run on some texts. An error comes with the index of the input that it is about, if it is about
@@ -117,8 +151,14 @@ impl<'a> Formatter<'a> {
         java
     }
 
-    /// One run with these flags on copies of `texts`, all in one JVM.
+    /// What the formatter gives with these flags for each of `texts`. They are run in one JVM, unless it
+    /// crashes on one.
     pub(crate) fn run(&self, flags: &[String], texts: &[&str]) -> Result<Results, String> {
+        results(texts, &mut |texts| self.run_once(flags, texts))
+    }
+
+    /// One run with these flags on copies of `texts`, all in one JVM.
+    fn run_once(&self, flags: &[String], texts: &[&str]) -> Result<Run, String> {
         let folder = env::temp_dir().join(format!("ferrocup-reference-{}", process::id()));
         fs::create_dir(&folder)
             .map_err(|error| format!("cannot make the folder {}: {error}", folder.display()))?;
@@ -143,8 +183,10 @@ impl<'a> Formatter<'a> {
                 .current_dir(&folder.0),
         )?;
         let said = String::from_utf8_lossy(&output.stderr);
-        let errors = errors(&said, texts.len(), output.status.code())?;
-        errors
+        let Some(errors) = errors(&said, texts.len(), output.status.code())? else {
+            return Ok(Run::Crashed);
+        };
+        let results = errors
             .into_iter()
             .enumerate()
             .map(|(index, error)| match error {
@@ -153,7 +195,8 @@ impl<'a> Formatter<'a> {
                     .map(Ok)
                     .map_err(|error| format!("cannot read what the formatter wrote: {error}")),
             })
-            .collect()
+            .collect::<Result<_, String>>()?;
+        Ok(Run::Whole(results))
     }
 }
 
@@ -162,16 +205,45 @@ fn copy_name(index: usize) -> String {
     format!("{index}.java")
 }
 
+/// What the formatter wrote to standard error without each [`CRASH`], and whether there was one. Another
+/// exception stays in it, and so does this one when it was thrown in another place.
+fn without_crashes(said: &str) -> (String, bool) {
+    let lines: Vec<&str> = said.lines().collect();
+    let (mut rest, mut crashed) = (String::new(), false);
+    let mut from = lines.as_slice();
+    while let Some((line, after)) = from.split_first() {
+        if let Some(trace) = from.strip_prefix(&CRASH) {
+            let end = trace.iter().position(|line| !line.starts_with("\tat "));
+            let (trace, after) = trace.split_at(end.unwrap_or(trace.len()));
+            if trace.iter().any(|line| line.contains(CRASH_PLACE)) {
+                crashed = true;
+                from = after;
+                continue;
+            }
+        }
+        rest.push_str(line);
+        rest.push('\n');
+        from = after;
+    }
+    (rest, crashed)
+}
+
 /// The first error for each of `count` copies, from what the formatter wrote to standard error and
-/// the code that it ended with, which is 1 when it refused a copy.
+/// the code that it ended with, which is 1 when it refused a copy. `None` when it crashed on a copy in the
+/// one way that is known, which names no copy.
 ///
 /// It refuses a copy with a line such as `3.java:1:9: error: ...` or `3.java:error: ...`. A run that
 /// failed in any other way says nothing about any copy, not even about one that it names no error
 /// for.
-fn errors(said: &str, count: usize, code: Option<i32>) -> Result<Vec<Option<String>>, String> {
+fn errors(
+    said: &str,
+    count: usize,
+    code: Option<i32>,
+) -> Result<Option<Vec<Option<String>>>, String> {
+    let (rest, crashed) = without_crashes(said);
     let failed = || format!("the formatter failed: {}", said.trim());
     let mut errors = vec![None; count];
-    for line in said.lines() {
+    for line in rest.lines() {
         // What Java writes for an exception, and what the formatter writes for one of its own.
         if ["Exception in thread", "java.lang.", "\tat ", "error:"]
             .iter()
@@ -192,10 +264,10 @@ fn errors(said: &str, count: usize, code: Option<i32>) -> Result<Vec<Option<Stri
         place.get_or_insert_with(|| error.to_owned());
     }
     let refused = errors.iter().any(Option::is_some);
-    if code != Some(i32::from(refused)) {
+    if code != Some(i32::from(refused || crashed)) {
         return Err(failed());
     }
-    Ok(errors)
+    Ok((!crashed).then_some(errors))
 }
 
 /// Whether what follows the name of a copy says that it was refused, and not that it could not be
@@ -297,9 +369,74 @@ mod tests {
     fn an_error_belongs_to_the_copy_it_names() {
         let said = "1.java:1:9: error: first\nclass A }\n        ^\n1.java:2:1: error: second\n\
                     9.java:1:1: error: there is no such copy\n";
-        let found = errors(said, 3, Some(1)).unwrap();
+        let found = errors(said, 3, Some(1)).unwrap().unwrap();
         assert_eq!(found, [None, Some("1:9: error: first".to_owned()), None]);
-        assert_eq!(errors("", 2, Some(0)).unwrap(), [None, None]);
+        assert_eq!(errors("", 2, Some(0)).unwrap().unwrap(), [None, None]);
+    }
+
+    /// What the formatter writes when it crashes on a copy, with this place in the trace.
+    fn crash(place: &str) -> String {
+        format!(
+            "error: null\njava.util.NoSuchElementException\n\tat java.base/java.util.List.getFirst(List.java)\n\
+             \tat {place}(MarkdownTransformer.java)\n\tat com.google.A.b(A.java)\n"
+        )
+    }
+
+    #[test]
+    fn a_crash_on_a_markdown_comment_is_known_and_no_other_is() {
+        let known = crash("jdk.internal.md/jdk.internal.markdown.MarkdownTransformer$Lower.visit");
+        let refusal = "2.java:1:7: error: a\nclass {}\n      ^\n";
+        for said in [
+            known.clone(),
+            known.repeat(2),
+            format!("{refusal}{known}"),
+            format!("{known}{refusal}{known}"),
+        ] {
+            assert_eq!(errors(&said, 3, Some(1)), Ok(None), "{said}");
+        }
+        for (said, code) in [
+            (crash("java.base/java.util.Other.get"), Some(1)),
+            (format!("{known}{}", crash("com.google.Other.get")), Some(1)),
+            (format!("{known}java.lang.OutOfMemoryError\n"), Some(1)),
+            (
+                known.replace("java.util.NoSuch", "java.lang.NoSuch"),
+                Some(1),
+            ),
+            (known.clone(), Some(0)),
+            (known, None),
+        ] {
+            assert!(errors(&said, 3, code).is_err(), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_text_that_crashes_the_formatter_is_refused_and_the_others_are_not() {
+        let mut runs = Vec::new();
+        let mut run = |texts: &[&str]| {
+            runs.push(texts.concat());
+            if texts.contains(&"!") {
+                return Ok(Run::Crashed);
+            }
+            shorten(texts).map(Run::Whole)
+        };
+        let crashed =
+            Err("error: the formatter crashed: java.util.NoSuchElementException".to_owned());
+        let ok = |text: &str| Ok(text.to_owned());
+        assert_eq!(
+            results(&["a", "!", "bx", "no", "!"], &mut run).unwrap(),
+            [
+                ok("a"),
+                crashed.clone(),
+                ok("b"),
+                Err("1:1: error: no".to_owned()),
+                crashed
+            ]
+        );
+        assert_eq!(
+            runs,
+            ["a!bxno!", "a!", "a", "!", "bxno!", "bx", "no!", "no", "!"]
+        );
+        assert!(results(&["a"], &mut |_| Err("failed".to_owned())).is_err());
     }
 
     #[test]

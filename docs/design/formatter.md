@@ -740,7 +740,15 @@ a reference file is not what it gives. `just record-reference` writes the refere
 - **An input that the tool refuses has no reference file.** The comparison names each, and fails
   when the tool takes such an input after all.
 - **A run that fails without naming an input,** or in which the JVM fails, is never taken for a
-  refusal.
+  refusal, but for the crash in the next entry.
+- **One crash counts as a refusal.** From some links in a `///` comment, such as one with a line
+  break right after its `[`, the JDK's reader of Markdown throws a `NoSuchElementException`. The
+  tool then goes on with the other inputs, but does not name the one it crashed on. So the texts of
+  such a run are run again in halves until that input is alone, and it is refused. The crash is
+  known by the exception and by the JDK's class in its trace. Any other exception still fails the
+  comparison, and so does this crash on the tool's own output. **Why:** one such file in the corpus
+  would otherwise stop the comparison of all the others, and to leave a file out by its name would
+  hide it when a later JDK no longer crashes.
 - **The CI job runs on Linux alone,** on a pull request that changes the inputs, the tool or its
   pin, on every push to `main`, and when it is started by hand. The answer changes only when the
   repository does, but a release waits for a run on its own commit.
@@ -841,9 +849,10 @@ are the same and the lines that differ. It is asked for, needs the JDK of the co
 what each formatter gave, and the differences, in the build folder. Ferrocup has its defaults there,
 with the rewrites that the tool does not make turned off, and both read a file as the newest Java.
 Files that the tool refuses, files that Ferrocup reports, and files with a region where formatting
-is off are left out and counted apart. The tool is run on its own output until nothing changes, as
-for a case. The recipe fails when a formatter can't be run or stops at a file, and when a count is
-not the one that is committed, whether it is higher or lower.
+is off are left out and counted apart. Each file that the tool refuses is named when the recipe
+runs. The tool is run on its own output until nothing changes, as for a case. The recipe fails when
+a formatter can't be run or stops at a file, and when a count is not the one that is committed,
+whether it is higher or lower.
 
 The counts are in `tools/stable/reference/corpus.txt`, one on each line, and are given nowhere else.
 `UPDATE_EXPECT=1 just compare-corpus` writes the file, and refuses to in CI. The file holds counts

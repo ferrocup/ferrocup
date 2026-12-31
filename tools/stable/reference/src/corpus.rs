@@ -165,7 +165,8 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 }
 
 /// Compares the two on the files that `files.txt` of the folder `corpus` lists, and gives the counts.
-/// The folder `out` gets what each formatter gave, and `differences.diff`.
+/// The folder `out` gets what each formatter gave, and `differences.diff`. Each file that the reference
+/// formatter refuses is named on standard error.
 pub(crate) fn compare(
     formatter: &Formatter<'_>,
     corpus: &Path,
@@ -216,7 +217,8 @@ pub(crate) fn compare(
     for (((file, _), theirs), ours) in files.iter().zip(given).zip(results) {
         let (text, runs) = match theirs {
             Outcome::Formatted { text, runs } => (text, runs),
-            Outcome::Refused(_) => {
+            Outcome::Refused(error) => {
+                eprintln!("note: {file}: refused: {error}");
                 counts.refused += 1;
                 continue;
             }
