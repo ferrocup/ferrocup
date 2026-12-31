@@ -2,6 +2,7 @@ J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error name-from-java-20.java
 E 10 10 10 compiler.err.illegal.char
+S 10 10 10 compiler.err.illegal.char
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -12,6 +13,7 @@ J 11.0.32+9 Eclipse Adoptium
 V 11
 F error name-from-java-20.java
 E 10 10 10 compiler.err.illegal.char
+S 10 10 10 compiler.err.illegal.char
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -22,6 +24,7 @@ J 17.0.21.1+2 Eclipse Adoptium
 V 17
 F error name-from-java-20.java
 E 10 10 10 compiler.err.illegal.char
+S 10 10 10 compiler.err.illegal.char
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT

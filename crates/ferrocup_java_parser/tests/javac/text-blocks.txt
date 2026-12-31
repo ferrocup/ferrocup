@@ -9,6 +9,12 @@ E 33 33 33 compiler.err.illegal.esc.char
 E 35 35 35 compiler.err.illegal.esc.char
 E 29 29 29 compiler.err.unclosed.str.lit
 E 38 38 38 compiler.err.unclosed.str.lit
+S 2 2 2 compiler.err.unclosed.str.lit
+S 26 26 26 compiler.err.illegal.char
+S 33 33 33 compiler.err.illegal.esc.char
+S 35 35 35 compiler.err.illegal.esc.char
+S 29 29 29 compiler.err.unclosed.str.lit
+S 38 38 38 compiler.err.unclosed.str.lit
 T 0 2 STRINGLITERAL
 T 2 3 ERROR
 T 6 7 IDENTIFIER
@@ -32,6 +38,12 @@ E 33 33 33 compiler.err.illegal.esc.char
 E 35 35 35 compiler.err.illegal.esc.char
 E 29 29 29 compiler.err.unclosed.str.lit
 E 38 38 38 compiler.err.unclosed.str.lit
+S 2 2 2 compiler.err.unclosed.str.lit
+S 26 26 26 compiler.err.illegal.char
+S 33 33 33 compiler.err.illegal.esc.char
+S 35 35 35 compiler.err.illegal.esc.char
+S 29 29 29 compiler.err.unclosed.str.lit
+S 38 38 38 compiler.err.unclosed.str.lit
 T 0 2 STRINGLITERAL
 T 2 3 ERROR
 T 6 7 IDENTIFIER
@@ -49,6 +61,7 @@ J 14.0.2+12 Azul Systems, Inc.
 V 14
 F error text-blocks.java
 E 0 0 0 compiler.err.preview.feature.disabled.plural
+S 0 0 0 compiler.err.preview.feature.disabled.plural
 T 0 17 STRINGLITERAL
 T 18 39 STRINGLITERAL
 J 15.0.10+5-MTS Azul Systems, Inc.

@@ -35,4 +35,5 @@ V 27
 F error escaped-ctrl-z-alone.java
 E 1 1 1 compiler.err.illegal.char
 E 7 7 7 compiler.err.premature.eof
+S 1 1 1 compiler.err.illegal.char
 T 1 7 ERROR

@@ -50,8 +50,8 @@ import javax.tools.ToolProvider;
  * interface it uses these classes, whose names and signatures {@code javap} gave: {@code
  * BasicJavacTask}, {@code Scanner}, {@code ScannerFactory}, {@code Tokens.Token}, {@code
  * Tokens.TokenKind}, {@code Tokens.Comment}, {@code Log} and {@code Context}, and {@code
- * JCDiagnostic.DiagnosticPosition} in {@code CommentRange}. That class has a source file for each
- * way that a JDK gives a comment's range.
+ * JCDiagnostic.DiagnosticPosition} and {@code JavacTrees} in {@code CommentRange}. That class has a
+ * source file for each way that a JDK gives a comment's range.
  */
 @SuppressWarnings({"deprecation", "removal"}) // JDK 27 has a newer way to ask for a tree's position.
 public final class JavacAnswers {
@@ -159,43 +159,62 @@ public final class JavacAnswers {
             throws IOException {
         Errors errors = new Errors();
         Task parsed = new Task(path, errors);
-        List<String> trees = new ArrayList<String>();
         List<CompilationUnitTree> units = new ArrayList<CompilationUnitTree>();
         for (CompilationUnitTree unit : parsed.task.parse()) {
             units.add(unit);
-            SourcePositions positions = Trees.instance(parsed.task).getSourcePositions();
-            new TreePrinter(unit, positions, offsets, trees).scan(unit, 0);
         }
-        for (Diagnostic<? extends JavaFileObject> error : errors.found) {
-            records.add(
-                    "E " + offsets.of(error.getStartPosition())
-                            + " " + offsets.of(error.getEndPosition())
-                            + " " + offsets.of(error.getPosition())
-                            + " " + error.getCode());
-        }
+        addErrors("E", errors, offsets, records);
         // To read a documentation comment may report an error in it, which is none of the parse.
         boolean isAccepted = errors.found.isEmpty();
         scan(path, offsets, records);
-        // javac makes up trees for what it cannot read, and nothing compares them. The name of the
+        // javac makes up trees for what it cannot read, and nothing compares them. They are not even
+        // looked at: javac 8 was seen to throw when it was asked where one starts. The name of the
         // file has nothing to do with what is in it.
         boolean isReadWhole = true;
         for (Diagnostic<? extends JavaFileObject> error : errors.found) {
             isReadWhole &= error.getCode().equals("compiler.err.bad.file.name");
         }
         if (isReadWhole) {
-            records.addAll(trees);
+            SourcePositions positions = Trees.instance(parsed.task).getSourcePositions();
             for (CompilationUnitTree unit : units) {
-                new CommentPrinter(unit, DocTrees.instance(parsed.task), offsets, records)
-                        .scan(new TreePath(unit), null);
+                new TreePrinter(unit, positions, offsets, records).scan(unit, 0);
+            }
+            DocTrees trees = DocTrees.instance(parsed.task);
+            CommentRange.leaveMarkdownAsWritten(trees);
+            for (CompilationUnitTree unit : units) {
+                new CommentPrinter(unit, trees, offsets, records).scan(new TreePath(unit), null);
             }
         }
         return isAccepted;
     }
 
-    /** Adds the tokens and the comments of a file, as javac's scanner alone gives them. */
+    /** Adds a record for each error. */
+    private static void addErrors(
+            String record, Errors errors, Offsets offsets, List<String> records) {
+        for (Diagnostic<? extends JavaFileObject> error : errors.found) {
+            records.add(
+                    record + " " + offsets.of(error.getStartPosition())
+                            + " " + offsets.of(error.getEndPosition())
+                            + " " + offsets.of(error.getPosition())
+                            + " " + error.getCode());
+        }
+    }
+
+    /**
+     * Adds the errors, the tokens and the comments of a file, as javac's scanner alone gives them.
+     * The parse has reported the errors too, but only here is it known that they are the scanner's:
+     * not each of them makes a token of the kind {@code ERROR}.
+     */
     private static void scan(Path path, Offsets offsets, List<String> records) throws IOException {
-        // The scanner reports its errors to a task of its own. The parse has reported them already.
-        Task scanned = new Task(path, new Errors());
+        Errors errors = new Errors();
+        List<String> tokens = new ArrayList<String>();
+        addTokens(new Task(path, errors), offsets, tokens);
+        addErrors("S", errors, offsets, records);
+        records.addAll(tokens);
+    }
+
+    private static void addTokens(Task scanned, Offsets offsets, List<String> records)
+            throws IOException {
         com.sun.tools.javac.util.Context context =
                 ((BasicJavacTask) scanned.task).getContext();
         Log.instance(context).useSource(scanned.file);

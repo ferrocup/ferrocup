@@ -7,6 +7,9 @@ E 24 24 24 compiler.err.unclosed.char.lit
 E 27 27 27 compiler.err.illegal.start.of.type
 E 28 28 28 compiler.err.premature.eof
 E 29 29 29 compiler.err.premature.eof
+S 19 19 19 compiler.err.unclosed.char.lit
+S 24 24 24 compiler.err.illegal.char
+S 24 24 24 compiler.err.unclosed.char.lit
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
@@ -23,6 +26,9 @@ F error large-character-literal.java
 E 19 19 19 compiler.err.unclosed.char.lit
 E 24 24 24 compiler.err.illegal.char
 E 24 24 24 compiler.err.unclosed.char.lit
+S 19 19 19 compiler.err.unclosed.char.lit
+S 24 24 24 compiler.err.illegal.char
+S 24 24 24 compiler.err.unclosed.char.lit
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
@@ -39,6 +45,9 @@ F error large-character-literal.java
 E 19 19 19 compiler.err.unclosed.char.lit
 E 24 24 24 compiler.err.illegal.char
 E 24 24 24 compiler.err.unclosed.char.lit
+S 19 19 19 compiler.err.unclosed.char.lit
+S 24 24 24 compiler.err.illegal.char
+S 24 24 24 compiler.err.unclosed.char.lit
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
@@ -129,6 +138,7 @@ J 25.0.5.1+2-LTS Eclipse Adoptium
 V 25
 F error large-character-literal.java
 E 19 19 19 compiler.err.illegal.char.literal.multiple.surrogates
+S 19 19 19 compiler.err.illegal.char.literal.multiple.surrogates
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
@@ -142,6 +152,7 @@ J 27.0.1.1+4 Eclipse Adoptium
 V 27
 F error large-character-literal.java
 E 19 19 19 compiler.err.illegal.char.literal.multiple.surrogates
+S 19 19 19 compiler.err.illegal.char.literal.multiple.surrogates
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE

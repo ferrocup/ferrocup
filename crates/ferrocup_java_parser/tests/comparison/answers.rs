@@ -13,6 +13,9 @@ pub(crate) struct Answer<'a> {
     pub(crate) errors: Vec<&'a str>,
     /// Where the first of them is.
     pub(crate) first_error: Option<u32>,
+    /// The first place in the file at which its scanner reported an error. Not every such error makes a
+    /// token of the kind `ERROR`.
+    pub(crate) scanner_error: Option<u32>,
     pub(crate) tokens: Vec<Token<'a>>,
     pub(crate) trees: Vec<Tree<'a>>,
     pub(crate) documented: Vec<Documented>,
@@ -89,6 +92,7 @@ pub(crate) fn read(text: &str) -> Vec<(&str, Answer<'_>)> {
                     status: self::status(status),
                     errors: Vec::new(),
                     first_error: None,
+                    scanner_error: None,
                     tokens: Vec::new(),
                     trees: Vec::new(),
                     documented: Vec::new(),
@@ -125,6 +129,14 @@ fn add<'a>(answer: &mut Answer<'a>, record: &str, fields: &[&'a str]) {
                 answer.first_error = position(at);
             }
             answer.errors.push(code);
+        }
+        ("S", [start, end, at, _]) => {
+            for place in [start, end] {
+                position(place);
+            }
+            // The scanner does not report them in the order of the file.
+            let at = position(at).expect("an error of the scanner has a place");
+            answer.scanner_error = Some(answer.scanner_error.map_or(at, |first| first.min(at)));
         }
         ("T", [start, end, kind]) => {
             let range = (

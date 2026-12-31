@@ -3,6 +3,7 @@ V 8
 F error unclosed-string.java
 E 12 12 12 compiler.err.unclosed.str.lit
 E - 15 15 compiler.err.premature.eof
+S 12 12 12 compiler.err.unclosed.str.lit
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -14,6 +15,7 @@ V 11
 F error unclosed-string.java
 E 12 12 12 compiler.err.unclosed.str.lit
 E - 15 15 compiler.err.premature.eof
+S 12 12 12 compiler.err.unclosed.str.lit
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -25,6 +27,7 @@ V 17
 F error unclosed-string.java
 E 12 12 12 compiler.err.unclosed.str.lit
 E - 15 15 compiler.err.premature.eof
+S 12 12 12 compiler.err.unclosed.str.lit
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -36,6 +39,7 @@ V 21
 F error unclosed-string.java
 E 12 12 12 compiler.err.unclosed.str.lit
 E 15 15 15 compiler.err.premature.eof
+S 12 12 12 compiler.err.unclosed.str.lit
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -47,6 +51,7 @@ V 25
 F error unclosed-string.java
 E 12 12 12 compiler.err.unclosed.str.lit
 E 15 15 15 compiler.err.premature.eof
+S 12 12 12 compiler.err.unclosed.str.lit
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -58,6 +63,7 @@ V 27
 F error unclosed-string.java
 E 12 12 12 compiler.err.unclosed.str.lit
 E 15 15 15 compiler.err.premature.eof
+S 12 12 12 compiler.err.unclosed.str.lit
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT

@@ -75,6 +75,7 @@ V 27
 F error escaped-ctrl-z-at-the-end.java
 E 12 12 12 compiler.err.illegal.char
 E 18 18 18 compiler.err.premature.eof
+S 12 12 12 compiler.err.illegal.char
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT

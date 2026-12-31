@@ -60,6 +60,7 @@ V 13
 F error empty-string-with-an-escaped-quote.java
 E 27 27 27 compiler.err.unclosed.str.lit
 E 31 31 31 compiler.err.premature.eof
+S 27 27 27 compiler.err.unclosed.str.lit
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
@@ -73,6 +74,7 @@ V 14
 F error empty-string-with-an-escaped-quote.java
 E 27 27 27 compiler.err.unclosed.str.lit
 E 31 31 31 compiler.err.premature.eof
+S 27 27 27 compiler.err.unclosed.str.lit
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE

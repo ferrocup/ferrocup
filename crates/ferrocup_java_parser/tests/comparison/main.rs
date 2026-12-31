@@ -51,8 +51,8 @@ const COMPARED_VERSIONS: [u8; 6] = [8, 11, 17, 21, 25, 27];
 /// The build of the JDK that answers for each version.
 const PINS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/jdks.txt");
 
-/// The inputs in which only one of the lexers finds an error in a token, which one does, and at
-/// which versions. Both refuse each of these files all the same.
+/// The inputs for which only one of the lexers reports an error at the first place where one does, which
+/// one, and at which versions. Both sides refuse each of these files all the same.
 const ONE_SIDED: &[(&str, StoppedBy, &[u8])] = &[
     // Ferrocup's parser reports it.
     ("escaped-ctrl-z-after-a-semicolon", StoppedBy::Javac, &[27]),
@@ -62,12 +62,21 @@ const ONE_SIDED: &[(&str, StoppedBy, &[u8])] = &[
     ("two-dots", StoppedBy::Javac, &COMPARED_VERSIONS),
     // javac's parser reports it.
     ("not-octal", StoppedBy::Ferrocup, &COMPARED_VERSIONS),
-    // javac's scanner reports it, and gives a token that is not an error.
-    ("text-blocks", StoppedBy::Ferrocup, &[14]),
-    ("wrong-escape", StoppedBy::Ferrocup, &COMPARED_VERSIONS),
+    // The error of javac's scanner at Java 8 and 11 is another one, after it.
+    (
+        "not-octal-before-a-later-escape",
+        StoppedBy::Ferrocup,
+        &COMPARED_VERSIONS,
+    ),
+    // That of javac's scanner is another one here too, and makes a token of the kind `ERROR`.
+    (
+        "not-octal-before-an-unclosed-string",
+        StoppedBy::Ferrocup,
+        &COMPARED_VERSIONS,
+    ),
 ];
 
-/// Whose lexer found an error in a token.
+/// Whose lexer reports an error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum StoppedBy {
     Ferrocup,
@@ -81,7 +90,7 @@ enum Outcome {
     /// The two agree, but for the differences that are listed, each as often as it applied.
     Agrees {
         applied: Vec<Difference>,
-        /// Whose error in a token ended the comparison of the tokens there, if one did.
+        /// Whose lexer reports an error, if one does. The tokens after it may not have been compared.
         stopped_by: Option<StoppedBy>,
     },
     /// It could not be compared, and why.
@@ -125,6 +134,9 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
     if (answer.status == Status::Ok) != answer.errors.is_empty() {
         return Err("javac's status and its errors do not go together".to_owned());
     }
+    if is_accepted && answer.scanner_error.is_some() {
+        return Err("javac accepts it, and its scanner reports an error".to_owned());
+    }
     let mut applied = Vec::new();
     match (is_accepted, parsed.errors.first()) {
         (true, None) => compare_accepted(&text, &parsed.tree, answer, &mut applied)?,
@@ -149,8 +161,18 @@ fn differences(bytes: &[u8], answer: &Answer<'_>) -> Result<Outcome, String> {
         }
         (false, None) => {
             if let Some(difference) = refused_by_javac_alone(&text, &parsed.tree, answer) {
-                // javac stops at a token that Ferrocup has no error in.
-                compare_rejected(&text, answer, &mut applied)?;
+                let stopped_by = compare_rejected(&text, answer, &mut applied)?;
+                // Only these two are about what the scanner of javac refuses.
+                let is_of_scanner = matches!(
+                    difference,
+                    Difference::CountOfBackslashes | Difference::EmptyStringWithEscapedQuote
+                );
+                if stopped_by.is_some() && !is_of_scanner {
+                    return Err(format!(
+                        "javac's scanner reports an error, which is no part of {}",
+                        difference.name()
+                    ));
+                }
                 applied.push(difference);
                 return Ok(Outcome::Agrees {
                     applied,
@@ -805,10 +827,13 @@ fn compare_accepted(
     documentation::compare(text, tree, &trees, &declared, &answer.documented, applied)
 }
 
-/// Compares the tokens of a text that both refuse, and gives whose error in a token ended that
-/// early, if one did.
+/// Compares the tokens of a text that javac refuses, and gives whose lexer reports an error, if one does.
 /// The parser's errors change no token. After an error of either lexer each goes on in its own way,
-/// so then only the tokens that end before it are compared.
+/// so then only the tokens that end before it are compared. One that javac's scanner reports for a
+/// token that it gives all the same, such as a string with a wrong escape, ends nothing by itself.
+/// The first errors of the two are the same one only when javac's is between the start of the token that
+/// Ferrocup's is in, where javac has the wrong escape of a character literal, and the end of Ferrocup's,
+/// where it has the first wrong digit of a Unicode escape.
 fn compare_rejected(
     text: &SourceText,
     answer: &Answer<'_>,
@@ -819,7 +844,11 @@ fn compare_rejected(
     let ours = lexed
         .errors
         .iter()
-        .filter_map(|error| u32::try_from(error.range.start().to_usize()).ok())
+        .filter_map(|error| {
+            let start = u32::try_from(error.range.start().to_usize()).ok()?;
+            let end = u32::try_from(error.range.end().to_usize()).ok()?;
+            Some((start, end))
+        })
         .min();
     let javacs = answer.tokens.iter().filter_map(|token| match token {
         Token::Token {
@@ -829,24 +858,26 @@ fn compare_rejected(
         _ => None,
     });
     let javacs = javacs.min();
-    let stopped_by = match (ours, javacs) {
-        (Some(_), Some(_)) => StoppedBy::Both,
-        (Some(_), None) => StoppedBy::Ferrocup,
-        (None, Some(_)) => StoppedBy::Javac,
-        (None, None) => {
-            compare_tokens(text, answer.version, &given, &answer.tokens, applied)?;
-            return Ok(None);
-        }
+    let starts = ours.map(|(start, _)| start).into_iter().chain(javacs);
+    let (given, theirs) = match starts.min() {
+        Some(error) => (before(&given, error), before(&answer.tokens, error)),
+        None => (&given[..], &answer.tokens[..]),
     };
-    let error = ours.into_iter().chain(javacs).min().expect("an error");
-    compare_tokens(
-        text,
-        answer.version,
-        before(&given, error),
-        before(&answer.tokens, error),
-        applied,
-    )?;
-    Ok(Some(stopped_by))
+    compare_tokens(text, answer.version, given, theirs, applied)?;
+    let theirs = javacs.into_iter().chain(answer.scanner_error).min();
+    let ours = ours.map(|(error, end)| {
+        let starts = lexed.tokens.iter().map(|token| token.range.start());
+        let starts = starts.filter_map(|start| u32::try_from(start.to_usize()).ok());
+        let token = starts.take_while(|&start| start <= error).last();
+        (token.unwrap_or(error), end)
+    });
+    Ok(match (ours, theirs) {
+        (Some((token, _)), Some(at)) if at < token => Some(StoppedBy::Javac),
+        (Some((_, end)), Some(at)) if at <= end => Some(StoppedBy::Both),
+        (Some(_), _) => Some(StoppedBy::Ferrocup),
+        (None, Some(_)) => Some(StoppedBy::Javac),
+        (None, None) => None,
+    })
 }
 
 /// The records up to the last token that ends before a place. A comment after that token is left
@@ -989,8 +1020,8 @@ fn first_difference<T: Debug + PartialEq>(ours: &[T], theirs: &[T]) -> Result<()
 #[derive(Default)]
 struct Report {
     agreed: usize,
-    /// Those of them whose tokens were compared only up to an error in one.
-    partly: usize,
+    /// Those of them for which a lexer reports an error.
+    with_lexer_error: usize,
     left_out: BTreeMap<&'static str, usize>,
     applied: BTreeMap<Difference, usize>,
 }
@@ -1008,7 +1039,7 @@ impl Report {
                 stopped_by,
             } => {
                 self.agreed += 1;
-                self.partly += usize::from(stopped_by.is_some());
+                self.with_lexer_error += usize::from(stopped_by.is_some());
                 for difference in applied {
                     *self.applied.entry(difference).or_default() += 1;
                 }
@@ -1024,8 +1055,11 @@ impl Report {
 fn print(reports: &BTreeMap<JavaVersion, Report>) {
     for (version, report) in reports {
         println!("Java {version}: {} inputs agree", report.agreed);
-        if report.partly > 0 {
-            println!("  {} of them only up to an error in a token", report.partly);
+        if report.with_lexer_error > 0 {
+            println!(
+                "  {} of them with an error of a lexer",
+                report.with_lexer_error
+            );
         }
         for (reason, count) in &report.left_out {
             println!("  {count} left out: {reason}");
@@ -1152,6 +1186,7 @@ fn a_semicolon_before_an_import_is_not_the_one_before_a_record() {
             status: Status::Error,
             errors: vec!["compiler.err.extraneous.semicolon"],
             first_error: u32::try_from(at).ok(),
+            scanner_error: None,
             tokens: Vec::new(),
             trees: Vec::new(),
             documented: Vec::new(),
@@ -1203,6 +1238,7 @@ fn an_error_elsewhere_in_a_label_is_no_known_difference() {
             status: Status::Error,
             errors: vec![code],
             first_error: u32::try_from(at).ok(),
+            scanner_error: None,
             tokens: Vec::new(),
             trees: Vec::new(),
             documented: Vec::new(),
@@ -1295,6 +1331,73 @@ fn a_lambda_in_a_guard_is_no_known_difference() {
         "case B b when c ? d -> e : f:",
     ] {
         assert_eq!(known(label), None, "{label}");
+    }
+}
+
+/// What the comparison at a version comes to for an input whose answers are changed by hand.
+fn with_answers(name: &str, version: JavaVersion, change: impl Fn(&str) -> String) -> Outcome {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/javac");
+    let bytes = fs::read(folder.join(format!("{name}.java"))).expect(name);
+    let recorded = fs::read_to_string(folder.join(format!("{name}.txt"))).expect(name);
+    let recorded = change(&recorded);
+    let answers = answers::read(&recorded);
+    let mut answers = answers.iter().map(|(_, answer)| answer);
+    let answer = answers.find(|answer| answer.version == version);
+    compare(&bytes, answer.expect("an answer of this version"))
+}
+
+/// Answers with an error of the scanner at the start of each file.
+fn with_scanner_error(recorded: &str) -> String {
+    let lines = recorded.lines().map(|line| {
+        let error = "\nS 0 0 0 compiler.err.illegal.char";
+        let is_file = line.starts_with("F ");
+        format!("{line}{}\n", if is_file { error } else { "" })
+    });
+    lines.collect()
+}
+
+/// The scanner of javac gives a token for a string with a wrong escape, and only an `S` record says that it
+/// refuses it.
+#[test]
+fn an_error_of_the_scanner_counts_without_a_token_for_it() {
+    let stopped_by = |side| Outcome::Agrees {
+        applied: Vec::new(),
+        stopped_by: Some(side),
+    };
+    let java_8 = JavaVersion::JAVA_8;
+    let name = "escape-of-a-later-version";
+    let recorded = |recorded: &str| recorded.to_owned();
+    let both = with_answers(name, java_8, recorded);
+    assert_eq!(both, stopped_by(StoppedBy::Both));
+    let without = with_answers(name, java_8, |recorded| {
+        let lines = recorded.lines().filter(|line| !line.starts_with("S "));
+        lines.collect::<Vec<_>>().join("\n")
+    });
+    assert_eq!(without, stopped_by(StoppedBy::Ferrocup));
+    // One that is before Ferrocup's is another one, which Ferrocup does not report.
+    let before = with_answers(name, java_8, with_scanner_error);
+    assert_eq!(before, stopped_by(StoppedBy::Javac));
+
+    // Both parsers refuse this one, and neither lexer does.
+    let name = "for-each-with-one-name";
+    let neither = Outcome::Agrees {
+        applied: Vec::new(),
+        stopped_by: None,
+    };
+    assert_eq!(with_answers(name, java_8, recorded), neither);
+    let alone = with_answers(name, java_8, with_scanner_error);
+    assert_eq!(alone, stopped_by(StoppedBy::Javac));
+}
+
+/// Neither a file that javac accepts nor a listed difference that is about its parser has one.
+#[test]
+fn an_error_of_the_scanner_where_none_can_be_is_a_difference() {
+    for name in ["escape-of-a-later-version", "record-after-a-semicolon"] {
+        let at_21 = |change: fn(&str) -> String| with_answers(name, JavaVersion::JAVA_21, change);
+        let unchanged = at_21(str::to_owned);
+        assert!(matches!(unchanged, Outcome::Agrees { .. }), "{name}");
+        let changed = at_21(with_scanner_error);
+        assert!(matches!(changed, Outcome::Differs(_)), "{name}");
     }
 }
 

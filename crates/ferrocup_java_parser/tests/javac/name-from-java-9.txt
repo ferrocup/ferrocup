@@ -2,6 +2,7 @@ J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error name-from-java-9.java
 E 9 9 9 compiler.err.illegal.char
+S 9 9 9 compiler.err.illegal.char
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT

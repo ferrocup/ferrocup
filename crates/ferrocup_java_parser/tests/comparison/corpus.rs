@@ -83,7 +83,7 @@ fn compare_at(number: u8, files: &Path, list: &str, answers: &Path) -> (Report, 
         } = outcome
         {
             failures.push(format!(
-                "{path} at Java {number}: only the lexer of {side:?} has an error in a token"
+                "{path} at Java {number}: only the lexer of {side:?} reports the first error"
             ));
         }
         // So far none is, and one that begins to be is not compared any more.

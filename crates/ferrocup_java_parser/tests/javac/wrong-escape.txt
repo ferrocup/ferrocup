@@ -2,6 +2,7 @@ J 1.8.0_514-b01 Azul Systems, Inc.
 V 8
 F error wrong-escape.java
 E 16 16 16 compiler.err.illegal.unicode.esc
+S 16 16 16 compiler.err.illegal.unicode.esc
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -12,6 +13,7 @@ J 11.0.32+9 Eclipse Adoptium
 V 11
 F error wrong-escape.java
 E 16 16 16 compiler.err.illegal.unicode.esc
+S 16 16 16 compiler.err.illegal.unicode.esc
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -22,6 +24,7 @@ J 17.0.21.1+2 Eclipse Adoptium
 V 17
 F error wrong-escape.java
 E 16 16 16 compiler.err.illegal.unicode.esc
+S 16 16 16 compiler.err.illegal.unicode.esc
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -32,6 +35,7 @@ J 21.0.13.1+2-LTS Eclipse Adoptium
 V 21
 F error wrong-escape.java
 E 16 16 16 compiler.err.illegal.unicode.esc
+S 16 16 16 compiler.err.illegal.unicode.esc
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -42,6 +46,7 @@ J 25.0.5.1+2-LTS Eclipse Adoptium
 V 25
 F error wrong-escape.java
 E 16 16 16 compiler.err.illegal.unicode.esc
+S 16 16 16 compiler.err.illegal.unicode.esc
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT
@@ -52,6 +57,7 @@ J 27.0.1.1+4 Eclipse Adoptium
 V 27
 F error wrong-escape.java
 E 16 16 16 compiler.err.illegal.unicode.esc
+S 16 16 16 compiler.err.illegal.unicode.esc
 T 0 6 IMPORT
 T 7 8 IDENTIFIER
 T 8 9 DOT

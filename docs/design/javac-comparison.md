@@ -171,6 +171,17 @@ the JDK's own.
   stops it. One hand-written input is without an answer for this reason, at Java 27, and the test
   that compares them allows no other. The javac of Java 26 was seen to throw on such text too, as on
   `@A b.C::<D>e`.
+- **It asks for nothing after the parse that the comparison does not use,** because a question can
+  make javac throw where its parse did not, and the file would then have no answer. Two were seen:
+  - The trees of a file that javac refuses are not looked at. The javac of Java 8 refuses
+    `for (a : b) {}`, and threw when it was asked where a tree that it made up there starts.
+  - The content of a Markdown comment is asked for as it is written. The javac of Java 25 and 27
+    otherwise turns the Markdown into other trees, and threw at a link that has nothing but a line
+    terminator between its `[` and its reference. The comparison uses only where the content starts,
+    and leaving this step out changed no recorded answer. The program gives `JavacTrees` a step of
+    its own that changes nothing, because javac takes its own when it is given none. `JavacTrees` is
+    outside the public interface. `javap` gave its signatures, and its package is open to the
+    program already. The maintainer approved it.
 - **It asks javac for a tree's start only where it must.** javac 27 was seen to take time that grows
   with the square of the length of a chain of operators when it is asked for the start of every tree
   in the chain: 1, 3 and 11 seconds for chains of 10,000, 20,000 and 40,000 operands. The start of
@@ -195,16 +206,15 @@ documentation.
 The program reads tokens from javac's own scanner, in the package `com.sun.tools.javac.parser`,
 which `jdk.compiler` does not export. Reaching it needs three packages opened to the program with
 `--add-exports`, both when it is compiled and when it is run: `com.sun.tools.javac.api`,
-`com.sun.tools.javac.parser` and `com.sun.tools.javac.util`. Everything else the program does stays
-on the public interface: the parse, the errors, the tree and its positions. JDK 8 has no modules.
-There the compiler's classes are in `tools.jar`, which is put on the class path, and no such option
-is given.
+`com.sun.tools.javac.parser` and `com.sun.tools.javac.util`. One other thing leaves the public
+interface, the step for Markdown comments that the section above describes. The parse, the errors,
+the tree and its positions stay on it. JDK 8 has no modules. There the compiler's classes are in
+`tools.jar`, which is put on the class path, and no such option is given.
 
-What Ferrocup knows of the scanner comes from two things and no other: the names and signatures that
-the JDK's own `javap` prints for its classes, and what the scanner does when it is run. `javap` is
-never run with `-c`, or with any other option that shows the code of a method, and javac's source is
-never read. The program's source lists every class of javac that it names outside the public
-interface.
+What Ferrocup knows of these classes comes from two things and no other: the names and signatures
+that the JDK's own `javap` prints for them, and what they do when they are run. `javap` is never run
+with `-c`, or with any other option that shows the code of a method, and javac's source is never
+read. The program's source lists every class of javac that it names outside the public interface.
 
 The provenance rules allow both: calling classes that a JDK does not export, and learning their
 signatures from `javap`. The maintainer approved the choice to lean on a part of javac that may
@@ -228,6 +238,7 @@ J <version> <vendor>                 the JDK that ran: once, first
 V <release>                          the version the files were read at: once
 F <status> <path>                    one for each file, followed by that file's records
 E <start> <end> <position> <code>    an error of javac's parse, in the order javac reports them
+S <start> <end> <position> <code>    an error of javac's scanner, when it reads the file alone
 T <start> <end> <KIND>               a token, with the name of the scanner's kind
 C <start> <end> <STYLE>              a comment, with the name of the scanner's style
 N <depth> <start> <end> <KIND>       a tree, with the name of its kind in the public interface
@@ -251,27 +262,32 @@ D <start> <comment>                  a declaration that has a documentation comm
   design document for where a comment belongs lists the kinds of declaration that can have one.
   `<start>` is the start of the declaration's tree, as its `N` record has it, and `<comment>` is
   where the content of its documentation comment starts, or `-` for a comment with nothing in it. A
-  declaration with none has no `D` record. Both come from javac's public tree interface, and the
-  first run on each older JDK confirms what it gives there. One difference is known: JDK 8 gives a
-  package declaration's comment to the `COMPILATION_UNIT` tree, since it has no `PACKAGE` tree, so
-  the comparing code expects it there at Java 8. The tree of a file is no declaration otherwise, so
-  a comment that javac gives it in a file without a package declaration, as each compared version
-  does for one before the first import of a file with a class, is not printed, as the maintainer
-  decided. Run on Temurin 27.0.1.1+4, that interface gave a declaration's documentation comment as
-  text, and a position for each node of its content, and no position for the comment's own start.
-  For a `/** */` comment that starts at offset 14 it gave 23, where the first word starts. For a run
-  of `///` lines it gave the start of the text after the first `///`. For `/** */` with nothing
-  inside it gave no position. So Ferrocup's side is put in the same terms: for an input that both
-  accept, the documentation comment that `ferrocup_java_syntax` gives a declaration must be the
-  comment that holds that offset, and where there is no offset, the declaration must have one with
-  nothing in it. The `D` records of a file come after its `N` records. A difference is listed like
-  any other.
+  declaration with none has no `D` record. Both are asked for through javac's public tree interface,
+  once the step for Markdown is replaced as "The program that drives javac" says, and the first run
+  on each older JDK confirms what it gives there. One difference is known: JDK 8 gives a package
+  declaration's comment to the `COMPILATION_UNIT` tree, since it has no `PACKAGE` tree, so the
+  comparing code expects it there at Java 8. The tree of a file is no declaration otherwise, so a
+  comment that javac gives it in a file without a package declaration, as each compared version does
+  for one before the first import of a file with a class, is not printed, as the maintainer decided.
+  Run on Temurin 27.0.1.1+4, that interface gave a declaration's documentation comment as text, and
+  a position for each node of its content, and no position for the comment's own start. For a
+  `/** */` comment that starts at offset 14 it gave 23, where the first word starts. For a run of
+  `///` lines it gave the start of the text after the first `///`. For `/** */` with nothing inside
+  it gave no position. So Ferrocup's side is put in the same terms: for an input that both accept,
+  the documentation comment that `ferrocup_java_syntax` gives a declaration must be the comment that
+  holds that offset, and where there is no offset, the declaration must have one with nothing in it.
+  The `D` records of a file come after its `N` records. A difference is listed like any other.
 - **The `J` record** has what the JDK's properties `java.runtime.version` and `java.vendor` say. The
   vendor comes last, because its name can hold a space. It lets the check refuse a JDK that is not
   the pinned build, and makes a recorded file say which JDK wrote it.
 - **The message of an error is not printed.** It is written for a person, and it changes between
   JDKs. The code, such as `compiler.err.expected`, is printed to help a person who reads a
   difference. The comparison does not use it, but for the one code named below.
+- **An `S` record** is printed for each error that the scanner reports when it reads the file
+  without the parser. The parse reports the same error among its own, but does not say whose it is,
+  and the tokens do not always show it: for a wrong escape in a string the scanner reports an error
+  and gives an ordinary `STRINGLITERAL`. The comparison uses only the first place in the file that
+  such a record names.
 
 ### Accepted or rejected
 
@@ -316,10 +332,17 @@ be equal, record for record: the kind and the byte range.
 Where both reject an input, the tokens are compared as well. A parser's error changes nothing about
 them, so this checks kinds that the grammar cannot read yet. After an error of either lexer the two
 go on in ways of their own, so then only the tokens that end before it are compared, and the check
-prints how many inputs that was. Whether both lexers find an error in the same place is not
-compared. An input in which only one of them gives an error for a token is named in the check, with
-its versions, and the check fails on any other. javac's scanner reports two dots, as in `a..b`, and
-leaves `08` to its parser, where Ferrocup does it the other way round.
+prints how many inputs have an error of a lexer. javac's scanner has an error where it gives a token
+of the kind `ERROR` or where an `S` record is. The two lexers have the same error only when the
+first of javac's is inside Ferrocup's first one or close to it: from the start of the token that
+Ferrocup's error is in, where javac has the wrong escape of a character literal, to the end of
+Ferrocup's error, where javac has the first wrong digit of a Unicode escape. Otherwise the side
+whose error comes first has it alone. An input in which only one side has an error is named in the
+check, with its versions, and the check fails on any other. An `S` record alone does not end the
+comparison of the tokens. It fails the check in a file that javac accepts, and in one that Ferrocup
+accepts, but for the two listed differences that are about what the scanner refuses: the count of
+backslashes, and the empty string whose opening quote is an escape. javac's scanner reports two
+dots, as in `a..b`, and leaves `08` to its parser, where Ferrocup does it the other way round.
 
 These are what javac was seen to give. Each becomes a hand-written input when the comparison is
 built, and the mapping follows them:

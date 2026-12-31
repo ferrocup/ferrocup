@@ -59,6 +59,7 @@ J 16.0.2+7 Azul Systems, Inc.
 V 16
 F error backslashes-after-a-surrogate.java
 E 29 29 29 compiler.err.illegal.esc.char
+S 29 29 29 compiler.err.illegal.esc.char
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
@@ -72,6 +73,7 @@ J 17.0.21.1+2 Eclipse Adoptium
 V 17
 F error backslashes-after-a-surrogate.java
 E 29 29 29 compiler.err.illegal.esc.char
+S 29 29 29 compiler.err.illegal.esc.char
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
@@ -85,6 +87,7 @@ J 21.0.13.1+2-LTS Eclipse Adoptium
 V 21
 F error backslashes-after-a-surrogate.java
 E 29 29 29 compiler.err.illegal.esc.char
+S 29 29 29 compiler.err.illegal.esc.char
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
@@ -98,6 +101,7 @@ J 25.0.5.1+2-LTS Eclipse Adoptium
 V 25
 F error backslashes-after-a-surrogate.java
 E 29 29 29 compiler.err.illegal.esc.char
+S 29 29 29 compiler.err.illegal.esc.char
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
@@ -111,6 +115,7 @@ J 27.0.1.1+4 Eclipse Adoptium
 V 27
 F error backslashes-after-a-surrogate.java
 E 29 29 29 compiler.err.illegal.esc.char
+S 29 29 29 compiler.err.illegal.esc.char
 T 0 5 CLASS
 T 6 7 IDENTIFIER
 T 8 9 LBRACE
