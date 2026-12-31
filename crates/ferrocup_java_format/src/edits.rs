@@ -24,6 +24,9 @@ pub struct Printed {
     pieces: Vec<Piece>,
     /// The strings that take less room on one line than they did, by the token of the first.
     pub(crate) shorter: Vec<(u32, Vec<String>)>,
+    /// Where the documentation comments start that may not be filled, and are missing from the text.
+    /// The text is not to be used while there are any.
+    pub(crate) refused: Vec<Offset>,
 }
 
 impl Printed {
@@ -32,6 +35,7 @@ impl Printed {
             text,
             pieces,
             shorter: Vec::new(),
+            refused: Vec::new(),
         }
     }
 

@@ -10,7 +10,7 @@ use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_text::{Offset, TextRange, text_width};
 
 use crate::count::Count;
-use crate::doc_comments::FilledComment;
+use crate::doc_comments::Draft;
 use crate::error::InternalError;
 use crate::lines::lines;
 use crate::rewrites::{MadeText, RewriteKind};
@@ -88,7 +88,7 @@ pub(crate) enum Element {
     /// Text that is not in the file.
     Made { text: MadeText, width: u32 },
     /// A documentation comment, filled at the column that it lands on. It is on lines of its own.
-    Filled(Box<FilledComment>),
+    Filled(Box<Draft>),
     /// String literals. In a broken group each is on a line of its own, and they are cut again when one
     /// does not fit there. `after` is the width of the code that follows them on their last line, without
     /// a comment and what comes after that.
@@ -469,11 +469,11 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
     /// Adds a documentation comment that is filled. Only the rewrite that lays one out may hold it.
     ///
     /// Its lines break no group, as those of a comment that is copied do not.
-    pub(crate) fn filled(&mut self, comment: FilledComment) {
+    pub(crate) fn filled(&mut self, comment: Draft) {
         let Some(last) = self.count.add_filled(RewriteKind::DocComment) else {
             return;
         };
-        let is_markdown = comment.is_markdown();
+        let is_markdown = comment.filled().is_markdown();
         self.text(FILLED_WIDTH, Element::Filled(Box::new(comment)));
         if is_markdown {
             self.end_in_line_comment(last);

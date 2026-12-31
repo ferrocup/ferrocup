@@ -1,4 +1,8 @@
+use ferrocup_java_parser::parse;
+
 use super::*;
+use crate::format::print_tree;
+use ferrocup_config::FormatterSettings;
 
 /// Comments in which a word, a tag or an element could be read as something else in another place.
 /// `§` stands for a backslash and a `u`, so that no Unicode escape is written here.
@@ -95,6 +99,21 @@ fn a_copy_with_less_indent_is_read_the_same() {
                 assert_eq!(copy, whole, "{text:?} {version:?} {column}");
             }
         }
+    }
+}
+
+/// A layout is read back only when it changes what the file has.
+#[test]
+fn a_comment_that_stays_as_it_is_is_not_read_back() {
+    let formatted = "class A {\n  /** One two. */\n  int a;\n\n  /**\n   * Three.\n   *\n   * @return four\n   */\n  int b() {}\n\n  /// Five six.\n  int c;\n}\n";
+    let changed = formatted.replace("One two.", "One    two.");
+    for (text, expected) in [(formatted, 0), (changed.as_str(), 1)] {
+        let source = Arc::new(SourceText::from_string(text.to_owned()).unwrap());
+        let tree = parse(&source, JavaVersion::NEWEST).unwrap().tree;
+        read_backs::take();
+        let printed = print_tree(&tree, &FormatterSettings::default()).unwrap();
+        assert_eq!(printed.text(), formatted);
+        assert_eq!(read_backs::take(), expected, "{text}");
     }
 }
 

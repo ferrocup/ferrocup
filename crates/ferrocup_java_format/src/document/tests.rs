@@ -4,7 +4,7 @@ use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{Offset, SourceText};
 
 use super::*;
-use crate::doc_comments::plan;
+use crate::doc_comments::draft;
 use crate::rewrites::made;
 use crate::tokens::Lexed;
 
@@ -415,7 +415,7 @@ fn a_filled_comment_is_only_in_the_rewrite_of_it() {
     let tokens = Lexed::new("{ /** a */ }");
     let range = tokens.range(tokens.written()[1]).unwrap();
     let source = Arc::new(SourceText::from_string(tokens.text().as_str().to_owned()).unwrap());
-    let plan = || plan(&source, range, JavaVersion::NEWEST, false).unwrap();
+    let plan = || draft(&source, range, JavaVersion::NEWEST, false).unwrap();
     let is_allowed = |kind, rule: &dyn Fn(&mut Builder<'_>, u32)| {
         rewrite("{ /** a */ }", kind, |b, t| rule(b, t[0])).is_ok()
     };
@@ -455,7 +455,7 @@ fn text_that_is_laid_out_is_only_in_a_rewrite_of_tokens_of_its_kind() {
         match kind {
             RewriteKind::DocComment => {
                 let (source, range) = whole("/** a */");
-                b.filled(plan(&Arc::new(source), range, JavaVersion::NEWEST, false).unwrap());
+                b.filled(draft(&Arc::new(source), range, JavaVersion::NEWEST, false).unwrap());
             }
             RewriteKind::Strings => {
                 let (source, range) = whole("\"a\"");

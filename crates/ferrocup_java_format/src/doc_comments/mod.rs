@@ -3,12 +3,14 @@
 //! Where its lines break depends on the column that the comment lands on, which only the printer
 //! knows. So the work is in two steps:
 //!
-//! - **The plan,** once for each comment: [`plan`] reads the comment and cuts it into paragraphs of
-//!   words, with the indent of each paragraph and with what may stand between two words. It gives
-//!   nothing for a comment that cannot be laid out safely. That one is only moved, like any block
-//!   comment.
+//! - **The draft,** once for each comment: [`draft`] reads the comment and cuts it into paragraphs
+//!   of words, with the indent of each paragraph and with what may stand between two words.
 //! - **The fill,** when the comment is printed: [`FilledComment::lines`] breaks each paragraph where
 //!   the next word does not fit.
+//!
+//! A draft is used to change a file only if it reads back ([`Draft::reads_back`]). The printer asks
+//! when what it wrote is not what the file has. A comment that cannot be laid out safely is only
+//! moved, like any block comment.
 //!
 //! `docs/design/format-style.md` has the rules, under "Documentation comments", and says what has to
 //! stay the same, under "Formatting documentation comments".
@@ -20,6 +22,7 @@ mod structure;
 mod tag_starts;
 mod writer;
 
+use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -33,7 +36,7 @@ pub(crate) use structure::has_changing_space;
 /// A documentation comment, cut into words. It holds places in the text of the file, and not the
 /// words themselves.
 ///
-/// Only [`plan`] and [`plan_markdown`] make one, so a layout rule cannot write text that is not in the
+/// Only [`draft`] and [`draft_markdown`] make one, so a layout rule cannot write text that is not in the
 /// comment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum FilledComment {
@@ -157,30 +160,119 @@ const TRIED_COLUMNS: [u64; 2] = [0, 100];
 /// The longest line of the comments that are read back.
 const TRIED_WIDTH: u64 = 100;
 
-/// The layout of the comment at `range`, or `None` for one that is only to be moved.
-///
-/// The layout is tried before it is used: at each of two columns, what it gives has to be read as the
-/// same content, and has to be laid out the same again. With `sorts_tags`, the content is that of the
-/// comment with its block tags in the order of the style.
+/// The layout of a comment by the rules alone, with what it takes to try it.
+#[derive(Clone)]
+pub(crate) struct Draft {
+    filled: FilledComment,
+    comment: DocComment,
+    version: JavaVersion,
+    sorts_tags: bool,
+}
+
+/// Two drafts of a tree are the same when they give the same layout for the same comment.
+impl PartialEq for Draft {
+    fn eq(&self, other: &Self) -> bool {
+        self.filled == other.filled && self.comment.range() == other.comment.range()
+    }
+}
+
+impl Eq for Draft {}
+
+impl fmt::Debug for Draft {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.filled.fmt(formatter)
+    }
+}
+
+impl Draft {
+    pub(crate) fn filled(&self) -> &FilledComment {
+        &self.filled
+    }
+
+    /// Where the comment starts in the file.
+    pub(crate) fn start(&self) -> Offset {
+        self.comment.range().start()
+    }
+
+    /// Whether the layout may change the file: at each of two columns, what it gives has to be read as
+    /// the same content, and has to be laid out the same again. With `sorts_tags`, the content is that
+    /// of the comment with its block tags in the order of the style.
+    pub(crate) fn reads_back(&self) -> bool {
+        #[cfg(test)]
+        read_backs::add();
+        let form = match self.filled {
+            FilledComment::Traditional(_) => Form::Traditional,
+            FilledComment::Markdown(_) => Form::Markdown,
+        };
+        form.reads_back(&self.comment, &self.filled, self.version, self.sorts_tags)
+    }
+}
+
+/// The draft of the comment at `range`, or `None` for one that no rule lays out.
+pub(crate) fn draft(
+    source: &Arc<SourceText>,
+    range: TextRange,
+    version: JavaVersion,
+    sorts_tags: bool,
+) -> Option<Draft> {
+    let comment = parse_traditional(source, range, version).ok()?;
+    drafted(comment, Form::Traditional, version, sorts_tags)
+}
+
+/// The draft of a Markdown comment whose `///` comments are at `lines`, in the same way.
+pub(crate) fn draft_markdown(
+    source: &Arc<SourceText>,
+    lines: &[TextRange],
+    version: JavaVersion,
+    sorts_tags: bool,
+) -> Option<Draft> {
+    let comment = parse_markdown(source, lines, version).ok()?;
+    drafted(comment, Form::Markdown, version, sorts_tags)
+}
+
+fn drafted(
+    comment: DocComment,
+    form: Form,
+    version: JavaVersion,
+    sorts_tags: bool,
+) -> Option<Draft> {
+    let filled = form.lay_out(&comment, version, sorts_tags)?;
+    Some(Draft {
+        filled,
+        comment,
+        version,
+        sorts_tags,
+    })
+}
+
+/// The layout of the comment at `range`, if it reads back.
+#[cfg(test)]
 pub(crate) fn plan(
     source: &Arc<SourceText>,
     range: TextRange,
     version: JavaVersion,
     sorts_tags: bool,
 ) -> Option<FilledComment> {
-    let comment = parse_traditional(source, range, version).ok()?;
-    planned(&comment, Form::Traditional, version, sorts_tags)
+    let draft = draft(source, range, version, sorts_tags)?;
+    draft.reads_back().then_some(draft.filled)
 }
 
-/// The layout of a Markdown comment whose `///` comments are at `lines`, in the same way.
-pub(crate) fn plan_markdown(
-    source: &Arc<SourceText>,
-    lines: &[TextRange],
-    version: JavaVersion,
-    sorts_tags: bool,
-) -> Option<FilledComment> {
-    let comment = parse_markdown(source, lines, version).ok()?;
-    planned(&comment, Form::Markdown, version, sorts_tags)
+/// How often a layout was read back on this thread, for the tests to count.
+#[cfg(test)]
+pub(crate) mod read_backs {
+    use std::cell::Cell;
+
+    thread_local! {
+        static COUNT: Cell<u32> = const { Cell::new(0) };
+    }
+
+    pub(super) fn add() {
+        COUNT.set(COUNT.get() + 1);
+    }
+
+    pub(crate) fn take() -> u32 {
+        COUNT.take()
+    }
 }
 
 /// How a comment is written.
@@ -255,18 +347,6 @@ impl Form {
             Self::Markdown => markdown::content(comment, version, sorts_tags),
         }
     }
-}
-
-/// The layout of a comment, if what it gives is read as the same content, and laid out the same again.
-fn planned(
-    comment: &DocComment,
-    form: Form,
-    version: JavaVersion,
-    sorts_tags: bool,
-) -> Option<FilledComment> {
-    let filled = form.lay_out(comment, version, sorts_tags)?;
-    form.reads_back(comment, &filled, version, sorts_tags)
-        .then_some(filled)
 }
 
 /// The text of a file at some bytes of it.

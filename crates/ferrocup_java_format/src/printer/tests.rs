@@ -1,9 +1,16 @@
+use std::sync::Arc;
+
+use ferrocup_config::FormatterSettings;
+use ferrocup_java_parser::parse;
+use ferrocup_java_version::JavaVersion;
+use ferrocup_text::SourceText;
 use proptest::prelude::*;
 
 use ferrocup_java_syntax::SyntaxKind;
 
 use super::*;
 use crate::document::DocumentBuilder;
+use crate::formatter::Formatter;
 use crate::rewrites::{RewriteKind, made};
 use crate::tokens::{Lexed, Role, is_comment, role};
 
@@ -1507,4 +1514,25 @@ fn the_options_are_those_of_the_settings() {
     let options = PrintOptions::from(&settings);
     assert_eq!((options.indent_width, options.line_width), (3, 70));
     assert_eq!(options.line_ending, "\r");
+}
+
+/// A comment that is refused is not written first: at a column far in, its lines can take more room
+/// than the whole file may have.
+#[test]
+fn a_refused_comment_takes_no_room_at_its_column() {
+    let words = "a ".repeat(2000);
+    let (open, close) = ("{".repeat(10), "}".repeat(10));
+    let text = format!("class A {{\n{open}/// {words}\\\n/// \nclass B {{}}{close}}}\n");
+    let source = Arc::new(SourceText::from_string(text).unwrap());
+    let tree = parse(&source, JavaVersion::NEWEST).unwrap().tree;
+    let settings = FormatterSettings {
+        indent_width: 16,
+        ..FormatterSettings::default()
+    };
+    let mut formatter = Formatter::new(&tree, &settings);
+    formatter.node(tree.root());
+    let document = formatter.finish().unwrap();
+    let options = PrintOptions::from(&settings);
+    let printed = print_up_to(&document, &tree, options, 64 << 10).unwrap();
+    assert_eq!(printed.refused.len(), 1);
 }

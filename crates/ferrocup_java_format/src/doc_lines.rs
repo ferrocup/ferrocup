@@ -7,7 +7,7 @@ use ferrocup_java_syntax::{
 use ferrocup_java_version::JavaVersion;
 use ferrocup_text::TextRange;
 
-use crate::doc_comments::{FilledComment, plan_markdown};
+use crate::doc_comments::{Draft, draft_markdown};
 use crate::regions::Regions;
 use crate::tokens::{Role, role, token_text};
 
@@ -96,20 +96,20 @@ impl DocLines {
         found.is_ok()
     }
 
-    /// The layout of the comment that starts at a token, with the last token of it.
-    pub(crate) fn plan_at(
+    /// The draft of the comment that starts at a token, with the last token of it.
+    pub(crate) fn draft_at(
         &self,
         tree: &SyntaxTree,
         token: SyntaxToken<'_>,
         sorts_tags: bool,
-    ) -> Option<(u32, FilledComment)> {
+    ) -> Option<(u32, Draft)> {
         let index = self
             .filled
             .binary_search_by_key(&token.id(), |comment| comment.first())
             .ok()?;
         let comment = self.filled.get(index)?;
         let lines: Vec<TextRange> = comment.tokens(tree).map(SyntaxToken::range).collect();
-        let filled = plan_markdown(tree.text(), &lines, tree.version(), sorts_tags)?;
+        let filled = draft_markdown(tree.text(), &lines, tree.version(), sorts_tags)?;
         Some((comment.last().get(), filled))
     }
 }

@@ -9,7 +9,7 @@ mod modifiers;
 mod parts;
 
 use std::cell::{Cell, LazyCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::iter::successors;
 use std::ops::Range;
 
@@ -19,10 +19,10 @@ use ferrocup_java_syntax::{
     Comment, CommentMap, Element, Placement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree,
     TokenId,
 };
-use ferrocup_text::{TextRange, text_width};
+use ferrocup_text::{Offset, TextRange, text_width};
 
 use crate::braces::Braces;
-use crate::doc_comments::{self, FilledComment};
+use crate::doc_comments::{self, Draft};
 use crate::doc_lines::DocLines;
 use crate::document::{Document, DocumentBuilder, EmptyLineId, GroupId, IndentKind};
 use crate::error::InternalError;
@@ -146,6 +146,8 @@ pub(crate) struct Formatter<'t> {
     braces_end: u32,
     /// The pieces of strings that stand for the ones in the file, by the token of the first.
     pieces: BTreeMap<u32, Vec<String>>,
+    /// Where the documentation comments start that are not to be filled.
+    refused: BTreeSet<Offset>,
     /// The first and the last of some block comments on one line, and whether they go with code after
     /// them.
     comment_run: Cell<Option<((u32, u32), bool)>>,
@@ -201,6 +203,7 @@ impl<'t> Formatter<'t> {
             removal_end: None,
             braces_end: u32::MAX,
             pieces: BTreeMap::new(),
+            refused: BTreeSet::new(),
             comment_run: Cell::new(None),
             named_run: Cell::new(None),
             region_end: None,
@@ -212,6 +215,13 @@ impl<'t> Formatter<'t> {
     /// of the first literal.
     pub(crate) fn with_pieces(mut self, pieces: BTreeMap<u32, Vec<String>>) -> Self {
         self.pieces = pieces;
+        self
+    }
+
+    /// Lays out the file with some documentation comments only moved, which are given by where they
+    /// start: their layouts did not read back.
+    pub(crate) fn with_refused(mut self, refused: BTreeSet<Offset>) -> Self {
+        self.refused = refused;
         self
     }
 
@@ -763,7 +773,8 @@ impl<'t> Formatter<'t> {
         let region = self.regions.starting_at(comment.token.get());
         let filled = self
             .doc_lines
-            .plan_at(self.tree, token, self.settings.sort_doc_tags)
+            .draft_at(self.tree, token, self.settings.sort_doc_tags)
+            .filter(|(_, comment)| !self.refused.contains(&comment.start()))
             .filter(|(last, _)| self.part.as_ref().is_none_or(|part| *last < part.end));
         let copied = self
             .doc_lines
@@ -931,7 +942,8 @@ impl<'t> Formatter<'t> {
             && is_doc_block(token.kind(), token.text())
             && !self.regions.touch(&range);
         if is_filled
-            && let Some(comment) = doc_comments::plan(
+            && !self.refused.contains(&token.range().start())
+            && let Some(comment) = doc_comments::draft(
                 self.tree.text(),
                 token.range(),
                 self.tree.version(),
@@ -961,7 +973,7 @@ impl<'t> Formatter<'t> {
     }
 
     /// Adds the layout of the documentation comment that some tokens are, and passes those.
-    fn filled(&mut self, tokens: Range<u32>, comment: FilledComment) {
+    fn filled(&mut self, tokens: Range<u32>, comment: Draft) {
         self.pass_comments(tokens.end);
         self.document()
             .start_rewrite(RewriteKind::DocComment, tokens);

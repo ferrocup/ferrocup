@@ -6,7 +6,7 @@ use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxKind;
 use ferrocup_text::{Offset, TextRange, text_width};
 
-use crate::doc_comments::FilledComment;
+use crate::doc_comments::Draft;
 use crate::document::{CopyKind, Document, Element, FILLED_WIDTH, IndentKind, TEXT_BLOCK_WIDTH};
 use crate::edits::{Piece, Printed};
 use crate::lines::{escape_at_end, lines};
@@ -92,10 +92,12 @@ fn print_up_to(
         piece_start: None,
         pieces: Vec::new(),
         shorter: Vec::new(),
+        refused: Vec::new(),
     };
     printer.document(document)?;
     let mut result = Printed::new(printer.output, printer.pieces);
     result.shorter = printer.shorter;
+    result.refused = printer.refused;
     Ok(result)
 }
 
@@ -177,6 +179,8 @@ struct Printer<'t, T: ?Sized> {
     pieces: Vec<Piece>,
     /// The strings that take less room on one line than before, by the token of the first.
     shorter: Vec<(u32, Vec<String>)>,
+    /// Where the documentation comments start whose layouts would change the file and do not read back.
+    refused: Vec<Offset>,
 }
 
 /// Whether the group whose element has the index `group` is broken, by what is known of each element.
@@ -469,12 +473,21 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         Ok(())
     }
 
-    /// Writes a documentation comment, filled from the column that it is at.
-    fn filled(&mut self, comment: &FilledComment, indent: u32) -> Result<(), TooLarge> {
+    /// Writes a documentation comment, filled from the column that it is at. One that changes what
+    /// the file has is read back, and noted if it may not be used.
+    fn filled(&mut self, draft: &Draft, indent: u32) -> Result<(), TooLarge> {
+        let comment = draft.filled();
         self.start_text(comment.mark(), None, indent)?;
         let column = self.column;
         let line_width = u64::from(self.options.line_width);
         let lines = comment.lines(self.tokens.text(), column, line_width);
+        // What is as the file has it changes nothing, whether or not it would read back. That is asked
+        // before the lines are written: at its column, a comment that is refused can take far more
+        // room than the comment that is moved instead. What is printed with one is not used.
+        if !self.is_as_in_file(&lines, column) && !draft.reads_back() {
+            self.refused.push(draft.start());
+            return Ok(());
+        }
         for (index, line) in lines.iter().enumerate() {
             if index == 0 {
                 self.write_piece(line)?;
@@ -492,6 +505,37 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         let end = self.rewrites.last().map(|range| range.end());
         self.end_text(comment.mark(), None, is_line, end.filter(|_| is_line));
         Ok(())
+    }
+
+    /// Whether the lines of the comment that is being written, each after the first at `column`, are
+    /// the bytes that its rewrite replaces.
+    fn is_as_in_file(&self, lines: &[String], column: u64) -> bool {
+        let text = self.tokens.text().as_str();
+        let replaced = self
+            .rewrites
+            .last()
+            .and_then(|range| text.get(range.to_usize()));
+        let (Some(mut rest), Ok(column)) = (replaced, usize::try_from(column)) else {
+            return false;
+        };
+        for (index, line) in lines.iter().enumerate() {
+            if index > 0 {
+                let after = rest.strip_prefix(self.options.line_ending);
+                let Some((indent, after)) = after.and_then(|after| after.split_at_checked(column))
+                else {
+                    return false;
+                };
+                if indent.bytes().any(|byte| byte != b' ') {
+                    return false;
+                }
+                rest = after;
+            }
+            let Some(after) = rest.strip_prefix(line.as_str()) else {
+                return false;
+            };
+            rest = after;
+        }
+        rest.is_empty()
     }
 
     /// Writes string literals: on one line in a flat group, and otherwise each on a line of its own, cut

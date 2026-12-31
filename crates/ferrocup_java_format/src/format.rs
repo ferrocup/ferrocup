@@ -1,6 +1,6 @@
 //! Formatting a whole file.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ferrocup_config::FormatterSettings;
 use ferrocup_java_syntax::SyntaxTree;
@@ -68,11 +68,20 @@ pub fn print_tree(tree: &SyntaxTree, settings: &FormatterSettings) -> Result<Pri
     // laid out once more, with the pieces that they have now. Each time some take less room.
     let mut pieces = BTreeMap::new();
     let mut rounds = 1;
+    // Documentation comments whose layouts turn out not to read back. The file is laid out again with
+    // them only moved. That is no round of the strings, and each time there are more of them.
+    let mut refused = BTreeSet::new();
     loop {
-        let mut formatter = Formatter::new(tree, settings).with_pieces(pieces.clone());
+        let mut formatter = Formatter::new(tree, settings)
+            .with_pieces(pieces.clone())
+            .with_refused(refused.clone());
         formatter.node(tree.root());
         let document = formatter.finish()?;
         let mut printed = print(&document, tree, PrintOptions::from(settings))?;
+        if !printed.refused.is_empty() {
+            refused.extend(printed.refused);
+            continue;
+        }
         if printed.shorter.is_empty() || rounds == MOST_ROUNDS {
             return Ok(printed);
         }
@@ -81,6 +90,7 @@ pub fn print_tree(tree: &SyntaxTree, settings: &FormatterSettings) -> Result<Pri
     }
 }
 
-/// How often a file is laid out at most. One more time is needed for strings that are joined, and again
-/// only for some that are inside each other.
+/// How often a file is laid out for its strings at most. One more time is needed for strings that are
+/// joined, and again only for some that are inside each other. A documentation comment that is refused
+/// causes a layout that is not counted here.
 const MOST_ROUNDS: u32 = 8;

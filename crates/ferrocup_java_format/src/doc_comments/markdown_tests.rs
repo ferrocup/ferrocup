@@ -484,7 +484,9 @@ fn comment(text: &str) -> DocComment {
 fn laid_out(text: &str, column: u64, width: u64) -> Option<String> {
     let comment = comment(text);
     let version = JavaVersion::NEWEST;
-    let filled = planned(&comment, Form::Markdown, version, false)?;
+    let filled = Form::Markdown
+        .lay_out(&comment, version, false)
+        .filter(|filled| Form::Markdown.reads_back(&comment, filled, version, false))?;
     let lines = filled.lines(comment.source(), column, width);
     let lines = lines.iter().map(|line| {
         let text = line.strip_prefix("///").unwrap();
