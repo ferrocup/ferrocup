@@ -79,6 +79,11 @@ dbg_macro = "warn"
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
 
+# As in the root Cargo.toml: the tools that run Ferrocup spend most of their time in its code. Debug
+# assertions and overflow checks stay on.
+[profile.dev]
+opt-level = 1
+
 # A copy of the root's, so that a benchmark is built as `ferr` is released. A test of the benchmarks
 # compares the two.
 [profile.release]
