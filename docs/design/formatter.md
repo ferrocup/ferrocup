@@ -863,6 +863,30 @@ Git counts the lines, and which Git is there is not pinned. Two versions, 2.43.3
 the same counts. A version that finds other runs of changed lines would change the two counts of
 lines and nothing else, so the recipe names its version when it fails.
 
+What the reference tool gave is kept in `target/reference-kept` and used by the next run, because
+most of the corpus stays the same from one run to the next, and so do the tool and its JDK.
+
+- **What is kept is one run on one text:** the text it gave, or the error it refused the text with,
+  or that it crashed on it. The steps after that are the same whether a result is kept or new, such
+  as running the tool on its own output and counting the files that took more than one run.
+- **A result is used only when everything it depends on is the same:** the hash of the tool's file,
+  the build of the JDK and its folder, the arguments, the text, and how many times the tool was run
+  on the text before. **Why the last:** the tool can change its own output when it is run again, so
+  a result says which run it is of, and one of a first run never stands for one of a second.
+- **An entry is found by a SHA-256 of all that,** holds it, and ends with a SHA-256 of itself. One
+  that is damaged, cut short or of another input is not used, and the tool is run again.
+- **A run that failed keeps nothing.** That is one in which the JVM failed, or an exception other
+  than the known crash was thrown. It fails the recipe each time.
+- **`just compare-corpus afresh` uses nothing that is kept,** and writes each result again. So does
+  the first run in a clean build folder, as in the workflow.
+- **The comparison on the cases keeps nothing.** It is short, and it is what writes the reference
+  files.
+
+The source of the file that reads what the tool says, `tools/stable/reference/src/run.rs`, is part
+of what a result depends on, so any edit there runs the tool on everything once. A change to the
+form of an entry changes a number in `tools/stable/reference/src/kept.rs`. Nothing removes old
+entries, and the folder can be deleted at any time.
+
 A line that differs is a departure the style lists, a mistake in Ferrocup, or a new question for the
 maintainer. The milestone is not done while one is left that no departure explains. A difference
 that a test needs is reduced first to a case that does not come from the file it was found in, as

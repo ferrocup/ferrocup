@@ -5,7 +5,7 @@
 //! makes none of them. What each gave is left in the build folder with the differences, for a person to
 //! read. None of it is committed but the counts.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::{fs, thread};
@@ -17,6 +17,7 @@ use ferrocup_java_version::JavaVersion;
 use ferrocup_text::{SourceText, apply_edits};
 
 use crate::folder::flags;
+use crate::kept::Kept;
 use crate::run::{Formatter, Outcome, outcomes};
 
 /// The options: the rewrites that the reference formatter has no match for are off.
@@ -164,14 +165,25 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
         .map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
-/// Compares the two on the files that `files.txt` of the folder `corpus` lists, and gives the counts.
-/// The folder `out` gets what each formatter gave, and `differences.diff`. Each file that the reference
-/// formatter refuses is named on standard error.
+/// The folders of a comparison.
+pub(crate) struct Folders {
+    /// The corpus, whose `files.txt` lists the files to compare.
+    pub(crate) corpus: PathBuf,
+    /// It gets what each formatter gave, and `differences.diff`.
+    pub(crate) out: PathBuf,
+    /// What the reference formatter gave in earlier comparisons.
+    pub(crate) kept: PathBuf,
+}
+
+/// Compares the two on the files of the corpus, and gives the counts. Each file that the reference
+/// formatter refuses is named on standard error. With `is_afresh`, that formatter is run on every file,
+/// whatever is kept.
 pub(crate) fn compare(
     formatter: &Formatter<'_>,
-    corpus: &Path,
-    out: &Path,
+    folders: &Folders,
+    is_afresh: bool,
 ) -> Result<String, String> {
+    let Folders { corpus, out, kept } = folders;
     let settings = settings();
     let flags = flags(&settings).ok_or("the formatter has no flag for an option")?;
     let read = |file: &str| {
@@ -192,12 +204,20 @@ pub(crate) fn compare(
         return Err("the corpus has no file to compare".to_owned());
     }
     let texts: Vec<&str> = files.iter().map(|(_, text)| text.as_str()).collect();
-    let given = outcomes(&texts, |texts| formatter.run(&flags, texts)).map_err(
+    let mut kept = Kept::new(kept.clone(), formatter.setup(&flags), is_afresh)?;
+    let given = outcomes(&texts, |runs, texts| {
+        kept.results(runs, texts, |texts| formatter.run(&flags, texts))
+    })
+    .map_err(
         |(index, error)| match index.and_then(|index| files.get(index)) {
             Some((file, _)) => format!("{file}: {error}"),
             None => error,
         },
     )?;
+    eprintln!(
+        "results of the reference formatter: {} kept from an earlier comparison, {} new",
+        kept.taken, kept.new
+    );
 
     // What an earlier run left would be compared too.
     if out.exists() {

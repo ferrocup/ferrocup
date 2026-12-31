@@ -14,6 +14,12 @@ const MOST_RUNS: usize = 5;
 /// The variables from which a JVM takes options that nobody sees.
 const JVM_OPTIONS: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
 
+/// What the JVM is started with, before the file of the formatter.
+const JVM_ARGUMENTS: [&str; 3] = ["-Duser.language=en", "-Duser.country=US", "-jar"];
+
+/// What the formatter is given after its flags: `list` names the copies.
+const LAST_ARGUMENTS: [&str; 2] = ["--replace", "@list"];
+
 /// The one exception that says something of a copy: how the formatter writes it, and a place that it goes
 /// through. The JDK's reader of Markdown comments throws it for some links, such as one with a line break
 /// right after its `[`.
@@ -62,11 +68,11 @@ fn results(
 }
 
 /// Runs the formatter on each input, and again on what it gave, until nothing changes. `run` is one
-/// run on some texts. An error comes with the index of the input that it is about, if it is about
-/// one.
+/// run on some texts, and is told how many times the formatter was run on them before. An error comes
+/// with the index of the input that it is about, if it is about one.
 pub(crate) fn outcomes(
     inputs: &[&str],
-    mut run: impl FnMut(&[&str]) -> Result<Results, String>,
+    mut run: impl FnMut(usize, &[&str]) -> Result<Results, String>,
 ) -> Result<Vec<Outcome>, (Option<usize>, String)> {
     let mut outcomes = vec![Outcome::Refused(String::new()); inputs.len()];
     // The texts that may still change, each with the index of its input.
@@ -80,7 +86,7 @@ pub(crate) fn outcomes(
             break;
         }
         let given: Vec<&str> = texts.iter().map(|(_, text)| text.as_str()).collect();
-        let results = run(&given).map_err(|error| (None, error))?;
+        let results = run(runs, &given).map_err(|error| (None, error))?;
         if results.len() != texts.len() {
             let error = "a run gave another number of results than of texts";
             return Err((None, error.to_owned()));
@@ -116,6 +122,9 @@ pub(crate) fn outcomes(
 pub(crate) struct Formatter<'a> {
     java: PathBuf,
     jar: &'a Path,
+    /// What tells this formatter from another: the hash of its file, and the build and the folder of the
+    /// JDK.
+    identity: [String; 4],
 }
 
 /// A new folder that is removed when this is dropped.
@@ -136,11 +145,35 @@ impl<'a> Formatter<'a> {
         let java = Path::new(&home)
             .join("bin")
             .join(format!("java{}", env::consts::EXE_SUFFIX));
-        let formatter = Self { java, jar };
-        let output = finish(formatter.java().arg("--version"))?;
-        let said = String::from_utf8_lossy(&output.stdout);
-        check_version(&said, pin.java)?;
+        let mut formatter = Self {
+            java,
+            jar,
+            identity: Default::default(),
+        };
+        // The version goes to standard output, and the properties go to standard error.
+        let output = finish(
+            formatter
+                .java()
+                .args(["-XshowSettings:properties", "--version"]),
+        )?;
+        check_version(&String::from_utf8_lossy(&output.stdout), pin.java)?;
+        let said = String::from_utf8_lossy(&output.stderr);
+        formatter.identity = [
+            pin.sha256.clone(),
+            property(&said, "java.runtime.version")?,
+            property(&said, "java.vendor")?,
+            property(&said, "java.home")?,
+        ];
         Ok(formatter)
+    }
+
+    /// Everything but the texts that what [`Formatter::run`] gives with these flags depends on.
+    pub(crate) fn setup(&self, flags: &[String]) -> Vec<String> {
+        let mut setup = self.identity.to_vec();
+        setup.extend(JVM_ARGUMENTS.map(str::to_owned));
+        setup.extend_from_slice(flags);
+        setup.extend(LAST_ARGUMENTS.map(str::to_owned));
+        setup
     }
 
     fn java(&self) -> Command {
@@ -176,10 +209,10 @@ impl<'a> Formatter<'a> {
         // The formatter names a file in an error as it was given it, so it is run in the folder.
         let output = finish(
             self.java()
-                .args(["-Duser.language=en", "-Duser.country=US", "-jar"])
+                .args(JVM_ARGUMENTS)
                 .arg(self.jar)
                 .args(flags)
-                .args(["--replace", "@list"])
+                .args(LAST_ARGUMENTS)
                 .current_dir(&folder.0),
         )?;
         let said = String::from_utf8_lossy(&output.stderr);
@@ -294,6 +327,14 @@ fn check_version(said: &str, pinned: u32) -> Result<(), String> {
     }
 }
 
+/// A property that `java -XshowSettings:properties` lists, such as `java.vendor`.
+fn property(said: &str, name: &str) -> Result<String, String> {
+    said.lines()
+        .find_map(|line| line.trim().strip_prefix(name)?.strip_prefix(" = "))
+        .map(str::to_owned)
+        .ok_or_else(|| format!("the `java` of JAVA_HOME does not give its `{name}`"))
+}
+
 /// The Java version in the output of `java --version`, such as 27 in `openjdk 27.0.1 2026-10-20`.
 fn feature_version(said: &str) -> Option<u32> {
     let version = said.split_whitespace().nth(1)?;
@@ -321,7 +362,7 @@ mod tests {
         clippy::unnecessary_wraps,
         reason = "it stands for a run, which can fail"
     )]
-    fn shorten(texts: &[&str]) -> Result<Results, String> {
+    fn shorten(_: usize, texts: &[&str]) -> Result<Results, String> {
         let one = |text: &&str| match *text {
             "no" => Err("1:1: error: no".to_owned()),
             text => Ok(text.strip_suffix('x').unwrap_or(text).to_owned()),
@@ -417,7 +458,7 @@ mod tests {
             if texts.contains(&"!") {
                 return Ok(Run::Crashed);
             }
-            shorten(texts).map(Run::Whole)
+            shorten(0, texts).map(Run::Whole)
         };
         let crashed =
             Err("error: the formatter crashed: java.util.NoSuchElementException".to_owned());
@@ -460,6 +501,14 @@ mod tests {
         // The words of the input are not those of a failure.
         let said = "0.java:1:1: error: a\n  String s = \"java.lang.A;";
         assert!(errors(said, 1, Some(1)).is_ok());
+    }
+
+    #[test]
+    fn a_property_of_a_jdk_is_found_by_its_whole_name() {
+        let said =
+            "Property settings:\n    java.vendor.url = https://a.test\n    java.vendor = A, Inc.\n";
+        assert_eq!(property(said, "java.vendor"), Ok("A, Inc.".to_owned()));
+        assert!(property(said, "java.home").is_err());
     }
 
     #[test]

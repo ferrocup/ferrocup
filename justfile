@@ -302,10 +302,11 @@ record-reference: fetch-reference
 check-reference: fetch-reference
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_reference -- --check
 
-# Compare Ferrocup with the reference formatter on every file of the corpus, which needs JAVA_HOME
-compare-corpus: fetch-reference
+# Compare Ferrocup with the reference formatter on every file of the corpus, which needs JAVA_HOME. With
+# `afresh`, what the reference formatter gave before is not used
+compare-corpus afresh="": fetch-reference
     cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_corpus
-    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_reference -- --corpus
+    cd tools/stable && cargo run --quiet --locked --package ferrocup_tool_reference -- --corpus {{ afresh }}
 
 # Check that the generated code is up to date, and change nothing
 check-generated:

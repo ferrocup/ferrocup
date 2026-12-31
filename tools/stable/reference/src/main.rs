@@ -10,7 +10,8 @@
 //! - With `--record` it writes the reference files.
 //! - With `--corpus` it runs both formatters on every file of the fetched corpus, counts how many files
 //!   are the same and how many lines differ, and fails when a count is not the one in `corpus.txt`.
-//!   With `UPDATE_EXPECT` set it writes that file, which it refuses to do in CI.
+//!   With `UPDATE_EXPECT` set it writes that file, which it refuses to do in CI. What the reference
+//!   formatter gave is kept in the build folder and used by the next run, unless `afresh` follows.
 //!
 //! All but the first run the fetched file on the JDK that `JAVA_HOME` names.
 #![expect(
@@ -26,6 +27,7 @@ mod corpus;
 mod counts;
 mod folder;
 mod jar;
+mod kept;
 mod pin;
 mod run;
 
@@ -47,9 +49,12 @@ fn main() -> ExitCode {
         [option] if option == "--fetch" => fetch(),
         [option] if option == "--check" => compare(false),
         [option] if option == "--record" => compare(true),
-        [option] if option == "--corpus" => compare_corpus(),
+        [option] if option == "--corpus" => compare_corpus(false),
+        [option, word] if option == "--corpus" && word == "afresh" => compare_corpus(true),
         _ => {
-            eprintln!("usage: ferrocup_tool_reference (--fetch | --check | --record | --corpus)");
+            eprintln!(
+                "usage: ferrocup_tool_reference (--fetch | --check | --record | --corpus [afresh])"
+            );
             return ExitCode::from(2);
         }
     };
@@ -76,16 +81,20 @@ fn start() -> Result<(PathBuf, Pin), String> {
 }
 
 /// Compares the two formatters on the corpus, says where the differences are, and holds the counts to the
-/// ones that are committed.
-fn compare_corpus() -> Result<(), String> {
+/// ones that are committed. With `is_afresh`, nothing that the reference formatter gave before is used.
+fn compare_corpus(is_afresh: bool) -> Result<(), String> {
     let is_set = |name| env::var_os(name).is_some();
     // It is asked first, because the comparison takes a while.
     let writes = counts::writes(is_set("UPDATE_EXPECT"), is_set("CI"))?;
     let (root, pin) = start()?;
     let jar = jar::pinned(&root, &pin)?;
     let formatter = Formatter::new(&pin, &jar)?;
-    let out = root.join("target/reference-corpus");
-    let counts = corpus::compare(&formatter, &root.join("target/corpus"), &out)?;
+    let folders = corpus::Folders {
+        corpus: root.join("target/corpus"),
+        out: root.join("target/reference-corpus"),
+        kept: root.join("target/reference-kept"),
+    };
+    let counts = corpus::compare(&formatter, &folders, is_afresh)?;
     eprint!("{counts}");
     eprintln!("the differences are in target/reference-corpus/differences.diff");
     // The version of Git is not pinned, and another could find other runs of changed lines.
@@ -119,7 +128,7 @@ fn compare(record: bool) -> Result<(), String> {
     for Folder { flags, cases: some } in &folders {
         let names: Vec<&str> = some.keys().map(String::as_str).collect();
         let inputs: Vec<&str> = some.values().map(|case| case.input.as_str()).collect();
-        let given = run::outcomes(&inputs, |texts| formatter.run(flags, texts)).map_err(
+        let given = run::outcomes(&inputs, |_, texts| formatter.run(flags, texts)).map_err(
             |(index, error)| match index.and_then(|index| names.get(index)) {
                 Some(name) => format!("{name}: {error}"),
                 None => error,

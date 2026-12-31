@@ -87,7 +87,7 @@ pub(crate) fn download(address: &str) -> Result<Vec<u8>, String> {
 }
 
 /// The SHA-256 of `bytes`, in lowercase hexadecimal digits.
-fn sha256(bytes: &[u8]) -> String {
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .fold(String::new(), |mut digits, byte| {
