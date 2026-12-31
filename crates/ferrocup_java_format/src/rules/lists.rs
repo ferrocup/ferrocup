@@ -71,6 +71,21 @@ pub(super) fn annotation_arguments<'t>(
     });
 }
 
+/// Adds the only argument of an annotation to a group and an indent that the caller has started, and
+/// ends both. It goes to a line of its own when the group does not fit.
+pub(super) fn argument_with_name<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
+    let (open, close) = (list.first_token(), list.last_token());
+    f.token(open);
+    f.soft_line();
+    for argument in list.children() {
+        f.comments_before(argument.first_token());
+        f.node(argument);
+    }
+    f.token(close);
+    f.end();
+    f.end();
+}
+
 /// Adds type parameters or type arguments to a group that the caller has started, and ends the group.
 /// It is broken after the `<` when it does not fit, with the types on the next line or one to a line.
 ///

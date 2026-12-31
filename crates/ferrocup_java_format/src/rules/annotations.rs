@@ -6,7 +6,7 @@
 
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
-use super::lists::annotation_arguments;
+use super::lists::{annotation_arguments, argument_with_name};
 use super::variables::value_after;
 use super::{add, children, first_token, last_token};
 use crate::document::IndentKind;
@@ -223,20 +223,62 @@ pub(super) fn modifiers<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     joined(f, &parts, Formatter::space);
 }
 
-/// Lays out an annotation, with nothing between its parts.
+/// Lays out an annotation. When its name does not fit, it breaks before a `.`, with as many parts of it
+/// to a line as fit. An only argument that is neither named nor an array then breaks with the name.
 pub(super) fn annotation<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let mut children = children(node);
-    if let (Some(at), Some(name)) = (children.next(), children.next()) {
-        add(f, at);
-        // A comment in the name breaks the line.
-        f.comments_before(first_token(name));
+    let (Some(at), Some(name)) = (children.next(), children.next()) else {
+        return;
+    };
+    let arguments = children.next().filter(|part| !f.is_removed(*part));
+    add(f, at);
+    // A comment in the name breaks the line.
+    f.comments_before(first_token(name));
+    // Another comment can break the lines too, and those would then not be the same the next time.
+    let is_whole =
+        !name.node().is_some_and(is_qualified) || f.has_comments_before(last_token(name));
+    if is_whole {
         f.indent(IndentKind::Continuation, |f| add(f, name));
-    }
-    if let Some(arguments) = children.next()
-        && !f.is_removed(arguments)
+    } else if let Some(arguments) = arguments.and_then(only_plain_argument)
+        && !f.has_comments_before(arguments.first_token())
     {
+        f.start_group();
+        f.start_indent(IndentKind::Continuation);
+        f.indent(IndentKind::Continuation, |f| filled_name(f, name));
+        return argument_with_name(f, arguments);
+    } else {
+        f.group(|f| f.indent(IndentKind::Continuation, |f| filled_name(f, name)));
+    }
+    if let Some(arguments) = arguments {
         add(f, arguments);
     }
+}
+
+fn is_qualified(name: SyntaxNode<'_>) -> bool {
+    children(name).any(|part| part.kind() == SyntaxKind::Dot)
+}
+
+/// The arguments of an annotation when there is one, which is neither named nor an array.
+fn only_plain_argument(arguments: SyntaxElement<'_>) -> Option<SyntaxNode<'_>> {
+    let arguments = arguments.node()?;
+    let mut kinds = arguments.children().map(SyntaxNode::kind);
+    let is_plain = !matches!(
+        kinds.next()?,
+        SyntaxKind::ElementPair | SyntaxKind::ElementArray
+    );
+    (is_plain && kinds.next().is_none()).then_some(arguments)
+}
+
+/// Adds a name that breaks before a `.` when the next part does not fit.
+fn filled_name<'t>(f: &mut Formatter<'t>, name: SyntaxElement<'t>) {
+    f.fill(|f| {
+        for part in name.node().into_iter().flat_map(children) {
+            if part.kind() == SyntaxKind::Dot {
+                f.soft_line();
+            }
+            add(f, part);
+        }
+    });
 }
 
 /// Lays out the arguments of an annotation.
