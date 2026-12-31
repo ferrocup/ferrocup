@@ -53,6 +53,51 @@ const VERSIONS: [JavaVersion; 7] = [
     JavaVersion::NEWEST,
 ];
 
+/// A copy that is read back has one space before most of its lines, however far its column is. It
+/// is read as the same comment as one with as many spaces as the column has before each.
+#[test]
+fn a_copy_with_less_indent_is_read_the_same() {
+    let markdown = [
+        "/// one two three\n/// four",
+        "/// - one two\n///   three\n///\n///       four five\n/// > six\n/// seven",
+        "/// one `two   three` [four five][A] six\n///\n/// ```\n///   a  b\n/// ```\n/// @param a b c",
+        "/// | a | b |\n/// |---|---|\n///\n/// # one two\n/// @return three {@code\n/// four}",
+    ];
+    // So many places where reading HTML fails that the parser's work limit decides how the last
+    // element is read, which counts the spaces before `*/`.
+    let wasteful = format!("/** {}<b>x</b> */", "<a b=\" <!--{@code --> ".repeat(110));
+    let traditional = COMMENTS.iter().copied().chain([wasteful.as_str()]);
+    let traditional = traditional.map(|text| (Form::Traditional, text));
+    let markdown = markdown.iter().map(|&text| (Form::Markdown, text));
+    for (form, text) in traditional.chain(markdown) {
+        let text = text.replace('§', "\\u");
+        for version in VERSIONS {
+            let comment = form.read(&text, version).unwrap();
+            let Some(filled) = form.lay_out(&comment, version, false) else {
+                // The comment that the work limit is in must not drop out unseen.
+                assert_ne!(text, wasteful, "{version:?}");
+                continue;
+            };
+            for column in TRIED_COLUMNS {
+                let indent = " ".repeat(usize::try_from(column).unwrap());
+                let whole = filled
+                    .lines(comment.source(), column, TRIED_WIDTH)
+                    .join(&format!("\n{indent}"));
+                let [copy, whole] = [filled.text(comment.source(), column, TRIED_WIDTH), whole]
+                    .map(|tried| {
+                        let again = form.read(&tried, version).expect(&tried);
+                        let filled = form.lay_out(&again, version, false);
+                        (
+                            form.content(&again, version, false),
+                            filled.map(|filled| filled.lines(again.source(), column, TRIED_WIDTH)),
+                        )
+                    });
+                assert_eq!(copy, whole, "{text:?} {version:?} {column}");
+            }
+        }
+    }
+}
+
 fn comment(text: &str, version: JavaVersion) -> DocComment {
     let text = text.replace('§', "\\u");
     Form::Traditional.read(&text, version).unwrap()

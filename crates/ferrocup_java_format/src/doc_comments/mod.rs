@@ -63,12 +63,21 @@ impl FilledComment {
         }
     }
 
-    /// The text of the comment when it starts at `column`, with that many spaces before each later
-    /// line.
+    /// The comment as it is read back: its lines broken as they are when it starts at `column`.
+    ///
+    /// Each later line but the last has at most one space before it, and not `column` of them: spaces before
+    /// a star are margin, and those before `///` are outside the comment, so more of them say
+    /// nothing. Where each word has a line, they were most of what was read. The last line has all
+    /// of them, because those before `*/` are content, which the parser counts in its work limit.
     fn text(&self, source: &SourceText, column: u64, line_width: u64) -> String {
-        let indent = " ".repeat(usize::try_from(column).unwrap_or_default());
         let lines = self.lines(source, column, line_width);
-        lines.join(&format!("\n{indent}"))
+        let Some((last, before)) = lines.split_last().filter(|(_, before)| !before.is_empty())
+        else {
+            return lines.concat();
+        };
+        let one = if column == 0 { "" } else { " " };
+        let indent = " ".repeat(usize::try_from(column).unwrap_or_default());
+        format!("{}\n{indent}{last}", before.join(&format!("\n{one}")))
     }
 }
 

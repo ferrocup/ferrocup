@@ -501,15 +501,16 @@ Some of these need more said.
   than the time before, and the eighth result is given whatever it is.
 - **A reflowed documentation comment is read back before it is used.** The plan lays the comment out
   at two columns, the first and one so far in that each word has a line, parses each result with
-  `ferrocup_java_doc`, and compares its content with the original's, as the style defines a
-  comment's content. Where the block tags were sorted, the comparison allows the order the style
-  gives and no other. It also counts the lines that start with `@deprecated`, by the style's rule of
-  lines, which must be as many as before. The comparison is the formatter's own code.
-  `ferrocup_java_format_check` compares the same content with code of its own, and the formatter
-  uses none of it. If either result differs, the comment is only moved to its column, like any block
-  comment. Joining the lines of a comment can change how it reads in ways no rule names, most of all
-  in a Markdown comment, where the start of a line decides what the line is. This is the third
-  guard. A mistake in the comparison can only leave a comment unreflowed.
+  `ferrocup_java_doc` (from a copy that has less indent where more would be read the same), and
+  compares its content with the original's, as the style defines a comment's content. Where the
+  block tags were sorted, the comparison allows the order the style gives and no other. It also
+  counts the lines that start with `@deprecated`, by the style's rule of lines, which must be as
+  many as before. The comparison is the formatter's own code. `ferrocup_java_format_check` compares
+  the same content with code of its own, and the formatter uses none of it. If either result
+  differs, the comment is only moved to its column, like any block comment. Joining the lines of a
+  comment can change how it reads in ways no rule names, most of all in a Markdown comment, where
+  the start of a line decides what the line is. This is the third guard. A mistake in the comparison
+  can only leave a comment unreflowed.
 - **The printer never breaks before a word that must not start a line.** Reading back at two columns
   does not by itself stand for the column the printer fills at: a fill at another column can put a
   word at the start of a line where neither trial did. So the plan marks each word that would be
