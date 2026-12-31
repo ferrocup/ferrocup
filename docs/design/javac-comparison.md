@@ -334,15 +334,18 @@ them, so this checks kinds that the grammar cannot read yet. After an error of e
 go on in ways of their own, so then only the tokens that end before it are compared, and the check
 prints how many inputs have an error of a lexer. javac's scanner has an error where it gives a token
 of the kind `ERROR` or where an `S` record is. The two lexers have the same error only when the
-first of javac's is inside Ferrocup's first one or close to it: from the start of the token that
-Ferrocup's error is in, where javac has the wrong escape of a character literal, to the end of
-Ferrocup's error, where javac has the first wrong digit of a Unicode escape. Otherwise the side
-whose error comes first has it alone. An input in which only one side has an error is named in the
-check, with its versions, and the check fails on any other. An `S` record alone does not end the
-comparison of the tokens. It fails the check in a file that javac accepts, and in one that Ferrocup
-accepts, but for the two listed differences that are about what the scanner refuses: the count of
-backslashes, and the empty string whose opening quote is an escape. javac's scanner reports two
-dots, as in `a..b`, and leaves `08` to its parser, where Ferrocup does it the other way round.
+first of javac's is inside Ferrocup's first one or at its end, where javac has the first wrong digit
+of a Unicode escape, or at the opening quote of a character literal that Ferrocup's is in, where
+javac has a wrong escape of one. javac leaves a wrong binary or octal digit and a character literal
+that is too large to a later step, so what its scanner reports at the end of one is another error.
+javac's error is where its first `S` record is, or without one where its first `ERROR` token starts,
+which may be long before the error, at the quote of a string. Otherwise the side whose error comes
+first has it alone. An input in which only one side has an error is named in the check, with its
+versions, and the check fails on any other. An `S` record alone does not end the comparison of the
+tokens. It fails the check in a file that javac accepts, and in one that Ferrocup accepts, but for
+the two listed differences that are about what the scanner refuses: the count of backslashes, and
+the empty string whose opening quote is an escape. javac's scanner reports two dots, as in `a..b`,
+and leaves `08` to its parser, where Ferrocup does it the other way round.
 
 These are what javac was seen to give. Each becomes a hand-written input when the comparison is
 built, and the mapping follows them:

@@ -1,0 +1,98 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F error not-octal-before-a-stray-character.java
+E 22 22 22 compiler.err.int.number.too.large
+E 24 24 24 compiler.err.illegal.char
+S 24 24 24 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 17 INT
+T 18 19 IDENTIFIER
+T 20 21 EQ
+T 22 24 INTLITERAL
+T 24 25 ERROR
+T 25 26 SEMI
+T 27 28 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error not-octal-before-a-stray-character.java
+E 22 22 22 compiler.err.int.number.too.large
+E 24 24 24 compiler.err.illegal.char
+S 24 24 24 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 17 INT
+T 18 19 IDENTIFIER
+T 20 21 EQ
+T 22 24 INTLITERAL
+T 24 25 ERROR
+T 25 26 SEMI
+T 27 28 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error not-octal-before-a-stray-character.java
+E 23 23 23 compiler.err.expected
+E 24 24 24 compiler.err.illegal.char
+S 24 24 24 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 17 INT
+T 18 19 IDENTIFIER
+T 20 21 EQ
+T 22 23 INTLITERAL
+T 23 24 INTLITERAL
+T 24 25 ERROR
+T 25 26 SEMI
+T 27 28 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error not-octal-before-a-stray-character.java
+E 23 23 23 compiler.err.expected
+E 24 24 24 compiler.err.illegal.char
+S 24 24 24 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 17 INT
+T 18 19 IDENTIFIER
+T 20 21 EQ
+T 22 23 INTLITERAL
+T 23 24 INTLITERAL
+T 24 25 ERROR
+T 25 26 SEMI
+T 27 28 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error not-octal-before-a-stray-character.java
+E 23 23 23 compiler.err.illegal.digit.in.octal.literal
+E 24 24 24 compiler.err.illegal.char
+S 24 24 24 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 17 INT
+T 18 19 IDENTIFIER
+T 20 21 EQ
+T 22 24 INTLITERAL
+T 24 25 ERROR
+T 25 26 SEMI
+T 27 28 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error not-octal-before-a-stray-character.java
+E 23 23 23 compiler.err.illegal.digit.in.octal.literal
+E 24 24 24 compiler.err.illegal.char
+S 24 24 24 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 17 INT
+T 18 19 IDENTIFIER
+T 20 21 EQ
+T 22 24 INTLITERAL
+T 24 25 ERROR
+T 25 26 SEMI
+T 27 28 RBRACE

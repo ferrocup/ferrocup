@@ -1,0 +1,107 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F error large-character-before-a-stray-character.java
+E 23 23 23 compiler.err.unclosed.char.lit
+E 28 28 28 compiler.err.illegal.char
+E 28 28 28 compiler.err.unclosed.char.lit
+E 30 30 30 compiler.err.illegal.start.of.type
+E 31 31 31 compiler.err.expected
+E 33 33 33 compiler.err.premature.eof
+S 23 23 23 compiler.err.unclosed.char.lit
+S 28 28 28 compiler.err.illegal.char
+S 28 28 28 compiler.err.unclosed.char.lit
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 18 CHAR
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 28 ERROR
+T 28 28 ERROR
+T 28 30 ERROR
+T 30 31 SEMI
+T 32 33 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error large-character-before-a-stray-character.java
+E 23 23 23 compiler.err.unclosed.char.lit
+E 28 28 28 compiler.err.illegal.char
+E 28 28 28 compiler.err.unclosed.char.lit
+S 23 23 23 compiler.err.unclosed.char.lit
+S 28 28 28 compiler.err.illegal.char
+S 28 28 28 compiler.err.unclosed.char.lit
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 18 CHAR
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 28 ERROR
+T 28 28 ERROR
+T 28 30 ERROR
+T 30 31 SEMI
+T 32 33 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error large-character-before-a-stray-character.java
+E 29 29 29 compiler.err.illegal.char
+S 29 29 29 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 18 CHAR
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 29 CHARLITERAL
+T 29 30 ERROR
+T 30 31 SEMI
+T 32 33 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error large-character-before-a-stray-character.java
+E 29 29 29 compiler.err.illegal.char
+S 29 29 29 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 18 CHAR
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 29 CHARLITERAL
+T 29 30 ERROR
+T 30 31 SEMI
+T 32 33 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error large-character-before-a-stray-character.java
+E 23 23 23 compiler.err.illegal.char.literal.multiple.surrogates
+E 29 29 29 compiler.err.illegal.char
+S 23 23 23 compiler.err.illegal.char.literal.multiple.surrogates
+S 29 29 29 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 18 CHAR
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 29 ERROR
+T 29 30 ERROR
+T 30 31 SEMI
+T 32 33 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error large-character-before-a-stray-character.java
+E 23 23 23 compiler.err.illegal.char.literal.multiple.surrogates
+E 29 29 29 compiler.err.illegal.char
+S 23 23 23 compiler.err.illegal.char.literal.multiple.surrogates
+S 29 29 29 compiler.err.illegal.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 18 CHAR
+T 19 20 IDENTIFIER
+T 21 22 EQ
+T 23 29 ERROR
+T 29 30 ERROR
+T 30 31 SEMI
+T 32 33 RBRACE

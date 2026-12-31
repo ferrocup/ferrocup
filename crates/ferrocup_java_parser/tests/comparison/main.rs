@@ -32,7 +32,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use ferrocup_java_lexer::{LexErrorKind, lex};
+use ferrocup_java_lexer::{LexErrorKind, TokenKind, lex};
 use ferrocup_java_parser::{
     Construct, Expected, Parsed, PreviewConstruct, Rule, SyntaxError, SyntaxErrorKind, parse,
 };
@@ -62,6 +62,23 @@ const ONE_SIDED: &[(&str, StoppedBy, &[u8])] = &[
     ("two-dots", StoppedBy::Javac, &COMPARED_VERSIONS),
     // javac's parser reports it.
     ("not-octal", StoppedBy::Ferrocup, &COMPARED_VERSIONS),
+    // The error of javac's scanner is another one, right after it.
+    (
+        "not-binary-before-a-stray-character",
+        StoppedBy::Ferrocup,
+        &COMPARED_VERSIONS,
+    ),
+    // The same, at the versions whose javac accepts the literal. Both sides refuse the file.
+    (
+        "large-character-before-a-stray-character",
+        StoppedBy::Ferrocup,
+        &[17, 21],
+    ),
+    (
+        "not-octal-before-a-stray-character",
+        StoppedBy::Ferrocup,
+        &COMPARED_VERSIONS,
+    ),
     // The error of javac's scanner at Java 8 and 11 is another one, after it.
     (
         "not-octal-before-a-later-escape",
@@ -831,9 +848,11 @@ fn compare_accepted(
 /// The parser's errors change no token. After an error of either lexer each goes on in its own way,
 /// so then only the tokens that end before it are compared. One that javac's scanner reports for a
 /// token that it gives all the same, such as a string with a wrong escape, ends nothing by itself.
-/// The first errors of the two are the same one only when javac's is between the start of the token that
-/// Ferrocup's is in, where javac has the wrong escape of a character literal, and the end of Ferrocup's,
-/// where it has the first wrong digit of a Unicode escape.
+/// The first errors of the two are the same one only when javac's scanner reports it inside Ferrocup's or
+/// at its end, where javac has the first wrong digit of a Unicode escape, or at the opening quote of a
+/// character literal that Ferrocup's is in, where javac has a wrong escape of one. javac leaves a wrong
+/// binary or octal digit and a character literal that is too large to a later step, so what its scanner
+/// reports at the end of one is the next error.
 fn compare_rejected(
     text: &SourceText,
     answer: &Answer<'_>,
@@ -847,7 +866,14 @@ fn compare_rejected(
         .filter_map(|error| {
             let start = u32::try_from(error.range.start().to_usize()).ok()?;
             let end = u32::try_from(error.range.end().to_usize()).ok()?;
-            Some((start, end))
+            // At the end of one of these, javac's scanner has the next error.
+            let is_left = matches!(
+                error.kind,
+                LexErrorKind::NotABinaryDigit
+                    | LexErrorKind::NotAnOctalDigit
+                    | LexErrorKind::LargeCharacterLiteral
+            );
+            Some((start, end, is_left))
         })
         .min();
     let javacs = answer.tokens.iter().filter_map(|token| match token {
@@ -858,22 +884,29 @@ fn compare_rejected(
         _ => None,
     });
     let javacs = javacs.min();
-    let starts = ours.map(|(start, _)| start).into_iter().chain(javacs);
+    let starts = ours.map(|(start, ..)| start).into_iter().chain(javacs);
     let (given, theirs) = match starts.min() {
         Some(error) => (before(&given, error), before(&answer.tokens, error)),
         None => (&given[..], &answer.tokens[..]),
     };
     compare_tokens(text, answer.version, given, theirs, applied)?;
-    let theirs = javacs.into_iter().chain(answer.scanner_error).min();
-    let ours = ours.map(|(error, end)| {
-        let starts = lexed.tokens.iter().map(|token| token.range.start());
-        let starts = starts.filter_map(|start| u32::try_from(start.to_usize()).ok());
-        let token = starts.take_while(|&start| start <= error).last();
-        (token.unwrap_or(error), end)
+    // An `ERROR` token may start long before the error, at the quote of the string that it is in.
+    let theirs = answer.scanner_error.or(javacs);
+    // Where javac says that the character literal starts that Ferrocup's error is in.
+    let quote = ours.and_then(|(error, ..)| {
+        let before = lexed.tokens.iter().take_while(|token| {
+            u32::try_from(token.range.start().to_usize()).is_ok_and(|start| start <= error)
+        });
+        let token = before.last()?;
+        (token.kind == TokenKind::CharLiteral)
+            .then(|| javac_range(text, token.range, answer.version).0)
     });
     Ok(match (ours, theirs) {
-        (Some((token, _)), Some(at)) if at < token => Some(StoppedBy::Javac),
-        (Some((_, end)), Some(at)) if at <= end => Some(StoppedBy::Both),
+        (Some(_), Some(at)) if quote == Some(at) => Some(StoppedBy::Both),
+        (Some((start, ..)), Some(at)) if at < start => Some(StoppedBy::Javac),
+        (Some((_, end, is_left)), Some(at)) if at < end || (at == end && !is_left) => {
+            Some(StoppedBy::Both)
+        }
         (Some(_), _) => Some(StoppedBy::Ferrocup),
         (None, Some(_)) => Some(StoppedBy::Javac),
         (None, None) => None,
@@ -1387,6 +1420,20 @@ fn an_error_of_the_scanner_counts_without_a_token_for_it() {
     assert_eq!(with_answers(name, java_8, recorded), neither);
     let alone = with_answers(name, java_8, with_scanner_error);
     assert_eq!(alone, stopped_by(StoppedBy::Javac));
+}
+
+/// The quote counts only for a character literal. An `S` record at the start of a string is another
+/// error than a later one of Ferrocup's.
+#[test]
+fn an_error_of_the_scanner_at_the_start_of_a_string_is_another_one() {
+    let name = "escape-of-a-later-version";
+    let moved = |recorded: &str| recorded.replace("S 27 27 27", "S 25 25 25");
+    let outcome = with_answers(name, JavaVersion::JAVA_8, moved);
+    let javac = Outcome::Agrees {
+        applied: Vec::new(),
+        stopped_by: Some(StoppedBy::Javac),
+    };
+    assert_eq!(outcome, javac);
 }
 
 /// Neither a file that javac accepts nor a listed difference that is about its parser has one.

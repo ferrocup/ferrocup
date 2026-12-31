@@ -1,0 +1,106 @@
+J 1.8.0_514-b01 Azul Systems, Inc.
+V 8
+F error wrong-escape-in-a-text-block.java
+E 27 27 27 compiler.err.unclosed.str.lit
+E 38 38 38 compiler.err.illegal.char
+E 42 42 42 compiler.err.expected
+E 44 44 44 compiler.err.unclosed.str.lit
+S 27 27 27 compiler.err.unclosed.str.lit
+S 38 38 38 compiler.err.illegal.char
+S 44 44 44 compiler.err.unclosed.str.lit
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 27 STRINGLITERAL
+T 27 28 ERROR
+T 37 38 IDENTIFIER
+T 38 39 ERROR
+T 39 40 IDENTIFIER
+T 41 42 IDENTIFIER
+T 42 44 STRINGLITERAL
+T 44 46 ERROR
+T 47 48 RBRACE
+J 11.0.32+9 Eclipse Adoptium
+V 11
+F error wrong-escape-in-a-text-block.java
+E 27 27 27 compiler.err.unclosed.str.lit
+E 38 38 38 compiler.err.illegal.char
+E 42 42 42 compiler.err.expected
+E 44 44 44 compiler.err.unclosed.str.lit
+S 27 27 27 compiler.err.unclosed.str.lit
+S 38 38 38 compiler.err.illegal.char
+S 44 44 44 compiler.err.unclosed.str.lit
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 27 STRINGLITERAL
+T 27 28 ERROR
+T 37 38 IDENTIFIER
+T 38 39 ERROR
+T 39 40 IDENTIFIER
+T 41 42 IDENTIFIER
+T 42 44 STRINGLITERAL
+T 44 46 ERROR
+T 47 48 RBRACE
+J 17.0.21.1+2 Eclipse Adoptium
+V 17
+F error wrong-escape-in-a-text-block.java
+E 39 39 39 compiler.err.illegal.esc.char
+S 39 39 39 compiler.err.illegal.esc.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 45 ERROR
+T 45 46 SEMI
+T 47 48 RBRACE
+J 21.0.13.1+2-LTS Eclipse Adoptium
+V 21
+F error wrong-escape-in-a-text-block.java
+E 39 39 39 compiler.err.illegal.esc.char
+S 39 39 39 compiler.err.illegal.esc.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 45 ERROR
+T 45 46 SEMI
+T 47 48 RBRACE
+J 25.0.5.1+2-LTS Eclipse Adoptium
+V 25
+F error wrong-escape-in-a-text-block.java
+E 39 39 39 compiler.err.illegal.esc.char
+S 39 39 39 compiler.err.illegal.esc.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 45 ERROR
+T 45 46 SEMI
+T 47 48 RBRACE
+J 27.0.1.1+4 Eclipse Adoptium
+V 27
+F error wrong-escape-in-a-text-block.java
+E 39 39 39 compiler.err.illegal.esc.char
+S 39 39 39 compiler.err.illegal.esc.char
+T 0 5 CLASS
+T 6 7 IDENTIFIER
+T 8 9 LBRACE
+T 14 20 IDENTIFIER
+T 21 22 IDENTIFIER
+T 23 24 EQ
+T 25 45 ERROR
+T 45 46 SEMI
+T 47 48 RBRACE
