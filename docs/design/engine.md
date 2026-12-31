@@ -77,7 +77,7 @@ pub enum Admission<'a> {
 }
 
 /// `PathFacts` is what is known about a path before its text is looked at.
-pub fn admit<'a>(facts: &PathFacts<'a>) -> Admission<'a>;
+pub fn admit<'a>(facts: &'a PathFacts<'_>) -> Admission<'a>;
 
 pub enum Part {
     WholeFile,
@@ -404,10 +404,10 @@ the place of `written`. It is not written beside the warning that there was noth
 - **A number of threads that is too large to count** means as many as the system will start.
 - **A file that already held its new text when it was to be written** is counted as formatted
   already. Two paths can lead to one file, and the counts are then the same whichever comes first.
-  That holds when one `ferrocup.toml` applies to both. When two that differ do, each path has a
-  result of its own, and the file ends up with one of them. It may be reported as changed while
-  Ferrocup formatted it too. Which result it is, the counts and the exit code can then differ from
-  one run to the next.
+  That holds when both paths have the same settings. When they differ, under two `ferrocup.toml`
+  files or under an override that matches one path alone, each path has a result of its own, and the
+  file ends up with one of them. It may be reported as changed while Ferrocup formatted it too.
+  Which result it is, the counts and the exit code can then differ from one run to the next.
 - **An interrupted run is reported once,** and not for each file that was not written. Its last line
   counts what was done until then. The exit code is 5 also when the interrupt came while the last
   file was written.

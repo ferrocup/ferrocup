@@ -95,12 +95,14 @@ They are strictly ordered. When two conflict, the earlier one wins.
 - **A file with a syntax error is reported and left as it is.** Ferrocup doesn't guess at the layout
   of code it could not read. In an editor, the syntax errors of a Java file are not marked on its
   text.
-- **The result depends only on the file, the Java version and the configuration.** It is the same
-  from the command line and from an editor, on every platform, at any number of threads. From an
-  editor, the file is the text the editor hands over. What an editor does to a file before it hands
-  the text over, or to an edit as it applies it, is the editor's, and Ferrocup does not check it.
-  The playground gives the same result too, with one exception: a browser may lack the stack for
-  code nested deeper than any ordinary code is, and the page then says so and formats nothing.
+- **The result depends only on the file, the Java version and the configuration.** The configuration
+  can give some paths other settings than the rest. The result is the same from the command line and
+  from an editor, on every platform, at any number of threads. From an editor, the file is the text
+  the editor hands over. What an editor does to a file before it hands the text over, or to an edit
+  as it applies it, is the editor's, and Ferrocup does not check it. The playground gives the same
+  result too, with two exceptions. A browser may lack the stack for code nested deeper than any
+  ordinary code is, and the page then says so and formats nothing. And the page has no paths, so
+  settings that the configuration gives to other paths do not apply there.
 - **The first interrupt never cuts a write short.** When a run of `ferr fmt` that writes files is
   interrupted, it finishes the file it is writing, starts no other, and stops with exit code 5. A
   second interrupt ends it at once, with the same code, and the file it is writing may then be left
@@ -197,6 +199,9 @@ They are strictly ordered. When two conflict, the earlier one wins.
 - The formatter's options are the keys of a `formatter` table, and the linter's settings are the
   keys of a `linter` table.
 - Which files are included and which are left out is written in the syntax of a `.gitignore` file.
+- A `ferrocup.toml` can set the Java version and the settings of the formatter and the linter for
+  some of its paths, in the entries of an `overrides` list, whose paths are written in the same
+  syntax.
 - A project names the version of Ferrocup it uses in its `ferrocup.toml`, with the required key
   `ferrocup-version`, which holds one exact version. An editor's extension and a build tool read it
   there, so that every person and every CI run use the same version. They find it with a regular

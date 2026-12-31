@@ -2,9 +2,10 @@
 
 This document covers `ferrocup_config`, the crate that reads the text of `ferrocup.toml`, reports
 what is wrong with it, matches paths against patterns, and works out the settings for a path.
-[Milestone 3 of the roadmap](../roadmap.md#3-configuration-and-files) builds it. Where it disagrees
-with [the product document](../product.md) or [the architecture document](../architecture.md), they
-are right and this one changes.
+[Milestone 3 of the roadmap](../roadmap.md#3-configuration-and-files) builds it, and
+[settings by path](../roadmap.md#beside-the-milestones-settings-by-path) its overrides. Where it
+disagrees with [the product document](../product.md) or
+[the architecture document](../architecture.md), they are right and this one changes.
 
 ## What it is for
 
@@ -36,6 +37,8 @@ and read. This crate is handed their text.
 | The settings for a path follow from the path and the text of the configuration files alone                                                                                                                                                                                                                                                                                                                    | [The architecture document](../architecture.md#rules-that-hold-everywhere)                                               |
 | Only `ferrocup_workspace` touches the file system. A library crate never panics, prints or exits. There is no `unsafe` code                                                                                                                                                                                                                                                                                   | The architecture document                                                                                                |
 | `ferr config` prints a setting that the file does not set with its default value, marked by a comment                                                                                                                                                                                                                                                                                                         | The product document                                                                                                     |
+| Entries of an `overrides` list set keys for some of the paths of one `ferrocup.toml`. An entry may set `java-version` and the keys of the `formatter` and `linter` tables, and nothing else                                                                                                                                                                                                                   | Decided by the maintainer; recorded here and in [the product document](../product.md#configuration)                      |
+| An override that sets `off-marker` or `on-marker` sets both                                                                                                                                                                                                                                                                                                                                                   | Decided by the maintainer; recorded here                                                                                 |
 | A fuzz target is built on `libfuzzer-sys`, lives in the workspace for nightly Rust under `tools/`, and arrives in the first change of what it covers                                                                                                                                                                                                                                                          | [The architecture document](../architecture.md#how-fuzzing-is-done)                                                      |
 | A key Ferrocup does not know is an error, so that a misspelled key is caught. The error names the closest key that Ferrocup knows                                                                                                                                                                                                                                                                             | Decided by the maintainer; recorded here                                                                                 |
 | A Java file with no `ferrocup.toml` is an error that says so, because the Java version is required                                                                                                                                                                                                                                                                                                            | Decided by the maintainer; recorded here                                                                                 |
@@ -147,24 +150,28 @@ and the line feed after it: that is no place in a `SourceText`, and the end of t
 
 The problems:
 
-| Problem                                                                     | Its place                |
-| --------------------------------------------------------------------------- | ------------------------ |
-| The text is not valid TOML, once for each mistake                           | Where the parser puts it |
-| No Java version, or no version of Ferrocup                                  | The whole file           |
-| A key that is not known where it is written                                 | The key                  |
-| A value of the wrong type, such as a string for the Java version            | The value                |
-| A Java version older than 8, or newer than this Ferrocup knows              | The value                |
-| A version of Ferrocup that is not the running `ferr`'s, reported alone      | The value                |
-| A version of Ferrocup that is not one exact version                         | The value                |
-| A line that sets the version of Ferrocup in another form than the one below | The key                  |
-| `formatter` or `linter` that is not a table                                 | The value                |
-| An entry of a pattern list that is not a string                             | The entry                |
-| A pattern that can never match, or that is blank or a comment               | The entry                |
-| A pattern that holds a line break or a zero byte                            | The entry                |
-| A width that is outside its bounds                                          | The value                |
-| A line ending that is not one of the three names                            | The value                |
-| A marker that the design document for the formatter's style refuses         | The value                |
-| Two markers that are the same                                               | The later value          |
+| Problem                                                                     | Its place                       |
+| --------------------------------------------------------------------------- | ------------------------------- |
+| The text is not valid TOML, once for each mistake                           | Where the parser puts it        |
+| No Java version, or no version of Ferrocup                                  | The whole file                  |
+| A key that is not known where it is written                                 | The key                         |
+| A value of the wrong type, such as a string for the Java version            | The value                       |
+| A Java version older than 8, or newer than this Ferrocup knows              | The value                       |
+| A version of Ferrocup that is not the running `ferr`'s, reported alone      | The value                       |
+| A version of Ferrocup that is not one exact version                         | The value                       |
+| A line that sets the version of Ferrocup in another form than the one below | The key                         |
+| `formatter` or `linter` that is not a table                                 | The value                       |
+| An entry of a pattern list that is not a string                             | The entry                       |
+| A pattern that can never match, or that is blank or a comment               | The entry                       |
+| A pattern that holds a line break or a zero byte                            | The entry                       |
+| A width that is outside its bounds                                          | The value                       |
+| A line ending that is not one of the three names                            | The value                       |
+| A marker that the design document for the formatter's style refuses         | The value                       |
+| Two markers that are the same                                               | The later value                 |
+| `overrides` that is not an array, or an entry of it that is not a table     | The value, or the entry         |
+| An override with no `paths`                                                 | Its header, or its inline table |
+| An override whose `paths` is an empty list                                  | The value                       |
+| An override that sets one of the two markers and not the other              | The key it sets                 |
 
 Each is an error, and no warning exists yet. A message says what is wrong and names the key. The
 help after it shows a line that would be right, or says what to do with a key that is not known. A
@@ -191,27 +198,30 @@ form: a short name in lower case with its words joined by hyphens, that says wha
 search for a code and refer to it, so once released it stays as it is. The maintainer approved this
 list:
 
-| Code                         | Its problems                                                                                                                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid-toml`               | The text is not valid TOML                                                                                                                                                      |
-| `missing-key`                | No Java version, or no version of Ferrocup                                                                                                                                      |
-| `unknown-key`                | A key that is not known where it is written                                                                                                                                     |
-| `wrong-type`                 | A value of the wrong type, `formatter` or `linter` that is not a table, or an entry of a pattern list that is not a string                                                      |
-| `invalid-value`              | A value of the right type that the key does not take, where no code below says it more closely: a width outside its bounds, an unknown line ending, or a marker that is refused |
-| `unsupported-java-version`   | A Java version older than 8, or newer than this Ferrocup knows                                                                                                                  |
-| `wrong-ferrocup-version`     | A version of Ferrocup that is not the running `ferr`'s                                                                                                                          |
-| `invalid-ferrocup-version`   | A version of Ferrocup that is not one exact version                                                                                                                             |
-| `misplaced-ferrocup-version` | A line that sets the version of Ferrocup in another form than the one below, or after a line that another reader takes for it                                                   |
-| `invalid-pattern`            | A pattern that can never match, that is blank or a comment, or that holds a line break                                                                                          |
+| Code                         | Its problems                                                                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-toml`               | The text is not valid TOML                                                                                                                                                                        |
+| `missing-key`                | No Java version, no version of Ferrocup, an override with no `paths`, or one that sets one marker alone                                                                                           |
+| `unknown-key`                | A key that is not known where it is written                                                                                                                                                       |
+| `wrong-type`                 | A value of the wrong type, `formatter` or `linter` that is not a table, `overrides` that is not an array of tables, or an entry of a pattern list that is not a string                            |
+| `invalid-value`              | A value of the right type that the key does not take, where no code below says it more closely: a width outside its bounds, an unknown line ending, a marker that is refused, or an empty `paths` |
+| `unsupported-java-version`   | A Java version older than 8, or newer than this Ferrocup knows                                                                                                                                    |
+| `wrong-ferrocup-version`     | A version of Ferrocup that is not the running `ferr`'s                                                                                                                                            |
+| `invalid-ferrocup-version`   | A version of Ferrocup that is not one exact version                                                                                                                                               |
+| `misplaced-ferrocup-version` | A line that sets the version of Ferrocup in another form than the one below, or after a line that another reader takes for it                                                                     |
+| `invalid-pattern`            | A pattern that can never match, that is blank or a comment, or that holds a line break                                                                                                            |
 
 ### An unknown key names the closest known key
 
 The closest key is the one with the smallest edit distance to what was written: the fewest
 characters added, removed or changed. Only the keys that are valid at that place are candidates.
-When two are equally close, the one that comes first wins: in this document for a top-level key, and
-in the product document's table for a key of the `formatter` table. When the key is valid in another
-table, the message says which. When the place has no keys at all, as the `linter` table has none
-before milestone 7, the message says that instead.
+When two are equally close, the one that comes first wins: in this document for a top-level key,
+with `overrides` after the four of the table below, and for a key of an override, `paths`,
+`java-version`, `formatter` and `linter` in that order. For a key of the `formatter` table it is the
+product document's table. When the key is valid in another table, the message says which. Inside an
+override it names the place in that same override first, such as `[overrides.formatter]` for
+`line-width`. When the place has no keys at all, as the `linter` table has none before milestone 7,
+the message says that instead.
 
 **Why always name one:** the decision asks for the closest key, and a rule with a cut-off needs a
 number that someone must defend. A far-off suggestion costs a reader a second. A missing one costs a
@@ -315,6 +325,81 @@ rare enough to accept.
 **Why the default of `include` and not a fixed rule in the walk:** a fixed rule would apply to a
 walk and not to a named file, and the two would then answer differently for the same file. With the
 default, the answer for a path is one function of the path and the text.
+
+### Overrides
+
+An `overrides` list sets keys for some of the paths of one `ferrocup.toml`. Each entry is a table
+with a `paths` list and the keys it sets:
+
+```toml
+ferrocup-version = "0.3.0"
+java-version = 8
+
+[[overrides]]
+paths = ["module-info.java"]
+java-version = 9
+
+[[overrides]]
+paths = ["**/src/test/"]
+[overrides.formatter]
+line-width = 120
+```
+
+- **`paths` is required,** a list of strings with one pattern each, and at least one.
+- **An override may set `java-version` and the keys of the `formatter` and `linter` tables,** and
+  nothing else. Each takes the values it takes at the top level. A `linter` table has no key before
+  milestone 7, here as there.
+- **Another key in an override is an unknown key.** For a key of the top level, such as `include` or
+  `ferrocup-version`, the message says that it is set there.
+- **A header `[overrides.formatter]` or `[overrides.linter]` belongs to the override above it,** as
+  TOML reads it.
+- **An override that sets no key is accepted,** as an empty `linter` table is, and so is an empty
+  `overrides` list.
+- **Mistakes in an override are mistakes of the file,** so the file then gives no settings to any
+  path, also to one that no override matches.
+
+**Why only these keys:** they say how a file is read and written. `include`, `exclude` and
+`ferrocup-version` say which files a `ferrocup.toml` speaks for and which `ferr` reads it, so one
+answer must hold for the whole file.
+
+**The patterns are read as those of `exclude` are:** from the folder of the `ferrocup.toml`, in the
+syntax of a `.gitignore` file, by the same matcher. A `/` before the end of a pattern ties it to
+that folder:
+
+| Pattern        | Matches                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| `legacy/`      | A folder of that name at any depth                               |
+| `/legacy/`     | Only the folder of that name directly beside the `ferrocup.toml` |
+| `src/test/`    | Only `src/test` directly beside the `ferrocup.toml`              |
+| `**/src/test/` | A `src/test` at any depth, so the tests of every module          |
+
+A `/` at the end makes a pattern match folders only. A folder that the list matches takes everything
+inside it, whatever a later `!` says.
+
+**Every override that matches a path applies,** in the order of the file, setting by setting, over
+the top level. Where two set one setting, the later one wins. A setting that no matching override
+sets keeps the value of the top level, or its default.
+
+**An override that sets `off-marker` or `on-marker` sets both,** and the two differ. Setting by
+setting, the marker of one override could otherwise equal the other marker of the top level or of
+another override, though each table is right by itself. With both set together, the two markers of
+any path come from one table. Whether two overrides can meet on a path cannot be told from their
+patterns, so that is not asked.
+
+**Overrides select by path alone.** So every command and every editor reaches the same settings for
+the same path, with or without a build. They never change what is left out, and they reach no path
+that a closer `ferrocup.toml` covers.
+
+**A path is matched as it is written.** One written in another case, or through a link, may not
+match an override, and the file then gets other settings. The design document for the workspace says
+how a path is taken.
+
+**Alternatives considered.** `paths` read from the folder that `ferr` runs in loses: the settings of
+a file would depend on where and how `ferr` was started. Overrides that select a source set of a
+build lose too: a source set is known only from a build, so the settings would differ with and
+without one. So do nested files that inherit from the files above them, which the product document
+rules out: every setting of a path can be read in one file. Shared presets, such as a key that takes
+settings from another file with `extends`, are not a goal.
 
 ### The keys of the `formatter` table
 
@@ -492,6 +577,13 @@ system accepts.
 ```rust
 /// What leaves `path` out. `settings` is the folder of the `ferrocup.toml` that applies and what
 /// that file sets, or `None` when the path has no settings.
+pub fn settings_for<'a>(
+    folder: &TextPath,
+    settings: &'a Settings,
+    path: &TextPath,
+    kind: Kind,
+) -> Cow<'a, Settings>;
+
 pub fn left_out(
     settings: Option<(&TextPath, &Settings)>,
     path: &TextPath,
@@ -509,7 +601,7 @@ pub struct LeftOut {
 /// What is known about one path before its text is looked at.
 pub struct PathFacts<'a> {
     /// The settings for the path, or why it has none.
-    pub settings: Result<&'a Settings, &'a NoSettings>,
+    pub settings: Result<Cow<'a, Settings>, &'a NoSettings>,
     /// The folder of the `ferrocup.toml` that applies, or `None` when there is none.
     pub settings_from: Option<&'a TextPath>,
     /// What leaves the path out.
@@ -522,6 +614,12 @@ pub struct PathFacts<'a> {
   the `ferrocup.toml`, or `include`.
 - **`gitignores` goes from the highest folder down,** and holds only the files that apply to the
   path. One in a folder above the path's root would be matched too, and so must not be passed.
+- **The settings of a path are those of the file with the path's overrides applied.**
+  `ConfigFile::settings` gives the file's settings, which hold the overrides unapplied, and
+  `settings_for` applies them. `folder` is that of the `ferrocup.toml`. Whoever makes a `PathFacts`
+  calls it, so no caller reads an `overrides` list itself. The result is borrowed where no override
+  matches. A folder is matched as a folder, and its settings need not be those of the files inside
+  it.
 - **`PathFacts` is defined here, once.** `ferrocup_workspace` fills it in for a path, and
   `ferrocup_engine` decides from it. Both depend on this crate, so neither defines the type and the
   engine needs nothing of the workspace's. `NoSettings` says why a path has no settings: no
@@ -553,8 +651,7 @@ pub struct PathFacts<'a> {
   test there holds the two answers equal.
 - **Every value says where it comes from:** the place in the text where it is set, or that it is the
   default. That is what lets `ferr config` mark a default.
-- **In milestone 3 the settings are the same for every path under one file.** Only what is left out
-  differs by path, so that is all this function returns.
+- **What is left out never depends on an override,** since no override sets `include` or `exclude`.
 - **Both fields are set when both hold:** a `.gitignore` file ignores the path, and the
   configuration leaves it out. Within the configuration one reason is named. When `exclude` matches
   and `include` does not take the path, the `exclude` entry is the one named, since a person wrote
@@ -583,8 +680,9 @@ pub struct PathFacts<'a> {
 `ferrocup_config` also writes settings out as the text of a `ferrocup.toml`: every key in a fixed
 order, each default followed by the comment `# default`. The top-level keys come in the order of
 this document. The keys of the `formatter` table come after them, in the order of the product
-document's table. It is a function from values to text, and prints nothing. The design document for
-`ferr config` says why it is written by hand and what the command adds around it.
+document's table. It writes the settings of one path, so it writes no `overrides` list. It is a
+function from values to text, and prints nothing. The design document for `ferr config` says why it
+is written by hand and what the command adds around it.
 
 **Why here:** the writer walks the same table of definitions as the reader, so a key added to one is
 added to the other. It also gives a strong check: text that is written and read again gives the
@@ -601,6 +699,7 @@ everywhere because they follow from text alone.
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | A snapshot test for each problem in the table above, with its message and its place, and one file with several mistakes that reports all of them                                                                                                                                                               | Default test                                                |
 | Each key of the `formatter` table sets its own value, and the keys, their order and their defaults are those of the tables in the product document and in the design document for the formatter's style                                                                                                        | Default test                                                |
+| Overrides: each problem of one; the order in which they apply, setting by setting; folders and files; a path that none matches; and that no two markers of any path are the same                                                                                                                               | Default test, with files written for it and a property test |
 | A file that sets every key, with an empty `linter` table, reads without a problem                                                                                                                                                                                                                              | Default test                                                |
 | A set of cases, each a few `.gitignore` files and paths with Git's answer for every path, replayed against the matcher. The answers are made by running Git on inputs written for Ferrocup, and are committed                                                                                                  | Default test                                                |
 | The same cases run through Git again, to show that the committed answers are still Git's                                                                                                                                                                                                                       | Asked for                                                   |
@@ -634,5 +733,5 @@ settings that the design document for the workspace gives.
 | Question                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Decided in                    | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | What are the keys of the `linter` table?                                                                                                                                                                                                                                                                                                                                                                                                                             | Milestone 7, Linter           | None yet. The roadmap has that milestone decide how rules are named, their levels, and which are on by default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Which keys does a project need, and may a setting differ by path within one file?                                                                                                                                                                                                                                                                                                                                                                                    | Milestone 9, Project analysis | None yet                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Which keys does a project need?                                                                                                                                                                                                                                                                                                                                                                                                                                      | Milestone 9, Project analysis | None yet                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | How is a `.gitignore` file that was written to be slow kept from stalling `ferr`? One of 3.2 MB took 27 seconds and 2.8 GB to build in a development build, and one of 1.6 MB took 7 seconds in a release build. One of 244 KB took 7 GB to match a single path. `globset` builds regular expressions, whose cost grows much faster than the file. The maintainer decided against a limit on what a `.gitignore` file holds, since Ferrocup does not own those files | Milestone 6, First release    | A matcher of our own in the place of `globset`, if it is as fast on ordinary files. A trial reads each line into a list of steps and follows, as bits, every place in the path that they can have reached. It gave the answer of Git for every recorded case and that of `globset` for 2.7 million random paths. It took 27 MB and 0.03 seconds to read 40 copies of a hostile file of 110 KB, and 0.2 seconds for the slowest path. `globset` took 1,031 MB, 2.2 seconds and 2.1 seconds. That was with a variant of today's code, which put the globs in sets of 64 KiB at most and so needs less memory for a match. For one file of 976 KB the trial took 0.05 seconds for the slowest path. It was slower for an ordinary file of 2 KB, at some 8 microseconds a path against 2, and took 1.5 GB for 20 MB of blank lines, so both need work first. A file of more than 100 MB would be ignored with a warning, because Git itself reads none that large |

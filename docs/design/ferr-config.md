@@ -65,13 +65,13 @@ two reasons apart, so a reader sees what that switch would change.
 
 ### What a path may be
 
-| The path                                       | How it is answered                                                                                                                        |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| A folder                                       | As a folder: the settings that apply in it, and whether a `.gitignore` file or `exclude` leaves it out. `include` is asked only of a file |
-| A file                                         | As a file                                                                                                                                 |
-| Nothing is there, or a link that leads nowhere | As a file, or as a folder when the path is written with a separator, `.` or `..` at its end                                               |
-| A link                                         | As what it leads to, at the link's own place                                                                                              |
-| Links that lead to each other in a circle      | Not at all: the system does not say what is there, so the path can't be used                                                              |
+| The path                                       | How it is answered                                                                                                                            |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| A folder                                       | As a folder: the settings of the folder itself, and whether a `.gitignore` file or `exclude` leaves it out. `include` is asked only of a file |
+| A file                                         | As a file                                                                                                                                     |
+| Nothing is there, or a link that leads nowhere | As a file, or as a folder when the path is written with a separator, `.` or `..` at its end                                                   |
+| A link                                         | As what it leads to, at the link's own place                                                                                                  |
+| Links that lead to each other in a circle      | Not at all: the system does not say what is there, so the path can't be used                                                                  |
 
 Nothing at the path is read. The answer follows from the path's text, the `ferrocup.toml` that
 applies and the `.gitignore` files, which is what lets the command answer for a file that has not
@@ -119,6 +119,10 @@ example are the ones the maintainer chose, which the design document for the con
 - **Paths are written as `ferrocup_workspace` shows them:** relative to the current folder when
   inside it, in full otherwise, with `/` between names. So the output is the same bytes on Linux,
   macOS and Windows for the same tree.
+- **The settings are those of the path,** with the overrides of the `ferrocup.toml` that match it
+  applied. So the output holds no `overrides` list. A value that an override set has no `# default`,
+  and which override set it is not said.
+- **For a folder they are the folder's own,** which the files inside it may not share.
 
 ### How the header says that the path is left out
 

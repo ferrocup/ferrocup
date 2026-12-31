@@ -158,13 +158,15 @@ What follows depends on the file system:
 | A file named `Ferrocup.toml` or `.GITIGNORE` | It is used                                                 | It is a file like any other   |
 | An entry named `.GIT`                        | It makes the folder it is in a root, and no walk enters it | It is an entry like any other |
 
-The patterns of `include`, `exclude` and the `.gitignore` files are matched against the path as it
-is typed, by case. A name whose accents are composed in another way is the same as one in another
-case here. Where the file system ignores the difference, that has two consequences:
+The patterns of `include`, `exclude`, the `paths` of an override and the `.gitignore` files are
+matched against the path as it is typed, by case. A name whose accents are composed in another way
+is the same as one in another case here. Where the file system ignores the difference, that has two
+consequences:
 
 - **A pattern can miss a path that is typed in another case.** `SRC/gen/A.java` opens the file
   `src/gen/A.java`, and the pattern `src/gen/` does not match it. So the file is formatted when it
-  is typed that way, and left out when it is typed as the disk has it.
+  is typed that way, and left out when it is typed as the disk has it. The `paths` of an override
+  miss a path in the same way, and the file then gets other settings.
 - **A file that is named in two cases is two paths,** and is given twice.
 
 A walk reads names from the disk, and must agree with a path that is named. So when it meets a

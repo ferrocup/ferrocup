@@ -425,6 +425,24 @@ approved them. They need milestones 5 and 6.
 
 - The checks of the commands in that document pass in a real VS Code on all three platforms.
 
+## Beside the milestones: settings by path
+
+A `ferrocup.toml` sets keys for some of its paths in `overrides`, as
+[the design document for the configuration](design/config.md#overrides) describes. The maintainer
+approved them. They need milestones 5 and 6, and the playground.
+
+**Builds**
+
+- The `overrides` list in `ferrocup_config`, with its problems, and its part of the fuzz target
+  `config`.
+- The settings of each path in `ferr fmt`, `ferr config`, the language server and the playground.
+- Their part of the user guide.
+
+**Done when**
+
+- A file that an override matches is formatted with its settings, by `ferr fmt` and from an editor,
+  and `ferr config` prints them.
+
 ## Later, not ordered
 
 - Integrations with build tools. Each writes a project's model file, so the rules that need names

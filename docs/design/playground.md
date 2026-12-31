@@ -68,6 +68,8 @@ It offers three functions. Two only say what the page starts with: the version, 
 - **It decides nothing.** It gives the engine the facts of a path, `Playground.java`, beside a
   `ferrocup.toml` with that text, and passes on the answer. So `include` and `exclude` apply as they
   do anywhere, and a mistake in the configuration is reported in the same words.
+- **An override applies only when it matches `Playground.java`.** One for other paths does nothing
+  on the page, which has no field for a path.
 - **Whole texts cross the border, and no positions.** A position in Ferrocup is a byte of UTF-8, and
   one in JavaScript is a unit of UTF-16. With the text form of the diagnostics, which has the line
   of source and the marks under it, the page never has to turn one into the other.

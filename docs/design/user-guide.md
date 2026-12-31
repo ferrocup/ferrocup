@@ -87,10 +87,10 @@ standard error, and has a table of its exit codes with what each means. The page
 output is colored: on a terminal, unless `NO_COLOR` is set to any value that is not empty.
 
 **Configuration** has one section for each key, headed by the key's name, grouped by table. Each
-section gives the values the key takes, its default and an example. The page also says which
-`ferrocup.toml` applies to a file and how files are left out. It says that a path is handled as
-text: a `..` after a link to a folder drops the link's name, and does not go to the folder above
-what the link leads to, as the system would.
+section gives the values the key takes, its default and an example. The page also says how the
+`overrides` list sets keys for some paths, which `ferrocup.toml` applies to a file and how files are
+left out. It says that a path is handled as text: a `..` after a link to a folder drops the link's
+name, and does not go to the folder above what the link leads to, as the system would.
 
 **The editor** covers the extension's settings, one section each; the setting for the path of
 `ferr`; the download, its offer and its check; where installed copies are kept; and what to do when
