@@ -14,6 +14,7 @@ region                  regions/to-the-end
 line-unit               calls-and-chains/wide-characters
 line-unit               documentation/line-unit
 long-line-comment       comments/long-line
+long-line-comment       comments/long-line-after-code
 requires-modifiers      modules/requires-modifiers
 final-sealed            modifiers/final-sealed
 import-comment-below    imports/comment-below
@@ -45,6 +46,8 @@ comment-before-brace    comments/long-after-constant
 three-slashes           comments/documentation-lines-after-a-brace
 three-slashes           types/three-slashes-among-short-arguments
 three-slashes           documentation-java-17/three-slashes
+four-slashes            comments/four-slashes-after-code
+four-slashes            documentation-java-17/four-slashes-after-code
 markdown-line-break     rewrites-off/markdown-line-break
 annotation-after-keyword       annotations/type-use-after-a-keyword
 annotation-argument-comment    annotations/comment-after-an-argument
@@ -58,6 +61,7 @@ unusual-names                  types/unusual-names
 unusual-names                  annotations/unusual-names
 comment-in-an-annotation       annotations/comments-beside-a-name
 moved-empty-line               rewrites-off/moved-empty-line
+moved-empty-line               members/empty-line-in-a-header
 annotation-in-a-header         control-flow/annotation-in-a-header
 body-after-a-comment           control-flow/body-after-a-comment
 comment-among-arguments        control-flow/comment-among-updates
@@ -75,6 +79,7 @@ rows-of-arrays                 arrays/rows-of-arrays
 rows-of-arrays                 arrays/split-arrays
 rows-of-arrays                 arrays/comments-beside-rows
 rows-of-strings                arrays/rows-of-strings
+rows-after-an-operator         arrays/rows-after-an-operator
 comment-after-an-arrow         lambdas/comment-after-an-arrow
 comment-before-a-lambda        lambdas/comment-before-a-lambda
 type-name-after-keywords       line-width-60/type-name-after-keywords
@@ -87,6 +92,7 @@ doc-comment-code               documentation/code-on-the-next-line
 doc-comment-code               documentation-markdown/code-on-the-next-line
 doc-comment-code               documentation-java-17/preformatted-text
 doc-comment-spaces             documentation/spaces
+doc-comment-spaces             documentation/line-breaks-beside-code-tags
 doc-comment-margin             documentation/stars
 doc-comment-end-tag            documentation/text-after-an-end-tag
 doc-comment-moved              documentation/moved
@@ -95,6 +101,7 @@ doc-comment-at-sign            documentation-java-17/at-sign-in-a-label
 switch-label                   strings/case-label
 string-refused                 strings/refused
 string-lines                   strings/short-lines
+string-cut-early               strings/cut-early
 comment-after-a-string         strings/comment-after
 string-join                    strings/joins
 region                         strings/regions
@@ -111,9 +118,11 @@ markdown-left-alone            documentation-markdown/other-blocks
 markdown-spaces                documentation-markdown/spaces
 markdown-spaces                comments/lines
 markdown-summary               documentation-markdown/summary
+markdown-item-mark             documentation-markdown/item-marks
 markdown-snippet               documentation-markdown/snippets
 markdown-reference             documentation-markdown/references
 markdown-several-variables     documentation-markdown/several-variables
 empty-comment                  comments/empty-at-the-limit
+resource-at-the-limit          switch-and-try/resource-at-the-limit
 annotation-before-variables    annotations/type-use-several-variables
 annotation-before-varargs      annotations/type-use-varargs
