@@ -16,20 +16,42 @@ pub(super) fn section<'t>(
     section: &ImportSection<'t>,
 ) {
     lines.start(f, first);
+    let has_head = section.tokens.start < section.body;
     let has_comment = section
         .imports
         .first()
         .is_some_and(PlacedImport::has_comment_before);
-    f.comments_up_to(section.tokens.start, has_comment);
+    f.comments_up_to(section.tokens.start, has_comment || has_head);
     let add = |f: &mut Formatter<'t>| {
+        if has_head {
+            f.part(section.tokens.start..section.body, false, |_| {});
+        }
         let mut previous = None;
-        for import in &section.imports {
+        let mut is_led = false;
+        let mut imports = section.imports.iter().peekable();
+        while let Some(import) = imports.next() {
             match previous {
+                // The empty line between the groups is before the comments that lead this one.
+                _ if is_led => f.hard_line(),
                 Some(group) if group == import.group => f.hard_line(),
                 Some(_) => f.blank_line(),
                 None => {}
             }
-            f.part(import.tokens.clone(), false, |f| f.node(import.node));
+            let is_last_of_group = imports.peek().is_none_or(|next| next.group != import.group);
+            // At the end of a group, an empty line is before the comments that an import left out
+            // has given to this one. After the last import they belong to what follows the imports,
+            // and before another group to its first import, so that is where another run has them.
+            let end = if is_last_of_group {
+                import.line_end
+            } else {
+                import.tokens.end
+            };
+            f.part(import.tokens.start..end, false, |f| f.node(import.node));
+            is_led = end < import.tokens.end;
+            if is_led {
+                f.blank_line();
+                f.part(end..import.tokens.end, false, |_| {});
+            }
             previous = Some(import.group);
         }
     };

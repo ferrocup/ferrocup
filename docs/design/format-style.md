@@ -464,8 +464,19 @@ No comment stops the imports from being sorted, but for a documentation comment 
 document something else, as above, and for the two kinds of `///` comment there. When that comment
 would come to do so because no import that stays is below it, all the imports are left as written.
 So are they where a `;` would come to be the first token of the file, as "The rewrites beyond
-layout" says. The comments of an import that is removed stay where they are, in the order they were
-written.
+layout" says.
+
+The comments of an import that is removed, on its line or above it, go with the import before it
+that stays, after that one's own comments, and move with it. With no such import they stay before
+all the imports. The maintainer decided this, to follow the tool. Two things differ from it:
+
+- where a documentation comment is among them, they go with the import after them, or stay after all
+  the imports, because one that moves to the end of the imports could come to document what follows;
+- where the import they go with is the last of its group, an empty line is before them. Before
+  another group, the tool has the empty line after them, and a second run would give them to the
+  first import of that group. This follows from `import-comment-below`.
+
+With `sort-imports` off, such a comment stays where it is.
 
 #### Removing unused imports
 

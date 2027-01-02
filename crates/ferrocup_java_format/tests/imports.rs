@@ -103,7 +103,8 @@ fn the_comments_of_an_import_that_is_removed_are_laid_out_as_if_it_were_not_ther
         ),
         (
             "import q.A/* c */;\nimport q.B; // d\nimport q.C; // e\nclass X extends B {}",
-            "/* c */\nimport q.B; // d\n\n// e\nclass X extends B {}\n",
+            // Sorting gives an empty line after the comment of an import that is left out.
+            "/* c */\nimport q.B; // d\n\n// e\n\nclass X extends B {}\n",
         ),
         (
             "package p; import/* a */ q.\n/* b */U;\nclass X {}",
@@ -117,11 +118,28 @@ fn the_comments_of_an_import_that_is_removed_are_laid_out_as_if_it_were_not_ther
                 ..FormatterSettings::default()
             };
             let before = tree(text.to_owned(), version).unwrap();
+            let result = if sort_imports {
+                result.to_owned()
+            } else {
+                result.replace("// e\n\n", "// e\n")
+            };
             assert_eq!(formatted(&before, &settings), result, "{text}");
-            let after = tree(result.to_owned(), version).unwrap();
+            let after = tree(result.clone(), version).unwrap();
             assert_eq!(formatted(&after, &settings), result, "{text}");
         }
     }
+}
+
+/// An import that is left out before the first that stays adds nothing to what is before the imports.
+#[test]
+fn a_documentation_comment_before_an_import_that_is_left_out_is_laid_out_once() {
+    let text = "/** l */\n\nimport java.lang.*;\nimport a.*;\n\nclass G {}\n";
+    let settings = FormatterSettings::default();
+    let before = tree(text.to_owned(), JavaVersion::JAVA_26).unwrap();
+    let result = formatted(&before, &settings);
+    assert_eq!(result, "/** l */\nimport a.*;\n\nclass G {}\n");
+    let after = tree(result.clone(), JavaVersion::JAVA_26).unwrap();
+    assert_eq!(formatted(&after, &settings), result);
 }
 
 /// The comment after the last import is after another comment in the file, and not in the result.

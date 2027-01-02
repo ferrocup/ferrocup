@@ -36,8 +36,11 @@ pub(crate) struct Imports<'t> {
 /// The imports of a file that stay, when they are put in order.
 #[derive(Debug)]
 pub(crate) struct ImportSection<'t> {
-    /// The tokens from the first import, or a comment that goes with it, to the last.
+    /// The tokens from the first import, or a comment that goes with it, to the last. Those before the
+    /// first of `imports` in the file stay before all of them.
     pub(crate) tokens: Range<u32>,
+    /// Where the first import of the file that stays starts, with the comments that go with it.
+    pub(crate) body: u32,
     /// The imports, in the order that they get.
     pub(crate) imports: Vec<PlacedImport<'t>>,
     /// Whether that is not the order of the file.
@@ -50,19 +53,26 @@ pub(crate) struct PlacedImport<'t> {
     pub(crate) node: SyntaxNode<'t>,
     pub(crate) group: ImportGroup,
     /// Its tokens and those of the comments that go with it. Imports that are left out can be among
-    /// them, before it.
+    /// them, after it.
     pub(crate) tokens: Range<u32>,
+    /// The end of the import and of the comments on its line. The tokens from there on are the
+    /// comments of the imports that are left out after it.
+    pub(crate) line_end: u32,
+}
+
+/// Whether a comment is among some tokens.
+fn has_comment(tree: &SyntaxTree, mut tokens: Range<u32>) -> bool {
+    tokens.any(|index| {
+        let token = tree.token(TokenId::new(index));
+        token.is_some_and(|token| is_comment(token.kind()))
+    })
 }
 
 impl PlacedImport<'_> {
     /// Whether a comment that goes with the import is before it.
     pub(crate) fn has_comment_before(&self) -> bool {
-        let tree = self.node.tree();
-        let mut before = self.tokens.start..self.node.first_token().id().get();
-        before.any(|index| {
-            let token = tree.token(TokenId::new(index));
-            token.is_some_and(|token| is_comment(token.kind()))
-        })
+        let before = self.tokens.start..self.node.first_token().id().get();
+        has_comment(self.node.tree(), before)
     }
 }
 
@@ -173,7 +183,7 @@ impl<'t> Imports<'t> {
                 .as_ref()
                 .is_none_or(|members| can_sort_at_8(members, &stay));
         let section = is_sorted
-            .then(|| ImportSection::sorted(tree, (removals, doc_lines), stay, start))
+            .then(|| ImportSection::sorted(tree, (removals, doc_lines), (stay, &removed), start))
             .flatten();
         if section
             .as_ref()
@@ -201,26 +211,54 @@ impl<'t> Imports<'t> {
 impl<'t> ImportSection<'t> {
     /// Puts some imports of a file in order. `start` is where the comments that go with the first of
     /// the file start.
+    ///
+    /// The comments of an import that is left out, on its line or above it, go with the import before
+    /// it that stays, and stay before all of them when there is none, as google-java-format 2.0.0 has
+    /// them. Where a documentation comment is among them, they go with the import after them, since one
+    /// that moves to the end of the imports could come to document what follows them.
     fn sorted(
         tree: &SyntaxTree,
         (removals, doc_lines): (&Removals, &DocLines),
-        imports: Vec<Import<'t>>,
+        (imports, removed): (Vec<Import<'t>>, &[Import<'t>]),
         start: u32,
     ) -> Option<Self> {
-        let mut end = start;
-        let mut placed: Vec<(String, PlacedImport<'t>)> = imports
-            .into_iter()
-            .map(|import| {
-                let before = end;
-                end = after_comments_on_line(tree, (removals, doc_lines), import.tokens().end);
-                let placed = PlacedImport {
-                    node: import.node,
-                    group: import.group,
-                    tokens: before..end,
-                };
-                (import.sorted_by(), placed)
+        let after = |index| after_comments_on_line(tree, (removals, doc_lines), index);
+        let is_documentation = |index| {
+            let token = tree.token(TokenId::new(index));
+            token.is_some_and(|token| {
+                token.kind() == SyntaxKind::DocComment || doc_lines.documents(token)
             })
-            .collect();
+        };
+        let mut removed = removed.iter().map(Import::tokens).peekable();
+        // The end of what the imports left out before `limit` leave behind, from `from` on, when
+        // that goes with what is before it.
+        let mut past_removed = |from: u32, limit: u32| {
+            let mut last = None;
+            while let Some(left_out) = removed.next_if(|left_out| left_out.start < limit) {
+                last = Some(left_out.end);
+            }
+            last.map(after)
+                .filter(|&end| has_comment(tree, from..end) && !(from..end).any(is_documentation))
+        };
+        let first = imports.first().map(|import| import.tokens().start);
+        let body = first.and_then(|first| past_removed(start, first));
+        let body = body.unwrap_or(start);
+        let mut end = body;
+        let mut imports = imports.into_iter().peekable();
+        let mut placed: Vec<(String, PlacedImport<'t>)> = Vec::new();
+        while let Some(import) = imports.next() {
+            let before = end;
+            let next = imports.peek().map(|next| next.tokens().start);
+            let line_end = after(import.tokens().end);
+            end = past_removed(line_end, next.unwrap_or(u32::MAX)).unwrap_or(line_end);
+            let placed_import = PlacedImport {
+                node: import.node,
+                group: import.group,
+                tokens: before..end,
+                line_end,
+            };
+            placed.push((import.sorted_by(), placed_import));
+        }
         let is_before = |(name, one): &(String, PlacedImport<'t>),
                          (other_name, other): &(String, PlacedImport<'t>)| {
             (one.group, name) <= (other.group, other_name)
@@ -231,6 +269,7 @@ impl<'t> ImportSection<'t> {
         });
         (!placed.is_empty()).then(|| Self {
             tokens: start..end,
+            body,
             imports: placed.into_iter().map(|(_, import)| import).collect(),
             is_reordered,
         })

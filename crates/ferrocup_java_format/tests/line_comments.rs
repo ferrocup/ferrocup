@@ -189,7 +189,8 @@ fn a_comment_among_the_imports_goes_with_its_import() {
         ),
         (
             "/// a\n\nimport b.B;\nimport a.A; /// b\n/* c */\nimport a.D;\n",
-            "/// a\n\nimport a.A; /// b\nimport b.B;\n\n/* c */\n",
+            // The comment above an import that is left out goes with the one before it in the file.
+            "/// a\n\nimport a.A; /// b\n/* c */\nimport b.B;\n\n",
         ),
     ] {
         let result = format!("{result}{class}");

@@ -91,7 +91,7 @@ fn allowed<'t>(
     let removal = settings
         .remove_unused_imports
         .then(|| Removal::of(after_tree));
-    let (groups, left) = without_removed(
+    let (groups, before_all, after_all) = without_removed(
         before_tree,
         section.groups,
         &after_imports,
@@ -103,8 +103,13 @@ fn allowed<'t>(
         lead.chain([group.import])
             .chain(group.trail.iter().copied())
     });
-    let entries = section.head.into_iter().chain(grouped).chain(left);
-    let entries = entries.chain(section.rest).flatten().cloned().collect();
+    let entries = section.head.into_iter().chain(before_all).chain(grouped);
+    let entries = entries
+        .chain(after_all)
+        .chain(section.rest)
+        .flatten()
+        .cloned()
+        .collect();
     let index = |item: usize| {
         1 + items
             .iter()
@@ -376,12 +381,35 @@ pub(crate) fn line_breaks(tree: &SyntaxTree, before: &[Entry<'_>], after: &[Entr
     most
 }
 
-/// The imports that stay, and the comments of those after them that are gone.
-type Staying<'e, 't> = (Vec<Group<'e, 't>>, Vec<&'e [Entry<'t>]>);
+/// The imports that stay, and the comments of the imports that are gone which are before all of them
+/// and after all of them.
+type Staying<'e, 't> = (
+    Vec<Group<'e, 't>>,
+    Vec<&'e [Entry<'t>]>,
+    Vec<&'e [Entry<'t>]>,
+);
+
+fn has_documentation(comments: &[&[Entry<'_>]]) -> bool {
+    comments.iter().any(|comment| is_documentation(comment))
+}
+
+/// Gives the comments of imports that are gone to the last import before them that stays.
+fn pass_back<'e, 't>(
+    comments: &mut Vec<&'e [Entry<'t>]>,
+    staying: &mut [Group<'e, 't>],
+    led: &mut Vec<&'e [Entry<'t>]>,
+) {
+    match staying.last_mut() {
+        Some(before) => before.trail.append(comments),
+        None => led.append(comments),
+    }
+}
 
 /// The imports of the file that the result has. The comments of one that it does not have go with
-/// the next that it has, and those after the last are given apart. It is `None` when one is gone that
-/// may not go, and when the result has one that the file does not.
+/// the one before it that it has, after that one's own, and those with none before them are given
+/// apart. Where a documentation comment is among those of a run of such imports, they all go with the
+/// one after the run, and after all when there is none. It is `None` when an import is gone that may
+/// not go, and when the result has one that the file does not.
 fn without_removed<'e, 't>(
     tree: &SyntaxTree,
     groups: Vec<Group<'e, 't>>,
@@ -393,10 +421,12 @@ fn without_removed<'e, 't>(
     for import in after {
         *unseen.entry(key(import)).or_default() += 1;
     }
-    let mut staying = Vec::new();
+    let mut staying: Vec<Group<'_, '_>> = Vec::new();
+    let mut led = Vec::new();
+    // The comments of the imports that are gone, since the last one that stays.
+    let mut left = Vec::new();
     // What the imports that stay say, up to the one at hand.
     let mut earlier = HashSet::new();
-    let mut comments = Vec::new();
     for mut group in groups {
         if let Some(count) = unseen
             .get_mut(&key(group.import))
@@ -404,8 +434,12 @@ fn without_removed<'e, 't>(
         {
             *count -= 1;
             earlier.insert(Import::of(tree, group.import));
-            comments.append(&mut group.lead);
-            group.lead = std::mem::take(&mut comments);
+            if has_documentation(&left) {
+                left.append(&mut group.lead);
+                group.lead = std::mem::take(&mut left);
+            } else {
+                pass_back(&mut left, &mut staying, &mut led);
+            }
             staying.push(group);
             continue;
         }
@@ -418,13 +452,19 @@ fn without_removed<'e, 't>(
                 return None;
             }
         }
-        comments.append(&mut group.lead);
+        left.append(&mut group.lead);
         let inside = group.import.iter().filter(|entry| entry.kind.is_comment());
-        comments.extend(inside.map(std::slice::from_ref));
-        comments.append(&mut group.trail);
+        left.extend(inside.map(std::slice::from_ref));
+        left.append(&mut group.trail);
     }
+    let after_all = if has_documentation(&left) {
+        std::mem::take(&mut left)
+    } else {
+        pass_back(&mut left, &mut staying, &mut led);
+        Vec::new()
+    };
     let is_whole = unseen.values().all(|&count| count == 0);
-    is_whole.then_some((staying, comments))
+    is_whole.then_some((staying, led, after_all))
 }
 
 /// What two imports that are written with the same tokens and comments have both.
