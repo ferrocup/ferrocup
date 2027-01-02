@@ -28,7 +28,7 @@ pub(super) fn in_order<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 pub(super) fn creation<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let hanging = if class_body_of(node).is_some() {
         Hanging::ExpressionsFromLine
-    } else if is_condition(node) {
+    } else if is_condition(node) || is_kept_in_condition(node) {
         Hanging::None
     } else {
         Hanging::All
@@ -94,7 +94,12 @@ pub(super) fn chain<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     f.comments_before(node.first_token());
     // Nothing comes after the name of a method.
     let Some(method) = steps.pop_if(|last| last.kind() == SyntaxKind::MethodRefStep) else {
-        return chains(f, start, steps, is_condition(node));
+        return chains(
+            f,
+            start,
+            steps,
+            is_condition(node) || is_kept_in_condition(node),
+        );
     };
     f.group(|f| {
         f.indent(IndentKind::Continuation, |f| {
@@ -446,6 +451,31 @@ fn only_gives_block(arguments: SyntaxNode<'_>) -> bool {
     let first = arguments.next();
     arguments.next().is_none()
         && first.is_some_and(|only| only.kind() == SyntaxKind::LambdaExpr && has_block(only))
+}
+
+/// Whether `node` is the only argument of a call with a short name that starts a chain, such as
+/// `not(a).b()`, where that chain is the condition of an `if`, a `while` or a `switch`. Such an argument
+/// stays on the line of the call, and the tool then lets no lambda of it stay on the line of its `(`.
+pub(super) fn is_kept_in_condition(node: SyntaxNode<'_>) -> bool {
+    let list = node
+        .parent()
+        .filter(|list| list.kind() == SyntaxKind::Arguments && list.children().nth(1).is_none());
+    let call = list.and_then(SyntaxNode::parent).filter(|call| {
+        let name = call.first_token().text();
+        call.kind() == SyntaxKind::CallExpr && name.chars().count() <= SHORT_NAME && !is_type(name)
+    });
+    let condition = call
+        .and_then(SyntaxNode::parent)
+        .and_then(SyntaxNode::parent);
+    condition.is_some_and(|condition| {
+        matches!(
+            condition.kind(),
+            SyntaxKind::IfClause
+                | SyntaxKind::WhileStmt
+                | SyntaxKind::SwitchStmt
+                | SyntaxKind::SwitchExpr
+        )
+    })
 }
 
 /// How the lines of a chain break.

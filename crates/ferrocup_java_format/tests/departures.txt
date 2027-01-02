@@ -124,7 +124,6 @@ empty-comment                  comments/empty-at-the-limit
 resource-at-the-limit          switch-and-try/resource-at-the-limit
 annotation-before-variables    annotations/type-use-several-variables
 annotation-before-varargs      annotations/type-use-varargs
-lambda-after-a-short-name      lambdas/after-a-short-name
 comment-in-an-index            comments/in-an-index-or-before-a-dot
 comment-after-when             patterns/comment-after-when
 comment-in-a-for-header        control-flow/comment-in-a-for-header

@@ -4,6 +4,7 @@
 use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 use ferrocup_text::text_width;
 
+use super::calls::is_kept_in_condition;
 use super::rows::{add_rows, rows_of};
 use super::{add, children, first_token, lambdas, separated};
 use crate::document::{GroupId, IndentKind};
@@ -126,7 +127,7 @@ pub(super) enum Hanging {
 pub(super) fn call_arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
     let created = list.parent();
     let hanging = match created {
-        Some(call) if is_condition(call) => Hanging::None,
+        Some(call) if is_condition(call) || is_kept_in_condition(call) => Hanging::None,
         // The body of a class follows them.
         Some(call) if call.last_token() != list.last_token() => Hanging::ExpressionsFromLine,
         _ => Hanging::All,
