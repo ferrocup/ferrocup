@@ -524,6 +524,11 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         self.is_in_region = is_in_region;
     }
 
+    /// Whether the line ends in a line comment, so that it breaks before the next text.
+    pub(crate) fn owes_break(&self) -> bool {
+        self.owes_break
+    }
+
     /// Adds one space.
     pub fn space(&mut self) {
         if !self.after_space && !self.owes_break {

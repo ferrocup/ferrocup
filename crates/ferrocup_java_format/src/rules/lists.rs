@@ -34,7 +34,19 @@ pub(super) fn parameters<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) -> Opt
         f.soft_line();
         // One on a line of its own does not break the items.
         f.comments_before(first);
-        f.group(|f| separated(f, items))
+        f.group(|f| {
+            let mut items = items.peekable();
+            while let Some(item) = items.next() {
+                // A `,` that a line comment puts on a line of its own is at a continuation.
+                if item.kind() == SyntaxKind::Comma {
+                    f.continue_after_comments(first_token(item));
+                }
+                add(f, item);
+                if item.kind() == SyntaxKind::Comma && items.peek().is_some() {
+                    f.line();
+                }
+            }
+        })
     });
     f.comments_before(close);
     let is_alone = f.starts_line();

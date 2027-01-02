@@ -424,6 +424,27 @@ impl<'t> Formatter<'t> {
             .is_some_and(|comment| comment.token < token.id())
     }
 
+    /// Whether a line comment ends the line so far.
+    pub(crate) fn ends_in_line_comment(&self) -> bool {
+        self.document.owes_break()
+    }
+
+    /// Adds the line comments that are before a token, and ends the line after them at a continuation, so
+    /// that the token is there. Nothing is done when there is no such comment.
+    pub(crate) fn continue_after_comments(&mut self, token: SyntaxToken<'t>) {
+        if self.is_skipping() {
+            return;
+        }
+        let is_before =
+            self.has_comments_before(token) && self.has_only_line_comments_before(token);
+        if is_before || self.ends_in_line_comment() {
+            self.indent(IndentKind::Continuation, |f| {
+                f.comments_before(token);
+                f.hard_line();
+            });
+        }
+    }
+
     /// Whether a region in which formatting is turned off has something of a node.
     pub(crate) fn has_region(&self, node: SyntaxNode<'t>) -> bool {
         let (first, last) = (node.first_token().id(), node.last_token().id());

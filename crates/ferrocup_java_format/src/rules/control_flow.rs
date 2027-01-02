@@ -160,12 +160,25 @@ pub(super) fn for_statement<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                             updates(f, *list);
                         }
                     }
+                    SyntaxElement::Token(semicolon)
+                        if semicolons == 0
+                            && index > 0
+                            && header
+                                .first()
+                                .is_some_and(|first| first.kind() != SyntaxKind::ExprList) =>
+                    {
+                        // After a declaration, a `;` that a comment puts on a line of its own is at
+                        // one more continuation.
+                        f.continue_after_comments(*semicolon);
+                        add(f, *part);
+                    }
                     _ => add(f, *part),
                 }
                 if part.kind() == SyntaxKind::Semi {
                     semicolons += 1;
-                    // The last one has a space after it also when nothing comes before the `)`.
-                    if semicolons == 2 && index + 1 == header.len() {
+                    // The last one has a space after it also when nothing comes before the `)`, but
+                    // for a line comment, which breaks the header at each `;` then.
+                    if semicolons == 2 && index + 1 == header.len() && !f.ends_in_line_comment() {
                         f.space();
                     } else {
                         f.line();

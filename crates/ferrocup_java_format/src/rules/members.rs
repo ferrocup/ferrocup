@@ -134,6 +134,10 @@ pub(super) fn method<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             f.space();
         }
         if part.kind() == SyntaxKind::Block {
+            // So is a `{` that a line comment after the parameters puts on a line of its own.
+            if !named.is_empty() && !rest.is_empty() {
+                f.continue_after_comments(first_token(*part));
+            }
             add(f, *part);
         } else {
             add_continued(f, *part);

@@ -223,6 +223,9 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     f.start_indent(IndentKind::Block);
     let mut previous = None;
     let mut members: Option<Lines<'t>> = None;
+    // Whether the last constant has arguments, and an empty line between them and the `,` after it.
+    let mut has_arguments = false;
+    let mut is_parted = false;
     for child in children.filter(|child| first_token(*child) != close) {
         if f.is_removed(child) {
             continue;
@@ -233,10 +236,26 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         } else if previous.is_none() {
             f.first_line_before(first_token(child), EmptyLine::Never);
         } else if kind == SyntaxKind::EnumConstant {
-            f.line_break_before(first_token(child), EmptyLine::AsInFile);
+            let empty = if is_parted {
+                EmptyLine::Always
+            } else {
+                EmptyLine::AsInFile
+            };
+            f.line_break_before(first_token(child), empty);
         } else if kind == SyntaxKind::Semi && previous == Some(SyntaxKind::Comma) {
             f.line_break_before(first_token(child), EmptyLine::Never);
         }
+        is_parted = has_arguments
+            && kind == SyntaxKind::Comma
+            && !f.has_comments_before(first_token(child))
+            && !f.ends_in_line_comment()
+            && f.is_after_empty_line(first_token(child).id().get());
+        has_arguments = child.node().is_some_and(|constant| {
+            let arguments = constant
+                .children()
+                .find(|part| part.kind() == SyntaxKind::Arguments);
+            arguments.is_some_and(|list| list.children().next().is_some())
+        });
         add(f, child);
         if members.is_none() && kind == SyntaxKind::Semi {
             members = Some(Lines::after(child));
