@@ -89,7 +89,10 @@ In every version, whatever its number:
 
 **Why:** a checker or a script written for one release has to be able to read another.
 
-Between two versions that differ only in `PATCH`:
+The promise about patch releases starts at 0.1.0. Before it, any version may change anything that
+the list above does not hold. The maintainer decided this.
+
+From 0.1.0, between two versions that differ only in `PATCH`:
 
 - the formatter's output for the same file, Java version and configuration is the same, except where
   the old output was wrong: it broke a property of

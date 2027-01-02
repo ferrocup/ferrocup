@@ -2,9 +2,10 @@
 
 Each version of Ferrocup, newest first. A version covers both `ferr` and the VS Code extension.
 
-While the first number of a version is 0, a new second number may change anything, and its notes
-name each change to the formatter's output, and each key, option or exit code that changed or went.
-A new third number changes the formatter's output only where it was wrong.
+Before 0.1.0, any version may change anything, also when only its third number is new. From 0.1.0,
+while the first number is 0, a new second number may change anything, and a new third number changes
+the formatter's output only where it was wrong. The notes of a version name each change to the
+formatter's output, and each key, option or exit code that changed or went.
 
 ## 0.0.1
 
