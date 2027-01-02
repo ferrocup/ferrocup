@@ -65,12 +65,15 @@ pub(crate) fn join(
                 .get(next)
                 .and_then(|comment| Some((cut_into(comment)?, (*comment).to_owned())));
             in_order.or_else(|| {
-                let piece = format!("{} ", first.text);
-                let from = (Bound::Excluded(piece.as_str()), Bound::Unbounded);
-                places
-                    .range::<str, _>(from)
-                    .take_while(|(comment, _)| comment.starts_with(&piece))
-                    .find_map(|(comment, _)| Some((cut_into(comment)?, (*comment).to_owned())))
+                // It was cut at a space or a tab.
+                [' ', '\t'].into_iter().find_map(|blank| {
+                    let piece = format!("{}{blank}", first.text);
+                    let from = (Bound::Excluded(piece.as_str()), Bound::Unbounded);
+                    places
+                        .range::<str, _>(from)
+                        .take_while(|(comment, _)| comment.starts_with(&piece))
+                        .find_map(|(comment, _)| Some((cut_into(comment)?, (*comment).to_owned())))
+                })
             })
         });
         let Some((last, comment)) = found else {
@@ -136,9 +139,9 @@ fn pieces(source: &str, after: &[Entry<'_>], first: usize, comment: &str) -> Opt
     let mut rest = comment.strip_prefix(&*previous.text)?;
     let mut last = first;
     while !rest.is_empty() {
-        let next = after.get(last + 1).filter(|next| {
-            is_cut_from(next) && (!next.lacks_space || next.text.starts_with("//\t"))
-        })?;
+        let next = after
+            .get(last + 1)
+            .filter(|next| is_cut_from(next) && !next.lacks_space)?;
         let between = source.get(previous.range.end().to_usize()..next.range.start().to_usize())?;
         let breaks = between.replace("\r\n", "\n").matches(['\n', '\r']).count();
         if breaks != 1 || !between.trim().is_empty() {

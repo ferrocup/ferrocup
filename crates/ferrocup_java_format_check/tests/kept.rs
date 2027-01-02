@@ -3146,6 +3146,26 @@ fn a_comment_that_does_not_fit_may_be_cut_into_several() {
             "// aaaa bbbb\n/// cccc dddd",
             false,
         ),
+        // A part starts with the tab that the line was cut at, and with no blank in its place or
+        // beside it.
+        ("// aaaa bbbb ccc\tdddd", "// aaaa bbbb ccc\n//\tdddd", true),
+        (
+            "// aaaa bbbb ccc\t\tdddd",
+            "// aaaa bbbb ccc\n//\tdddd",
+            true,
+        ),
+        ("// aaaa bbbb ccc\tdddd", "// aaaa bbbb ccc\n// dddd", false),
+        ("// aaaa bbbb ccc dddd", "// aaaa bbbb ccc\n//\tdddd", false),
+        (
+            "// aaaa bbbb ccc\u{c}dddd",
+            "// aaaa bbbb ccc\n//\tdddd",
+            false,
+        ),
+        (
+            "// aaaa bbbb ccc\tdddd",
+            "// aaaa bbbb ccc\n//\t\t\tdddd",
+            false,
+        ),
         // Two comments of the file may not become one.
         (
             "// aaaa bbbb cccc\n// dddd",
@@ -3209,6 +3229,10 @@ fn a_comment_that_was_cut_is_compared_with_the_one_it_was_cut_from() {
     // The part of a cut comment can be all of a short one, which an import that moves takes along.
     let before = "import b.B; // TODO\n// TODO aaaaaaaaaaaaaaaaaaaaaaaa x\nimport a.A;\nclass Q { A a; B b; }\n";
     let after = "// TODO\n// aaaaaaaaaaaaaaaaaaaaaaaa x\nimport a.A;\nimport b.B; // TODO\n\nclass Q {\n  A a;\n  B b;\n}\n";
+    assert!(check_at(VERSION, before, after, &settings));
+    // One cut at a tab, which an import that moves takes the place of.
+    let before = "import b.B; // z\n// aaaa bbbb ccc\tdddddd\nimport a.A;\nclass Q { A a; B b; }\n";
+    let after = "// aaaa bbbb ccc\n//\tdddddd\nimport a.A;\nimport b.B; // z\n\nclass Q {\n  A a;\n  B b;\n}\n";
     assert!(check_at(VERSION, before, after, &settings));
     // Comments that differ only in the spaces at the cut are each compared with their own.
     let two = "class A {\n// aaaa bbbb ccc =  dd\n// aaaa bbbb ccc =      dd\n}\n";
