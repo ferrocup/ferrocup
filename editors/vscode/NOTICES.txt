@@ -4,7 +4,7 @@ Code of each project below is in this package. What ferr itself is built from is
 here: `ferr licenses` prints it.
 
 
-@isaacs/nonrecursive-glob-match 1.1.11
+@isaacs/nonrecursive-glob-match 1.1.15
 license: BlueOak-1.0.0
 
 
@@ -126,7 +126,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-minimatch 11.0.23
+minimatch 11.0.33
 license: BlueOak-1.0.0
 
 
