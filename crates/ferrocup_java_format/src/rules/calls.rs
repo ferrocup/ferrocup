@@ -388,12 +388,29 @@ impl<'t> Link<'t> {
         Some(group)
     }
 
+    /// Adds what `contents` adds of a link from its `.` on, where a comment between the `.` and the name
+    /// does not break the group around them, so that the `.` stays on the line of the names before it.
+    fn after_dot<R>(
+        &self,
+        f: &mut Formatter<'t>,
+        contents: impl FnOnce(&mut Formatter<'t>) -> R,
+    ) -> R {
+        let after = self.parts.get(1);
+        if !after.is_some_and(|part| f.has_comments_before(first_token(*part))) {
+            return contents(f);
+        }
+        f.hanging(false, |f| {
+            f.end_first_line();
+            contents(f)
+        })
+    }
+
     /// Adds the `.` and the name in a group, so that they go to the next line when they do not fit, or
     /// when `tie` is broken. Gives that group and the one of the name.
     fn add_apart(&self, f: &mut Formatter<'t>, tie: Option<GroupId>) -> (GroupId, Option<GroupId>) {
         let add_name = |f: &mut Formatter<'t>| {
             self.add_line(f);
-            self.add_name(f)
+            self.after_dot(f, |f| self.add_name(f))
         };
         match tie {
             Some(tie) => f.group_breaking_with(tie, add_name),
@@ -413,9 +430,11 @@ impl<'t> Link<'t> {
             if let Some(dot) = self.parts.first() {
                 f.comments_before(first_token(*dot));
             }
-            let (lines, ()) = f.group(|f| {
-                let name = self.add_name(f);
-                self.add_rest(f, name);
+            let (lines, ()) = self.after_dot(f, |f| {
+                f.group(|f| {
+                    let name = self.add_name(f);
+                    self.add_rest(f, name);
+                })
             });
             lines
         };
@@ -1006,14 +1025,17 @@ fn width<'t>(
 fn suffixes<'t>(f: &mut Formatter<'t>, suffixes: &[SyntaxNode<'t>]) {
     for suffix in suffixes {
         f.comments_before(suffix.first_token());
+        let mut parts = children(*suffix).peekable();
         f.group(|f| {
-            for part in children(*suffix) {
+            while let Some(part) = parts.next_if(|part| part.kind() != SyntaxKind::RBracket) {
                 add(f, part);
                 if part.kind() == SyntaxKind::LBracket {
                     f.soft_line();
                 }
             }
         });
+        // Outside the group, so that a line comment before the `]` breaks nothing after the `[`.
+        parts.for_each(|part| add(f, part));
     }
 }
 

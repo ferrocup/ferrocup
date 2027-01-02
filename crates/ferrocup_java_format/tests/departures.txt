@@ -124,8 +124,6 @@ empty-comment                  comments/empty-at-the-limit
 resource-at-the-limit          switch-and-try/resource-at-the-limit
 annotation-before-variables    annotations/type-use-several-variables
 annotation-before-varargs      annotations/type-use-varargs
-comment-in-an-index            comments/in-an-index-or-before-a-dot
-comment-after-when             patterns/comment-after-when
 comment-in-a-for-header        control-flow/comment-in-a-for-header
 brace-or-comma-after-a-comment comments/brace-and-comma-after-one
 empty-line-before-a-comma      type-declarations/empty-line-before-a-comma
@@ -147,3 +145,4 @@ comment-cut-at-a-tab           comments/cut-at-a-tab
 comment-word-too-long          comments/word-too-long
 banner-comment                 comments/five-slashes-too-long
 comment-among-arguments        comments/ends-in-an-equals-sign
+comment-in-a-guard             patterns/comment-in-a-guard

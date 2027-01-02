@@ -1392,10 +1392,15 @@ impl<'t> Formatter<'t> {
     /// Adds what hangs from the line of the innermost group, around what `contents` adds. That group can
     /// stay flat when this goes on over more lines. With `from_line`, those are indented from the line that
     /// this starts on.
-    pub(crate) fn hanging(&mut self, from_line: bool, contents: impl FnOnce(&mut Self)) {
+    pub(crate) fn hanging<R>(
+        &mut self,
+        from_line: bool,
+        contents: impl FnOnce(&mut Self) -> R,
+    ) -> R {
         self.document.start_hanging(from_line);
-        contents(self);
+        let given = contents(self);
         self.document.end();
+        given
     }
 
     /// Ends the first line of what hangs, with the comments that stay on it. When this is in a group of what

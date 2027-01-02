@@ -142,7 +142,16 @@ pub(super) fn label<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         });
         if let Some((guard, _)) = guard {
             f.line();
-            add(f, *guard);
+            // A comment right after the `when` does not break before it.
+            let after = guard.node().and_then(|guard| guard.children().next());
+            if after.is_some_and(|after| f.has_comments_before(after.first_token())) {
+                f.hanging(false, |f| {
+                    f.end_first_line();
+                    add(f, *guard);
+                });
+            } else {
+                add(f, *guard);
+            }
         }
     });
     if !is_in_rule {

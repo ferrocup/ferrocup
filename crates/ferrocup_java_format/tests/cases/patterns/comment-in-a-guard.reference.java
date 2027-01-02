@@ -2,8 +2,8 @@ class A {
   void a(Object o) {
     switch (o) {
       case A a
-          when // c
-          b ->
+          when b && // c
+              e ->
           d();
     }
   }
