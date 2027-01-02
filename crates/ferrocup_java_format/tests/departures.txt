@@ -82,7 +82,6 @@ rows-of-strings                arrays/rows-of-strings
 rows-after-an-operator         arrays/rows-after-an-operator
 comment-after-an-arrow         lambdas/comment-after-an-arrow
 comment-before-a-lambda        lambdas/comment-before-a-lambda
-type-name-after-keywords       line-width-60/type-name-after-keywords
 comment-before-a-comma         arrays/comment-before-a-comma
 comment-among-arguments        type-declarations/comment-among-types-of-an-enum
 moved-empty-line               removals/line-breaks-beside-parentheses

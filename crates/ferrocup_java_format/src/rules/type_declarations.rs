@@ -20,6 +20,8 @@ pub(super) fn type_declaration<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) 
     let mut type_parameters = None;
     // The last clause, or the components of a record, once there is one.
     let mut clause = None;
+    // Whether the `@` of an annotation interface is before.
+    let mut has_at_sign = false;
     let mut children = children(node).peekable();
     while let Some(child) = children.next() {
         match child.kind() {
@@ -49,11 +51,50 @@ pub(super) fn type_declaration<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) 
                 if let Some(type_parameters) = type_parameters.take() {
                     add(f, type_parameters);
                 }
-                // The `@interface` of an annotation interface is written as one word.
-                if previous.is_some_and(|previous| previous != SyntaxKind::At) {
-                    f.space();
+                // A line break can be before `class`, `interface` or `record` when something is
+                // before it on its line, and before the name of an `enum` or of an annotation type.
+                // google-java-format 2.0.0 has each so.
+                match (previous, child.kind()) {
+                    (
+                        None,
+                        SyntaxKind::ClassKw | SyntaxKind::InterfaceKw | SyntaxKind::RecordKw,
+                    ) if !f.starts_line() => {
+                        let name = children.next();
+                        f.group(|f| {
+                            f.line();
+                            add(f, child);
+                            if let Some(name) = name {
+                                f.space();
+                                add(f, name);
+                            }
+                        });
+                    }
+                    (Some(SyntaxKind::EnumKw), _) => {
+                        f.group(|f| {
+                            f.indent(IndentKind::Continuation, |f| {
+                                f.line();
+                                add(f, child);
+                            });
+                        });
+                    }
+                    (Some(SyntaxKind::InterfaceKw), _) if has_at_sign => {
+                        f.group(|f| {
+                            f.line();
+                            add(f, child);
+                        });
+                    }
+                    // The `@interface` of an annotation interface is written as one word.
+                    (Some(SyntaxKind::At), _) => {
+                        has_at_sign = true;
+                        add(f, child);
+                    }
+                    (previous, _) => {
+                        if previous.is_some() {
+                            f.space();
+                        }
+                        add(f, child);
+                    }
                 }
-                add(f, child);
             }
         }
         previous = Some(child.kind());
