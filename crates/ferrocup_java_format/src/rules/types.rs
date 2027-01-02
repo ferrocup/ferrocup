@@ -9,14 +9,32 @@ use crate::document::IndentKind;
 use crate::formatter::Formatter;
 
 /// Lays out a type that is a word, a dimension, the `...` of a parameter, or one name of the type of a
-/// class: its annotations with a space after each, and what is after them.
+/// class: its annotations with a space after each, and what is after them, which goes to the next line
+/// when all does not fit.
 pub(super) fn annotated<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
-    for part in children(node) {
-        add(f, part);
-        if part.kind() == SyntaxKind::Annotation {
-            f.space();
-        }
+    let parts: Vec<_> = children(node).collect();
+    let is_annotation = |part: &&SyntaxElement<'t>| part.kind() == SyntaxKind::Annotation;
+    let (annotations, rest) = parts.split_at(parts.iter().take_while(is_annotation).count());
+    // A comment can break the lines, and those would then not be the same the next time.
+    // In a `new` or a cast, type arguments break instead, as google-java-format 2.0.0 has it.
+    let has_arguments = rest
+        .iter()
+        .any(|part| part.kind() == SyntaxKind::TypeArguments);
+    let is_in_expression = || {
+        let is_type = |kind| matches!(kind, SyntaxKind::ClassType | SyntaxKind::ClassTypePart);
+        let mut above = std::iter::successors(node.parent(), |node| node.parent());
+        above
+            .find(|node| !is_type(node.kind()))
+            .is_some_and(|node| matches!(node.kind(), SyntaxKind::NewExpr | SyntaxKind::CastExpr))
+    };
+    if annotations.is_empty()
+        || rest.is_empty()
+        || has_arguments && is_in_expression()
+        || f.has_comments_before(node.last_token())
+    {
+        return spaced(f, parts.into_iter());
     }
+    after_annotations(f, node, annotations, |f| spaced(f, rest.iter().copied()));
 }
 
 /// Lays out an array type. A dimension with an annotation has a space before it.
@@ -163,10 +181,10 @@ pub(super) fn class<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let name = |f: &mut Formatter<'t>, part: SyntaxElement<'t>| match part {
         SyntaxElement::Node(part) if Some(part) == last => {
             let parts = children(part);
-            spaced(
-                f,
-                parts.filter(|part| part.kind() != SyntaxKind::TypeArguments),
-            );
+            let parts: Vec<_> = parts
+                .filter(|part| part.kind() != SyntaxKind::TypeArguments)
+                .collect();
+            spaced(f, parts.into_iter());
         }
         _ => add(f, part),
     };

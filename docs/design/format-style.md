@@ -1410,6 +1410,9 @@ rule here covers, the tool is run, and the rule is written here in the change th
   after such an annotation, at the declaration's indentation, when what follows does not fit (tool).
   With a comment among those modifiers or right after them it does not break there, so that a second
   run changes nothing.
+- A line break can be between the annotations of a type and the type, as after `new`, in a cast or
+  in a type argument, and is there when both do not fit on the line (tool). A comment among them
+  keeps them together.
 - The formatter cannot know which annotations apply to a type (§4.8.5.1), because that is written in
   the annotation's own declaration. It never moves an annotation among the modifiers. The tool takes
   four annotations for a part of the type after them, and so does Ferrocup (tool): `Nullable` and
