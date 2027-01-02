@@ -1,0 +1,8 @@
+class A {
+  void a() {
+    if (o
+        instanceof
+        @NNNNNNNNNNNNNNNNNNNNNNNNNNNNNN BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+            name) {}
+  }
+}
