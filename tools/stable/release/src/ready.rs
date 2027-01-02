@@ -55,9 +55,11 @@ const STAGES: [&str; 12] = [
 const WORKFLOWS: &str = ".github/workflows";
 /// The workflows that a release does not wait for. It waits for every other one, so a new check is
 /// waited for until a person says otherwise here.
-const NOT_WAITED_FOR: [&str; 4] = [
+const NOT_WAITED_FOR: [&str; 5] = [
     // It is the one that asks.
     RELEASE,
+    // A release runs the same recipe itself.
+    "advisories.yml",
     // It checks the title of a pull request, and runs for nothing else.
     "title.yml",
     // It measures and never fails, and a person starts it when a number is asked for.

@@ -199,8 +199,9 @@ what ships. A dry run lists what a real run would still need and goes on.
 The maintainer decided that a real release waits for every check that is asked for, can fail and has
 a CI job of its own, such as the comparisons with javac and with the reference formatter. A
 benchmark never fails, and a check made by hand has no CI job, so neither is waited for. Neither are
-the fuzz targets, as the maintainer decided: each run tries other random input, so what a run finds
-can be much older than the commit it ran on, and a pass does not say that nothing is there.
+the check for advisories, which a release runs itself, or the fuzz targets, as the maintainer
+decided: each run tries other random input, so what a run finds can be much older than the commit it
+ran on, and a pass does not say that nothing is there.
 
 How Ready checks these, and what else holds for a real run:
 
@@ -259,12 +260,15 @@ How Ready checks these, and what else holds for a real run:
   the repository. No workflow sends a pull request to a Mac, but a pull request can change a
   workflow to ask for one. GitHub advises against runners other than its own for a public repository
   for that reason, and by default a runner group of an organization refuses one.
-- **Security advisories are looked for here and nowhere else, and only for what ships:** the crates
-  that are built into `ferr`, and the packages under `dependencies` in the extension's manifest. No
-  tool that builds, tests or signs is looked at. Any advisory stops a real run. The maintainer
-  decided this: a flaw in a tool that ships to nobody is no reason to hold back a change or to
-  override a version. What it costs is that an advisory against a version that is already released
-  goes unseen until the next run, or until a person runs the recipe.
+- **Security advisories are looked for only in what ships:** the crates that are built into `ferr`,
+  and the packages under `dependencies` in the extension's manifest. No tool that builds, tests or
+  signs is looked at. The maintainer decided this: a flaw in a tool that ships to nobody is no
+  reason to hold back a change or to override a version. Any advisory stops a real run.
+- **A workflow of its own looks too, so that an advisory is not first seen by a release.** It runs
+  the same recipe for each push to `main`, by hand, and for a pull request that changes a manifest,
+  a lock file or the check itself. It is not a part of CI, which stays green when an advisory
+  appears without any change here, and a release does not wait for it. What it costs is that an
+  advisory goes unseen while nothing is pushed, until a person runs it or the recipe.
 - **An environment waits for the maintainer's account alone.** Its setting that lets administrators
   pass the approval by is off, and so is the one that keeps a person from approving a run they
   started, because the maintainer does both.
