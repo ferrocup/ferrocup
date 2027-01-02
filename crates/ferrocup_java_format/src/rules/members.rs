@@ -126,7 +126,8 @@ pub(super) fn method<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         f.start_indent_if_broken(group);
     }
     // The `[` after the parameters starts a line before a default value that ends in a `,`.
-    let parts_brackets = body.iter().any(|part| is_ended_by_a_comma(*part));
+    let parts_brackets = body.iter().any(|part| is_ended_by_a_comma(*part))
+        && !has_line_comment_before_the_value(f, header);
     after_name(f, header, parts_brackets);
     for _ in broken.into_iter().flatten() {
         f.end();
@@ -191,9 +192,32 @@ fn is_ended_by_a_comma(part: SyntaxElement<'_>) -> bool {
     close.is_some_and(|close| {
         let before = std::iter::successors(close.previous(), |token| token.previous())
             .find(|token| !token.is_skipped());
+        // The array has a value, which `{,}` does not.
+        let has_value = before
+            .and_then(|before| {
+                std::iter::successors(before.previous(), |token| token.previous())
+                    .find(|token| !token.is_skipped())
+            })
+            .is_some_and(|value| value.kind() != SyntaxKind::LBrace);
         close.kind() == SyntaxKind::RBrace
             && before.is_some_and(|before| before.kind() == SyntaxKind::Comma)
+            && has_value
     })
+}
+
+/// Whether a line comment is between the last `[` of a header and the value of its default.
+fn has_line_comment_before_the_value(f: &Formatter<'_>, header: &[SyntaxElement<'_>]) -> bool {
+    let mut brackets = header.iter().rev().map(|part| first_token(*part));
+    let Some(bracket) = brackets.find(|token| token.kind() == SyntaxKind::LBracket) else {
+        return false;
+    };
+    // The `]`, `default` and the first token of the value.
+    let mut after = std::iter::successors(bracket.next(), |token| token.next())
+        .filter(|token| !token.is_skipped());
+    after
+        .by_ref()
+        .take(3)
+        .any(|token| f.has_comments_before(token) && f.has_only_line_comments_before(token))
 }
 
 /// Adds the header of a method from its parameters on. Its `throws` goes to the next line when it does

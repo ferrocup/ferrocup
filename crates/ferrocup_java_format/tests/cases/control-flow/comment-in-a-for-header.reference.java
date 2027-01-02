@@ -8,3 +8,12 @@ class A {
         ; ) {}
   }
 }
+
+class B {
+  void b() {
+    for (int i = 0, j = 1 // x
+        ;
+        i < 2;
+        i++) {}
+  }
+}

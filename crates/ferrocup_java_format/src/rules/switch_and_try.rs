@@ -144,7 +144,11 @@ pub(super) fn label<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             f.line();
             // A comment right after the `when` does not break before it.
             let after = guard.node().and_then(|guard| guard.children().next());
-            if after.is_some_and(|after| f.has_comments_before(after.first_token())) {
+            let is_after_comment = after.is_some_and(|after| {
+                let first = after.first_token();
+                f.has_comments_before(first) && f.has_only_line_comments_before(first)
+            });
+            if is_after_comment {
                 f.hanging(false, |f| {
                     f.end_first_line();
                     add(f, *guard);

@@ -111,24 +111,29 @@ pub(super) fn argument_with_name<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>
 /// It is broken after the `<` when it does not fit, with the types on the next line or one to a line.
 ///
 /// The `>` is outside the group, so that a line comment before it does not break the list.
-pub(super) fn type_list<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) {
+///
+/// Gives the group of the items, when there are any.
+pub(super) fn type_list<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) -> Option<GroupId> {
     let (open, close) = (list.first_token(), list.last_token());
     let is_item = |child: &SyntaxElement<'t>| !matches!(child, SyntaxElement::Token(token) if [open, close].contains(token));
     f.token(open);
     let mut items = children(list).filter(is_item).peekable();
     let Some(first) = items.peek() else {
         f.end();
-        return end_empty(f, close);
+        end_empty(f, close);
+        return None;
     };
     let first = first_token(*first);
-    f.indent(IndentKind::Continuation, |f| {
+    let of_items = f.indent(IndentKind::Continuation, |f| {
         f.soft_line();
         f.comments_before(first);
-        f.group(|f| separated(f, items));
+        let (group, ()) = f.group(|f| separated(f, items));
         f.comments_before(close);
+        group
     });
     f.end();
     f.token(close);
+    Some(of_items)
 }
 
 /// Which lambdas stay on the line of the `(` when they are the only argument and do not fit there.

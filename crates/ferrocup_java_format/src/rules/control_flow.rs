@@ -163,11 +163,9 @@ pub(super) fn for_statement<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                     SyntaxElement::Token(semicolon)
                         if semicolons == 0
                             && index > 0
-                            && header
-                                .first()
-                                .is_some_and(|first| first.kind() != SyntaxKind::ExprList) =>
+                            && header.first().is_some_and(|first| declares_one(*first)) =>
                     {
-                        // After a declaration, a `;` that a comment puts on a line of its own is at
+                        // After a declaration of one variable, a `;` that a comment puts on a line of its own is at
                         // one more continuation.
                         f.continue_after_comments(*semicolon);
                         add(f, *part);
@@ -416,4 +414,15 @@ pub(super) fn is_one_of_several(block: SyntaxNode<'_>) -> bool {
         }),
         _ => false,
     })
+}
+
+/// Whether the first part of a `for` header is a declaration of one variable.
+fn declares_one(first: SyntaxElement<'_>) -> bool {
+    first.kind() != SyntaxKind::ExprList
+        && first.node().is_some_and(|declaration| {
+            let declarators = declaration
+                .children()
+                .filter(|part| part.kind() == SyntaxKind::VariableDeclarator);
+            declarators.count() == 1
+        })
 }

@@ -7,3 +7,17 @@ class A {
         .c()) {}
   }
 }
+
+class B {
+  void b() {
+    if (not(
+        a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb(x -> {
+          y();
+        }))[1]) {}
+    if (not // c
+        (a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb(x -> {
+          y();
+        }))
+        .c()) {}
+  }
+}

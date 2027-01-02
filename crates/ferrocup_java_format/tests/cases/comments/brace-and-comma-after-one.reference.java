@@ -10,3 +10,10 @@ class A {
           ,
       int cccccccccccccccccccccccc) {}
 }
+
+class B {
+  void b(
+      int a // c
+          /* b */ ,
+      int d) {}
+}

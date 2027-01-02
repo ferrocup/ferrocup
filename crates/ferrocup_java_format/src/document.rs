@@ -107,6 +107,9 @@ pub(crate) enum Element {
     /// is broken. That group is before it, or starts the code after it, with nothing but comments
     /// between.
     EmptyLineIfBroken { group: Option<u32> },
+    /// An empty line at the line break before it, when the group whose element has the index `group`,
+    /// which is before it, is not broken.
+    EmptyLineIfFlat { group: u32 },
     /// A `Line` or a `SoftLine` between two items of a fill. It breaks when the item after it, which
     /// is `next` wide, does not fit.
     Separator { soft: bool, next: u32 },
@@ -623,6 +626,12 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
             .push(Element::EmptyLineIfBroken { group: Some(group) });
     }
 
+    /// Adds a line break, and an empty line when `group`, which is before, is not broken.
+    pub fn empty_line_if_flat(&mut self, GroupId(group): GroupId) {
+        self.hard_line();
+        self.elements.push(Element::EmptyLineIfFlat { group });
+    }
+
     /// Does the same for a group that is not started yet, which
     /// [`set_group`](Self::set_group) gives.
     pub fn empty_line_if_next_broken(&mut self) -> EmptyLineId {
@@ -1038,6 +1047,7 @@ fn add_what_follows(
             | Element::HardLine
             | Element::BlankLine
             | Element::EmptyLineIfBroken { .. }
+            | Element::EmptyLineIfFlat { .. }
             | Element::Separator { .. } => {
                 follows = 0;
                 code_follows = 0;

@@ -10,7 +10,7 @@ use super::lists::{self, Hanging, flat_width, is_condition};
 use super::names::{filled, is_type, joined};
 use super::{add, children, first_token};
 use crate::document::{GroupId, IndentKind};
-use crate::formatter::Formatter;
+use crate::formatter::{Formatter, is_parted_by_a_line_comment};
 
 /// The methods whose call stays with what is before it.
 const STAYING: [&str; 3] = ["stream", "parallelStream", "toBuilder"];
@@ -395,8 +395,12 @@ impl<'t> Link<'t> {
         f: &mut Formatter<'t>,
         contents: impl FnOnce(&mut Formatter<'t>) -> R,
     ) -> R {
-        let after = self.parts.get(1);
-        if !after.is_some_and(|part| f.has_comments_before(first_token(*part))) {
+        let dot = self.parts.first().map(|part| first_token(*part));
+        let after = dot.and_then(|dot| {
+            std::iter::successors(dot.next(), |token| token.next())
+                .find(|token| !token.is_skipped())
+        });
+        if !after.is_some_and(|after| f.has_comments_before(after)) {
             return contents(f);
         }
         f.hanging(false, |f| {
@@ -483,9 +487,17 @@ pub(super) fn is_kept_in_condition(node: SyntaxNode<'_>) -> bool {
         let name = call.first_token().text();
         call.kind() == SyntaxKind::CallExpr && name.chars().count() <= SHORT_NAME && !is_type(name)
     });
-    let condition = call
+    // A comment between the name and its `(`, and an index later in the chain, leave lambdas as they
+    // are elsewhere.
+    let chain = call
         .and_then(SyntaxNode::parent)
-        .and_then(SyntaxNode::parent);
+        .filter(|chain| {
+            chain
+                .children()
+                .all(|part| part.kind() != SyntaxKind::IndexStep)
+        })
+        .filter(|_| !list.is_some_and(|list| is_parted_by_a_line_comment(list.first_token())));
+    let condition = chain.and_then(SyntaxNode::parent);
     condition.is_some_and(|condition| {
         matches!(
             condition.kind(),

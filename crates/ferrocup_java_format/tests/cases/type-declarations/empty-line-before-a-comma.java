@@ -5,3 +5,11 @@ enum E {
   ,
   C
 }
+
+enum F {
+  A(1) {
+    int a;
+  }
+
+  , B
+}

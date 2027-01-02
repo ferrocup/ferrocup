@@ -8,7 +8,9 @@ use super::declarations::Lines;
 use super::lists::{parameters, type_list};
 use super::{add, children, comments_continued, first_token, separated};
 use crate::document::{GroupId, IndentKind};
-use crate::formatter::{EmptyLine, Formatter};
+use crate::formatter::{
+    EmptyLine, Formatter, is_followed_by_a_line_comment, is_parted_by_a_line_comment,
+};
 
 /// Lays out the declaration of a type.
 ///
@@ -42,12 +44,23 @@ pub(super) fn type_declaration<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) 
                 // Components go to a line of their own once the type parameters break.
                 if let Some(list) = child.node() {
                     f.comments_before(list.first_token());
+                    // A comment on the line of the `<` does not part the components, unless the
+                    // type parameters break all the same.
+                    let is_after_comment = is_followed_by_a_line_comment(list.first_token());
                     let group = f.start_group();
-                    type_list(f, list);
-                    of_record = Some(group);
+                    let of_items = type_list(f, list);
+                    of_record = if is_after_comment {
+                        of_items
+                    } else {
+                        Some(group)
+                    };
                 }
             }
             SyntaxKind::RecordHeader => {
+                // Nor does one before the `(`.
+                if is_parted_by_a_line_comment(first_token(child)) {
+                    of_record = None;
+                }
                 comments_continued(f, child);
                 clause = child
                     .node()
@@ -238,6 +251,8 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     // Whether the last constant has arguments, and an empty line between them and the `,` after it.
     let mut has_arguments = false;
     let mut is_parted = false;
+    // The group of that constant. The empty line goes after the `,` only when it is not broken.
+    let mut constant = None;
     for child in children.filter(|child| first_token(*child) != close) {
         if f.is_removed(child) {
             continue;
@@ -248,12 +263,10 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
         } else if previous.is_none() {
             f.first_line_before(first_token(child), EmptyLine::Never);
         } else if kind == SyntaxKind::EnumConstant {
-            let empty = if is_parted {
-                EmptyLine::Always
-            } else {
-                EmptyLine::AsInFile
-            };
-            f.line_break_before(first_token(child), empty);
+            f.line_break_before(first_token(child), EmptyLine::AsInFile);
+            if let Some(group) = constant.filter(|_| is_parted) {
+                f.empty_line_if_flat(group);
+            }
         } else if kind == SyntaxKind::Semi && previous == Some(SyntaxKind::Comma) {
             f.line_break_before(first_token(child), EmptyLine::Never);
         }
@@ -268,7 +281,11 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                 .find(|part| part.kind() == SyntaxKind::Arguments);
             arguments.is_some_and(|list| list.children().next().is_some())
         });
-        add(f, child);
+        if has_arguments {
+            constant = Some(f.group(|f| add(f, child)).0);
+        } else {
+            add(f, child);
+        }
         if members.is_none() && kind == SyntaxKind::Semi {
             members = Some(Lines::after(child));
         }

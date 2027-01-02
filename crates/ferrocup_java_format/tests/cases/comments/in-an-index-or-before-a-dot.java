@@ -6,3 +6,10 @@ class A {
         d();
   }
 }
+
+class B {
+  void b() {
+    b.< // c
+        A>d();
+  }
+}

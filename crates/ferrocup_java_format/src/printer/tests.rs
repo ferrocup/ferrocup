@@ -102,6 +102,7 @@ impl<T: ?Sized> Printer<'_, T> {
                 | Element::Separator { soft: true, .. }
                 // A line break is right before it.
                 | Element::EmptyLineIfBroken { .. }
+                | Element::EmptyLineIfFlat { .. }
                 | Element::Escaped { .. } => {
                     continue;
                 }
@@ -1166,6 +1167,7 @@ pub(crate) enum Call {
     Indent(IndentKind),
     IndentIfBroken(usize),
     EmptyLineIfBroken(usize),
+    EmptyLineIfFlat(usize),
     /// An empty line that the next group decides about.
     EmptyLineIfNextBroken,
     Fill,
@@ -1189,6 +1191,7 @@ pub(crate) fn any_call() -> impl Strategy<Value = Call> {
         (0..4_usize).prop_map(Call::GroupWith),
         (0..4_usize).prop_map(Call::IndentIfBroken),
         (0..4_usize).prop_map(Call::EmptyLineIfBroken),
+        (0..4_usize).prop_map(Call::EmptyLineIfFlat),
         Just(Call::EmptyLineIfNextBroken),
         Just(Call::Indent(IndentKind::Block)),
         Just(Call::Indent(IndentKind::Continuation)),
@@ -1308,12 +1311,16 @@ pub(crate) fn run(
                 | Call::Row(_)
                 | Call::IndentIfBroken(_)
                 | Call::EmptyLineIfBroken(_)
+                | Call::EmptyLineIfFlat(_)
                     if groups.is_empty() =>
                 {
                     continue;
                 }
                 Call::EmptyLineIfBroken(group) => {
                     b.empty_line_if_broken(groups[group % groups.len()]);
+                }
+                Call::EmptyLineIfFlat(group) => {
+                    b.empty_line_if_flat(groups[group % groups.len()]);
                 }
                 Call::EmptyLineIfNextBroken => lines.push(b.empty_line_if_next_broken()),
                 Call::GroupWith(group) => {

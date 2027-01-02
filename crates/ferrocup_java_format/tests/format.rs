@@ -882,3 +882,10 @@ fn a_comment_that_names_an_argument_is_laid_out_as_it_is_written() {
         }
     }
 }
+
+#[test]
+fn a_comment_after_the_angle_of_type_parameters_keeps_the_components_of_a_record_together() {
+    // google-java-format 2.0.0 has its items one continuation less far in, as for any such comment.
+    let text = "record P< // c\n    A, B>(A a, B b) {}\n";
+    assert_eq!(formatted(text, LineEnding::Lf), text);
+}

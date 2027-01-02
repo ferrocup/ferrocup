@@ -437,10 +437,15 @@ impl<'t> Formatter<'t> {
         }
         let is_before =
             self.has_comments_before(token) && self.has_only_line_comments_before(token);
+        // A block comment stays before the token, on its line.
+        let has_block =
+            self.has_comments_before(token) && !self.has_only_line_comments_before(token);
         if is_before || self.ends_in_line_comment() {
             self.indent(IndentKind::Continuation, |f| {
                 f.comments_before(token);
-                f.hard_line();
+                if !has_block {
+                    f.hard_line();
+                }
             });
         }
     }
@@ -1553,6 +1558,14 @@ impl<'t> Formatter<'t> {
         self.document.empty_line_if_broken(group);
     }
 
+    /// Leaves a line empty at the line break before this when `group` is not broken.
+    pub(crate) fn empty_line_if_flat(&mut self, group: GroupId) {
+        if self.is_skipping() {
+            return;
+        }
+        self.document.empty_line_if_flat(group);
+    }
+
     /// Leaves a line empty at the line break before this when a later group is broken, which
     /// [`set_group`](Self::set_group) gives.
     pub(crate) fn empty_line_if_next_broken(&mut self) -> EmptyLineId {
@@ -1734,6 +1747,20 @@ fn is_bracket(token: SyntaxToken<'_>) -> bool {
         SyntaxKind::LParen | SyntaxKind::LBracket | SyntaxKind::LBrace => true,
         _ => starts_type_list(token),
     }
+}
+
+/// Whether a line comment follows `token` on its line.
+pub(crate) fn is_followed_by_a_line_comment(token: SyntaxToken<'_>) -> bool {
+    std::iter::successors(token.next(), |after| after.next())
+        .take_while(|after| after.is_skipped() && !after.text().contains(['\n', '\r']))
+        .any(|after| is_line_comment(Some(after.kind())))
+}
+
+/// Whether a line comment is between `token` and the code before it, whether or not it is added.
+pub(crate) fn is_parted_by_a_line_comment(token: SyntaxToken<'_>) -> bool {
+    std::iter::successors(token.previous(), |before| before.previous())
+        .take_while(|before| before.is_skipped())
+        .any(|before| is_line_comment(Some(before.kind())))
 }
 
 /// Whether a token is the `<` before type parameters or type arguments, and not the operator.

@@ -221,7 +221,6 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                 Element::Line | Element::SoftLine | Element::HardLine => {
                     self.break_line(1, top.indent);
                 }
-                Element::BlankLine => self.break_line(2, top.indent),
                 Element::EmptyLineIfBroken { group } => {
                     let breaks = group.is_some_and(|group| {
                         is_broken(&broken, group) || self.breaks_later(elements, index, group, top)
@@ -229,6 +228,10 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                     if breaks {
                         self.break_line(2, top.indent);
                     }
+                }
+                Element::EmptyLineIfFlat { group } if is_broken(&broken, *group) => {}
+                Element::BlankLine | Element::EmptyLineIfFlat { .. } => {
+                    self.break_line(2, top.indent);
                 }
                 // The line breaks here already, or has just started.
                 Element::Separator { .. } if self.breaks > 0 || self.place != Place::Text => {}
@@ -426,7 +429,9 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
                 }
                 Element::Rewrite { .. } => rewrites += 1,
                 Element::End if rewrites > 0 => rewrites -= 1,
-                Element::EmptyLineIfBroken { .. } | Element::Escaped { .. } => {}
+                Element::EmptyLineIfBroken { .. }
+                | Element::EmptyLineIfFlat { .. }
+                | Element::Escaped { .. } => {}
                 _ => return false,
             }
             starts_line = column == indent;
