@@ -442,6 +442,52 @@ approved them. They need milestones 5 and 6, and the playground.
 - A file that an override matches is formatted with its settings, by `ferr fmt` and from an editor,
   and `ferr config` prints them.
 
+## Beside the milestones: a plugin for IntelliJ
+
+A plugin formats Java in IntelliJ IDEA with `ferr`, and gives the bytes of `ferr fmt`. The
+maintainer wants it before the official release. It needs milestones 5 and 6.
+
+**Decides first**, in a design document of its own
+
+- How the plugin runs `ferr`: as the language server, or to format standard input.
+- Which IDEs and which of their versions it supports.
+- How it gets the version of `ferr` that the project's `ferrocup.toml` names, and checks the
+  download.
+- Its identifier, and where it is published.
+
+**Builds**
+
+- The plugin, which formats a file and a selection.
+- Its part of the release job, and of the user guide.
+
+**Done when**
+
+- Formatting and saving a file in IntelliJ IDEA saves the bytes of `ferr fmt`, on all three
+  platforms.
+
+## Beside the milestones: a pre-commit hook
+
+A project that uses [pre-commit](https://pre-commit.com/) can add a hook that formats the Java files
+of a commit with `ferr fmt`. The maintainer wants it before the official release. It needs
+milestone 6.
+
+**Decides first**, in a design document of its own
+
+- Which repository defines the hook.
+- How the hook gets `ferr` and checks the download, and how the version it runs is kept the same as
+  the one `ferrocup.toml` names.
+- The identifier of the hook.
+
+**Builds**
+
+- The hook.
+- Its part of the user guide.
+
+**Done when**
+
+- With the hook in a project, a commit with an unformatted Java file is stopped and the file is
+  formatted, on all three platforms.
+
 ## Later, not ordered
 
 - Integrations with build tools. Each writes a project's model file, so the rules that need names
@@ -454,5 +500,4 @@ approved them. They need milestones 5 and 6, and the playground.
 - The other two rewrites that the guide asks for: a special escape in place of an octal or a Unicode
   one in a literal, and one variable in a declaration with no C-style arrays. Each is built once its
   key, and whether it is on by default, is decided.
-- A plugin for IntelliJ.
 - The rest of the rule catalog.
