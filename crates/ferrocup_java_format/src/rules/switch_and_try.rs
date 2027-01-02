@@ -1,12 +1,13 @@
 //! `switch` and `try`. `docs/design/format-style.md` has the layout, under "Switch and try".
 
-use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
+use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use super::annotations::Modifiers;
 use super::members::type_and_variable;
 use super::{add, children, first_token};
 use crate::document::IndentKind;
 use crate::formatter::{EmptyLine, Formatter};
+use crate::tokens::is_comment;
 
 /// Lays out a `switch`, with or without a value, or a `catch`.
 pub(super) fn with_parentheses<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
@@ -146,7 +147,7 @@ pub(super) fn label<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             let after = guard.node().and_then(|guard| guard.children().next());
             let is_after_comment = after.is_some_and(|after| {
                 let first = after.first_token();
-                f.has_comments_before(first) && f.has_only_line_comments_before(first)
+                f.has_comments_before(first) && !is_after_block_comments_on_its_line(first)
             });
             if is_after_comment {
                 f.hanging(false, |f| {
@@ -279,4 +280,14 @@ fn several_types<'t>(
         }
     }
     type_and_variable(f, &[], last);
+}
+
+/// Whether only block comments are between `token` and the code before it, all on its line.
+fn is_after_block_comments_on_its_line(token: SyntaxToken<'_>) -> bool {
+    std::iter::successors(token.previous(), |before| before.previous())
+        .take_while(|before| before.is_skipped())
+        .all(|before| {
+            before.kind() == SyntaxKind::BlockComment
+                || !is_comment(before.kind()) && !before.text().contains(['\n', '\r'])
+        })
 }

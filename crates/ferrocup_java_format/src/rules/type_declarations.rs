@@ -281,10 +281,10 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                 .find(|part| part.kind() == SyntaxKind::Arguments);
             arguments.is_some_and(|list| list.children().next().is_some())
         });
-        if has_arguments {
-            constant = Some(f.group(|f| add(f, child)).0);
-        } else {
-            add(f, child);
+        f.constant_group = None;
+        add(f, child);
+        if kind == SyntaxKind::EnumConstant {
+            constant = f.constant_group;
         }
         if members.is_none() && kind == SyntaxKind::Semi {
             members = Some(Lines::after(child));
@@ -300,7 +300,12 @@ pub(super) fn enum_body<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 /// Lays out an enum constant.
 pub(super) fn enum_constant<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     let mut children = children(node).peekable();
+    // The group of the arguments and the body, which the annotations and the name are not in.
+    let mut group = None;
     while let Some(child) = children.next() {
+        if child.kind() == SyntaxKind::Arguments {
+            group = Some(f.start_group());
+        }
         if child.kind() == SyntaxKind::Modifiers
             && let Some(next) = children.peek()
         {
@@ -311,5 +316,9 @@ pub(super) fn enum_constant<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
             f.space();
         }
         add(f, child);
+    }
+    if group.is_some() {
+        f.end();
+        f.constant_group = group;
     }
 }

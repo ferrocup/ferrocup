@@ -144,6 +144,8 @@ pub(crate) struct Formatter<'t> {
     removal_end: Option<u32>,
     /// The end of what is in the braces that are open, of those that are not in the file.
     braces_end: u32,
+    /// The group of the arguments and the body of the enum constant that was added last.
+    pub(crate) constant_group: Option<GroupId>,
     /// The pieces of strings that stand for the ones in the file, by the token of the first.
     pieces: BTreeMap<u32, Vec<String>>,
     /// Where the documentation comments start that are not to be filled.
@@ -202,6 +204,7 @@ impl<'t> Formatter<'t> {
             region: RegionState::Outside,
             removal_end: None,
             braces_end: u32::MAX,
+            constant_group: None,
             pieces: BTreeMap::new(),
             refused: BTreeSet::new(),
             comment_run: Cell::new(None),
@@ -1753,7 +1756,8 @@ fn is_bracket(token: SyntaxToken<'_>) -> bool {
 pub(crate) fn is_followed_by_a_line_comment(token: SyntaxToken<'_>) -> bool {
     std::iter::successors(token.next(), |after| after.next())
         .take_while(|after| after.is_skipped() && !after.text().contains(['\n', '\r']))
-        .any(|after| is_line_comment(Some(after.kind())))
+        .find(|after| is_comment(after.kind()))
+        .is_some_and(|comment| is_line_comment(Some(comment.kind())))
 }
 
 /// Whether a line comment is between `token` and the code before it, whether or not it is added.

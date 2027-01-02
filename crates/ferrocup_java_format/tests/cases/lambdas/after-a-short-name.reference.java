@@ -21,3 +21,18 @@ class B {
         .c()) {}
   }
 }
+
+class C {
+  void c() {
+    if (not(a.b(
+            x -> {
+              y();
+            }))
+        .c[1]) {}
+    if (not(a.b(
+            x -> {
+              y();
+            }))
+        .c()[1]) {}
+  }
+}

@@ -6,3 +6,15 @@ class A {
     }
   }
 }
+
+class B {
+  void b() {
+    switch (o) {
+      case A a when // c
+      /* b */ b -> d();
+      case A a when
+      /* b */
+      b -> d();
+    }
+  }
+}

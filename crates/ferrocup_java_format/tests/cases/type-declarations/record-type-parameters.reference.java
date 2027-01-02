@@ -12,3 +12,9 @@ record R<
     A, // c
     B>(
     A a, B b) {}
+
+record S<
+    /* b */
+    // c
+    A, B>(
+    A a, B b) {}

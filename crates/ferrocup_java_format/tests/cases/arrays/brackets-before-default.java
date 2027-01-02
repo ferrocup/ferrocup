@@ -11,3 +11,11 @@
   int c()[] default // c
       {1, 2,};
 }
+
+@interface O {
+  int d( // c
+  )[] default {1,};
+
+  int b()[] default {// c
+  ,};
+}

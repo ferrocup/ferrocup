@@ -165,7 +165,8 @@ pub(super) fn for_statement<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
                             && index > 0
                             && header.first().is_some_and(|first| declares_one(*first)) =>
                     {
-                        // After a declaration of one variable, a `;` that a comment puts on a line of its own is at
+                        // After a declaration of one variable, a `;` that a comment puts on a
+                        // line of its own is at
                         // one more continuation.
                         f.continue_after_comments(*semicolon);
                         add(f, *part);

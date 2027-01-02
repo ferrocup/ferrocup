@@ -8,7 +8,7 @@ use super::lists::parameters;
 use super::variables::{part_of_name, value_after, variables};
 use super::{add, add_continued, children, comments_continued, first_token};
 use crate::document::{GroupId, IndentKind};
-use crate::formatter::Formatter;
+use crate::formatter::{Formatter, is_parted_by_a_line_comment};
 
 /// Takes the first part if it is of a kind.
 fn take<'t>(parts: &mut &[SyntaxElement<'t>], kind: SyntaxKind) -> Option<SyntaxElement<'t>> {
@@ -127,7 +127,7 @@ pub(super) fn method<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     }
     // The `[` after the parameters starts a line before a default value that ends in a `,`.
     let parts_brackets = body.iter().any(|part| is_ended_by_a_comma(*part))
-        && !has_line_comment_before_the_value(f, header);
+        && !has_line_comment_before_the_value(header);
     after_name(f, header, parts_brackets);
     for _ in broken.into_iter().flatten() {
         f.end();
@@ -192,13 +192,14 @@ fn is_ended_by_a_comma(part: SyntaxElement<'_>) -> bool {
     close.is_some_and(|close| {
         let before = std::iter::successors(close.previous(), |token| token.previous())
             .find(|token| !token.is_skipped());
-        // The array has a value, which `{,}` does not.
+        // The array has a value, which `{,}` does not, or a line comment in its place.
         let has_value = before
             .and_then(|before| {
                 std::iter::successors(before.previous(), |token| token.previous())
                     .find(|token| !token.is_skipped())
             })
-            .is_some_and(|value| value.kind() != SyntaxKind::LBrace);
+            .is_some_and(|value| value.kind() != SyntaxKind::LBrace)
+            || before.is_some_and(is_parted_by_a_line_comment);
         close.kind() == SyntaxKind::RBrace
             && before.is_some_and(|before| before.kind() == SyntaxKind::Comma)
             && has_value
@@ -206,7 +207,7 @@ fn is_ended_by_a_comma(part: SyntaxElement<'_>) -> bool {
 }
 
 /// Whether a line comment is between the last `[` of a header and the value of its default.
-fn has_line_comment_before_the_value(f: &Formatter<'_>, header: &[SyntaxElement<'_>]) -> bool {
+fn has_line_comment_before_the_value(header: &[SyntaxElement<'_>]) -> bool {
     let mut brackets = header.iter().rev().map(|part| first_token(*part));
     let Some(bracket) = brackets.find(|token| token.kind() == SyntaxKind::LBracket) else {
         return false;
@@ -214,10 +215,7 @@ fn has_line_comment_before_the_value(f: &Formatter<'_>, header: &[SyntaxElement<
     // The `]`, `default` and the first token of the value.
     let mut after = std::iter::successors(bracket.next(), |token| token.next())
         .filter(|token| !token.is_skipped());
-    after
-        .by_ref()
-        .take(3)
-        .any(|token| f.has_comments_before(token) && f.has_only_line_comments_before(token))
+    after.by_ref().take(3).any(is_parted_by_a_line_comment)
 }
 
 /// Adds the header of a method from its parameters on. Its `throws` goes to the next line when it does

@@ -5,3 +5,6 @@ record Q<TypeParameterNumber0 extends Object, TypeParameterNumber1 extends Objec
 
 record R<A, // c
     B>(A a, B b) {}
+
+record S< /* b */ // c
+    A, B>(A a, B b) {}

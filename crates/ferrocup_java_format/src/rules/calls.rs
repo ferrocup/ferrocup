@@ -10,7 +10,7 @@ use super::lists::{self, Hanging, flat_width, is_condition};
 use super::names::{filled, is_type, joined};
 use super::{add, children, first_token};
 use crate::document::{GroupId, IndentKind};
-use crate::formatter::{Formatter, is_parted_by_a_line_comment};
+use crate::formatter::{Formatter, is_followed_by_a_line_comment, is_parted_by_a_line_comment};
 
 /// The methods whose call stays with what is before it.
 const STAYING: [&str; 3] = ["stream", "parallelStream", "toBuilder"];
@@ -400,7 +400,15 @@ impl<'t> Link<'t> {
             std::iter::successors(dot.next(), |token| token.next())
                 .find(|token| !token.is_skipped())
         });
-        if !after.is_some_and(|after| f.has_comments_before(after)) {
+        // Or one on a line of its own right before the name, after type arguments.
+        let name = self.parts.get(1..).and_then(|parts| parts.last());
+        let is_before_name = name.is_some_and(|name| {
+            let name = first_token(*name);
+            let before = std::iter::successors(name.previous(), |token| token.previous())
+                .find(|token| !token.is_skipped());
+            is_parted_by_a_line_comment(name) && !before.is_some_and(is_followed_by_a_line_comment)
+        });
+        if !is_before_name && !after.is_some_and(|after| f.has_comments_before(after)) {
             return contents(f);
         }
         f.hanging(false, |f| {
@@ -487,14 +495,13 @@ pub(super) fn is_kept_in_condition(node: SyntaxNode<'_>) -> bool {
         let name = call.first_token().text();
         call.kind() == SyntaxKind::CallExpr && name.chars().count() <= SHORT_NAME && !is_type(name)
     });
-    // A comment between the name and its `(`, and an index later in the chain, leave lambdas as they
-    // are elsewhere.
+    // A comment between the name and its `(`, and an index right after the call, leave lambdas as
+    // they are elsewhere.
     let chain = call
         .and_then(SyntaxNode::parent)
         .filter(|chain| {
-            chain
-                .children()
-                .all(|part| part.kind() != SyntaxKind::IndexStep)
+            let next = chain.children().nth(1);
+            next.is_none_or(|next| next.kind() != SyntaxKind::IndexStep)
         })
         .filter(|_| !list.is_some_and(|list| is_parted_by_a_line_comment(list.first_token())));
     let condition = chain.and_then(SyntaxNode::parent);
