@@ -7,10 +7,8 @@ enum SeveralLines
 
 enum BlockComment
     implements
-        Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
-        Ccccccccccccccccccccccccccccc, /* c */
-        Ddddddddddddddddddddd,
-        Eeeeeeeeeeeeeeeeeeeeeee {
+        Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Ccccccccccccccccccccccccccccc, /* c */
+        Ddddddddddddddddddddd, Eeeeeeeeeeeeeeeeeeeeeee {
   A
 }
 

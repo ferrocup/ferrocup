@@ -433,7 +433,56 @@ impl<'t> Formatter<'t> {
         self.regions.is_inside(token.id().get())
     }
 
-    /// Whether each comment before a token that is not added yet is a line comment that documents
+    /// Whether each comment from here up to the token at `token` leaves the lines of a fill the same
+    /// the next time. A `//` comment that documents nothing does. So does a short block comment of one
+    /// line that is right after a `(` or a `,` and before what it leads, on its line after a `(`, as the lines break before it
+    /// and not after it. Any other can come to be on a line of its own, and the list would then not be
+    /// filled. One that names an argument keeps the list from being filled, as google-java-format
+    /// 2.0.0 does.
+    pub(crate) fn has_only_comments_to_fill_with(&self, token: SyntaxToken<'t>) -> bool {
+        let comments = self.comments.comments().get(self.next_comment..);
+        let before = comments
+            .unwrap_or_default()
+            .iter()
+            .take_while(|comment| comment.token < token.id())
+            .filter_map(|comment| self.tree.token(comment.token));
+        before.into_iter().all(|comment| {
+            let leads = || {
+                let is_next =
+                    |token: &SyntaxToken<'t>| !token.is_skipped() || is_comment(token.kind());
+                let previous = std::iter::successors(comment.previous(), |token| token.previous());
+                let next = std::iter::successors(comment.next(), |token| token.next());
+                let opening = previous.clone().find(is_next).map(SyntaxToken::kind);
+                let mut on_the_line = next
+                    .clone()
+                    .take_while(|token| token.is_skipped())
+                    .map(SyntaxToken::kind);
+                let is_at_end = on_the_line.any(|kind| kind == SyntaxKind::LineTerminator);
+                let is_before_item = next.clone().find(is_next).is_some_and(|next| {
+                    !is_comment(next.kind())
+                        && !matches!(next.kind(), SyntaxKind::RParen | SyntaxKind::Comma)
+                });
+                // The lines break after a `(` that is before it, so one that ends its line there
+                // would come to be alone on one.
+                match opening {
+                    Some(SyntaxKind::LParen) => is_before_item && !is_at_end,
+                    Some(SyntaxKind::Comma) => is_before_item,
+                    _ => false,
+                }
+            };
+            self.is_plain_line_comment(comment)
+                || comment.kind() == SyntaxKind::BlockComment
+                    && !comment.text().contains(['\n', '\r'])
+                    && text_width(comment.text()) <= usize::from(self.settings.line_width) / 4
+                    // `/* name= */`, however it is written (`named_comment`).
+                    && !comment.text().strip_suffix("*/").is_some_and(|text| {
+                        text.trim_end().ends_with('=')
+                    })
+                    && leads()
+        })
+    }
+
+    /// Whether the comments from here up to the token at `token` are all line comments that document
     /// nothing. Any other can break the lines of a fill, which would then not be the same the next time.
     pub(crate) fn has_only_line_comments_before(&self, token: SyntaxToken<'t>) -> bool {
         let comments = self.comments.comments().get(self.next_comment..);

@@ -226,7 +226,7 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>, hanging
     f.indent(IndentKind::Continuation, |f| {
         f.group(|f| {
             f.soft_line();
-            let can_fill = f.has_only_line_comments_before(close);
+            let can_fill = f.has_only_comments_to_fill_with(close);
             f.comments_before(first_token(*first));
             match rest {
                 _ if let Some(rows) = rows => add_rows(f, list, items.iter().copied(), rows),
@@ -235,7 +235,7 @@ pub(super) fn arguments<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>, hanging
                         add(f, *first);
                         add(f, *comma);
                         f.line();
-                        let can_fill = f.has_only_line_comments_before(close);
+                        let can_fill = f.has_only_comments_to_fill_with(close);
                         if let Some(first) = rest.first() {
                             f.comments_before(first_token(*first));
                         }
@@ -262,8 +262,9 @@ pub(super) fn are_short<'t>(
         let is_added =
             |token: &SyntaxToken<'t>| !token.is_skipped() && !f.is_left_out(token.id().get());
         let mut added = item.tokens().filter(is_added);
-        let is_short = flat_width(f, item, SHORT)
-            .is_some_and(|width| width + width_of_comment_after(f, item.last_token()) <= SHORT);
+        let beside = width_of_comment_before_first(f, item.first_token())
+            + width_of_comment_after(f, item.last_token());
+        let is_short = flat_width(f, item, SHORT).is_some_and(|width| width + beside <= SHORT);
         is_short && !has_line_comment(f, item) && !added.any(|token| follows_own_line(f, token))
     })
 }
@@ -276,6 +277,23 @@ fn has_line_comment<'t>(f: &Formatter<'t>, item: SyntaxNode<'t>) -> bool {
         // The one that ends a region is no comment of the list.
         f.is_plain_line_comment(token) && !f.is_inside_region(token)
     })
+}
+
+/// The width of the block comments between the `(` of a list and its first argument, each with the
+/// space after it. Those before a later argument do not count, as google-java-format 2.0.0 has it.
+fn width_of_comment_before_first<'t>(f: &Formatter<'t>, token: SyntaxToken<'t>) -> usize {
+    let mut width = 0;
+    let mut before = token.previous();
+    while let Some(previous) = before.filter(|previous| previous.is_skipped()) {
+        #[cfg(test)]
+        crate::work::add(1);
+        if previous.kind() == SyntaxKind::BlockComment && !f.is_left_out(previous.id().get()) {
+            width += text_width(previous.text()) + 1;
+        }
+        before = previous.previous();
+    }
+    let is_first = before.is_some_and(|before| before.kind() == SyntaxKind::LParen);
+    if is_first { width } else { 0 }
 }
 
 /// The width of a line comment that follows a token on its line, with the space before it.
