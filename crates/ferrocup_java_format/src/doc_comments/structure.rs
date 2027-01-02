@@ -191,7 +191,9 @@ pub(super) fn stops(kind: DocProblemKind, text: &str) -> bool {
         // It is read again as something else when a string or an inline tag in it is on other lines,
         // and an HTML comment in it is no node.
         DocProblemKind::MalformedReference => {
-            !is_copied && ["\"", "{@", "<!--"].iter().any(|mark| text.contains(mark))
+            // The range starts with the tag that the reference is in, which is none of these.
+            let after = text.strip_prefix("{@").unwrap_or(text);
+            !is_copied && ["\"", "{@", "<!--"].iter().any(|mark| after.contains(mark))
         }
         DocProblemKind::UnexpectedContent | DocProblemKind::MisplacedTag => !is_copied,
         DocProblemKind::UnclosedInlineTag
