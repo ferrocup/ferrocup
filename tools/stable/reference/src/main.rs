@@ -80,6 +80,19 @@ fn start() -> Result<(PathBuf, Pin), String> {
     Ok((root, pin))
 }
 
+/// The folder of what the reference formatter gave, on the corpus. On macOS it is among the user's caches,
+/// so that every checkout uses the same one, and removing a checkout leaves it. Elsewhere it is in the
+/// build folder.
+fn kept_folder(root: &Path) -> Result<PathBuf, String> {
+    if cfg!(target_os = "macos") {
+        let home =
+            env::var_os("HOME").ok_or("HOME is not set, so there is no folder for caches")?;
+        Ok(Path::new(&home).join("Library/Caches/ferrocup/reference-kept"))
+    } else {
+        Ok(root.join("target/reference-kept"))
+    }
+}
+
 /// Compares the two formatters on the corpus, says where the differences are, and holds the counts to the
 /// ones that are committed. With `is_afresh`, nothing that the reference formatter gave before is used.
 fn compare_corpus(is_afresh: bool) -> Result<(), String> {
@@ -92,7 +105,7 @@ fn compare_corpus(is_afresh: bool) -> Result<(), String> {
     let folders = corpus::Folders {
         corpus: root.join("target/corpus"),
         out: root.join("target/reference-corpus"),
-        kept: root.join("target/reference-kept"),
+        kept: kept_folder(&root)?,
     };
     let counts = corpus::compare(&formatter, &folders, is_afresh)?;
     eprint!("{counts}");

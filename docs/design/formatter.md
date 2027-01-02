@@ -872,8 +872,10 @@ Git counts the lines, and which Git is there is not pinned. Two versions, 2.43.3
 the same counts. A version that finds other runs of changed lines would change the two counts of
 lines and nothing else, so the recipe names its version when it fails.
 
-What the reference tool gave is kept in `target/reference-kept` and used by the next run, because
-most of the corpus stays the same from one run to the next, and so do the tool and its JDK.
+What the reference tool gave is kept and used by the next run, because most of the corpus stays the
+same from one run to the next, and so do the tool and its JDK. On macOS it is kept in
+`~/Library/Caches/ferrocup/reference-kept`, which every checkout uses, and elsewhere in
+`target/reference-kept`. Nothing removes entries that no run uses any more.
 
 - **What is kept is one run on one text:** the text it gave, or the error it refused the text with,
   or that it crashed on it. The steps after that are the same whether a result is kept or new, such
