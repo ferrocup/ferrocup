@@ -136,7 +136,6 @@ type-after-a-long-annotation   types/annotated-before-brackets
 type-after-a-long-annotation   types/annotated-after-new
 type-after-a-long-annotation   types/annotated-in-a-cast
 doc-comment-cut-reference      documentation/cut-reference
-comment-cut-at-a-tab           comments/cut-at-a-tab
 comment-word-too-long          comments/word-too-long
 banner-comment                 comments/five-slashes-too-long
 comment-among-arguments        comments/ends-in-an-equals-sign

@@ -136,9 +136,9 @@ fn pieces(source: &str, after: &[Entry<'_>], first: usize, comment: &str) -> Opt
     let mut rest = comment.strip_prefix(&*previous.text)?;
     let mut last = first;
     while !rest.is_empty() {
-        let next = after
-            .get(last + 1)
-            .filter(|next| is_cut_from(next) && !next.lacks_space)?;
+        let next = after.get(last + 1).filter(|next| {
+            is_cut_from(next) && (!next.lacks_space || next.text.starts_with("//\t"))
+        })?;
         let between = source.get(previous.range.end().to_usize()..next.range.start().to_usize())?;
         let breaks = between.replace("\r\n", "\n").matches(['\n', '\r']).count();
         if breaks != 1 || !between.trim().is_empty() {
@@ -151,7 +151,7 @@ fn pieces(source: &str, after: &[Entry<'_>], first: usize, comment: &str) -> Opt
         let left = rest.trim_start_matches(BLANKS);
         let cut = rest.strip_suffix(left)?;
         let kept = part.strip_suffix(words)?;
-        if words.is_empty() || !kept.starts_with(' ') || !cut.ends_with(kept) {
+        if words.is_empty() || !kept.starts_with([' ', '\t']) || !cut.ends_with(kept) {
             return None;
         }
         rest = left.strip_prefix(words)?;

@@ -1004,7 +1004,7 @@ impl Tail {
 /// The `//` comments that a longer one is written as, each at most `width` wide where a space lets
 /// it be, as google-java-format 2.0.0 cuts them. It is `None` for a comment that is not cut.
 ///
-/// A cut is at a space, which stays at the start of what follows with any more of them, so nothing
+/// A cut is at a space or a tab, which stays at the start of what follows with any more of them, so nothing
 /// but spaces, tabs and form feeds before it is lost. A `///` line is documentation to some JDKs. A
 /// part that is a marker that turns formatting off or on would do so the next time.
 fn wrapped(comment: &str, width: u64, markers: &[String]) -> Option<Vec<String>> {
@@ -1024,7 +1024,7 @@ fn wrapped(comment: &str, width: u64, markers: &[String]) -> Option<Vec<String>>
         let end = rest
             .char_indices()
             .take(room.saturating_add(1))
-            .filter(|(index, character)| *index > blanks && *character == ' ')
+            .filter(|(index, character)| *index > blanks && matches!(character, ' ' | '\t'))
             .map(|(index, _)| index)
             .last();
         let Some(end) = end else {
