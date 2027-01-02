@@ -1,12 +1,12 @@
 Java 8, the defaults: 7444 files changed, 62 formatted already, 2424 with a syntax error
 Java 8, no rewrites: 7143 files changed, 363 formatted already, 2424 with a syntax error
-Java 8, 40 columns: 7462 files changed, 44 formatted already, 2424 with a syntax error
+Java 8, 40 columns: 7466 files changed, 40 formatted already, 2424 with a syntax error
 Java 8, an indent of 4 and 140 columns: 6937 files changed, 569 formatted already, 2424 with a syntax error
 Java 17, the defaults: 9343 files changed, 71 formatted already, 516 with a syntax error
 Java 17, no rewrites: 9030 files changed, 384 formatted already, 516 with a syntax error
-Java 17, 40 columns: 9380 files changed, 34 formatted already, 516 with a syntax error
+Java 17, 40 columns: 9381 files changed, 33 formatted already, 516 with a syntax error
 Java 17, an indent of 4 and 140 columns: 8850 files changed, 564 formatted already, 516 with a syntax error
 Java 27, the defaults: 9869 files changed, 61 formatted already, 0 with a syntax error
 Java 27, no rewrites: 9546 files changed, 384 formatted already, 0 with a syntax error
-Java 27, 40 columns: 9906 files changed, 24 formatted already, 0 with a syntax error
+Java 27, 40 columns: 9907 files changed, 23 formatted already, 0 with a syntax error
 Java 27, an indent of 4 and 140 columns: 9506 files changed, 424 formatted already, 0 with a syntax error

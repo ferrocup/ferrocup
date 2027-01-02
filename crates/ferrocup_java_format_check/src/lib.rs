@@ -7,6 +7,7 @@
 //! The design document is `docs/design/formatter.md`.
 
 mod braces;
+mod comments;
 mod directives;
 mod doc_comments;
 mod entries;
@@ -124,6 +125,7 @@ pub fn kept(
     let mut after = entries(after, settings, true);
     strings::join(before_tree, &mut before, settings);
     strings::join(after_tree, &mut after, settings);
+    comments::join(after_tree, &before, &mut after, settings);
     // The others compare the text of comments.
     doc_comments::allow(&mut before, &mut after);
     let documented = imports::first_documentation_changed(before_tree.version(), &before, &after);

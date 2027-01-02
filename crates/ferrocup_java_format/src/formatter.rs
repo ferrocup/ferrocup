@@ -243,7 +243,10 @@ impl<'t> Formatter<'t> {
 
     /// The document of the whole file.
     pub(crate) fn finish(self) -> Result<Document, InternalError> {
-        self.document.finish()
+        let mut document = self.document.finish()?;
+        let markers = [&self.settings.off_marker, &self.settings.on_marker];
+        document.cut_comments = Some(markers.into_iter().cloned().collect());
+        Ok(document)
     }
 
     /// Adds a node, by the rule of its kind.

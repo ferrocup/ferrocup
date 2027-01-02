@@ -3093,3 +3093,129 @@ fn a_markdown_comment_without_one_of_its_characters_is_a_difference() {
         }
     }
 }
+
+#[test]
+fn a_comment_that_does_not_fit_may_be_cut_into_several() {
+    let settings = FormatterSettings {
+        line_width: 20,
+        ..FormatterSettings::default()
+    };
+    let cases = [
+        ("// aaaa bbbb cccc dddd", "// aaaa bbbb\n// cccc dddd", true),
+        ("//aaaa bbbb cccc  dddd", "// aaaa bbbb cccc\n// dddd", true),
+        (
+            "// aaaa bbbb cccc dddd",
+            "// aaaa\n// bbbb\n// cccc\n// dddd",
+            true,
+        ),
+        // An escape in a part, which no cut is inside.
+        (
+            "// aaaa \\u0041 bbbb cccc",
+            "// aaaa \\u0041\n// bbbb cccc",
+            true,
+        ),
+        // It fits.
+        ("// aaaa bbbb", "// aaaa\n// bbbb", false),
+        // A word is gone, cut in two, new, or at another place.
+        ("// aaaa bbbb cccc dddd", "// aaaa bbbb\n// cccc", false),
+        (
+            "// aaaa bbbb cccc dddd",
+            "// aaaa bb\n// bb cccc dddd",
+            false,
+        ),
+        (
+            "// aaaa bbbb cccc dddd",
+            "// aaaa bbbb\n// e cccc dddd",
+            false,
+        ),
+        (
+            "// aaaa bbbb cccc dddd",
+            "// cccc dddd\n// aaaa bbbb",
+            false,
+        ),
+        // A part is not right after the one before.
+        (
+            "// aaaa bbbb cccc dddd",
+            "// aaaa bbbb\n\n// cccc dddd",
+            false,
+        ),
+        // Another start of a part.
+        ("// aaaa bbbb cccc dddd", "// aaaa bbbb\n//cccc dddd", false),
+        (
+            "// aaaa bbbb cccc dddd",
+            "// aaaa bbbb\n/// cccc dddd",
+            false,
+        ),
+        // Two comments of the file may not become one.
+        (
+            "// aaaa bbbb cccc\n// dddd",
+            "// aaaa bbbb cccc dddd",
+            false,
+        ),
+    ];
+    for (before, after, is_right) in cases {
+        let [before, after] = [before, after].map(|comment| format!("class A {{\n{comment}\n}}\n"));
+        assert_eq!(
+            check_at(VERSION, &before, &after, &settings),
+            is_right,
+            "{before}{after}"
+        );
+    }
+}
+
+#[test]
+fn a_comment_that_was_cut_is_compared_with_the_one_it_was_cut_from() {
+    let settings = FormatterSettings {
+        line_width: 20,
+        ..FormatterSettings::default()
+    };
+    // More spaces than one where it is cut, and white space that is no blank, which stays.
+    for (comment, result, is_right) in [
+        ("// aaaa bbbb ccc  dddd", "// aaaa bbbb ccc\n//  dddd", true),
+        (
+            "// aaaa bbbb ccc  dddd",
+            "// aaaa bbbb ccc\n//   dddd",
+            false,
+        ),
+        ("// aaaa bbbb ccc\t dddd", "// aaaa bbbb ccc\n// dddd", true),
+        (
+            "// aaaa bbbb ccc \u{a0}dddd",
+            "// aaaa bbbb ccc\n// \u{a0}dddd",
+            true,
+        ),
+        (
+            "// aaaa bbbb ccc \u{a0}dddd",
+            "// aaaa bbbb ccc\n// dddd",
+            false,
+        ),
+        (
+            "// aaaa bbbb ccc\u{a0} dddd",
+            "// aaaa bbbb ccc\n// dddd",
+            false,
+        ),
+    ] {
+        let [before, after] = [comment, result].map(|text| format!("class A {{\n{text}\n}}\n"));
+        assert_eq!(
+            check_at(VERSION, &before, &after, &settings),
+            is_right,
+            "{before}{after}"
+        );
+    }
+    // The first part of one can be all of another, which is cut too, further in.
+    let before = "class A {\n    // aaaa bbbb ccc dd\n        // aaaa bbbb ccc\n}\n";
+    let after =
+        "class A {\n    // aaaa bbbb ccc\n    // dd\n        // aaaa bbbb\n        // ccc\n}\n";
+    assert!(check_at(VERSION, before, after, &settings));
+    // The part of a cut comment can be all of a short one, which an import that moves takes along.
+    let before = "import b.B; // TODO\n// TODO aaaaaaaaaaaaaaaaaaaaaaaa x\nimport a.A;\nclass Q { A a; B b; }\n";
+    let after = "// TODO\n// aaaaaaaaaaaaaaaaaaaaaaaa x\nimport a.A;\nimport b.B; // TODO\n\nclass Q {\n  A a;\n  B b;\n}\n";
+    assert!(check_at(VERSION, before, after, &settings));
+    // Comments that differ only in the spaces at the cut are each compared with their own.
+    let two = "class A {\n// aaaa bbbb ccc =  dd\n// aaaa bbbb ccc =      dd\n}\n";
+    let cut = "class A {\n// aaaa bbbb ccc =\n// dd\n// aaaa bbbb ccc =\n// dd\n}\n";
+    assert!(check_at(VERSION, two, cut, &settings));
+    // One after code, and one that a part of would be code after.
+    let before = "class A {} // aaaa bbbb cccc dddd\n";
+    let after = "class A {} // aaaa bbbb\n// cccc dddd\n";
+    assert!(!check_at(VERSION, before, after, &settings));
+}

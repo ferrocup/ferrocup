@@ -399,3 +399,26 @@ fn a_comment_after_the_last_import_may_come_before_documentation() {
     let text = "import b.*; /// b\nimport a.*;\n\nclass C {}\n";
     assert_eq!(formatted_at(text, JavaVersion::JAVA_23), text);
 }
+
+#[test]
+fn a_long_comment_is_cut_without_losing_any_of_it() {
+    let words = "word ".repeat(18);
+    for comment in [
+        // Slashes that are escapes make it a `///` line, which is not cut.
+        format!("//§002f {words}{words}"),
+        format!("// {words}abc \u{a0}def ghi jkl mno"),
+        format!("// {words}abc\u{a0} def ghi jkl mno"),
+        format!("// {words}abc\t def ghi jkl mno"),
+        format!("// {words}abc  def ghi jkl mno"),
+    ] {
+        let result = formatted_at(
+            &format!("class A {{\n  {comment}\n  int a;\n}}\n"),
+            JavaVersion::NEWEST,
+        );
+        let kept = |text: &str| {
+            let text = text.replace('§', "\\u").replace("//", "");
+            text.split([' ', '\t', '\n']).collect::<String>()
+        };
+        assert!(kept(&result).contains(&kept(&comment)), "{result}");
+    }
+}

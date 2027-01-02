@@ -471,6 +471,7 @@ change whitespace inside copied text, which the printer makes as it copies:
 | Writing the configured line ending                   | Copied text is written with each written-out line terminator inside it replaced. It needs no container, because the printer writes every line break                                                                                                                                     | Never. It has no option                                                                                                                                                                                                                                                                                         | A comment compares line by line, and a text block by its value                                                                                                                         |
 | Re-indenting a comment                               | A block comment that spans lines is copied text, with its later lines moved to its new column and the whitespace that ended a line left off. It needs no container                                                                                                                      | Never. It has no option                                                                                                                                                                                                                                                                                         | A comment compares without the whitespace that ends a line, and with its later lines moved together. Two spaces that end a line of a `///` comment have to stay                        |
 | Putting a space after `//`                           | The comment is one rewrite that appends its `//`, a space and the rest of its text                                                                                                                                                                                                      | Text does not follow the `//` directly, the comment is a marker, or the style leaves that comment without a space. It has no option                                                                                                                                                                             | A line comment that the style puts a space in compares as if it had it. Any other has to be as it was                                                                                  |
+| Cutting a long `//` comment                          | Not in the document: the printer knows the column, and writes the comment as several in its place                                                                                                                                                                                       | It is after code on its line, starts with `///`, or a part would be a marker. It has no option                                                                                                                                                                                                                  | Comments on lines of their own that follow one another, each further one starting with `// `, compare as one, when that one does not fit where the first starts                        |
 | Writing `/* name= */`                                | The comment is one rewrite that appends it as the style writes it                                                                                                                                                                                                                       | The comment holds more than a name and `=`, or is written so already. It has no option                                                                                                                                                                                                                          | A block comment that holds a name and `=` compares as if it were written so                                                                                                            |
 
 Some of these need more said.
@@ -901,13 +902,13 @@ that a test needs is reduced first to a case that does not come from the file it
 the architecture document says.
 
 Each run of changed lines was tied to a departure when the comparison was made, and again when
-projects were added to the corpus. More than half are `long-line-comment`, and most of the others
-`doc-comment-code`. Then come `markdown-code`, `doc-comment-moved`, `markdown-moved`,
-`doc-comment-end-tag`, `markdown-reference`, `markdown-summary` and `text-block-after-return`. There
-are few of `resource-at-the-limit`, `rows-after-an-operator`, `doc-comment-spaces` and
-`markdown-item-mark`, and one or two of `comment-beside-a-brace`, `comment-mark`,
-`doc-comment-margin`, `doc-comment-type-parameter`, `four-slashes`, `index-after-an-expression`,
-`line-unit`, `moved-empty-line` and `string-cut-early`.
+projects were added to the corpus, and again when `//` comments came to be cut. More than half are
+`doc-comment-code`, and most of the others are in Markdown comments. Then come `long-line-comment`,
+`doc-comment-moved`, `doc-comment-end-tag` and `text-block-after-return`. There are few of
+`resource-at-the-limit`, `rows-after-an-operator`, `doc-comment-spaces` and `markdown-item-mark`,
+and one or two of `comment-beside-a-brace`, `comment-mark`, `doc-comment-margin`,
+`doc-comment-type-parameter`, `four-slashes`, `index-after-an-expression`, `line-unit`,
+`moved-empty-line` and `string-cut-early`.
 
 ### The fuzz target
 

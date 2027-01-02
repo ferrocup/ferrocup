@@ -93,6 +93,7 @@ fn print_up_to(
         pieces: Vec::new(),
         shorter: Vec::new(),
         refused: Vec::new(),
+        markers: document.cut_comments.as_deref(),
     };
     printer.document(document)?;
     let mut result = Printed::new(printer.output, printer.pieces);
@@ -146,6 +147,8 @@ enum Tail {
 #[derive(Debug)]
 struct Printer<'t, T: ?Sized> {
     tokens: &'t T,
+    /// The markers that turn formatting off and on, when a `//` comment may be cut.
+    markers: Option<&'t [String]>,
     options: PrintOptions,
     most_bytes: usize,
     output: String,
@@ -456,9 +459,13 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
         let text = text.get(..len as usize).unwrap_or(text);
         let range = self.tokens.range(token);
         self.start_text(text, range.map(TextRange::start), indent)?;
-        self.write_piece(text)?;
+        // A `///` is also one whose slashes are escapes, which the text does not show.
+        let is_plain = self.tokens.kind(token) == Some(SyntaxKind::LineComment);
+        if !(is_plain && self.wrapped_comment(text)?) {
+            self.write_piece(text)?;
+            self.column += u64::from(width);
+        }
         self.end_piece(range.and_then(|range| part(range, 0, text.len())));
-        self.column += u64::from(width);
         let end = range.map(TextRange::end);
         self.end_text(text, end, is_line_comment(self.tokens.kind(token)), end);
         Ok(())
@@ -466,11 +473,47 @@ impl<T: Tokens + ?Sized> Printer<'_, T> {
 
     fn made(&mut self, text: &str, indent: u32) -> Result<(), TooLarge> {
         self.start_text(text, None, indent)?;
-        self.write_piece(text)?;
-        self.column += text_width(text) as u64;
+        if !(text.starts_with("//") && self.wrapped_comment(text)?) {
+            self.write_piece(text)?;
+            self.column += text_width(text) as u64;
+        }
         let comment_end = self.rewrites.last().map(|range| range.end());
         self.end_text(text, None, text.starts_with("//"), comment_end);
         Ok(())
+    }
+
+    /// Writes a `//` comment that is on a line of its own and longer than the line as several, and
+    /// says whether it did. One after code stays as it is.
+    fn wrapped_comment(&mut self, comment: &str) -> Result<bool, TooLarge> {
+        let column = self.column;
+        let width = u64::from(self.options.line_width);
+        if column + text_width(comment) as u64 <= width {
+            return Ok(false);
+        }
+        let start = self.output.rfind(['\n', '\r']).map_or(0, |end| end + 1);
+        let before = self.output.get(start..).unwrap_or_default();
+        if !before.trim().is_empty() {
+            return Ok(false);
+        }
+        let cut = self
+            .markers
+            .and_then(|markers| wrapped(comment, width.saturating_sub(column), markers));
+        let Some(lines) = cut else {
+            return Ok(false);
+        };
+        let mut last = 0;
+        for (index, line) in lines.iter().enumerate() {
+            if index == 0 {
+                self.write_piece(line)?;
+            } else {
+                self.write(self.options.line_ending)?;
+                self.spaces(column)?;
+                self.write(line)?;
+            }
+            last = text_width(line) as u64;
+        }
+        self.column += last;
+        Ok(true)
     }
 
     /// Writes a documentation comment, filled from the column that it is at. One that changes what
@@ -956,6 +999,47 @@ impl Tail {
             || are_operator(last, next)
             || (is_quote(last) && is_quote(next))
     }
+}
+
+/// The `//` comments that a longer one is written as, each at most `width` wide where a space lets
+/// it be, as google-java-format 2.0.0 cuts them. It is `None` for a comment that is not cut.
+///
+/// A cut is at a space, which stays at the start of what follows with any more of them, so nothing
+/// but spaces, tabs and form feeds before it is lost. A `///` line is documentation to some JDKs. A
+/// part that is a marker that turns formatting off or on would do so the next time.
+fn wrapped(comment: &str, width: u64, markers: &[String]) -> Option<Vec<String>> {
+    const BLANKS: [char; 3] = [' ', '\t', '\u{c}'];
+    if comment.starts_with("///") || comment.ends_with(BLANKS) {
+        return None;
+    }
+    let mut lines: Vec<String> = Vec::new();
+    // What follows the `//` of the line at hand.
+    let mut rest = comment.strip_prefix("//")?;
+    // The characters after the `//` that a line has room for.
+    let room = usize::try_from(width.saturating_sub(2)).unwrap_or(usize::MAX);
+    // Only as much of the rest is looked at as a line can have, however long it is.
+    while rest.chars().nth(room).is_some() {
+        // The last space that a line of the width can end at, with more than blanks before it.
+        let blanks = rest.len() - rest.trim_start_matches(BLANKS).len();
+        let end = rest
+            .char_indices()
+            .take(room.saturating_add(1))
+            .filter(|(index, character)| *index > blanks && *character == ' ')
+            .map(|(index, _)| index)
+            .last();
+        let Some(end) = end else {
+            break;
+        };
+        let (line, after) = rest.split_at(end);
+        lines.push(format!("//{}", line.trim_end_matches(BLANKS)));
+        rest = after;
+    }
+    lines.push(format!("//{rest}"));
+    let is_marker = |line: &String| {
+        let text = line.strip_prefix("//").unwrap_or(line).trim();
+        markers.iter().any(|marker| marker == text)
+    };
+    (lines.len() > 1 && !lines.iter().any(is_marker)).then_some(lines)
 }
 
 /// The part of a range that starts `start` bytes after its start and is `len` bytes long.

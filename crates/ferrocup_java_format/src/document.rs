@@ -163,6 +163,9 @@ pub(crate) enum Element {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Document {
     pub(crate) elements: Vec<Element>,
+    /// When a `//` comment that does not fit may be cut, the markers that turn formatting off and
+    /// on. None is cut where a part of it would be one.
+    pub(crate) cut_comments: Option<Vec<String>>,
 }
 
 /// A container that is open.
@@ -953,6 +956,7 @@ impl<'t, T: Tokens + ?Sized> DocumentBuilder<'t, T> {
         }
         Ok(Document {
             elements: self.elements,
+            cut_comments: None,
         })
     }
 }
