@@ -5,7 +5,7 @@ use ferrocup_java_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use super::annotations::Modifiers;
 use super::declarations::Lines;
-use super::lists::parameters;
+use super::lists::{parameters, type_list};
 use super::{add, children, comments_continued, first_token, separated};
 use crate::document::{GroupId, IndentKind};
 use crate::formatter::{EmptyLine, Formatter};
@@ -18,6 +18,8 @@ pub(super) fn type_declaration<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) 
     f.comments_before(node.first_token());
     let mut previous: Option<SyntaxKind> = None;
     let mut type_parameters = None;
+    // The type parameters of a record, once they are added.
+    let mut of_record = None;
     // The last clause, or the components of a record, once there is one.
     let mut clause = None;
     // Whether the `@` of an annotation interface is before.
@@ -36,10 +38,20 @@ pub(super) fn type_declaration<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) 
                 type_parameters = Some(child);
                 continue;
             }
-            SyntaxKind::TypeParameters => add(f, child),
+            SyntaxKind::TypeParameters => {
+                // Components go to a line of their own once the type parameters break.
+                if let Some(list) = child.node() {
+                    f.comments_before(list.first_token());
+                    let group = f.start_group();
+                    type_list(f, list);
+                    of_record = Some(group);
+                }
+            }
             SyntaxKind::RecordHeader => {
                 comments_continued(f, child);
-                clause = child.node().and_then(|header| parameters(f, header));
+                clause = child
+                    .node()
+                    .and_then(|header| parameters(f, header, of_record));
             }
             SyntaxKind::ExtendsClause
             | SyntaxKind::ImplementsClause

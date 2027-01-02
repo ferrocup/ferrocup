@@ -125,7 +125,6 @@ resource-at-the-limit          switch-and-try/resource-at-the-limit
 annotation-before-variables    annotations/type-use-several-variables
 annotation-before-varargs      annotations/type-use-varargs
 comment-stars-after-code       comments/stars-after-code
-array-brackets                 arrays/brackets-before-default
 two-unary-minuses              operators/two-unary-minuses
 doc-comment-margin             documentation/lone-star
 module-closing-line            modules/closing-line
@@ -136,7 +135,6 @@ type-after-a-long-annotation   types/annotated-after-instanceof
 type-after-a-long-annotation   types/annotated-before-brackets
 type-after-a-long-annotation   types/annotated-after-new
 type-after-a-long-annotation   types/annotated-in-a-cast
-record-type-parameters         type-declarations/record-type-parameters
 doc-comment-cut-reference      documentation/cut-reference
 comment-cut-at-a-tab           comments/cut-at-a-tab
 comment-word-too-long          comments/word-too-long

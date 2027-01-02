@@ -19,7 +19,11 @@ pub(super) const SHORT: usize = 9;
 ///
 /// They are all on the line of the `(` if they fit, or else all on the next line, or else one to a
 /// line. The `)` is outside the group, so that a line comment before it does not break the list.
-pub(super) fn parameters<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) -> Option<GroupId> {
+pub(super) fn parameters<'t>(
+    f: &mut Formatter<'t>,
+    list: SyntaxNode<'t>,
+    breaks_with: Option<GroupId>,
+) -> Option<GroupId> {
     let (open, close) = (list.first_token(), list.last_token());
     let is_item = |child: &SyntaxElement<'t>| !matches!(child, SyntaxElement::Token(token) if [open, close].contains(token));
     f.token(open);
@@ -30,7 +34,7 @@ pub(super) fn parameters<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) -> Opt
     };
     let first = first_token(*first);
     f.start_indent(IndentKind::Continuation);
-    let (_, (group, ())) = f.group(|f| {
+    let contents = |f: &mut Formatter<'t>| {
         f.soft_line();
         // One on a line of its own does not break the items.
         f.comments_before(first);
@@ -47,7 +51,11 @@ pub(super) fn parameters<'t>(f: &mut Formatter<'t>, list: SyntaxNode<'t>) -> Opt
                 }
             }
         })
-    });
+    };
+    let (_, (group, ())) = match breaks_with {
+        Some(other) => f.group_breaking_with(other, contents),
+        None => f.group(contents),
+    };
     f.comments_before(close);
     let is_alone = f.starts_line();
     f.token(close);

@@ -125,7 +125,9 @@ pub(super) fn method<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
     for group in broken.into_iter().flatten() {
         f.start_indent_if_broken(group);
     }
-    after_name(f, header);
+    // The `[` after the parameters starts a line before a default value that ends in a `,`.
+    let parts_brackets = body.iter().any(|part| is_ended_by_a_comma(*part));
+    after_name(f, header, parts_brackets);
     for _ in broken.into_iter().flatten() {
         f.end();
     }
@@ -179,18 +181,38 @@ fn type_and_name<'t>(
     Some(group)
 }
 
+/// Whether a default value is an array whose last value has a `,` after it.
+fn is_ended_by_a_comma(part: SyntaxElement<'_>) -> bool {
+    let is_default = part.kind() == SyntaxKind::DefaultValue;
+    let close = part
+        .node()
+        .map(SyntaxNode::last_token)
+        .filter(|_| is_default);
+    close.is_some_and(|close| {
+        let before = std::iter::successors(close.previous(), |token| token.previous())
+            .find(|token| !token.is_skipped());
+        close.kind() == SyntaxKind::RBrace
+            && before.is_some_and(|before| before.kind() == SyntaxKind::Comma)
+    })
+}
+
 /// Adds the header of a method from its parameters on. Its `throws` goes to the next line when it does
 /// not fit, or when there is one parameter to a line with the `)` after the last.
-fn after_name<'t>(f: &mut Formatter<'t>, header: &[SyntaxElement<'t>]) {
+fn after_name<'t>(f: &mut Formatter<'t>, header: &[SyntaxElement<'t>], parts_brackets: bool) {
     let mut group = None;
-    for part in header {
+    // The brackets of the last dimension, when they start a line.
+    let is_bracket = |part: &SyntaxElement<'_>| first_token(*part).kind() == SyntaxKind::LBracket;
+    let parted = parts_brackets
+        .then(|| header.iter().rposition(is_bracket))
+        .flatten();
+    for (index, part) in header.iter().enumerate() {
         if part.kind() != SyntaxKind::ThrowsClause {
             // A `(` that a comment puts on a line of its own goes on with the header.
             comments_continued(f, *part);
         }
         match part {
             SyntaxElement::Node(list) if list.kind() == SyntaxKind::Parameters => {
-                group = parameters(f, *list);
+                group = parameters(f, *list, None);
             }
             SyntaxElement::Node(clause) if clause.kind() == SyntaxKind::ThrowsClause => {
                 let throws = |f: &mut Formatter<'t>| {
@@ -205,6 +227,13 @@ fn after_name<'t>(f: &mut Formatter<'t>, header: &[SyntaxElement<'t>]) {
                 };
             }
             // The brackets of an array that is returned.
+            _ if parted == Some(index) => {
+                f.indent(IndentKind::Continuation, |f| {
+                    f.comments_before(first_token(*part));
+                    f.hard_line();
+                    part_of_name(f, *part);
+                });
+            }
             _ => part_of_name(f, *part),
         }
     }
@@ -229,7 +258,7 @@ pub(super) fn spaced<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
 
 /// Lays out a list of parameters or of components.
 pub(super) fn parameter_list<'t>(f: &mut Formatter<'t>, node: SyntaxNode<'t>) {
-    parameters(f, node);
+    parameters(f, node, None);
 }
 
 /// Lays out a parameter or a component of a record. Its name goes to the next line when it does not
