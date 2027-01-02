@@ -140,4 +140,5 @@ comment-word-too-long          comments/word-too-long
 banner-comment                 comments/five-slashes-too-long
 comment-among-arguments        comments/ends-in-an-equals-sign
 comment-in-a-guard             patterns/comment-in-a-guard
+lambda-after-a-short-name      lambdas/after-a-short-name-in-more
 brace-after-a-class-comment    comments/brace-after-a-class-name
