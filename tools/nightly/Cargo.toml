@@ -6,7 +6,7 @@ members = ["fuzz"]
 
 # Every package takes each of these fields from here, as `<field>.workspace = true`.
 [workspace.package]
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 rust-version = "1.101"
 license = "MIT OR Apache-2.0"

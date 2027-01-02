@@ -19,7 +19,7 @@ Java Style Guide. It needs no Java installation.
    It asks for the version of Java, and writes a file with the two lines that a project needs:
 
    ```toml
-   ferrocup-version = "0.0.1"
+   ferrocup-version = "0.0.2"
    java-version = 21
    ```
 
@@ -59,10 +59,10 @@ Only your own settings can set them, and not a workspace. Formatting is set in `
 
 ## Learn more
 
-[The user guide](https://github.com/ferrocup/ferrocup/blob/v0.0.1/docs/guide/README.md) covers
-[every key of `ferrocup.toml`](https://github.com/ferrocup/ferrocup/blob/v0.0.1/docs/guide/configuration.md)
+[The user guide](https://github.com/ferrocup/ferrocup/blob/v0.0.2/docs/guide/README.md) covers
+[every key of `ferrocup.toml`](https://github.com/ferrocup/ferrocup/blob/v0.0.2/docs/guide/configuration.md)
 and
-[what to do when something goes wrong](https://github.com/ferrocup/ferrocup/blob/v0.0.1/docs/guide/editor.md#when-something-goes-wrong).
+[what to do when something goes wrong](https://github.com/ferrocup/ferrocup/blob/v0.0.2/docs/guide/editor.md#when-something-goes-wrong).
 
 Ferrocup does not lint yet.
 

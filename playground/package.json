@@ -1,6 +1,6 @@
 {
   "name": "ferrocup-playground",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "A page that formats Java in the browser with Ferrocup",
   "license": "MIT OR Apache-2.0",

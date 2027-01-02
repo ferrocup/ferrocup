@@ -48,7 +48,7 @@ fn only_what_the_lines_touch_is_formatted() {
 }
 
 /// From Java 23 on, `///` lines are a documentation comment.
-const SETTINGS: &str = "ferrocup-version = \"0.0.1\"\njava-version = 23\n";
+const SETTINGS: &str = "ferrocup-version = \"0.0.2\"\njava-version = 23\n";
 
 /// The lines of a `///` comment are one, and go with what they document. An import that only such a comment
 /// uses stays, whether the lines have the comment or not.

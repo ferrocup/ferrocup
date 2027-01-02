@@ -36,7 +36,7 @@ Options:
 
 ```console
 $ ferr --version
-ferr 0.0.1
+ferr 0.0.2
 ```
 
 ### Exit codes of ferr
@@ -104,7 +104,7 @@ With `--check`, no file is written. Standard output has one line for each file t
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
@@ -138,7 +138,7 @@ The path says which `ferrocup.toml` applies. No file has to be there.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
@@ -169,7 +169,7 @@ without its body, unless the lines reach into it.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
@@ -213,7 +213,7 @@ A file with a syntax error is reported and left as it is. The other files are st
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
@@ -297,7 +297,7 @@ Options:
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
@@ -310,7 +310,7 @@ $ ferr config src/Main.java
 java-version = 21
 include = ["*.java"] # default
 exclude = [] # default
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 
 [formatter]
 indent-width = 2 # default
@@ -340,7 +340,7 @@ The output is TOML, in the form of `ferrocup.toml`. `# default` marks each setti
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
@@ -384,7 +384,7 @@ Without a `ferrocup.toml` there are no settings to show:
 ```console
 $ ferr config
 .: error: no `ferrocup.toml` is at or above this path
-  = help: create one in the top folder of the project, with the lines `java-version = 17` and `ferrocup-version = "0.0.1"`
+  = help: create one in the top folder of the project, with the lines `java-version = 17` and `ferrocup-version = "0.0.2"`
 ```
 
 ## ferr lsp

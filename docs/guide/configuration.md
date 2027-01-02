@@ -14,14 +14,14 @@ own `ferrocup.toml` starts from the defaults again.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
 `legacy/ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 8
 ```
 
@@ -43,7 +43,7 @@ A mistake in `ferrocup.toml` is an error, and no file under it is formatted unti
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -89,7 +89,7 @@ Git tracks is still skipped if a `.gitignore` file matches it.
 
 The version of Ferrocup that the project uses, as `ferr --version` prints it.
 
-- **Value:** a string with one exact version, such as `"0.0.1"`. A range is not allowed.
+- **Value:** a string with one exact version, such as `"0.0.2"`. A range is not allowed.
 - **Default:** none. The key is required.
 
 The VS Code extension downloads and runs this version. A `ferr` of another version refuses to
@@ -112,11 +112,11 @@ class A {}
 
 ```console
 $ ferr fmt
-ferrocup.toml:1:20: error: this file is for Ferrocup `0.0.0`, and this is Ferrocup 0.0.1
+ferrocup.toml:1:20: error: this file is for Ferrocup `0.0.0`, and this is Ferrocup 0.0.2
   |
 1 | ferrocup-version = "0.0.0"
   |                    ^^^^^^^
-  = help: run Ferrocup `0.0.0`, or change the line to `ferrocup-version = "0.0.1"`
+  = help: run Ferrocup `0.0.0`, or change the line to `ferrocup-version = "0.0.2"`
 
 0 files written, 0 already formatted, 1 reported
 ```
@@ -139,7 +139,7 @@ Code that needs a newer version is an error:
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 11
 ```
 
@@ -177,7 +177,7 @@ The files that Ferrocup formats.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 include = ["src/**/*.java"]
 ```
@@ -212,7 +212,7 @@ Files that `include` matches and that Ferrocup leaves alone, such as generated c
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 exclude = ["generated/"]
 ```
@@ -252,7 +252,7 @@ The number of spaces in one indent. A line that continues the one before is inde
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -296,7 +296,7 @@ block or one long word.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -337,7 +337,7 @@ The line ending that the formatter writes, for every line of a file.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -358,7 +358,7 @@ Whether imports are sorted. Static imports come first, then a blank line, then t
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -406,7 +406,7 @@ uses, as in `{@link List}`, is kept.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -449,7 +449,7 @@ Whether modifiers are put in the usual order, such as `public static final`.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -489,7 +489,7 @@ long for its line, all of them are filled again. Text blocks are not affected.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -530,7 +530,7 @@ and lists are laid out. When it is `false`, they are only indented.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -574,7 +574,7 @@ Whether semicolons that do nothing are removed.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -618,7 +618,7 @@ Whether the empty parentheses of an annotation are removed.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -662,7 +662,7 @@ Whether the parentheses around the only parameter of a lambda are removed, when 
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -701,7 +701,7 @@ Whether the directives of a module are sorted by their kind, in `module-info.jav
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -744,7 +744,7 @@ Whether the body of every `if`, `else`, `for`, `while` and `do` gets braces.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -788,7 +788,7 @@ Whether the suffix of a `long` number is written `L`. A small `l` is easily read
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -829,7 +829,7 @@ the four stay there, and the rest follow the last. This key does nothing while
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]
@@ -885,7 +885,7 @@ endings change, to the configured one.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
@@ -931,7 +931,7 @@ same rules hold for its value.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 
 [formatter]

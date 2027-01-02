@@ -195,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_config"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_diagnostics",
  "ferrocup_java_lexer",
@@ -208,14 +208,14 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_diagnostics"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_text",
 ]
 
 [[package]]
 name = "ferrocup_engine"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_config",
  "ferrocup_diagnostics",
@@ -226,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_doc"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_java_lexer",
  "ferrocup_java_version",
@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_format"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_config",
  "ferrocup_java_doc",
@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_lexer"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_java_version",
  "ferrocup_text",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_parser"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_diagnostics",
  "ferrocup_java_lexer",
@@ -266,7 +266,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_syntax"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_java_lexer",
  "ferrocup_java_version",
@@ -275,11 +275,11 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_version"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "ferrocup_lsp"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_config",
  "ferrocup_diagnostics",
@@ -294,14 +294,14 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_text"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "unicode-width",
 ]
 
 [[package]]
 name = "ferrocup_tool_bench"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_config",
@@ -318,22 +318,22 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_tool_corpus"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "ferrocup_tool_git_ignore"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "ferrocup_tool_grammar"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
 ]
 
 [[package]]
 name = "ferrocup_tool_notices"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "serde_json",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_tool_reference"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_config",
  "ferrocup_java_format",
@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_tool_release"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_tool_sign",
@@ -363,7 +363,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_tool_sign"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "p384",
@@ -371,11 +371,11 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_tool_unicode"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "ferrocup_workspace"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_config",
  "ferrocup_text",

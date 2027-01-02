@@ -112,11 +112,11 @@ fn another_version_of_ferrocup_is_an_error() {
     let answer = format("class A{}".to_owned(), configuration);
     assert_eq!(answer.kind(), Kind::Reported);
     expect![[r#"
-        ferrocup.toml:2:20: error: this file is for Ferrocup `999.0.0`, and this is Ferrocup 0.0.1
+        ferrocup.toml:2:20: error: this file is for Ferrocup `999.0.0`, and this is Ferrocup 0.0.2
           |
         2 | ferrocup-version = "999.0.0"
           |                    ^^^^^^^^^
-          = help: run Ferrocup `999.0.0`, or change the line to `ferrocup-version = "0.0.1"`
+          = help: run Ferrocup `999.0.0`, or change the line to `ferrocup-version = "0.0.2"`
     "#]]
     .assert_eq(&answer.text());
 }

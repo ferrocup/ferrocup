@@ -10,14 +10,14 @@ system:
 
 | System                           | Name                         | File                                           |
 | -------------------------------- | ---------------------------- | ---------------------------------------------- |
-| Linux, x86-64                    | `x86_64-unknown-linux-gnu`   | `ferr-0.0.1-x86_64-unknown-linux-gnu.tar.gz`   |
-| Linux, ARM64                     | `aarch64-unknown-linux-gnu`  | `ferr-0.0.1-aarch64-unknown-linux-gnu.tar.gz`  |
-| Alpine or an older Linux, x86-64 | `x86_64-unknown-linux-musl`  | `ferr-0.0.1-x86_64-unknown-linux-musl.tar.gz`  |
-| Alpine or an older Linux, ARM64  | `aarch64-unknown-linux-musl` | `ferr-0.0.1-aarch64-unknown-linux-musl.tar.gz` |
-| macOS, Apple silicon             | `aarch64-apple-darwin`       | `ferr-0.0.1-aarch64-apple-darwin.tar.gz`       |
-| macOS, Intel                     | `x86_64-apple-darwin`        | `ferr-0.0.1-x86_64-apple-darwin.tar.gz`        |
-| Windows, x86-64                  | `x86_64-pc-windows-msvc`     | `ferr-0.0.1-x86_64-pc-windows-msvc.zip`        |
-| Windows, ARM64                   | `aarch64-pc-windows-msvc`    | `ferr-0.0.1-aarch64-pc-windows-msvc.zip`       |
+| Linux, x86-64                    | `x86_64-unknown-linux-gnu`   | `ferr-0.0.2-x86_64-unknown-linux-gnu.tar.gz`   |
+| Linux, ARM64                     | `aarch64-unknown-linux-gnu`  | `ferr-0.0.2-aarch64-unknown-linux-gnu.tar.gz`  |
+| Alpine or an older Linux, x86-64 | `x86_64-unknown-linux-musl`  | `ferr-0.0.2-x86_64-unknown-linux-musl.tar.gz`  |
+| Alpine or an older Linux, ARM64  | `aarch64-unknown-linux-musl` | `ferr-0.0.2-aarch64-unknown-linux-musl.tar.gz` |
+| macOS, Apple silicon             | `aarch64-apple-darwin`       | `ferr-0.0.2-aarch64-apple-darwin.tar.gz`       |
+| macOS, Intel                     | `x86_64-apple-darwin`        | `ferr-0.0.2-x86_64-apple-darwin.tar.gz`        |
+| Windows, x86-64                  | `x86_64-pc-windows-msvc`     | `ferr-0.0.2-x86_64-pc-windows-msvc.zip`        |
+| Windows, ARM64                   | `aarch64-pc-windows-msvc`    | `ferr-0.0.2-aarch64-pc-windows-msvc.zip`       |
 
 On Linux, the `gnu` build needs glibc 2.28 or later and the library `libgcc_s`. Most systems have
 both, but a bare container image may lack `libgcc_s`. The `musl` build needs neither, and runs on
@@ -29,7 +29,7 @@ Set `target` to the name of your system from the table, then download the archiv
 checksums:
 
 ```sh
-version=0.0.1
+version=0.0.2
 target=x86_64-unknown-linux-gnu
 release=https://github.com/ferrocup/ferrocup/releases/download/v$version
 
@@ -76,7 +76,7 @@ In PowerShell, set `$target` to the name of your system from the table, then dow
 and the list of checksums:
 
 ```powershell
-$version = "0.0.1"
+$version = "0.0.2"
 $target = "x86_64-pc-windows-msvc"
 $release = "https://github.com/ferrocup/ferrocup/releases/download/v$version"
 
@@ -136,7 +136,7 @@ On Windows, name the `.zip` file, and write the command on one line.
 
 ```console
 $ ferr --version
-ferr 0.0.1
+ferr 0.0.2
 ```
 
 ## Create ferrocup.toml
@@ -148,7 +148,7 @@ Java that its code is written in.
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
@@ -163,7 +163,7 @@ $ ferr config
 java-version = 21
 include = ["*.java"] # default
 exclude = [] # default
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 
 [formatter]
 indent-width = 2 # default
@@ -199,7 +199,7 @@ Here is a project with one file:
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 
@@ -256,7 +256,7 @@ With `--check`, `ferr fmt` writes nothing. It lists the files that are not forma
 `ferrocup.toml`:
 
 ```toml
-ferrocup-version = "0.0.1"
+ferrocup-version = "0.0.2"
 java-version = 21
 ```
 

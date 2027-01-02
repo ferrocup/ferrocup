@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_cli"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_config",
@@ -109,7 +109,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_config"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_diagnostics",
@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_diagnostics"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_text",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_engine"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_config",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_doc"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_java_lexer",
@@ -159,7 +159,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_format"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_config",
@@ -175,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_format_check"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_config",
  "ferrocup_java_doc",
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_lexer"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_java_version",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_parser"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_diagnostics",
@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_syntax"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_java_lexer",
@@ -223,11 +223,11 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_java_version"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "ferrocup_lsp"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_config",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_text"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "proptest",
  "unicode-width",
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_wasm"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "expect-test",
  "ferrocup_config",
@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "ferrocup_workspace"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ferrocup_config",
  "ferrocup_text",
